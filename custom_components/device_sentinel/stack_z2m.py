@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: stack_z2m.py, Version: 0.30.10 (2026-11-27)
+# File: stack_z2m.py, Version: 0.30.13 (2026-11-28)
 
 """Zigbee2MQTT: everything Device Sentinel knows about this stack.
 
@@ -159,7 +159,7 @@ def make_reader(hass: HomeAssistant) -> Z2MBridgeReader:
 
 def is_instance(key: str) -> bool:
     """Whether a bridge scope belongs to this stack (rule STACK-03)."""
-    return key == STACK or key.startswith(f"{STACK}:")
+    return isinstance(key, str) and (key == STACK or key.startswith(f"{STACK}:"))
 
 
 def instance_label(reader: Z2MBridgeReader | None) -> str:

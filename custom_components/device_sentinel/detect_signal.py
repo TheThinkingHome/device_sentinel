@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: detect_signal.py, Version: 0.30.4 (2026-11-23)
+# File: detect_signal.py, Version: 0.30.13 (2026-11-28)
 
 """Signal: the day's statistics, the bad-day judgment, and the rails.
 
@@ -37,7 +37,7 @@ from __future__ import annotations
 
 import re
 
-from datetime import timedelta
+from datetime import date, timedelta
 
 import math
 import statistics
@@ -49,6 +49,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 
 from .daily_dates import (
+    FAMILY_GAP,
     FAMILY_SIGNAL,
     FAMILY_SIGNAL_ALT,
     dates_for,
@@ -84,6 +85,15 @@ from .const import (
     DEV_SIGNAL_DAILY_MAX,
     DEV_SIGNAL_DAILY_MEAN,
     DEV_SIGNAL_DAILY_P5,
+    DEV_SIGNAL_FROM,
+    DEV_SIGNAL_FROM_REASON,
+    DEV_LOGNORMAL_DAYS,
+    DEV_LOGNORMAL_REASON,
+    DEV_DAILY_MAX,
+    LOGNORMAL_RESTART_REPAIR,
+    SIGNAL_FROM_CHANNEL,
+    SIGNAL_FROM_REPAIR,
+    DEV_DAILY_DATES,
     DEV_SIGNAL_DAILY_P50,
     DEV_SIGNAL_DAILY_RAIL,
     DEV_SIGNAL_DAILY_SD,
@@ -119,7 +129,7 @@ from .psquare import (
     psquare_new,
     psquare_read,
 )
-from .records import _reset_signal_day
+from .records import _reset_signal_day, restart_signal
 
 
 def _spread(values: list[float]) -> float:
@@ -280,6 +290,38 @@ def _is_percentage(ent: er.RegistryEntry) -> bool:
 
 
 
+# The first entry counted since a device's signal comparison started
+# again, worked out once per history and start day.
+_START_MEMO: dict[tuple[Any, ...], int] = {}
+
+
+def signal_start(record: dict[str, Any], length: int) -> int:
+    """The index of the first daily signal entry on or after the day the
+    device's comparison started again, 0 when it never was, and the
+    length when every entry is older (rule SIG-21). The days before stay
+    in the history for the chart; its normal, normal low and bad-day
+    line are taken from these on."""
+    since = record.get(DEV_SIGNAL_FROM)
+    if not isinstance(since, str) or length <= 0:
+        return 0
+    try:
+        start_day = date.fromisoformat(since)
+    except ValueError:
+        return 0
+    yesterday = dt_util.now().date() - timedelta(days=1)
+    blocks = record.get(DEV_DAILY_DATES)
+    block = blocks.get(FAMILY_SIGNAL) if isinstance(blocks, dict) else None
+    key = (since, length, yesterday, repr(block))
+    found = _START_MEMO.get(key)
+    if found is None:
+        dates = dates_for(record, FAMILY_SIGNAL, length, yesterday)
+        found = next((i for i, day in enumerate(dates) if day >= start_day), length)
+        if len(_START_MEMO) > 4096:
+            _START_MEMO.clear()
+        _START_MEMO[key] = found
+    return found
+
+
 def _badday_of(
     days: tuple[Any, ...],
     today_raw: Any,
@@ -321,6 +363,45 @@ def _badday_of(
 
 class SignalMixin:
     """Signal: the day's statistics, the bad-day judgment, and the rails."""
+
+    def signal_restart_view(self, record: dict[str, Any]) -> dict[str, Any] | None:
+        """The day a device's signal comparison started again and why, or
+        None: "repair", or "channel" with the channels before and after
+        (rule SIG-21)."""
+        since = record.get(DEV_SIGNAL_FROM)
+        if not isinstance(since, str):
+            return None
+        reason = str(record.get(DEV_SIGNAL_FROM_REASON) or "")
+        if reason.startswith(f"{SIGNAL_FROM_CHANNEL}:"):
+            parts = reason.split(":")
+            before = int(parts[1]) if len(parts) > 2 and parts[1].isdigit() else None
+            after = int(parts[2]) if len(parts) > 2 and parts[2].isdigit() else None
+            return {"since": since, "reason": SIGNAL_FROM_CHANNEL, "before": before, "after": after}
+        return {"since": since, "reason": SIGNAL_FROM_REPAIR if reason == SIGNAL_FROM_REPAIR else None}
+
+    def signal_from_past_repairs(self) -> int:
+        """Start the signal comparison of each device re-paired before
+        this release from the day it was re-paired, found as the device
+        page finds it: the Log-Normal Percentile's count since, by the gap
+        history's own dates (rules SIG-21, FRZ-05). A device already
+        started, never re-paired, or whose re-pair lies beyond its gap
+        history is left as it is. Returns how many were started."""
+        started = 0
+        yesterday = dt_util.now().date() - timedelta(days=1)
+        for record in (self.data.get(DATA_DEVICES) or {}).values():  # type: ignore[attr-defined]
+            if not isinstance(record, dict) or record.get(DEV_SIGNAL_FROM):
+                continue
+            if record.get(DEV_LOGNORMAL_REASON) != LOGNORMAL_RESTART_REPAIR:
+                continue
+            count = record.get(DEV_LOGNORMAL_DAYS)
+            daily = record.get(DEV_DAILY_MAX) or []
+            if isinstance(count, bool) or not isinstance(count, int) or count < 0 or count > len(daily):
+                continue
+            dates = dates_for(record, FAMILY_GAP, len(daily), yesterday)
+            day = dates[-count] if count else dt_util.now().date()
+            restart_signal(record, SIGNAL_FROM_REPAIR, day.isoformat())
+            started += 1
+        return started
 
     def _roll_dwell(self, record: dict[str, Any], now: float) -> None:
         """Fold the day's signal statistics.
@@ -698,8 +779,13 @@ class SignalMixin:
         # settings. It is not cached: kept for every day of every
         # device, the answers can hold tens of megabytes to save Signal
         # Trends a tenth of a second off the loop.
+        # A comparison started again counts only the days since: a day
+        # on or after the start is judged against those alone, and is
+        # not judged until there are enough of them (rule SIG-21).
+        start = signal_start(record, len(series))
+        floor = start if position >= start else 0
         found = _badday_of(
-            tuple(series[max(0, position - window):position]),
+            tuple(series[max(floor, position - window):position]),
             series[position],
             record.get(DEV_SIGNAL_SCALE),
             self._badday_drop(SIGNAL_SCALE_RSSI),

@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: normalise.py, Version: 0.30.12 (2026-11-28)
+# File: normalise.py, Version: 0.30.13 (2026-11-28)
 
 """Check every stored record against its expected shape, and name
 what is wrong so the storage boundary can repair it (rule STOR-09).
@@ -66,6 +66,8 @@ from .const import (
     DEV_BATTERY_EVIDENCE,
     DEV_BATTERY_FIRST_LOW,
     DEV_BATTERY_VOLTS_FALLING_SINCE,
+    DEV_SIGNAL_FROM,
+    DEV_SIGNAL_FROM_REASON,
     DEV_BATTERY_REPLACED_PENDING,
     DEV_BATTERY_DAY_LEVELS,
     DEV_BATTERY_DAY_COUNTS,
@@ -131,6 +133,7 @@ from .const import (
     SIGNAL_ALT_FIELDS,
     CLOCK_FIELDS,
     DATA_BRIDGE_SEEN,
+    DATA_ZIGBEE_CHANNELS,
     DATA_BROKER_SEEN,
     DATA_WIFI_OUTAGE,
     WIFI_OUTAGE_DECLARED,
@@ -338,6 +341,8 @@ EXPECTED: dict[str, str] = {
     DEV_BATTERY_REPLACED_AT: STRING,
     DEV_BATTERY_FIRST_LOW: STRING,
     DEV_BATTERY_VOLTS_FALLING_SINCE: STRING,
+    DEV_SIGNAL_FROM: STRING,
+    DEV_SIGNAL_FROM_REASON: STRING,
     DEV_BATTERY_REPLACED_PENDING: LEVEL,
     DEV_BATTERY_DAY_LEVELS: LEVEL_SERIES,
     DEV_BATTERY_DAY_COUNTS: INT_SERIES,
@@ -1161,6 +1166,7 @@ SCALARS: dict[str, str] = {
     DATA_SAVED_AT: MOMENT,
     DATA_SETUP_COUNT: INTEGER,
     DATA_BRIDGE_SEEN: MAPPING,
+    DATA_ZIGBEE_CHANNELS: MAPPING,
     DATA_BROKER_SEEN: MAPPING,
     # A Wi-Fi outage still open, checked whole: a damaged one is
     # dropped and nothing is resumed (rule UP-04).

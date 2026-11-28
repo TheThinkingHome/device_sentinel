@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: const.py, Version: 0.30.12 (2026-11-28)
+# File: const.py, Version: 0.30.13 (2026-11-28)
 
 """Constants for the Device Sentinel integration."""
 
@@ -1519,6 +1519,15 @@ DEV_BATTERY_FIRST_LOW = "battery_first_low"
 # own, not low: the cell is near its end whatever its percentage says
 # (rule BAT-03).
 DEV_BATTERY_VOLTS_FALLING_SINCE = "battery_volts_falling_since"
+# The day a device's signal comparison starts from, and why: it was
+# re-paired, or its Zigbee network moved channel. Its normal, normal
+# low, bad-day line and Signal Trends row count only the days since
+# (rule SIG-21). None where it was never started again.
+DEV_SIGNAL_FROM = "signal_from"
+DEV_SIGNAL_FROM_REASON = "signal_from_reason"
+SIGNAL_FROM_REPAIR = "repair"
+# A channel move is kept as "channel:11:20", the channel before and after.
+SIGNAL_FROM_CHANNEL = "channel"
 # A battery's model pace is said only with at least this many other
 # cells of its maker and model, giving the slowest and fastest of them
 # (rule BAT-16).
@@ -1572,9 +1581,15 @@ BATTERY_COARSE_CONFIRM = 2
 BATTERY_STEPS_SMOOTH = "smooth"
 BATTERY_STEPS_UNKNOWN = "not_enough"
 BATTERY_STEPS_COARSE = "coarse"
+# A level that has not moved once in two weeks of days, such as a 3 V
+# lithium cell held at 100%: its steps cannot be told, and saying so is
+# plainer than "not enough data" after months of readings (rule BAT-09).
+BATTERY_STEPS_NEVER = "never_changed"
+BATTERY_STEPS_NEVER_DAYS = 14
 BATTERY_STEPS_WORDS = {
     BATTERY_STEPS_SMOOTH: "Smooth",
     BATTERY_STEPS_UNKNOWN: "Not enough data",
+    BATTERY_STEPS_NEVER: "Never changed",
     BATTERY_STEPS_COARSE: "Coarse",
 }
 SYS_BATTERY_REPLACED = "battery_replaced"
@@ -1848,6 +1863,8 @@ EPOCH_KEPT = (
     DEV_BATTERY_REPLACED_AT,
     DEV_BATTERY_FIRST_LOW,
     DEV_BATTERY_VOLTS_FALLING_SINCE,
+    DEV_SIGNAL_FROM,
+    DEV_SIGNAL_FROM_REASON,
     DEV_BATTERY_EVIDENCE,
     DEV_BATTERY_REPLACED_PENDING,
     DEV_BATTERY_PENDING_HIGH,
@@ -2861,6 +2878,9 @@ BRIEF_LIVE_WINDOW_SECONDS = 86400.0
 # comparison against the previous boot is the one thing memory cannot
 # hold (rule UP-04).
 DATA_BRIDGE_SEEN = "bridge_seen"
+# Each Zigbee network's channel when last read, so a move to another
+# channel is seen (rule SIG-21).
+DATA_ZIGBEE_CHANNELS = "zigbee_channels"
 # The broker state, kept across a restart for the same reason (rules
 # UP-02, UP-04).
 DATA_BROKER_SEEN = "broker_seen"

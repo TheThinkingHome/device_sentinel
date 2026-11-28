@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: dashboard.py, Version: 0.30.12 (2026-11-28)
+# File: dashboard.py, Version: 0.30.13 (2026-11-28)
 
 """What the dashboard reads from the coordinator.
 
@@ -36,6 +36,7 @@ from .daily_dates import FAMILY_GAP, FAMILY_SIGNAL, dates_for, on_calendar
 from .device_addresses import addresses, shown
 from .battery_projection import battery_projection
 from .detect_battery import volts_coarse
+from .detect_signal import signal_start
 from .report_battery import (
     battery_calendar,
     battery_heard_days,
@@ -1426,7 +1427,19 @@ class DeviceViewMixin:
             }
         if self.judged_by_hub(device_id) or self._connection_only(device_id):  # type: ignore[attr-defined]
             return {"how": "connection"}
+        if self._by_connection(device_id):
+            return {"how": "connection"}
         return None
+
+    def _by_connection(self, device_id: str) -> bool:
+        """Whether an ESPHome device is judged by its connection: one with
+        nothing to report but its connection, or one that does not
+        deep-sleep, which is never newly called frozen while connected, so
+        its page and row say so rather than show a window it is not judged
+        by. One whose flags cannot be read keeps its window (rule STACK-07)."""
+        if self._connection_only(device_id):  # type: ignore[attr-defined]
+            return True
+        return self._watched.get(device_id) == "esphome" and self._esphome_flags(device_id)[0] is False  # type: ignore[attr-defined]
 
     def dashboard_devices(self) -> list[dict[str, Any]]:
         """One row per watched device, by name."""
@@ -1766,14 +1779,14 @@ class DeviceViewMixin:
                         else "connected" if self._awake_esphome(device_id)  # type: ignore[attr-defined]
                         else "not known"
                     )
-                    if self._connection_only(device_id)  # type: ignore[attr-defined]
+                    if self._by_connection(device_id)
                     else None
                 ),
                 # The rule in use, as the window is.
                 "rhythm": self._rhythm_in_use(record) if record.get(DEV_DAILY_MAX) else rhythm,
                 # No freeze window for a device judged by its connection
-                # alone.
-                "window": None if self._connection_only(device_id) else self._freeze_window(record),  # type: ignore[attr-defined]
+                # (rule STACK-07).
+                "window": None if self._by_connection(device_id) else self._freeze_window(record),
                 # A Matter device of a type that reports only on use, never
                 # newly called frozen while available: the page says so in
                 # place of its window (rule STACK-06).
@@ -1963,6 +1976,9 @@ class DeviceViewMixin:
                 record, [self.signal_day_judgment(record, index) for index in range(len(p5))]
             ),
             "readings_a_day": round(middle) if middle is not None else None,
+            # The day its comparison started again and why, for the line
+            # on the chart and the sentence under it (rule SIG-21).
+            "restarted": self.signal_restart_view(record),
         }
 
     def device_outages(self, domain: str | None) -> list[dict[str, Any]]:
@@ -2300,7 +2316,12 @@ class TrendsViewMixin:
     """
 
     def _battery_cells(self) -> list[tuple[str, dict[str, Any], list[float]]]:
-        """Watched cells with a readable level and enough days to judge."""
+        """Watched cells with a readable level, from their first day.
+
+        Every cell with a level is counted, so the Bank, the type picker
+        and By Model agree with the headline and Other Cells; a cell with
+        under four weeks of days reads "learning" for its rate (rules
+        BAT-18, BAT-19)."""
         cells = []
         for device_id, record in self.watched_records():
             if device_id in self._muted_devices or self._battery_muted(device_id):
@@ -2312,8 +2333,6 @@ class TrendsViewMixin:
                 value for value in (record.get(DEV_BATTERY_DAILY) or [])
                 if isinstance(value, (int, float))
             ]
-            if len(series) < BATTERY_WEEK_DAYS:
-                continue
             cells.append((device_id, record, series))
         return cells
 
@@ -2490,6 +2509,11 @@ class TrendsViewMixin:
                 volts = view["volts"] if view else record.get(DEV_BATTERY_VOLTS_TODAY_HIGH)
                 item["volts"] = f"{volts:.1f}" if isinstance(volts, (int, float)) and not isinstance(volts, bool) else None
                 item["coin"] = bool(self.coin_cell(device_id)) if isinstance(device_id, str) else False  # type: ignore[attr-defined]
+                # What TIME LEFT says for a cell with no forecast: under
+                # four weeks heard it is learning, and a device that is
+                # unavailable has no reading to forecast from (rule BAT-13).
+                item["learning"] = battery_heard_days(record.get(DEV_BATTERY_DAILY) or []) < BATTERY_FIT_MIN_DAYS
+                item["unavailable"] = record.get(DEV_FROZEN_CATEGORY) == FREEZE_CATEGORY_UNAVAILABLE
                 out.append(item)
             return out
 
@@ -2581,8 +2605,11 @@ class TrendsViewMixin:
             if device_id in told:
                 continue
             level = item.get("level")
-            judged = isinstance(level, (int, float)) and level <= self.battery_ceiling_for(device_id)
-            item.update({"state": "holding" if judged else "not_judged", "left": None})
+            ceiling = self.battery_ceiling_for(device_id)
+            judged = isinstance(level, (int, float)) and level <= ceiling
+            # The level it is judged at or under, so a cell above it says
+            # "above 30%" rather than "not judged" (rule BAT-18).
+            item.update({"state": "holding" if judged else "not_judged", "left": None, "ceiling": ceiling})
             others.append(item)
         return problems, others
 
@@ -2625,8 +2652,11 @@ class TrendsViewMixin:
         for device_id, record in self.watched_records():
             if device_id in self._muted_devices or self._signal_muted(device_id):
                 continue
+            raw = record.get(DEV_SIGNAL_DAILY_P50) or []
+            # Only the days since its comparison started again, if it
+            # was: re-paired, or its network moved channel (rule SIG-21).
             daily = [
-                value for value in (record.get(DEV_SIGNAL_DAILY_P50) or [])
+                value for value in raw[signal_start(record, len(raw)):]
                 if isinstance(value, (int, float))
             ]
             if len(daily) < SIGNAL_TREND_MIN_DAYS:
@@ -2639,6 +2669,7 @@ class TrendsViewMixin:
                         "now": now_value,
                         "days": len(daily),
                         "from": (today + timedelta(days=SIGNAL_TREND_MIN_DAYS - len(daily))).isoformat(),
+                        "restarted": self.signal_restart_view(record),
                     })
                 continue
             older = daily[:-7] or daily[-7:]

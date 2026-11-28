@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: interventions.py, Version: 0.30.10 (2026-11-27)
+# File: interventions.py, Version: 0.30.13 (2026-11-28)
 
 """Interventions and upstreams: the broker, the bridges and the integrations
 above the devices, their outages and recoveries, a person's hand on a
@@ -45,12 +45,13 @@ from .stacks import (
 )
 from .transport_mqtt import MQTTBrokerReader
 from .normalise import COUNT_HIGHEST, MOMENT_HIGHEST, MOMENT_LOWEST
-from .records import restart_lognormal
+from .records import restart_lognormal, restart_signal
 
 from .const import (
     RETIRED_KIND_DROPPING_OUT,
     WITHDRAWN_REASON_REPLACED,
     LOGNORMAL_RESTART_REPAIR,
+    SIGNAL_FROM_REPAIR,
     FLAP_CHECK_WORDS,
     SYS_DETAIL,
     SYS_DEVICES,
@@ -485,6 +486,9 @@ class InterventionMixin:
         record = self.data[DATA_DEVICES].get(device_id)
         if record is not None and kind == ZHA_REPAIR:
             restart_lognormal(record, LOGNORMAL_RESTART_REPAIR)
+            # Its signal is compared afresh from today too: a re-paired
+            # device may have found another parent (rule SIG-21).
+            restart_signal(record, SIGNAL_FROM_REPAIR, dt_util.now().date().isoformat())
             self._mark_cold_dirty()
         now = dt_util.utcnow().timestamp()
         last = self._handled_at.get(device_id)
@@ -535,6 +539,7 @@ class InterventionMixin:
             if not isinstance(record, dict):
                 continue
             restart_lognormal(record, LOGNORMAL_RESTART_REPAIR)
+            restart_signal(record, SIGNAL_FROM_REPAIR, dt_util.now().date().isoformat())
             self._mark_cold_dirty()
             self._mark_changed()
             LOGGER.debug(

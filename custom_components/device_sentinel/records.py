@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: records.py, Version: 0.30.12 (2026-11-28)
+# File: records.py, Version: 0.30.13 (2026-11-28)
 
 """The device record shape, and the small helpers that go with it.
 
@@ -40,6 +40,8 @@ from .const import (
     DEV_BATTERY_EVIDENCE,
     DEV_BATTERY_FIRST_LOW,
     DEV_BATTERY_VOLTS_FALLING_SINCE,
+    DEV_SIGNAL_FROM,
+    DEV_SIGNAL_FROM_REASON,
     DEV_BATTERY_REPLACED_PENDING,
     DEV_BATTERY_DAY_LEVELS,
     DEV_BATTERY_DAY_COUNTS,
@@ -152,6 +154,17 @@ def forget_signal_history(record: dict[str, Any]) -> None:
     set_dates(record, FAMILY_SIGNAL_ALT, [])
 
 
+def restart_signal(record: dict[str, Any], reason: str, day: str) -> None:
+    """Start the device's signal comparison again from a day, and say why.
+
+    The history stays, for the chart; only what the device is compared
+    with counts from this day: its normal, normal low and bad-day line
+    (rule SIG-21). The day is local, as the daily histories' dates are.
+    """
+    record[DEV_SIGNAL_FROM] = day
+    record[DEV_SIGNAL_FROM_REASON] = reason
+
+
 def restart_lognormal(record: dict[str, Any], reason: str) -> None:
     """Start the device's Log-Normal Percentile count again, and say why.
 
@@ -220,6 +233,8 @@ def _new_device_record(now_iso: str, seed_ts: float | None) -> dict[str, Any]:
         DEV_BATTERY_REPLACED_AT: None,
         DEV_BATTERY_FIRST_LOW: None,
         DEV_BATTERY_VOLTS_FALLING_SINCE: None,
+        DEV_SIGNAL_FROM: None,
+        DEV_SIGNAL_FROM_REASON: None,
         DEV_BATTERY_EVIDENCE: [],
         DEV_BATTERY_REPLACED_PENDING: None,
         DEV_BATTERY_DAY_LEVELS: [],

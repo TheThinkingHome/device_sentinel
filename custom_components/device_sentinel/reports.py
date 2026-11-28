@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: reports.py, Version: 0.30.4 (2026-11-23)
+# File: reports.py, Version: 0.30.13 (2026-11-28)
 
 """The report writers, split out of the coordinator for legibility.
 
@@ -58,7 +58,7 @@ from .const import (
     REPORT_STALE_FILES,
     REPORT_TELEMETRY,
 )
-from .durations import compact_span, LONG_SPAN_SECONDS, long_span
+from .durations import compact_span
 
 
 from .report_battery import BatteryReportMixin
@@ -144,9 +144,7 @@ class ReportWritingMixin(
             return "-"
         value = float(seconds)
         cap = self.gap_cap()  # type: ignore[attr-defined]
-        # Words from two days up, as the Daily Brief (rule GEN-09).
-        if value >= LONG_SPAN_SECONDS and (cap is None or value < cap):
-            return long_span(value)
+        # The one style every length reads in (rule GEN-09).
         return compact_span(value, cap=cap)
 
     @staticmethod
@@ -154,10 +152,8 @@ class ReportWritingMixin(
         """Return a duration in the units a person thinks in."""
         if seconds is None:
             return "?"
-        seconds = max(0.0, seconds)
-        if seconds >= LONG_SPAN_SECONDS:
-            return long_span(seconds)
-        return compact_span(seconds)
+        # The one style every length reads in (rule GEN-09).
+        return compact_span(max(0.0, seconds))
 
 
     def _device_area(self, device_id: str) -> str:

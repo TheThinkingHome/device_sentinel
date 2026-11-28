@@ -112,7 +112,7 @@
         },
         "data_description": {
           "low_threshold_alkaline": "AA, AAA and other alkaline cells are flagged low at or below this level.",
-          "low_threshold_lithium": "Coin cells, lithium AA and AAA, other batteries, and any battery whose type is not set are flagged low at or below this level. A coin cell that reports its voltage under 2.9 V is listed as voltage falling, near its end whatever its percentage says.",
+          "low_threshold_lithium": "3 V lithium cells, lithium AA and AAA, other batteries, and any battery whose type is not set are flagged low at or below this level. A 3 V lithium cell that reports its voltage under 2.9 V is listed as voltage falling, near its end whatever its percentage says.",
           "low_threshold_rechargeable": "Built-in rechargeable packs and NiMH cells are flagged low at or below this level.",
           "battery_days_till_empty": "An accelerating battery is warned about this many days before it reaches your low threshold. Only a battery at or under three times the threshold is judged, and its date comes from its own history as a range: a battery whose decay is accelerating is warned about when the near end of the range is inside these days, and one whose charge is falling at a steady pace is listed under Batteries to Watch in the Daily Brief and under Other Cells on Battery Trends. A battery holding its charge is never warned about, and a cell already below your threshold is not flagged twice."
         },

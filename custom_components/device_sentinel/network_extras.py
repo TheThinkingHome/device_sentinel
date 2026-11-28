@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: network_extras.py, Version: 0.30.9 (2026-11-27)
+# File: network_extras.py, Version: 0.30.13 (2026-11-28)
 
 """More on each network's page (rules DASH-17, DASH-18).
 
@@ -128,17 +128,21 @@ def _date(moment: Any) -> str:
 
 
 def _span(seconds: float | None) -> str | None:
-    """A length as a person reads it: 4 minutes, 3.4 hours."""
+    """A length as a person reads it: 4 minutes, 3 hours, 2 days."""
     if seconds is None:
         return None
     if seconds < 90:
         whole = max(1, round(seconds))
         return f"{whole} second{'' if whole == 1 else 's'}"
-    if seconds < 5400:
-        return f"{round(seconds / 60)} minutes"
-    if seconds < 172800:
-        return f"{seconds / 3600:.1f} hours".replace(".0 ", " ")
-    return f"{seconds / 86400:.1f} days".replace(".0 ", " ")
+    # Whole units, as every length on the dashboard reads (rule GEN-09).
+    minutes = round(seconds / 60)
+    if minutes < 60:
+        return f"{minutes} minute{'' if minutes == 1 else 's'}"
+    hours = round(seconds / 3600)
+    if hours < 24:
+        return f"{hours} hour{'' if hours == 1 else 's'}"
+    days = round(seconds / 86400)
+    return f"{days} day{'' if days == 1 else 's'}"
 
 
 def _iso(moment: float | None) -> str | None:

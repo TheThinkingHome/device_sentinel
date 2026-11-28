@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: report_maintainer.py, Version: 0.30.4 (2026-11-23)
+# File: report_maintainer.py, Version: 0.30.13 (2026-11-28)
 
 """The Markdown files written for whoever maintains the system:
 device telemetry, silence episodes, classification, and the stack
@@ -25,6 +25,7 @@ import math
 import os
 from typing import Any
 
+from homeassistant.helpers import device_registry as dr
 from homeassistant.util import dt as dt_util
 
 from .battery_level import level_text
@@ -98,7 +99,7 @@ from .const import (
     TRIM_TOP_K,
     WIKI_LINK_REPORTS,
 )
-from .durations import compact_span, LONG_SPAN_SECONDS, long_span
+from .durations import compact_span
 
 
 class MaintainerReportMixin:
@@ -115,13 +116,9 @@ class MaintainerReportMixin:
 
     @staticmethod
     def _episode_duration(seconds: float | None) -> str:
-        """Return a duration: the compact form below two days, words
-        beyond."""
+        """Return a duration in the one style (rule GEN-09)."""
         if seconds is None:
             return ""
-        seconds = max(0.0, seconds)
-        if seconds >= LONG_SPAN_SECONDS:
-            return long_span(seconds)
         return compact_span(seconds)
 
     def _episode_stamp(self, epoch: float | None) -> str:
@@ -485,9 +482,7 @@ class MaintainerReportMixin:
         def _elapsed(seconds: float | None) -> str:
             if seconds is None:
                 return "?"
-            # Words from two days up, as the Daily Brief (rule GEN-09).
-            if seconds >= LONG_SPAN_SECONDS:
-                return long_span(seconds)
+            # The one style, as on the dashboard (rule GEN-09).
             return compact_span(seconds)
 
         def _age_from_epoch(since: float | None) -> str:
@@ -857,7 +852,16 @@ class MaintainerReportMixin:
         if not level:
             return ""
         if level == "integration":
-            return f"Global (integration: {self._integration_title(self._watched.get(device_id))})"  # type: ignore[attr-defined]
+            # A set-aside device has no watched integration; its page
+            # names the integration the registry files it under
+            # (rule MUTE-10).
+            domain = self._watched.get(device_id) or (  # type: ignore[attr-defined]
+                self._set_aside.get(device_id) or (None, None, None)  # type: ignore[attr-defined]
+            )[1]
+            if not domain:
+                device = dr.async_get(self.hass).async_get(device_id)  # type: ignore[attr-defined]
+                domain = self._primary_domain(device) if device is not None else ""  # type: ignore[attr-defined]
+            return f"Global (integration: {self._integration_title(domain)})" if domain else "Global (integration)"  # type: ignore[attr-defined]
         if level == "label":
             source = self._mute_source(
                 device_id, [], self.entry.options.get(CONF_MUTED_LABELS, []), []

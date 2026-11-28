@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: custom_components/device_sentinel/device_recommendations.py, Version: 0.30.7 (2026-11-26)
+# File: custom_components/device_sentinel/device_recommendations.py, Version: 0.30.13 (2026-11-28)
 
 """Recommendations about single devices, for the Recommendations tab.
 
@@ -38,6 +38,7 @@ from __future__ import annotations
 from typing import Any
 
 from homeassistant.helpers import device_registry as dr
+from homeassistant.util import dt as dt_util
 
 from . import clock
 from .const import (
@@ -47,6 +48,9 @@ from .const import (
     LIBRARY_COPIES,
     RECOMMENDATION_LIBRARY,
     SLOW_REPORTER_SECONDS,
+    DEV_FIRST_OBSERVED,
+    DEV_WATCHED_FROM,
+    FREEZE_CATEGORY_NEVER_REPORTED,
 )
 from .device_fields import area_name_of
 from .naming import devices_sharing_a_name
@@ -58,6 +62,9 @@ KIND_NAMES = "names"
 KIND_TYPE = "type"
 KIND_MIXED_TYPES = "mixed_types"
 KIND_SLOW = "slow"
+# A device that has never reported for two weeks or more (rule REC-15).
+KIND_NEVER_REPORTED = "never_reported"
+NEVER_REPORTED_CARD_DAYS = 14
 KIND_BATTERY_OFF = "battery_off"
 KIND_SIGNAL_OFF = "signal_off"
 KIND_NODE_STATUS_OFF = "node_status_off"
@@ -112,7 +119,7 @@ SEVERITY_ORDER: tuple[str, ...] = (
     f"card:{KIND_RESTART_CACHED}", f"card:{KIND_RESTART_LIVE}",
     f"card:{KIND_SHARED_ADDRESS}", f"card:{KIND_BATTERY_CONFIRM}", f"card:{KIND_OTHER_POWER}", "line:links",
     f"card:{KIND_FIRMWARE}", "network",
-    f"card:{KIND_SLOW}", "line:offer:", "line:router:", f"card:{KIND_NAMES}", f"card:{KIND_AREA}",
+    f"card:{KIND_NEVER_REPORTED}", f"card:{KIND_SLOW}", "line:offer:", "line:router:", f"card:{KIND_NAMES}", f"card:{KIND_AREA}",
     f"card:{KIND_SIGNAL_OFF}", f"card:{KIND_VOLTAGE_OFF}",
     f"card:{KIND_POWER}", f"card:{KIND_TYPE}", f"card:{KIND_MIXED_TYPES}",
 )
@@ -143,7 +150,7 @@ NETWORK_RANK = SEVERITY_ORDER.index("network")
 # changes how the device works (rule REC-09).
 SIMPLE_CARDS = frozenset({
     KIND_OTHER_POWER,
-    KIND_LAST_SEEN, KIND_BATTERY_OFF, KIND_NODE_STATUS_OFF, KIND_NAMES, KIND_SLOW,
+    KIND_LAST_SEEN, KIND_BATTERY_OFF, KIND_NODE_STATUS_OFF, KIND_NAMES, KIND_SLOW, KIND_NEVER_REPORTED,
     KIND_BATTERY_CONFIRM, KIND_SIGNAL_OFF, KIND_VOLTAGE_OFF, KIND_SHARED_ADDRESS,
     KIND_RESTART_LIVE, KIND_RESTART_CACHED, KIND_FIRMWARE, KIND_HUB_LINK_OFF,
 })
@@ -454,6 +461,39 @@ class DeviceRecommendationsMixin:
         # ESPHome device or an available Matter button, light, plug or
         # switch, are left off (rule REC-06). Not in the emailed brief,
         # because a slow device is not a fault (rule REC-10).
+        # A device listed as never reported for two weeks or more: it may
+        # be paired but dead, or something that will never speak, such
+        # as a remote nobody uses. It stays on the Problem List; the card
+        # asks a person to check it or exclude it (rule REC-15).
+        records = self.data.get(DATA_DEVICES) or {}  # type: ignore[attr-defined]
+        since_days = dt_util.utcnow().timestamp() - NEVER_REPORTED_CARD_DAYS * 86400
+        silent = []
+        for device_id in watched:
+            record = records.get(device_id) or {}
+            if record.get(DEV_FROZEN_CATEGORY) != FREEZE_CATEGORY_NEVER_REPORTED:
+                continue
+            # Watched again later counts from then (rule WATCH-08).
+            first = record.get(DEV_WATCHED_FROM) or record.get(DEV_FIRST_OBSERVED)
+            first_ts: float | None = None
+            if isinstance(first, (int, float)) and not isinstance(first, bool):
+                first_ts = float(first)
+            elif isinstance(first, str):
+                parsed = dt_util.parse_datetime(first)
+                first_ts = parsed.timestamp() if parsed is not None else None
+            if first_ts is not None and first_ts <= since_days:
+                silent.append(device_id)
+        if silent:
+            cards.append({
+                "kind": KIND_NEVER_REPORTED,
+                "title": "Devices That Have Never Reported",
+                "body": (
+                    f"These devices have not sent a single report in {NEVER_REPORTED_CARD_DAYS} days or more. "
+                    "Check each one: it may need a new battery or pairing again. A device that "
+                    "will never report, such as a remote nobody uses, can be excluded here. It "
+                    "stays on the Problem List until it reports or is excluded."
+                ),
+                "devices": rows(silent),
+            })
         slow = [d for d in watched if self._slow_reporter(d)]  # type: ignore[attr-defined]
         if slow:
             cards.append({

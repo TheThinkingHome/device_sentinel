@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: dashboard_api.py, Version: 0.30.7 (2026-11-26)
+# File: dashboard_api.py, Version: 0.30.13 (2026-11-28)
 
 """The WebSocket commands behind the dashboard, admins only.
 
@@ -1054,8 +1054,9 @@ async def ws_device_confirm_back(
         vol.Required("type"): "device_sentinel/device_exclude",
         vol.Required("device_id"): str,
         vol.Required("on"): bool,
-        # Where it was pressed, for the brief's row (rule BRIEF-07).
-        vol.Optional("source", default="device_page"): vol.In(["device_page", "devices_tab"]),
+        # Where it was pressed, for the brief's row (rule BRIEF-07): the
+        # Never Reported card offers it too (rule REC-15).
+        vol.Optional("source", default="device_page"): vol.In(["device_page", "devices_tab", "recommendations"]),
     }
 )
 @callback

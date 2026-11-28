@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: networks.py, Version: 0.30.9 (2026-11-27)
+# File: networks.py, Version: 0.30.13 (2026-11-28)
 
 """The Networks tab and each network's page (rule DASH-17).
 
@@ -367,7 +367,9 @@ class NetworksMixin:
                 ready = value.strip().lower() == "ready"
                 return {
                     "state": "ok" if ready else "down",
-                    "words": f"Controller {value.strip().capitalize()}",
+                    # Ready reads "Running", as every other network that is
+                    # up does; any other status is named (rule STACK-15).
+                    "words": "Running" if ready else f"Controller {value.strip().capitalize()}",
                     # A first reading's moment is when it was read, not
                     # when it began, so no "since" is given for it.
                     "since": None if first else _iso(since),
@@ -631,7 +633,9 @@ class NetworksMixin:
                 rows.append(self._hardware_row("Firmware", device_field(device, "sw_version")))
             status = self._controller_status()
             if status is not None and self._entries_state(STACK_ZWAVE) == "loaded":
-                rows.append(self._hardware_row("Controller status", status[0].strip().capitalize()))
+                # Ready reads "Running", as on the Networks list (rule STACK-07).
+                word = status[0].strip().capitalize()
+                rows.append(self._hardware_row("Controller status", "Running" if word == "Ready" else word))
         elif key.startswith(HUB_PREFIX):
             hub = key[len(HUB_PREFIX):]
             device = dr.async_get(self.hass).async_get(hub)  # type: ignore[attr-defined]

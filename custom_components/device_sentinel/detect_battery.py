@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: detect_battery.py, Version: 0.30.12 (2026-11-28)
+# File: detect_battery.py, Version: 0.30.13 (2026-11-28)
 
 """Battery: the level threshold and what is tracked.
 
@@ -72,6 +72,8 @@ from .const import (
     BATTERY_COARSE_CONFIRM,
     BATTERY_COARSE_STEP,
     BATTERY_STEPS_COARSE,
+    BATTERY_STEPS_NEVER,
+    BATTERY_STEPS_NEVER_DAYS,
     BATTERY_STEPS_SMOOTH,
     BATTERY_STEPS_UNKNOWN,
     DEV_BATTERY_REPLACED_PENDING,
@@ -246,6 +248,8 @@ def _battery_steps_of(series: tuple[float, ...], stored: int) -> str:
     drops = max(stored, big_drops)
     if drops >= BATTERY_COARSE_CONFIRM:
         return BATTERY_STEPS_COARSE
+    if drops == 0 and len(series) >= BATTERY_STEPS_NEVER_DAYS and len(set(series)) == 1:
+        return BATTERY_STEPS_NEVER
     return BATTERY_STEPS_UNKNOWN
 
 def _level(value: Any) -> bool:
@@ -798,7 +802,7 @@ class BatteryMixin:
 
     @staticmethod
     def battery_steps(record: dict[str, Any]) -> str:
-        """Return how a cell reports: smooth, not enough data, or coarse.
+        """Return how a cell reports: smooth, coarse, never changed, or not enough data.
 
         Some cells report in 10-point steps, and a trend reads a
         single step as a steep fall. A cell is coarse after two falls of

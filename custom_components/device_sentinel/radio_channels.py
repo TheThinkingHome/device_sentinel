@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: radio_channels.py, Version: 0.30.9 (2026-11-27)
+# File: radio_channels.py, Version: 0.30.13 (2026-11-28)
 
 """Which radio channel each network and device uses (rules SIG-19, SIG-20).
 
@@ -34,7 +34,10 @@ from typing import Any
 from homeassistant.util import dt as dt_util
 
 from .const import (
+    DATA_DEVICES,
+    DATA_ZIGBEE_CHANNELS,
     LOGGER,
+    SIGNAL_FROM_CHANNEL,
     STACK_DISPLAY_NAMES,
     STACK_MATTER,
     STACK_Z2M,
@@ -42,6 +45,7 @@ from .const import (
     WIFI_KEY,
 )
 from .network_extras import network_ack_ticked
+from .records import restart_signal
 from .study_stacks import _matter_attributes, _plain, _read, live_entries, node_devices
 from .wifi import SUPERVISOR, pick_adapter, read_interfaces, scan_networks
 
@@ -285,6 +289,48 @@ class RadioChannelsMixin:
         if channel is not None:
             found.append({"key": STACK_ZHA, "name": STACK_DISPLAY_NAMES[STACK_ZHA], "channel": channel})
         return found
+
+    def note_zigbee_channels(self) -> int:
+        """Keep each Zigbee network's channel, and when one has moved,
+        start the signal comparison of every watched device on it again
+        from today (rule SIG-21). A device on a new channel hears its
+        routers differently, so the days before say nothing of its link
+        now. A network first seen, or read with no channel, starts
+        nothing. Returns how many devices were started again."""
+        known = self.data.setdefault(DATA_ZIGBEE_CHANNELS, {})  # type: ignore[attr-defined]
+        moved: dict[str, tuple[int, int]] = {}
+        for net in self.zigbee_networks():
+            key, channel = net["key"], net["channel"]
+            before = known.get(key)
+            if before == channel:
+                continue
+            known[key] = channel
+            self._mark_cold_dirty()  # type: ignore[attr-defined]
+            if isinstance(before, int) and not isinstance(before, bool):
+                moved[key] = (before, channel)
+        if not moved:
+            return 0
+        today = dt_util.now().date().isoformat()
+        records = self.data.get(DATA_DEVICES) or {}  # type: ignore[attr-defined]
+        started = 0
+        for device_id in list(self._watched):  # type: ignore[attr-defined]
+            stack = getattr(self, "_radio_stack", {}).get(device_id)
+            if stack not in ZIGBEE_STACKS:
+                continue
+            stack = self._stack_for_device(device_id) or stack  # type: ignore[attr-defined]
+            record = records.get(device_id)
+            if stack not in moved or not isinstance(record, dict):
+                continue
+            before, after = moved[stack]
+            restart_signal(record, f"{SIGNAL_FROM_CHANNEL}:{before}:{after}", today)
+            started += 1
+        for key, (before, after) in moved.items():
+            LOGGER.info(
+                "%s moved from channel %s to %s; its devices' signal is compared afresh from today",
+                self.network_name(key), before, after,  # type: ignore[attr-defined]
+            )
+        self._mark_changed()  # type: ignore[attr-defined]
+        return started
 
     def _matter_radios(self) -> dict[str, dict[str, Any]]:
         """Each Matter device's Thread channel, or Wi-Fi channel and

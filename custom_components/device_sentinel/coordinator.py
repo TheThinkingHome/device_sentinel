@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: coordinator.py, Version: 0.30.12 (2026-11-28)
+# File: coordinator.py, Version: 0.30.13 (2026-11-28)
 
 """Coordinator for the Device Sentinel integration.
 
@@ -2108,6 +2108,12 @@ class DeviceSentinelCoordinator(
         # exclusion list keeps the default it had: read here, before
         # the stamp moves on (rule MUTE-02).
         came_from = loaded.get(DATA_LAST_VERSION)
+        # A house upgraded from a release that kept no start for the signal
+        # comparison: a device already re-paired has its signal compared
+        # from that day, as a re-pair does
+        # (rule SIG-21).
+        if isinstance(came_from, str) and _store_version_tuple(came_from) < (0, 30, 13):
+            self.signal_from_past_repairs()
         # A house upgraded from a release with one battery threshold has its batteries judged by
         # type now: told once in the next Daily Brief (rule BRIEF-17).
         self._battery_types_notice = (
@@ -6438,6 +6444,12 @@ class DeviceSentinelCoordinator(
             await self.async_sweep_air()
         except Exception as err:  # noqa: BLE001
             LOGGER.debug("device_sentinel: radio channels not read: %s", err)
+        # A Zigbee network that moved channel starts its devices' signal
+        # comparison again (rule SIG-21). Never breaks the minute.
+        try:
+            self.note_zigbee_channels()
+        except Exception as err:  # noqa: BLE001
+            LOGGER.debug("device_sentinel: Zigbee channels not noted: %s", err)
         self._sweep_storms(dt_util.utcnow().timestamp())
         self.probe_tick(dt_util.utcnow().timestamp())
         # The Thread map, every ten minutes in the background (rule STACK-18).

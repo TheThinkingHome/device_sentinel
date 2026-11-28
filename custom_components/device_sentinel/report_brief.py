@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: report_brief.py, Version: 0.30.12 (2026-11-28)
+# File: report_brief.py, Version: 0.30.13 (2026-11-28)
 
 """The daily brief: the one report written for a person.
 
@@ -222,13 +222,11 @@ REPEAT_PARAGRAPH = (
 # The words under the recommendations. One constant, because the
 # brief and the dashboard's tab both print it.
 RECOMMENDATIONS_CLOSING = (
-    "These are suggestions based on observations that the integration "
-    "has made. Device Sentinel is meant to monitor physical devices. Not "
-    "all integrations own physical devices and therefore should not be "
-    "monitored. When a setting that the integration depends on is not "
-    "properly configured, Device Sentinel will notify you here. Making "
-    "these changes will make the integration more efficient, and record "
-    "and interpret data that is meaningful."
+    "These suggestions come from what Device Sentinel has seen in your "
+    "house. It watches physical devices, so it points out integrations "
+    "that have none to watch. It also tells you here when a setting it "
+    "depends on is missing. Each one you act on means fewer false alarms "
+    "and readings that mean something."
 )
 
 class BriefMixin:

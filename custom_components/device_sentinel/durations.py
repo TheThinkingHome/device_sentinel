@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: durations.py, Version: 0.27.10 (2026-10-27)
+# File: durations.py, Version: 0.30.13 (2026-11-28)
 
 """A duration in the words a person reads, and in a table cell.
 
@@ -25,7 +25,7 @@ at; a sentence keeps the words above.
 
 from __future__ import annotations
 
-from math import isfinite
+from math import floor, isfinite
 
 DAY = 86400.0
 WEEK = 7 * DAY
@@ -63,15 +63,23 @@ def long_span(seconds: float) -> str:
     return _halves(seconds / DAY, "day")
 
 
-def compact_span(seconds: float, cap: float | None = None) -> str:
-    """A duration for a table cell: 45s, 74m, 4.1h, 2.3d, 3.5w.
+def _nearest(value: float) -> int:
+    """The nearest whole number, a half rounding up, as the dashboard's
+    Math.round does, so a report and the dashboard never differ by one
+    (2.5h reads 3h in both).
+    """
+    return int(floor(value + 0.5))
 
-    The one compact format, so the same length never reads "1062s",
-    "18m" and "0.3h" in different places (rule GEN-09). Seconds mean
-    nothing to a person past ninety of them, minutes past ninety, hours
-    past two days, and days past two weeks. Below ninety a length reads
-    in seconds, so a device's short daily gaps do not all read "<1m".
-    One decimal where the unit is coarse.
+
+def compact_span(seconds: float, cap: float | None = None) -> str:
+    """A duration for a table cell or a short phrase: 45s, 45m, 17h,
+    1 day 17h, 2 weeks, 9 and a half weeks.
+
+    The one style, the dashboard's too, so the same length never reads
+    "1062s", "18m" and "0.3h" in different places, and no length carries
+    a decimal (rule GEN-09): seconds under ninety, minutes under an hour,
+    whole hours under a day, days and hours under a week, then weeks in
+    halves.
 
     A gap held at the retention reads "more than" it when the cap is
     given (rule FRZ-13). A value that is not a real number reads as
@@ -83,12 +91,16 @@ def compact_span(seconds: float, cap: float | None = None) -> str:
     if cap is not None and seconds >= cap:
         return f"more than {cap / DAY:.0f} days"
     if seconds < 90:
-        return f"{seconds:.0f}s"
-    if seconds < 90 * 60:
-        return f"{seconds / 60:.0f}m"
-    if seconds < 2 * DAY:
-        return f"{seconds / 3600:.1f}h"
-    if seconds < 2 * WEEK:
-        return f"{seconds / DAY:.1f}d"
-    return f"{seconds / WEEK:.1f}w"
-
+        return f"{_nearest(seconds)}s"
+    minutes = _nearest(seconds / 60)
+    if minutes < 60:
+        return f"{minutes}m"
+    hours = _nearest(seconds / 3600)
+    if hours < 24:
+        return f"{hours}h"
+    if hours < 168:
+        days, rest = divmod(hours, 24)
+        return f"{days} {'day' if days == 1 else 'days'}" + (f" {rest}h" if rest else "")
+    # From 167.5 hours a length rounds to a week; it never reads "half
+    # a week" (rule GEN-09).
+    return _halves(max(seconds / WEEK, 1.0), "week")
