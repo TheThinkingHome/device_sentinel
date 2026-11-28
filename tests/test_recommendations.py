@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_recommendations.py, Version: 0.30.7 (2026-11-26)
+# File: tests/test_recommendations.py, Version: 0.30.13 (2026-11-28)
 
 """The brief's Recommendations section and the device cards (rules
 REC-02, REC-04, REC-10).
@@ -180,7 +180,7 @@ async def test_every_line_shows(hass: HomeAssistant):
     lines = coord._recommendations_section()
     body = [
         line for line in lines
-        if line and not line.startswith("## ") and not line.startswith("These are suggestions")
+        if line and not line.startswith("## ") and not line.startswith("These suggestions come from")
     ]
     assert len(body) == 7
     assert not any(line.startswith("And ") for line in body)

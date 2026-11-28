@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_battery_steps.py, Version: 0.30.0 (2026-11-21)
+# File: tests/test_battery_steps.py, Version: 0.30.13 (2026-11-28)
 
 """A battery that reports in coarse steps is not forecast (rule BAT-09).
 
@@ -82,7 +82,12 @@ async def test_a_sag_among_small_changes_stays_smooth(hass: HomeAssistant):
 
 
 async def test_a_cell_that_never_changed_is_not_coarse(hass: HomeAssistant):
+    """Two weeks or more at one level, such as a 3 V lithium cell held at
+    100%, reads "Never changed" rather than "Not enough data" (rule
+    BAT-09); under two weeks it is still not enough."""
     coord, _device, record = await _cell(hass, [100.0] * 20)
+    assert coord.battery_steps(record) == "never_changed"
+    record[DEV_BATTERY_DAILY] = [100.0] * 13
     assert coord.battery_steps(record) == "not_enough"
 
 

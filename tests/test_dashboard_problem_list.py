@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_dashboard_problem_list.py, Version: 0.27.10 (2026-10-27)
+# File: tests/test_dashboard_problem_list.py, Version: 0.30.13 (2026-11-28)
 
 """The Problem List and Recommendations tabs (rules LIST-03, GEN-07).
 
@@ -110,7 +110,7 @@ async def test_recommendations_are_the_briefs_own(hass: HomeAssistant, hass_ws_c
     # (rules REC-07, REC-09); the words are the brief's own.
     assert [line["text"] for line in lines] == coord._recommendation_items()
     assert any("(wlan0)" in line["text"] for line in lines)
-    assert reply["result"]["closing"].startswith("These are suggestions")
+    assert reply["result"]["closing"].startswith("These suggestions come from what Device Sentinel has seen")
 
 
 async def test_the_new_commands_are_admin_only(hass: HomeAssistant, hass_ws_client, hass_read_only_access_token):

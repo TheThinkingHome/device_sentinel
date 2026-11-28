@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_judged_by.py, Version: 0.27.10 (2026-10-27)
+# File: tests/test_judged_by.py, Version: 0.30.13 (2026-11-28)
 
 """How a device never judged for freezing is judged (rules FRZ-07, STACK-10).
 
@@ -102,3 +102,41 @@ async def test_a_device_its_hub_judges_is_never_called_never_reported(hass: Home
     record = h.coord.data[DATA_DEVICES].setdefault(h.pico.id, {})
     record[DEV_LAST_ACTIVITY] = None
     assert h.coord._page_status(h.pico.id, record) != "never_reported"
+
+
+async def test_a_voice_assistant_that_does_not_sleep_is_judged_by_its_connection(
+    hass: HomeAssistant, freezer,
+):
+    """An ESPHome device with entities of its own, such as a voice
+    assistant, that does not deep-sleep is never newly called frozen while
+    connected, so its page and row say so rather than show a window
+    (rule STACK-07). Seen on three voice assistants showing 23h to 34h
+    windows beside a Bluetooth proxy judged by its connection."""
+    from .test_esphome_connection import _esp_device
+
+    freezer.move_to(ESP_PIN)
+    source = _source(hass, _Runtime(False))
+    device, _eids = _esp_device(hass, source, "va1", ["sensor", "media_player"])
+    coord = await setup_coordinator(hass)
+    arm(coord, device.id)
+    await hass.async_block_till_done()
+    await past_grace(hass, freezer)
+    assert not coord._connection_only(device.id)
+    status = coord.dashboard_device(device.id)["status"]
+    assert status["judged_by"] == {"how": "connection"}
+    assert status["window"] is None
+    row = _row(coord, device.id)
+    assert row["judged_by"] == {"how": "connection"} and row["window"] is None
+
+
+async def test_a_sleeping_esphome_device_keeps_its_window(hass: HomeAssistant, freezer):
+    """A deep-sleep device shows available while it sleeps, so it keeps
+    the freeze rule, and its window shows (rule STACK-07)."""
+    from .test_esphome_connection import _esp_device
+
+    freezer.move_to(ESP_PIN)
+    source = _source(hass, _Runtime(True))
+    device, _eids = _esp_device(hass, source, "va2", ["sensor"])
+    coord = await setup_coordinator(hass)
+    arm(coord, device.id)
+    assert coord.dashboard_device(device.id)["status"]["judged_by"] is None

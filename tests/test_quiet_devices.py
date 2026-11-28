@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_quiet_devices.py, Version: 0.27.10 (2026-10-27)
+# File: tests/test_quiet_devices.py, Version: 0.30.13 (2026-11-28)
 
 """What the surfaces say about a device that is not speaking
 (rules FRZ-08, WATCH-12).
@@ -118,7 +118,7 @@ async def test_each_problem_carries_its_own_age(hass: HomeAssistant):
         "kinds": {"frozen": now - 3600 * 17, "low_battery": now - 86400 * 62},
     }]
     text = coord._problems_by_device()[device.id]["problem"]
-    assert text.startswith("frozen 17.0h")
+    assert text.startswith("frozen 17h")
     assert "battery 0% 8 and a half weeks" in text
     assert coord._standing_now()[0]["problem"] == text
 
@@ -142,8 +142,8 @@ async def test_a_truncated_silence_still_running_says_so(hass: HomeAssistant):
     ).read()
     assert "1 still silent" in text
     # The whole silence, and what the lag counts from.
-    assert "| 18.0h | intervention (reboot) |" in text
-    assert "| not yet, 9.0h since the reboot |" in text
+    assert "| 18h | intervention (reboot) |" in text
+    assert "| not yet, 9h since the reboot |" in text
 
     page = coord.dashboard_device(device.id)
     assert page["silences"][0]["still_silent"] is True

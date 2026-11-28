@@ -2,7 +2,7 @@
 (rule WATCH-03).
 
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
-# File: test_set_aside.py, Version: 0.28.12 (2026-11-11)
+# File: test_set_aside.py, Version: 0.30.13 (2026-11-28)
 # Copyright (C) 2026 James Lander
 # SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -49,6 +49,7 @@ from custom_components.device_sentinel.const import (
     SET_ASIDE_SERVICE,
     STORAGE_KEY,
 )
+from custom_components.device_sentinel.records import _new_device_record
 from tests.helpers import record_events
 
 from .helpers import register_device, registry_settled, setup_coordinator
@@ -576,3 +577,35 @@ async def test_diagnostics_names_a_set_aside_devices_integration(hass: HomeAssis
     row = diagnostics["devices"][device.id]
     assert row["integration"] == "spook"
     assert domain != "spook", "the watched map did not answer"
+
+
+async def test_a_set_aside_device_under_a_muted_integration_has_a_page(
+    hass: HomeAssistant,
+):
+    """A device set aside for having no entities, under an integration
+    that is muted, opens its page. It has no watched integration, so
+    its mute names the integration the registry files it under rather
+    than failing the page (rule MUTE-10). Seen on a Bluetooth proxy's
+    second listing, whose page read only "Unknown error"."""
+    source = MockConfigEntry(domain="bluetooth", title="Bluetooth")
+    source.add_to_hass(hass)
+    source.mock_state(hass, ConfigEntryState.LOADED)
+    device = dr.async_get(hass).async_get_or_create(
+        config_entry_id=source.entry_id,
+        identifiers={("bluetooth", "proxy")},
+        name="Bluetooth Proxy",
+    )
+    coord = await setup_coordinator(hass, {"muted_integrations": ["bluetooth"]})
+    coord._grace_until = 0.0
+    coord._rebuild_registry_view()
+
+    assert device.id not in coord._watched
+    assert coord._muted_devices.get(device.id) == "integration"
+    # A set-aside device keeps what it learned while watched, its record
+    # among it (rule WATCH-03).
+    coord.data[DATA_DEVICES][device.id] = _new_device_record(dt_util.utcnow().isoformat(), None)
+    page = coord.dashboard_device(device.id)
+    assert page is not None
+    # Named as Home Assistant shows the integration; the test harness
+    # has no Bluetooth integration loaded, so its domain stands in.
+    assert coord.mute_text(device.id).lower() == "global (integration: bluetooth)"

@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_problem_sensors_and_polling.py, Version: 0.28.3 (2026-11-04)
+# File: tests/test_problem_sensors_and_polling.py, Version: 0.30.13 (2026-11-28)
 
 """Problem sensors and polled integrations under Extended Diagnostics,
 recorded and never judged (rule STACK-14).
@@ -141,7 +141,7 @@ async def test_a_stop_of_a_lockstep_integration_is_written_and_its_return(hass: 
     coord.probe_tick(NOW + 6 * 3600 + 30)
     back = probe_lines(coord, "polling")[-1]
     assert (back[PROBE_WAS], back[PROBE_NOW]) == ("stopped", "updating")
-    assert back[PROBE_DETAIL].startswith("stopped 6.0h")
+    assert back[PROBE_DETAIL].startswith("stopped 6h")
     ended = coord.watch_diagnostics(NOW + 6 * 3600 + 30)["stops_ended"]
     assert [(stop["integration"], stop["seconds"], stop["devices"]) for stop in ended] == [
         ("alarmdotcom", 6 * 3600, 4),

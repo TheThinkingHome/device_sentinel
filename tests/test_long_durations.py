@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_long_durations.py, Version: 0.27.10 (2026-10-27)
+# File: tests/test_long_durations.py, Version: 0.30.13 (2026-11-28)
 
 """Figures a person can read: long spans, a running silence, a scale
 (rules GEN-09, FRZ-13).
@@ -67,7 +67,7 @@ def test_a_long_span_reads_in_days_then_weeks(hours: float, said: str):
 def test_the_panel_says_the_same_words():
     """The dashboard and the reports word a duration the same way."""
     text = PANEL.read_text(encoding="utf-8")
-    assert "halves(seconds / (7 * 86400), \"week\")" in text
+    assert "halves(Math.max(s / (7 * 86400), 1), \"week\")" in text
     assert "a ${noun} and a half" in text
     assert "and a half ${noun}s" in text
 
@@ -76,9 +76,9 @@ async def test_a_report_reads_a_long_duration_in_words(hass: HomeAssistant):
     device, _entities = register_device(hass, "d1", name="Watering Kit")
     coord = await setup_coordinator(hass)
     assert coord._human_span(62 * DAY) == "8 and a half weeks"
-    assert coord._human_span(17.4 * HOUR) == "17.4h"
+    assert coord._human_span(17.4 * HOUR) == "17h"
     assert coord._episode_duration(43 * DAY) == "6 weeks"
-    assert coord._episode_duration(9 * HOUR) == "9.0h"
+    assert coord._episode_duration(9 * HOUR) == "9h"
 
 
 async def test_a_running_silence_shows_the_whole_silence(hass: HomeAssistant):
@@ -98,8 +98,8 @@ async def test_a_running_silence_shows_the_whole_silence(hass: HomeAssistant):
         hass.config.path("device_sentinel", "silence_episodes.md")
     ).read_text(encoding="utf-8")
     row = [line for line in text.splitlines() if "Watering Kit" in line][0]
-    assert "| 19.3h |" in row, row
-    assert "not yet, 11.1h since the reboot" in row, row
+    assert "| 19h |" in row, row
+    assert "not yet, 11h since the reboot" in row, row
     assert "8.17h" not in row, "the truncated lower bound is gone"
 
     page = coord.dashboard_device(device.id)
@@ -124,7 +124,7 @@ async def test_a_resumed_silence_keeps_its_own_length(hass: HomeAssistant):
         ).read_text(encoding="utf-8").splitlines()
         if "Door Entryway" in line
     ][0]
-    assert "| 2.0h |" in row, row
+    assert "| 2h |" in row, row
     assert "still silent" not in row
 
 
@@ -178,25 +178,28 @@ def test_the_compact_format_at_every_boundary():
     assert compact_span(89) == "89s"
     assert compact_span(90) == "2m"
     assert compact_span(1062) == "18m"
-    assert compact_span(90 * 60) == "1.5h"
-    assert compact_span(2 * 86400) == "2.0d"
-    assert compact_span(14 * 86400) == "2.0w"
+    assert compact_span(90 * 60) == "2h"
+    assert compact_span(2 * 86400) == "2 days"
+    assert compact_span(14 * 86400) == "2 weeks"
     assert compact_span(30 * 86400, cap=30 * 86400) == "more than 30 days"
     assert compact_span(float("nan")) == "?"
 
 
 def test_the_one_compact_format_at_its_boundaries():
-    """Seconds below ninety, then minutes below ninety, hours below two
-    days, days below two weeks, then weeks; "more than" at a cap; unknown
+    """Seconds below ninety, then minutes below an hour, whole hours below
+    a day, days and hours below a week, then weeks in halves; no decimals;
+    a half rounds up, as on the dashboard; "more than" at a cap; unknown
     for what is not a number (rule GEN-09).
     """
     from custom_components.device_sentinel.durations import compact_span
 
     cases = {
         0: "0s", 22: "22s", 89: "89s", 90: "2m", 1062: "18m",
-        89 * 60: "89m", 90 * 60: "1.5h", 4 * 3600: "4.0h",
-        2 * 86400: "2.0d", 5.5 * 86400: "5.5d", 14 * 86400: "2.0w",
-        42.9 * 86400: "6.1w", -5: "0s",
+        59 * 60: "59m", 59.5 * 60: "1h", 89 * 60: "1h", 90 * 60: "2h",
+        2.5 * 3600: "3h", 4 * 3600: "4h", 23.4 * 3600: "23h",
+        23.5 * 3600: "1 day", 2 * 86400: "2 days", 5.5 * 86400: "5 days 12h",
+        25 * 3600: "1 day 1h", 6.99 * 86400: "1 week", 14 * 86400: "2 weeks",
+        10.6 * 86400: "a week and a half", 167.6 * 3600: "1 week", 42.9 * 86400: "6 weeks", -5: "0s",
     }
     for seconds, shown in cases.items():
         assert compact_span(seconds) == shown, (seconds, compact_span(seconds))

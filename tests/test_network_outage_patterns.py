@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_network_outage_patterns.py, Version: 0.28.7 (2026-11-09)
+# File: tests/test_network_outage_patterns.py, Version: 0.30.13 (2026-11-28)
 
 """A network that goes down at the same time again and again (rule DASH-18).
 
@@ -178,7 +178,7 @@ async def test_an_outage_twice_as_long_is_told(hass: HomeAssistant, freezer):
     assert page["outages"][0]["expected"] is False
     longer = [c for c in page["cards"] if c["kind"] == "longer"]
     assert len(longer) == 1
-    assert longer[0]["sentence"] == "The outage you expect at 3:40 AM ran 60 minutes on Nov 10, against its usual 4 minutes."
+    assert longer[0]["sentence"] == "The outage you expect at 3:40 AM ran 1 hour on Nov 10, against its usual 4 minutes."
 
 
 @pytest.mark.usefixtures("_guayaquil")

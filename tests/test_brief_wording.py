@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: test_brief_wording.py, Version: 0.28.10 (2026-11-10)
+# File: test_brief_wording.py, Version: 0.30.13 (2026-11-28)
 
 """How the brief says things: prose, device lines, pairing
 (rules BRIEF-02, BRIEF-03, BRIEF-04, BRIEF-06, BRIEF-09, DEV-02).
@@ -208,7 +208,7 @@ async def test_recovery_sentence_carries_span_and_cause(
         duration=7200.0, cause="bridge reconnect",
     )
     assert "recovered at " in text
-    assert "after 2.0h" in text
+    assert "after 2h" in text
     # A bridge reconnect revives nothing, even on a row stored with it
     # as the cause (rule BRIEF-05).
     assert "revived by" not in text
@@ -238,7 +238,7 @@ async def test_device_line_is_status_without_a_timestamp(
     record[DEV_FROZEN_SINCE] = dt_util.utcnow().timestamp() - 4 * 3600
     coord._sync_problem_list()
     line = coord._compose_device_line(device.id)
-    assert line == "Door Master stopped reporting 4.0h ago."
+    assert line == "Door Master stopped reporting 4h ago."
     assert "AM" not in line and "PM" not in line
 
 
@@ -336,7 +336,7 @@ async def test_brief_opens_with_prose(hass: HomeAssistant):
 
     assert text.index("## In Short") < text.index("## Now")
     assert "Prose Sensor stopped reporting at " in text   # history
-    assert "Prose Sensor stopped reporting 60m ago." in text  # standing
+    assert "Prose Sensor stopped reporting 1h ago." in text  # standing
     assert "Right now:" in text
 
 
@@ -457,14 +457,14 @@ async def test_present_perfect_kinds_take_for_not_ago(
     hass: HomeAssistant,
 ):
     """A present perfect wording takes "for", never "ago": "has been
-    unavailable for 4.0h"."""
+    unavailable for 4h"."""
     device, entity_id, _ = _register(hass, "g1", "Grammar Sensor")
     coord = await setup_coordinator(hass)
     hass.states.async_set(entity_id, "on")
     _fault(coord, device.id, FREEZE_CATEGORY_UNAVAILABLE)
     coord._sync_problem_list()
     line = coord._compose_device_line(device.id)
-    assert line == "Grammar Sensor has been unavailable for 4.0h."
+    assert line == "Grammar Sensor has been unavailable for 4h."
     assert "ago" not in line
 
 
@@ -475,7 +475,7 @@ async def test_past_tense_kind_still_takes_ago(hass: HomeAssistant):
     _fault(coord, device.id, FREEZE_CATEGORY_FROZEN)
     coord._sync_problem_list()
     assert coord._compose_device_line(device.id) == (
-        "Past Sensor stopped reporting 4.0h ago."
+        "Past Sensor stopped reporting 4h ago."
     )
 
 
@@ -598,7 +598,7 @@ async def test_a_known_lever_is_still_credited(hass: HomeAssistant):
     }
     # A person's own act is still credited; a restart or an outage is
     # not (rule BRIEF-05).
-    assert coord._compose_event(row).endswith("after 2.0h, handled at the device.")
+    assert coord._compose_event(row).endswith("after 2h, handled at the device.")
     row[INC_CAUSE] = "bridge reconnect"
     assert "revived by" not in coord._compose_event(row)
 
@@ -640,7 +640,7 @@ async def test_the_recovery_clock_time_is_dropped_from_a_pair(
     await hass.async_add_executor_job(coord._write_reports, "test")
     prose = read_brief(hass)
     prose = prose[prose.index("## In Short"): prose.index("## Now")]
-    assert "and recovered 60m later." in prose
+    assert "and recovered 1h later." in prose
     assert "recovered at" not in prose
 
 
@@ -693,13 +693,13 @@ async def test_two_breaks_in_one_window_give_two_episodes(
     # device that goes and returns twice is one thing happening
     # repeatedly (rule BRIEF-06). The pairing this test exists for is
     # asserted on the table, where each break keeps its own row and
-    # its own duration: crossed pairing would show one 3.0h silence.
+    # its own duration: crossed pairing would show one 3h silence.
     assert prose.count("Twice Sensor") == 1
     assert "went silent twice" in prose
-    assert "3.0h in total" in prose
+    assert "3h in total" in prose
     rows = text[text.index("## Last 24 Hours"):]
-    assert "60m" in rows
-    assert "2.0h" in rows
+    assert "1h" in rows
+    assert "2h" in rows
 
 
 async def test_a_recovery_older_than_the_window_stands_alone(
@@ -716,7 +716,7 @@ async def test_a_recovery_older_than_the_window_stands_alone(
     text = read_brief(hass)
     prose = text[text.index("## In Short"): text.index("## Now")]
     assert "Door Master recovered at" in prose
-    assert "after 4.3h, no intervention recorded." in prose
+    assert "after 4h, no intervention recorded." in prose
 
 
 async def test_a_never_reported_device_is_never_paired(
@@ -1400,7 +1400,7 @@ async def test_a_railed_device_flaps_in_rail_words(hass: HomeAssistant):
 
     assert told == [
         "Window Office signal railed twice and recovered each time, "
-        "railed for 2.0h in total."
+        "railed for 2h in total."
     ]
 
 
@@ -1439,7 +1439,7 @@ async def test_kinds_flap_separately_on_one_device(hass: HomeAssistant):
     )
     assert any(
         line.startswith("Plug Office signal railed twice")
-        and "railed for 2.0h in total" in line
+        and "railed for 2h in total" in line
         for line in told
     )
 

@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: test_learning_rhythm.py, Version: 0.27.10 (2026-10-27)
+# File: test_learning_rhythm.py, Version: 0.30.13 (2026-11-28)
 
 """How Device Sentinel learns each device's reporting rhythm (rules
 FRZ-01, FRZ-03, FRZ-12, FRZ-14).
@@ -199,7 +199,7 @@ async def test_markdown_render_marks_trim(hass: HomeAssistant):
         hass.config.path("device_sentinel/device_telemetry.md")
     ).read()
     row = next(line for line in text.splitlines() if "Markdown Device" in line)
-    assert "~~2.5h~~" in row          # the 9000 s spike, set aside
+    assert "~~3h~~" in row          # the 9000 s spike, set aside
     assert "**10m**" in row           # the operative rhythm, bold
     # The operative rhythm shows only as the bold value inside the GAPS
     # series. Newest first: the newest value (560 s) leads and the
@@ -1057,7 +1057,7 @@ def test_a_held_gap_reads_as_more_than_the_retention():
 
     text = ReportWritingMixin._fmt_gap(_Reports(), 180 * 86400.0)
     assert text == "more than 180 days"
-    assert ReportWritingMixin._fmt_gap(_Reports(), 3600.0) == "60m"
+    assert ReportWritingMixin._fmt_gap(_Reports(), 3600.0) == "1h"
 
 
 async def test_stored_gaps_past_the_retention_are_held_at_load(hass, hass_storage):

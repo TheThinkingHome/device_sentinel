@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_networks_tab.py, Version: 0.28.6 (2026-11-08)
+# File: tests/test_networks_tab.py, Version: 0.30.13 (2026-11-28)
 
 """The Networks tab and each network's page (rule DASH-17).
 
@@ -294,7 +294,8 @@ async def test_z_wave_down_is_down_whatever_the_controller_last_said(hass: HomeA
     coordinator.data[DATA_DEVICES][controller.id][DEV_CONTROLLER_STATUS] = [["ready", _ago(20)]]
     entry = hass.config_entries.async_entries("zwave_js")[0]
     entry.mock_state(hass, ConfigEntryState.LOADED)
-    assert coordinator.network_status("zwave_js")["words"] == "Controller Ready"
+    # Ready reads Running, as every other network that is up does.
+    assert coordinator.network_status("zwave_js")["words"] == "Running"
     coordinator.data[DATA_DEVICES][controller.id][DEV_CONTROLLER_STATUS] = [["jammed", _ago(1)]]
     assert coordinator.network_status("zwave_js")["state"] == "down"
     entry.mock_state(hass, ConfigEntryState.SETUP_RETRY)
@@ -438,6 +439,25 @@ async def test_with_two_controllers_the_one_not_ready_is_told(hass: HomeAssistan
     assert status["state"] == "down"
     rows = {row["label"]: row["value"] for row in coordinator.dashboard_network("zwave_js")["hardware"]}
     assert rows["Controller status"] == "Jammed"
+
+
+@pytest.mark.usefixtures("_mid_afternoon")
+async def test_a_ready_controller_reads_running_on_its_page(hass: HomeAssistant):
+    """The network's page says "Running" for a ready controller, as its
+    row on the Networks list does (rule STACK-07)."""
+    from homeassistant.config_entries import ConfigEntryState
+
+    from custom_components.device_sentinel.const import DATA_DEVICES, DEV_CONTROLLER_STATUS
+
+    stick = _device(hass, "zwave_js", "3333-1", "Stick Three")
+    coordinator = await setup_coordinator(hass)
+    coordinator._rebuild_registry_view()
+    for entry in hass.config_entries.async_entries("zwave_js"):
+        entry.mock_state(hass, ConfigEntryState.LOADED)
+    coordinator.data[DATA_DEVICES][stick.id][DEV_CONTROLLER_STATUS] = [["ready", _ago(1)]]
+    assert coordinator.network_status("zwave_js")["words"] == "Running"
+    rows = {row["label"]: row["value"] for row in coordinator.dashboard_network("zwave_js")["hardware"]}
+    assert rows["Controller status"] == "Running"
 
 
 @pytest.mark.usefixtures("_mid_afternoon")

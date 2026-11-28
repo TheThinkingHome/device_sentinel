@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_frozen_gap_grew.py, Version: 0.30.12 (2026-11-28)
+# File: tests/test_frozen_gap_grew.py, Version: 0.30.13 (2026-11-28)
 
 """A frozen device whose wait grows past its silence is not told as recovered (rule FRZ-26).
 
@@ -111,7 +111,7 @@ async def test_a_device_that_reports_still_recovers(hass: HomeAssistant, freezer
 
 def test_the_words_and_the_midnight_test():
     row = {INC_WINDOWS: {"before": 2.2 * HOUR, "after": 8.4 * HOUR}}
-    assert gap_grew_words(row) == ("2.2h", "8.4h")
+    assert gap_grew_words(row) == ("2h", "8h")
     assert gap_grew_words({}) is None
     assert gap_grew_words({INC_WINDOWS: {"before": "x", "after": 1.0}}) is None
     tz = dt_util.get_default_time_zone()

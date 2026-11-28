@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_integration_entry_rows.py, Version: 0.27.10 (2026-10-27)
+# File: tests/test_integration_entry_rows.py, Version: 0.30.13 (2026-11-28)
 
 """An integration's row, count, phase and push when it has several
 config entries (rules UP-05, UP-09, UP-10, UP-11).
@@ -41,6 +41,7 @@ from custom_components.device_sentinel.const import (
     SYS_WHEN,
     UPSTREAM_SETTLE_SECONDS,
 )
+from custom_components.device_sentinel.durations import compact_span
 from custom_components.device_sentinel.interventions import DATA_INTEGRATION_SEEN
 
 from tests.helpers import record_events, setup_coordinator
@@ -470,9 +471,11 @@ def _clear(coord, devices):
 
 
 def _minutes(words):
-    found = re.search(r"after (\d+)m\.", words)
+    """The outage's length as the push words it, in the one duration
+    style (rule GEN-09): "after 58m." or "after 1h."."""
+    found = re.search(r"after (\d+)(m|h)\.", words)
     assert found, words
-    return int(found.group(1))
+    return found.group(1) + found.group(2)
 
 
 async def _fall(hass, freezer, coord, sources, devices):
@@ -561,7 +564,7 @@ async def test_sibling_unwatched_while_down_over_push_times_today(
     assert words.startswith(f"The {DOMAIN} integration came back at "), words
     back = _last_return(coord)
     assert moment > back, (moment, back)
-    assert _minutes(words) == round((back - fell) / 60), (words, back - fell)
+    assert _minutes(words) == compact_span(back - fell), (words, back - fell)
     assert "5 of its 5 devices went down." in words, words
 
 
@@ -613,7 +616,7 @@ async def test_entry_that_fell_twice_keeps_the_outage_start(
     words, moment = overs[0]
     back = _last_return(coord)
     assert moment > back, (moment, back)
-    assert _minutes(words) == round((back - fell) / 60), (words, back - fell)
+    assert _minutes(words) == compact_span(back - fell), (words, back - fell)
     assert "5 of its 5 devices went down." in words, words
 
 
@@ -642,5 +645,5 @@ async def test_over_push_after_a_restart_keeps_the_outage_start(
     assert words.startswith(f"The {DOMAIN} integration came back at "), words
     back = _last_return(coord)
     assert moment > back, (moment, back)
-    assert _minutes(words) == round((back - fell) / 60), (words, back - fell)
+    assert _minutes(words) == compact_span(back - fell), (words, back - fell)
     assert _seen(coord) == {}, _seen(coord)
