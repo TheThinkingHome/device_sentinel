@@ -1,6 +1,6 @@
 # Device Sentinel Rulebook: Muting and Exclusion (MUTE)
 
-*Version: rulebook, 27 November 2026, on Device Sentinel 0.30.12. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
+*Version: rulebook, 28 November 2026, on Device Sentinel 0.30.13. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
 
 A person makes two choices about what Device Sentinel reports. Excluding stops the watching; muting stops only the reporting. What else sets a device aside is under [WATCH](Rulebook__02_WATCH_What_Is_Watched.md). A hub's mute covering the devices it controls is under [STACK](Rulebook__08_STACK_Stacks.md). Battery mutes are also in [BAT](Rulebook__09_BAT_Battery.md), and the brief leaving out what a device is muted for is under [BRIEF](Rulebook__13_BRIEF_Daily_Brief.md).
 
@@ -116,6 +116,7 @@ A person makes two choices about what Device Sentinel reports. Excluding stops t
 **A device's mutes are tagged by kind, and the mute text names each kind and its source.**
 - **Tags:** "Muted (FRZ)", "Muted (UNAV)" or "Muted (FRZ, UNAV)", with BAT and SIG for the battery and signal mutes, and "Muted (GLB)" alone for Mute everything.
 - **Mute text:** for example "freeze (device); unavailable (device)".
+- **A set-aside device under a muted integration (since 0.30.13):** its mute names the integration the registry files it under, "Global (integration: Bluetooth)". Its page read only "Unknown error", since it has no watched integration to name.
 - **Short drop-outs:** a device muted for signal or for everything shows no short drop-outs status. A device muted only for freeze or only for unavailable that has short drop-outs is still listed ([MUTE-06](#mute-06-the-freeze-mute-and-the-unavailable-mute)).
 
-*Proof:* [`test_freeze_and_unavailable_mutes.py`](../tests/test_freeze_and_unavailable_mutes.py), [`test_freeze_unavailable_split.py`](../tests/test_freeze_unavailable_split.py), [`test_reports.py`](../tests/test_reports.py), [`test_integration_names.py`](../tests/test_integration_names.py).
+*Proof:* [`test_freeze_and_unavailable_mutes.py`](../tests/test_freeze_and_unavailable_mutes.py), [`test_freeze_unavailable_split.py`](../tests/test_freeze_unavailable_split.py), [`test_reports.py`](../tests/test_reports.py), [`test_integration_names.py`](../tests/test_integration_names.py), [`test_set_aside.py`](../tests/test_set_aside.py).

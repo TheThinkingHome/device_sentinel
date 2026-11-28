@@ -1,6 +1,6 @@
 # Device Sentinel Rulebook: Signal (SIG)
 
-*Version: rulebook, 23 November 2026, on Device Sentinel 0.30.4. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
+*Version: rulebook, 28 November 2026, on Device Sentinel 0.30.13. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
 
 How Device Sentinel reads a device's radio signal, what it keeps each day, how it judges a bad signal day and a stuck reading, and what the Signal Trends tab shows. Signal muting is under [MUTE](Rulebook__03_MUTE_Muting_and_Exclusion.md). How a railed signal reads on the Problem List is in [LIST](Rulebook__11_LIST_Problem_List.md); how it reaches a phone is in [NOTE](Rulebook__12_NOTE_Notifications.md). A device that keeps dropping out is under [UNAV](Rulebook__06_UNAV_Unavailable.md).
 
@@ -13,6 +13,7 @@ How Device Sentinel reads a device's radio signal, what it keeps each day, how i
 ### SIG-02 Which Entity Is a Signal
 
 **An entity is a signal when its device class is signal strength. Otherwise it is a signal when its id, unique id or name holds "linkquality", "lqi" or "rssi". An entity matched only by its name whose unit is a percentage is a quality figure, not a measurement, and is refused. No entity is refused for any other word in its name, except radio noise.**
+- **Its unit on the page (since 0.30.13):** a device page's Signal row reads Zigbee2MQTT's "lqi" as "link quality" ("168 link quality"), the words the rest of the dashboard uses.
 - **Radio noise, since 0.28.6:** Z-Wave JS gives an 800 series controller a noise reading for each channel. It measures the noise the radio hears, not a link, and is never a signal, whatever its class. It is known by Z-Wave JS's own marks: the translation key signal_noise or avg_signal_noise, "statistics_background_rssi" in its unique id, or a name beginning "Signal noise" or "Avg. signal noise". A name is read only for that beginning, so an ESPHome sensor named "Noise Floor Monitor WiFi Signal" stays a signal, and so does a signal-to-noise ratio; a sensor a person names "Signal noise ..." is taken for noise.
 - **What it had learned:** a Z-Wave controller whose noise was its only signal has the signal history it learned from it dropped, so it shows no bad-signal days from a quiet house.
 
@@ -96,9 +97,10 @@ How Device Sentinel reads a device's radio signal, what it keeps each day, how i
 ### SIG-12 Signal Trends
 
 **Signal Trends shows each watched, unmuted device with at least 21 days of signal.**
-- **For each device:** the middle of its last 7 days' P50 (THIS WEEK), the middle of the days before them (BEFORE THIS WEEK), the CHANGE between the two numbers as shown, that change in its own spreads, its normal and bad-day line from [SIG-08](#sig-08-the-bad-signal-day), its bad days over the last 14 days, and its readings a day.
+- **For each device:** the middle of its last 7 days' P50 (THIS WEEK), the middle of the days before them (NORMAL), the CHANGE between the two numbers as shown, that change in its own spreads, its normal low and bad-day line from [SIG-08](#sig-08-the-bad-signal-day), its bad days over the last 14 days, and its readings a day, in that order.
+- **One normal (since 0.30.13; James, 28 November 2026):** NORMAL is the typical reading of the weeks before this one, the figure the change is taken from; the bad-day baseline, the middle of each day's low end, is NORMAL LOW, here and on the device page (its chart's legend reads "normal low"). Before, the baseline was ITS NORMAL beside BEFORE THIS WEEK, so a link at 178 this week read against "its normal" of 96. The bad-day line is red only on a device with a bad day. The chart is titled "How Each Link Compares With Its Normal", and the summary ends "and 81 had none.".
 - **Above the table:** the text reads "Each device's typical signal this week, beside its history. A large drop means its radio link has weakened this week."
-- **The lists:** devices with a bad day are listed under Devices With Unsteady Signals, and the rest, each named, under Devices With Steady Signals. Days Several Devices Had a Bad Day lists each day on which more than one device had one. Devices That Keep Dropping Out lists each device in a flap beside its signal.
+- **The lists:** devices with a bad day are listed under Devices With Unsteady Signals, and the rest, each named, under Devices With Steady Signals. Days Several Devices Had a Bad Day lists each day on which more than one device had one, the last 30 days with older days behind "Show 7 older days" (since 0.30.13). Devices That Keep Dropping Out lists each device in a flap beside its signal.
 - **Both scales:** where a house has both scales, they are filtered apart.
 - **In Simple:** the tab is hidden and the page opens only from a link (see [DASH](Rulebook__14_DASH_Dashboard.md)).
 
@@ -153,6 +155,7 @@ How Device Sentinel reads a device's radio signal, what it keeps each day, how i
 - **Still Learning:** DEVICE, SIGNAL TODAY ("LQI 112", "RSSI −58"), DAYS RECORDED and TREND FROM, most days first. It is under the regular page while some devices are still counting.
 - **Before any device has its days:** the tab opens with a box, "Signal trends start on November 27", then "85 devices report a signal. Device Sentinel needs 21 days of readings from each device to learn its own normal, so a weakening link can be told apart from an ordinary bad day. Until then each device's signal is shown on its own page, and short drop-outs are reported from the first day.", and a bar, "Day 7 of 21" and "14 days to go". Below it: Devices With Short Drop-Outs and Still Learning.
 - **Muted for signal:** a device muted for signal or for everything is not listed, as on the regular page.
+- **Started again (since 0.30.13):** a device whose comparison started again ([SIG-21](#sig-21-a-signal-comparison-started-again)) counts its days from the start, and the list adds STARTED AGAIN, "re-paired Nov 25" or "channel 20 from Nov 25".
 
 *Proof:* [`test_learning_screens.py`](../tests/test_learning_screens.py), [`tools/panel_checks/check_learning_screens.js`](../tools/panel_checks/check_learning_screens.js).
 
@@ -176,3 +179,13 @@ How Device Sentinel reads a device's radio signal, what it keeps each day, how i
 - **What the server hears:** the signal is the server's, where it stands. A coordinator in another room can hear more or less.
 
 *Proof:* [`test_radio_channels.py`](../tests/test_radio_channels.py), [`tools/panel_checks/check_radio_channels.js`](../tools/panel_checks/check_radio_channels.js).
+
+### SIG-21 A Signal Comparison Started Again
+
+**Since 0.30.13 (James, 28 November 2026), a device's signal comparison starts again when it is re-paired or its Zigbee network moves channel.** The rule number is proposed, not yet ruled. A device on a new channel, or with a new parent, hears its routers differently, so the days before say nothing of its link now. Seen on the author's house: Zigbee moved from channel 11 to 20 on 25 November and every device was re-paired, and Signal Trends went on comparing each link with its channel 11 days.
+- **Re-paired:** when a re-pair restarts its Log-Normal Percentile count ([FRZ-05](Rulebook__05_FRZ_Freeze.md#frz-05-the-log-normal-percentile)), its signal comparison starts from that day too.
+- **A channel move:** each Zigbee network's channel is kept, read each minute. When one reads another channel, every watched device on that network starts from that day. A network seen for the first time, or read with no channel for a moment, starts nothing.
+- **What starts again:** only what the device is compared with, from the start day on: its normal, normal low and bad-day line. A day on or after the start is judged against those days alone, and not judged until four of them are kept ([SIG-08](#sig-08-the-bad-signal-day)). It is under Still Learning on Signal Trends until 21 days have passed ([SIG-18](#sig-18-signal-trends-while-learning)). Its history stays, and the device page's signal chart marks the day with a dashed line and says "Signal compared from Nov 25, when it was re-paired" or "…when its Zigbee network moved to channel 20".
+- **On upgrade:** a device re-paired before 0.30.13 starts from the day of its re-pair, found from its rhythm count as its page finds it.
+
+*Proof:* [`test_signal_restart.py`](../tests/test_signal_restart.py).

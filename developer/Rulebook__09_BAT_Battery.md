@@ -1,6 +1,6 @@
 # Device Sentinel Rulebook: Battery (BAT)
 
-*Version: rulebook, 28 November 2026, on Device Sentinel 0.30.12. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
+*Version: rulebook, 28 November 2026, on Device Sentinel 0.30.13. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
 
 This section covers how Device Sentinel reads a battery, says when it is low, judges where it is heading, and keeps what a better forecast will need. What powers a device (the Power row and its answers) is under [DEV](Rulebook__04_DEV_Device_Identity.md). Battery mutes are in [BAT-04](#bat-04-battery-mutes), and muting in general is under [MUTE](Rulebook__03_MUTE_Muting_and_Exclusion.md).
 
@@ -17,7 +17,7 @@ This section covers how Device Sentinel reads a battery, says when it is low, ju
 ### BAT-02 What Counts as a Reading
 
 **A battery reading is a finite number from 0 to 100.** Anything else is ignored and the last verdict holds: text, infinity, NaN, or a number out of range.
-- **Raw scale:** a device whose battery reads over 110 on two different days is on Zigbee's raw scale of 0 to 200. Its readings are halved, and its stored history is halved once.
+- **Raw scale:** a device whose battery reads over 110 on two different days is on Zigbee's raw scale of 0 to 200. Its readings are halved, and its stored history is halved once. Since 0.30.13 its page's Battery level row shows the percentage alone, "85%", where it read "170 raw (85%)".
 - **How long the mark lasts:** until the next battery change or firmware update, when the device is measured again.
 - **Before it is proved raw:** a reading over 100 is ignored.
 - **Proved again after a clear (since 0.28.12):** after a battery change or a firmware update clears the raw mark, everything stored is in percent, since a reading over 100 is ignored until the scale is proved again. Proving it then halves nothing, where it once halved the history a second time and took the halved days for another new battery, every few days.
@@ -108,8 +108,9 @@ This section covers how Device Sentinel reads a battery, says when it is low, ju
 
 **A fall of 5 points or more from one day to the next is a coarse step.**
 - **When a battery is coarse:** after two coarse steps, while its kept history of at least 30 days holds no smaller change. Any smaller change makes it smooth again. A battery that never changed is not coarse.
+- **Never changed (since 0.30.13; James, 28 November 2026):** a battery whose level has not moved once in 14 days of history or more, such as a 3 V lithium cell held at 100%, reads Never changed, "never changed" on its page, rather than Not enough data.
 - **What it changes:** its forecast is withheld from the first coarse step, and a coarse battery is judged by the low threshold alone.
-- **On screen:** Battery Trends reads Smooth, Not enough data or Coarse. The device page's Battery reports in row, in Advanced, reads the same in plain words: "small steps", "not known yet" or "steps of 5% or more".
+- **On screen:** Battery Trends reads Smooth, Not enough data, Never changed or Coarse. The device page's Battery reports in row, in Advanced, reads the same in plain words: "small steps", "not known yet" or "steps of 5% or more".
 
 *Proof:* [`test_battery_steps.py`](../tests/test_battery_steps.py).
 
@@ -153,6 +154,7 @@ One slow week does not take accelerating off. An accelerating battery reads "Bat
 - **To empty:** a battery already under the threshold, or one that has been low and not yet replaced, runs to empty and reads "empty in about …".
 - **Units:** each end is said in its own unit. A near end under 13 weeks is said in weeks, and so is a far end beside it that rounds to under four months.
 - **The caution:** where a time left shows, Device Sentinel says many devices stop working before 0 percent.
+- **A battery below its threshold with no forecast (since 0.30.13; James, 28 November 2026):** Batteries With Problems' TIME LEFT reads "empty" at 0%, nothing while its device is unavailable, "learning" with under four weeks heard, its "empty in" once it is measurably falling, and "not falling" otherwise. Before, every one read "not measurably falling", at 0% too.
 
 *Proof:* [`test_battery_projection.py`](../tests/test_battery_projection.py).
 
@@ -182,7 +184,7 @@ One slow week does not take accelerating off. An accelerating battery reads "Bat
 ### BAT-16 Kept for a Better Forecast Later
 
 **These are shown or kept for a better forecast later, and nothing is judged on them:**
-- **Lithium.** A battery whose type starts with CR is lithium. Its page says its level holds near full until close to its end while it is not falling, and Battery Trends says it once under Other Cells.
+- **Lithium.** A battery whose type starts with CR is a 3 V lithium cell, the one name the dashboard, the settings and the wiki use since 0.30.13 (James, 28 November 2026), where they said "coin cell" and "lithium cell": CR123A and CR2 are cylinders, and a lithium AA or AAA is a 1.5 V lithium cell this does not cover. Its page says "This 3 V lithium cell holds its level near full..." while it is not falling, and Battery Trends says it once under Other Cells. The CELL column reads its type alone, "CR2032", where it read "CR2032, lithium".
 - **Its model's pace.** A battery's page and Battery Trends row show the slowest and fastest weekly fall of the other devices of the same maker and model that have a weekly fall, as "Others of this model lose 0.8 to 1.6 points a week", when at least two qualify. A device with no weekly fall yet is left out, and so is one with no maker or model, or one that stands for none ([DEV-06](Rulebook__04_DEV_Device_Identity.md#dev-06-what-powers-a-device)), since 0.28.11.
 - **Voltage, temperature and messages.** At each midnight, each battery device heard that day keeps its battery voltage, its own temperature and its message count, from its own entities only. Since 0.29.3 the day's lowest and highest voltage, read each moment the device is heard once its message is written, are kept too, in the day's row of [BAT-06](#bat-06-a-new-battery-is-detected), for How Much History to Keep. A voltage outside 0.5 to 15 volts is left out.
 - **Temperature beside the voltage (since 0.30.7; James, 26 November 2026):** each day also keeps the device's own lowest and highest temperature, and its temperature at the moment of the day's lowest and highest voltage, None where it has none; a reading outside -100 to 150 °C is left out. Since 0.30.8 a coin cell's voltage is judged with it, and an AA or AAA pack's shown with it ([BAT-03](#bat-03-low-battery)); no trend reads voltage yet. A day begun before a temperature was read takes the temperature of the next moment heard at the same voltage. A day's row written before 0.30.7, without them, is still read. The rows are kept for the How Much History to Keep setting's days, and Advanced shows the newest day. A battery device whose voltage sensor is switched off is listed on the Battery Voltage Switched Off card (REC).
@@ -207,11 +209,12 @@ One slow week does not take accelerating off. An accelerating battery reads "Bat
 
 **Battery Trends reads the same weeks as the device page.**
 - **The order (since 0.30.12; James, 28 November 2026):** the summary, the type picker, The Bank, Batteries With Problems, how to read that table, By Model, then Other Cells.
-- **Batteries With Problems:** every battery below its threshold, accelerating, or with its voltage falling ([BAT-03](#bat-03-low-battery)), each once, worst first in that order. Chips show all or one state, with their counts. Its columns are DEVICE, TYPE, STATE, LEVEL, VOLTAGE (with "new 3.0, spent 2.0" under a coin cell's), CELL, 4 WEEKS, SINCE and TIME LEFT. A falling voltage reads "not yet predicted"; a battery below its threshold reads its "empty in" once it is measurably falling, else "not measurably falling".
+- **Batteries With Problems:** every battery below its threshold, accelerating, or with its voltage falling ([BAT-03](#bat-03-low-battery)), each once, worst first in that order. Chips show all or one state, with their counts. Its columns are DEVICE, TYPE, STATE, LEVEL, VOLTAGE (with "new 3.0, spent 2.0" under a 3 V lithium cell's), CELL, 4 WEEKS, SINCE and TIME LEFT. A falling voltage reads "not yet predicted"; a battery below its threshold reads as [BAT-13](#bat-13-how-long-a-battery-has-left) says.
 - **How to read this table:** James's paragraph under it says what below the threshold, voltage falling, battery decay accelerating and charge falling at a steady pace mean.
-- **Other Cells:** every other battery, in a box across the page that opens shut, with a Show button: a battery whose charge is falling at a steady pace, with its time left; one holding its charge; and one above three times its threshold, "not judged". The page no longer has its own Batteries to Watch or Falling sections.
+- **Other Cells:** every other battery, in a box across the page that opens shut, with a Show button: a battery whose charge is falling at a steady pace, with its time left; one holding its charge; and one above three times its threshold, which reads "above 30%", its own type's figure ("not judged" before 0.30.13). TIME LEFT shows only when a row has one (since 0.30.13; James, 28 November 2026): a battery above its threshold and not falling needs none. The page no longer has its own Batteries to Watch or Falling sections.
 - **By Model:** shows the points a week for each model. A device with no maker or model, or one that stands for none ([DEV-06](Rulebook__04_DEV_Device_Identity.md#dev-06-what-powers-a-device)), is a row of its own, not pooled with unrelated hardware (since 0.28.11), with a type chosen too. Its maker and model are followed by the device's name, so two such rows can be told apart in Simple, which leaves out WHICH ONE (since 0.29.3).
-- **The summary:** splits the batteries that report a level into parts that add up, each counted once in its worst state: below the threshold, voltage falling, accelerating, charge falling at a steady pace, and not judged or steady ("not yet judged" while learning).
+- **The summary:** splits the batteries that report a level into parts that add up, each counted once in its worst state: below the threshold, voltage falling, accelerating, charge falling at a steady pace, and not judged or steady ("not yet judged" while learning). The clause on readings that are not a percentage is said only when there is one (since 0.30.13).
+- **One count (since 0.30.13; James, 28 November 2026):** The Bank, the type picker and By Model count every battery that reports a level, from its first day, so they agree with the summary and the two tables. Before, they left out a battery with under seven days of history: on a new install the summary said "32 cells report a level" over an empty Bank, "All types 0" and "0 models, 0 cells". With no model to show, By Model reads "No models yet".
 
 *Proof:* [`test_dashboard_trends.py`](../tests/test_dashboard_trends.py), [`test_coin_cell_voltage_falling.py`](../tests/test_coin_cell_voltage_falling.py), [`tools/panel_checks/check_battery_weeks.js`](../tools/panel_checks/check_battery_weeks.js), `check_type_filters.js`.
 

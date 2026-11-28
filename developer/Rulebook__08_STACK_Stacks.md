@@ -1,6 +1,6 @@
 # Device Sentinel Rulebook: Stacks (STACK)
 
-*Version: rulebook, 27 November 2026, on Device Sentinel 0.30.11. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
+*Version: rulebook, 28 November 2026, on Device Sentinel 0.30.13. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
 
 What Device Sentinel knows about each radio stack and hub a house runs, and what it reads from each: Zigbee2MQTT, ZHA, Z-Wave, Matter and Thread, Lutron Caséta hubs and ESPHome. This section also covers when an integration's private state may be read, Extended Diagnostics and its probe file, and what Device Sentinel never sends to a stack. A stack going down and coming back is under [UP](Rulebook__07_UP_Upstream_Outages.md). Frozen and unavailable in general are under [FRZ](Rulebook__05_FRZ_Freeze.md) and UNAV. Mutes, including a hub's, are under [MUTE](Rulebook__03_MUTE_Muting_and_Exclusion.md).
 
@@ -80,6 +80,7 @@ What Device Sentinel knows about each radio stack and hub a house runs, and what
 - **Connection down:** a device that does not deep-sleep and whose connection is down is unavailable within a few minutes, whatever its Status sensor shows. A frozen verdict standing moves to unavailable on the same item.
 - **While disconnected:** a value written then, such as the Status sensor turning off, is not the device speaking, and the time it spent off the network is not learned.
 - **Freeze rule kept:** a device that deep-sleeps keeps the freeze rule, and so does one whose flags cannot be read.
+- **On its page and row (since 0.30.13; James, 28 November 2026):** a device that does not deep-sleep reads "Judged by its connection" with its connection, in place of a window, as a Bluetooth proxy judged by its connection alone does. Three voice assistants showed 23h to 34h windows they were never judged by.
 
 *Proof:* [`test_esphome_connection.py`](../tests/test_esphome_connection.py), [`test_freeze.py`](../tests/test_freeze.py), [`test_recommendations.py`](../tests/test_recommendations.py).
 
@@ -104,6 +105,7 @@ What Device Sentinel knows about each radio stack and hub a house runs, and what
 - **Device readings:** a Pico press counts as the Pico reporting. Unknown counts as nothing. A device whose entities read unavailable, leaving aside any that read unknown, is unavailable. A device whose entities all read unknown gets no new verdict and keeps one already standing.
 - **Integration entry:** a watched hub owns its integration entry. A hub that is not watched is judged by nothing, and its entry is left to the integration outage rule (UP).
 - **Mutes:** a hub's mute covers the devices it controls, mute by mute, and a device's own mute stands. A hub muted for freeze is still reported when it goes down (see [MUTE](Rulebook__03_MUTE_Muting_and_Exclusion.md)).
+- **What it cannot see:** a single device that loses power while its hub stays up. The hub does not know. Tested on 28 November 2026 with a Diva dimmer's service switch pulled for 23 minutes: the hub accepted each command as delivered, with "Availability" "Available" and "StatusAccuracy" "Good"; the Lutron app showed each change as done; and the device's status, read once a minute, stayed "Availability" "Unknown" with no failed transfers, as for the dimmers with power. Nothing reaches Home Assistant, so there is nothing to read. Lutron support was asked the same day whether the hub can tell (James, 28 November 2026).
 
 *Proof:* [`test_lutron_hub.py`](../tests/test_lutron_hub.py), [`test_lutron_campaign.py`](../tests/test_lutron_campaign.py).
 
@@ -176,6 +178,7 @@ What Device Sentinel knows about each radio stack and hub a house runs, and what
 **Since 0.28.5, Device Sentinel records each change of a Z-Wave controller's Status (ready, unresponsive or jammed) with when it began, and shows it. It never judges from it.**
 - **Found:** by the sensor's unique id, ending `.controller_status`, whatever the entity is named.
 - **Recorded:** each change, on the controller's record; the newest 20 are kept. Unknown and unavailable are the sensor not answering and are not recorded. A start reads the sensor as it stands, and a reading that repeats the last adds nothing.
+- **On the Networks tab (since 0.30.13):** a controller that is Ready reads "Running", as every other network that is up does; any other status is named, "Controller Jammed".
 - **Shown:** on the controller's device page, in the Reporting group, as "Controller status: Ready, since Nov 8, 9:00 AM". The first reading, taken at an install or an upgrade, reads "first read Nov 8, 4:35 PM", since when it began is not known; the Networks tab gives it no "since" either. Simple shows it only when it is not Ready. Device Telemetry lists every change, newest first.
 - **Next:** naming the controller as the cause of an outage waits for a real Unresponsive or Jammed in a house's readings.
 

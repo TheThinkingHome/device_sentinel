@@ -1,6 +1,6 @@
 # Device Sentinel Rulebook: Recommendations (REC)
 
-*Version: rulebook, 26 November 2026, on Device Sentinel 0.30.7. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
+*Version: rulebook, 28 November 2026, on Device Sentinel 0.30.13. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
 
 This section covers what Device Sentinel suggests a person change about their own setup: the Recommendations tab and its cards, the ticks and counts, and the lines the emailed Daily Brief carries for them. The rest of the brief is under [BRIEF](Rulebook__13_BRIEF_Daily_Brief.md). The dashboard around the tab, and Simple and Advanced in general, are under [DASH](Rulebook__14_DASH_Dashboard.md). What each card's answer does to a device (power, type, a battery replacement) is under [DEV](Rulebook__04_DEV_Device_Identity.md) and BAT.
 
@@ -11,7 +11,8 @@ This section covers what Device Sentinel suggests a person change about their ow
 - **No favourites:** no card is singled out as more needed than another.
 - **The order (since 0.30.7; James, 26 November 2026):** the most serious first and the least serious last, written lines, device cards and network cards mixed by that order, then a closing paragraph saying these are suggestions drawn from what Device Sentinel has observed. From the top: a notification target that no longer exists, no target set, a detection family muted for all its devices; Z-Wave Status, Last Seen, Battery and Cloud Link Switched Off; Zigbee2MQTT availability switched off and the Wi-Fi adapter with no network chosen; Models That May Report Cached Values and Models That May Report Live; Devices Sharing a Network Address; Confirm Battery Replacement; Check Power Typed Under Other; a Links in Reports address gone; Firmware Updates; the network cards; Slow Reporting Devices; integrations to exclude and router integrations; Devices Sharing A Name; No Area Assigned; Signal Sensor and Battery Voltage Switched Off; Power Not Set; Type Not Set; Model With More Than One Type. A card a later release adds goes last until it is placed.
 - **Nothing to suggest:** the tab reads "Nothing to recommend right now." and nothing else.
-- **N at zero with ticked rows left:** that line opens the tab, and the ticked cards and the closing paragraph still show beneath it.
+- **N at zero with ticked rows left (since 0.30.13; James, 28 November 2026):** the tab opens "Nothing new to recommend. 2 acknowledged cards below.", and the ticked cards and the closing paragraph show beneath it. It read "Nothing to recommend right now." over the cards it still showed.
+- **The closing paragraph (since 0.30.13):** "These suggestions come from what Device Sentinel has seen in your house. It watches physical devices, so it points out integrations that have none to watch. It also tells you here when a setting it depends on is missing. Each one you act on means fewer false alarms and readings that mean something."
 
 *Proof:* [`tools/panel_checks/check_recommendations.js`](../tools/panel_checks/check_recommendations.js), [`test_recommendations.py`](../tests/test_recommendations.py).
 
@@ -155,3 +156,12 @@ This section covers what Device Sentinel suggests a person change about their ow
 **Since 0.30.7 (James, 26 November 2026, 07:43), the tab draws each card and written line on its own.** A card that cannot be drawn reads "Device Sentinel could not draw this card." in its place, and the rest of the tab draws. Before, one bad field in any card stopped the whole tab. A Confirm Battery Replacement row with no day reads "an unknown day".
 
 *Proof:* [`tools/panel_checks/check_recommendation_order.js`](../tools/panel_checks/check_recommendation_order.js), [`test_recommendation_severity.py`](../tests/test_recommendation_severity.py).
+
+### REC-15 Devices That Have Never Reported
+
+**Since 0.30.13 (James, 28 November 2026), a device listed as never reported for 14 days or more has a card, "Devices That Have Never Reported".** The rule number is proposed, not yet ruled. It may be paired but dead, or something that will never speak, such as a remote nobody uses. Seen on a tester's house: nine devices read "never reported" for five weeks, a row each, every day.
+- **The card:** "These devices have not sent a single report in 14 days or more. Check each one: it may need a new battery or pairing again. A device that will never report, such as a remote nobody uses, can be excluded here. It stays on the Problem List until it reports or is excluded." Each row has Exclude, which excludes the device, from the Recommendations tab, and a tick.
+- **The days:** counted from when it was first seen, or from when it was watched again ([WATCH-08](Rulebook__02_WATCH_What_Is_Watched.md)).
+- **Its place:** before Slow Reporting Devices, in Simple too.
+
+*Proof:* [`test_never_reported_card.py`](../tests/test_never_reported_card.py).

@@ -1,6 +1,6 @@
 # Device Sentinel Rulebook: Problem List (LIST)
 
-*Version: rulebook, 23 November 2026, on Device Sentinel 0.30.5. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
+*Version: rulebook, 28 November 2026, on Device Sentinel 0.30.13. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
 
 The Problem List is Home Assistant's to-do list of what is wrong with the house's devices. This section covers what an item is, the kinds of problem and their words, acknowledgment, the order, when a problem is announced, what counts as a recovery and how an item leaves. What a push, the persistent card and the bus events do with an item is under [NOTE](Rulebook__12_NOTE_Notifications.md). How each problem is judged is under [FRZ](Rulebook__05_FRZ_Freeze.md), UNAV, BAT and SIG. An upstream outage is under [UP](Rulebook__07_UP_Upstream_Outages.md), muting is under [MUTE](Rulebook__03_MUTE_Muting_and_Exclusion.md), and the Problem List at the head of the dashboard's Daily Brief tab ([DASH-02](Rulebook__14_DASH_Dashboard.md)) is under [DASH](Rulebook__14_DASH_Dashboard.md).
 
@@ -40,6 +40,7 @@ The Problem List is Home Assistant's to-do list of what is wrong with the house'
 ### LIST-04 The Order
 
 **Open items come first, by device name. Acknowledged items follow, oldest acknowledgment first, so the checked block reads as a steady history. A person's own reordering does not stick.**
+- **The sentence over it (since 0.30.13; James, 28 November 2026):** the dashboard's Problem List says "13 problems, by device name. 1 acknowledged.", the order it is in. It said "worst first", which held for the problems on one row and not for the rows.
 
 *Proof:* [`test_todo.py`](../tests/test_todo.py).
 

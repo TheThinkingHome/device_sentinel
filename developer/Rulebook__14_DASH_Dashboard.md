@@ -1,6 +1,6 @@
 # Device Sentinel Rulebook: Dashboard (DASH)
 
-*Version: rulebook, 26 November 2026, on Device Sentinel 0.30.7. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
+*Version: rulebook, 28 November 2026, on Device Sentinel 0.30.13. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
 
 This section covers the Device Sentinel dashboard: how it is registered, its top band and tabs, Simple and Advanced, the device page's rows and actions, the Devices tab's filters, the update banner and the footer. The Battery chart and Battery Trends are under [BAT](Rulebook__09_BAT_Battery.md), the rhythm chart and the wait rules under [FRZ](Rulebook__05_FRZ_Freeze.md), and the signal chart under [SIG](Rulebook__10_SIG_Signal.md). The Recommendations tab and its cards are under [REC](Rulebook__15_REC_Recommendations.md), including the cards staying open. What a mute does is under [MUTE](Rulebook__03_MUTE_Muting_and_Exclusion.md). The answers in the Powered by, Type and Battery last replaced rows are under [DEV](Rulebook__04_DEV_Device_Identity.md) and BAT.
 
@@ -58,13 +58,15 @@ This section covers the Device Sentinel dashboard: how it is registered, its top
 
 ### DASH-06 The Device Page Reads at One Size
 
-**On a device's page, text reads at the page's size, 14px, in the page's own font.**
+**On a device's page, text reads at the page's size, 15px since 0.30.13 (14px before), in the page's own font.**
 - **What this covers:** the secondary text in its rows (such as "heard by Device Sentinel 9m ago" and "changed 3m ago"), the rhythm line and the chart notes. The page has no closing note since 0.27.16.
 - **Sensor notes and names:** the note beside the Last seen sensor ("used to tell it's alive") is plain grey text, not a pill, and a sensor's name is not monospace.
 - **What keeps its size:** headings (the rhythm charts' titles among them), column headings, the large figures, buttons, chips, the charts' own labels and the release line at the foot ([DASH-15](#dash-15-the-footer)).
 - **Elsewhere:** other tabs and the printout are unchanged.
 
-*Proof:* [`tools/panel_checks/check_device_page_text.js`](../tools/panel_checks/check_device_page_text.js).
+- **The sizes (since 0.30.13; James, 28 November 2026, 11:16):** on every tab, rows, buttons and the device page 15px; small grey help, column headings and their sort buttons, legends and the menu's help lines 13px; Bank counts, chart axes, the rule line's figure and the in-use tag 12px; chips, "As of" and the header labels 14px; headings unchanged. Each was 1px smaller before. Every grey help paragraph takes the small size, none a size of its own. The printout and the emailed brief keep their own sizes.
+
+*Proof:* [`tools/panel_checks/check_device_page_text.js`](../tools/panel_checks/check_device_page_text.js), [`tools/panel_checks/check_text_sizes.js`](../tools/panel_checks/check_text_sizes.js).
 
 ### DASH-07 The Device Page's Top Row
 
@@ -163,7 +165,9 @@ This section covers the Device Sentinel dashboard: how it is registered, its top
 - **An integration's page:** it counts its devices muted from everything.
 - **Devices tab in Advanced:** it shows DEVICE, TYPE, AREA, INTEGRATION, STANDING, PROBLEM, LAST REPORT and WINDOW. Before 0.28.8 it also had BATTERY and RHYTHM.
 - **Still learning:** on the Devices tab, a device whose wait is still being learned reads "learning" under WINDOW, never a blank.
-- **Never judged for freezing:** such a device reads "Judged by its hub, <name>", the name opening the hub's page, or "Judged by its connection", in place of a window. This shows on the Devices tab and on the device page.
+- **Never judged for freezing:** such a device reads "Judged by its hub, <name>", the name opening the hub's page, or "Judged by its connection", in place of a window. This shows on the Devices tab and on the device page. Since 0.30.13 an ESPHome device that does not deep-sleep, such as a voice assistant, reads "Judged by its connection" too, as it is judged ([STACK-07](Rulebook__08_STACK_Stacks.md#stack-07-esphome)).
+- **Integrations with nothing to watch (since 0.30.13; James, 28 November 2026):** on the All chip, Home Assistant's own services, those that read "Service only" with no exclusion or mute, fold into one closed row under the rest, "Integrations with nothing to watch (24)", with Show and Hide.
+- **A device's own mute (since 0.30.13):** the Devices tab's STANDING reads "Muted" for a device's own Mute everything; a mute from an integration, a label or a family names its source.
 
 *Proof:* [`test_classification_sources.py`](../tests/test_classification_sources.py), [`test_integration_names.py`](../tests/test_integration_names.py), [`test_dashboard_integrations.py`](../tests/test_dashboard_integrations.py), [`test_wifi_outage.py`](../tests/test_wifi_outage.py), [`tools/panel_checks/check_integration_names.js`](../tools/panel_checks/check_integration_names.js), `check_no_hardware_integrations.js`, `check_mutes_shown.js`, `check_rhythm_words.js`, `check_judged_by_line.js`, [`test_judged_by.py`](../tests/test_judged_by.py), `check_integrations_tab.js`, [`test_integrations_tab.py`](../tests/test_integrations_tab.py), `check_no_stray_words.js`, [`test_dashboard_devices.py`](../tests/test_dashboard_devices.py).
 

@@ -1,6 +1,6 @@
 # Device Sentinel Rulebook: General (GEN)
 
-*Version: rulebook, 24 November 2026, on Device Sentinel 0.30.6. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
+*Version: rulebook, 28 November 2026, on Device Sentinel 0.30.13. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
 
 This section covers what Device Sentinel is and what it watches, the Home Assistant it needs, how light it must stay, the words and names it uses on each surface, and what it writes to the log. Which devices are watched is under [WATCH](Rulebook__02_WATCH_What_Is_Watched.md). Device names, types and power are under [DEV](Rulebook__04_DEV_Device_Identity.md). The Problem List's own rules are under [LIST](Rulebook__11_LIST_Problem_List.md).
 
@@ -65,9 +65,10 @@ This section covers what Device Sentinel is and what it watches, the Home Assist
 
 ### GEN-09 Durations in Tables
 
-**A duration reads the way the Daily Brief writes it, in a table cell and in a sentence alike.**
-- **Below two days:** a short form. Seconds below 90 seconds, minutes below 90 minutes, then hours with one decimal (45s, 74m, 4.1h).
-- **From two days up:** said in words, in halves rounded down so the number is never larger than the truth. Days, then weeks from a week and a half ("2 and a half days", "a week and a half", "6 weeks").
+**A duration reads in one style everywhere, the dashboard, the Daily Brief and the reports, in a table cell and in a sentence alike, with no decimals (since 0.30.13; James, 28 November 2026).**
+- **The style:** seconds below 90 seconds (45s), minutes below an hour (45m), whole hours below a day (17h), days and hours below a week (1 day 17h, 3 days), then weeks in halves rounded down so the number is never larger than the truth ("2 weeks", "9 and a half weeks").
+- **Rounding:** seconds, minutes and hours round to the nearest, a half rounding up, the same in the reports and on the dashboard (2.5h reads 3h in both). A length that rounds to 168 hours reads "1 week", never "half a week".
+- **Before 0.30.13:** hours carried one decimal (4.1h, 40.7h) and from two days up lengths were said in days or weeks, so one column read "40.7h" beside "9 and a half weeks".
 - **Report gap tables:** a gap held at the length set in How Much History to Keep reads "more than" it.
 
 *Proof:* [`test_long_durations.py`](../tests/test_long_durations.py), [`test_report_spans_in_words.py`](../tests/test_report_spans_in_words.py).
