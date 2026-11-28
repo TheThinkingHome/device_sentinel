@@ -1,4 +1,4 @@
-// File: tools/panel_checks/check_rhythm_rules.js, Version: 0.27.16 (2026-10-31)
+// File: tools/panel_checks/check_rhythm_rules.js, Version: 0.30.13 (2026-11-28)
 // Panel checks: the rhythm chart shows both freeze rules, its marks follow the
 // pointer, the device page names the rule in use, and every chart legend
 // leads with a swatch (rule FRZ-22). The Use the 14-Day Trimmed
@@ -98,7 +98,7 @@ const withRules = {
   const pane = root.querySelector(".pane");
   // Under Its Rhythm (rule DASH-08).
   check("Its Rhythm names the rule in use and its wait",
-    /Its Rhythm\s*Wait rule: 40-Day Log-Normal Percentile, 2\.6h/.test(pane.textContent.replace(/\s+/g, " ")),
+    /Its Rhythm\s*Wait rule: 40-Day Log-Normal Percentile, 3h/.test(pane.textContent.replace(/\s+/g, " ")),
     (pane.textContent.replace(/\s+/g, " ").match(/Its Rhythm.{0,80}/) || [""])[0]);
   const charts = [...root.querySelectorAll(".chart")];
   const byTitle = (t) => charts.find((c) => c.querySelector(".statusline strong") && c.querySelector(".statusline strong").textContent === t);
@@ -116,7 +116,7 @@ const withRules = {
     polylines.some((p) => (p.getAttribute("stroke") || "").includes("error-color") && p.getAttribute("stroke-dasharray")));
   const line = rhythm.querySelector(".rule-line");
   check("Rhythm: the line above the chart names today's rule in use",
-    line && /waiting 2\.6h on the 40-Day Log-Normal Percentile/.test(line.textContent), line ? line.textContent : null);
+    line && /waiting 3h on the 40-Day Log-Normal Percentile/.test(line.textContent), line ? line.textContent : null);
   const ring = rhythm.querySelector("circle[r='8']");
   check("Rhythm: today's ring sits on the day that set the trimmed wait", ring && ring.getAttribute("opacity") === "1");
   const ringXToday = ring.getAttribute("cx");

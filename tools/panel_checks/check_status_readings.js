@@ -1,4 +1,4 @@
-// File: tools/panel_checks/check_status_readings.js, Version: 0.28.6 (2026-11-08)
+// File: tools/panel_checks/check_status_readings.js, Version: 0.30.13 (2026-11-28)
 // Panel checks: readings a device gives about itself, on its page (rules
 // STACK-15, DEV-17). A Z-Wave controller's Status with when it began, in
 // Advanced, and in Simple only when it is not Ready; a Tasmota device's
@@ -90,10 +90,10 @@ const RESTARTS = { restarts: [
   console.log("\nAdvanced");
   let { root } = await open("advanced", { ...READY, ...RESTARTS });
   let cell = row(root, "Controller status");
-  check("the controller's status, with when it began", cell && /^Ready, since Nov 8/.test(cell.textContent), cell ? cell.textContent : null);
+  check("the controller's status, with when it began", cell && /^Running, since Nov 8/.test(cell.textContent), cell ? cell.textContent : null);
   ({ root } = await open("advanced", { controller_status: { ...READY.controller_status, first: true } }));
   cell = row(root, "Controller status");
-  check("its first reading says when it was first read, not since", cell && /^Ready, first read Nov 8/.test(cell.textContent),
+  check("its first reading says when it was first read, not since", cell && /^Running, first read Nov 8/.test(cell.textContent),
     cell ? cell.textContent : null);
   ({ root } = await open("advanced", { ...READY, ...RESTARTS }));
   cell = row(root, "Last restart");

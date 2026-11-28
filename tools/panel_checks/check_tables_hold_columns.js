@@ -1,4 +1,4 @@
-// File: tools/panel_checks/check_tables_hold_columns.js, Version: 0.30.12 (2026-11-28)
+// File: tools/panel_checks/check_tables_hold_columns.js, Version: 0.30.13 (2026-11-28)
 // Panel checks: every table keeps its columns still, whatever is filtered
 // or sorted, on the reference fleet's real contents.
 // Run with: LC_ALL=en_US.UTF-8 node check_tables_hold_columns.js [path/to/panel.js]
@@ -108,6 +108,8 @@ const settleLong = () => new Promise((resolve) => setTimeout(resolve, 80));
       const control = [...root.querySelectorAll(".pane .chip, .pane .sort")][n];
       if (!control) break;
       const name = control.textContent;
+      // A Show or Hide button opens more rows; it is no filter or sort.
+      if (/^(Show|Hide)\b/.test(name)) continue;
       control.click();
       await settleLong();
       if (!checkPinned(`${slug} after ${name}`, root)) { steady = false; break; }

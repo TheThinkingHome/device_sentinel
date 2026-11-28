@@ -1,4 +1,4 @@
-// File: tools/panel_checks/check_battery_weeks.js, Version: 0.30.12 (2026-11-28)
+// File: tools/panel_checks/check_battery_weeks.js, Version: 0.30.13 (2026-11-28)
 // Panel checks: battery trends by the week on a device's
 // page and on Battery Trends.
 // A model's pace is the slowest to the fastest of the other cells of
@@ -190,7 +190,7 @@ const trends = {
     },
   });
   const coinText = text(coin.root);
-  check("a lithium cell is said to be one", coinText.includes("A lithium cell (CR1632) holds its level near full"), coinText.slice(-1500));
+  check("a 3 V lithium cell is said to be one", coinText.includes("This 3 V lithium cell holds its level near full"), coinText.slice(-1500));
   check("its model's pace is a range, as context (BAT-16)", coinText.includes("Others of this model lose 0.8 to 1.6 points a week."), coinText.slice(-1500));
   const same = await open(`${PREFIX}/device/${DEVICE}`, {
     device: (page) => {
@@ -296,7 +296,7 @@ const trends = {
     simpleNotSet && simpleNotSet.innerHTML);
   const coinRow = [...lithiumTab.root.querySelectorAll("tr")].map((tr) => [...tr.children].map((td) => td.textContent))
     .find((cells) => cells[0] === "Door Bath Main");
-  check("Other Cells names the lithium cell and its model's pace", coinRow && coinRow.includes("CR1632, lithium") && coinRow.includes("0.8 to 1.6"), coinRow);
+  check("Other Cells names the cell, CR1632 alone, and its model's pace", coinRow && coinRow.includes("CR1632") && !coinRow.includes("CR1632, lithium") && coinRow.includes("0.8 to 1.6"), coinRow);
   check("and says what the two columns mean", text(lithiumTab.root).includes("MODEL, A WEEK is how many points the other cells of the same model lose a week, slowest to fastest"));
   check("a range whose ends agree reads one number in the column",
     rowCells(cellTab.root, "Door Kitchen").some((td) => td.textContent === "0.4"), rowCells(cellTab.root, "Door Kitchen").map((td) => td.textContent));
@@ -357,6 +357,45 @@ const trends = {
   check("the other cells are not called steady", tabText.includes("Other Cells") && !/\bSteady\b/.test(tabText), tabText.slice(0, 900));
   check("the Steady table counts four weeks in points", tabHeads.some((t) => t.startsWith("4 WEEKS")), tabHeads);
   check("the models are read a week at a time", tabText.includes("points lost a week over the last four weeks"), tabText.slice(0, 600));
+
+  // TIME LEFT on a battery below its threshold with no forecast, and
+  // Other Cells' reading and TIME LEFT column (rules BAT-13, BAT-18).
+  console.log("\nTIME LEFT words and Other Cells (0.30.13)");
+  const lowCell = (extra) => ({ device_id: "x", name: "Cell", type: null, level: 9, steps: "Smooth", days: 60,
+    month_drop: 1.8, cell: null, lithium: null, model_pace: null, state: "low", ...extra });
+  const words = await open(`${PREFIX}/battery-trends`, {
+    battery_trends: (page) => {
+      trends.battery_trends(page);
+      page.problems = [
+        lowCell({ device_id: "e", name: "Empty Cell", level: 0 }),
+        lowCell({ device_id: "u", name: "Gone Cell", level: 4, unavailable: true }),
+        lowCell({ device_id: "l", name: "New Cell", level: 7, learning: true }),
+        lowCell({ device_id: "n", name: "Flat Cell", level: 9 }),
+        lowCell({ device_id: "f", name: "Falling Cell", level: 8, left: "empty in about 3 weeks" }),
+      ];
+      page.others = [{ device_id: "o1", name: "Door Hall", type: null, level: 90, steps: "Never changed", days: 60,
+        month_drop: 0, cell: "CR2032", lithium: "CR2032", model_pace: null, state: "not_judged", ceiling: 60 }];
+      page.unreadable = [];
+      page.models = [];
+      return page;
+    },
+  });
+  const leftOf = (name) => { const c = rowCells(words.root, name).map((td) => td.textContent); return c[c.length - 1]; };
+  check("0% reads empty", leftOf("Empty Cell") === "empty", leftOf("Empty Cell"));
+  check("an unavailable device's cell reads nothing", leftOf("Gone Cell") === "", leftOf("Gone Cell"));
+  check("under four weeks reads learning", leftOf("New Cell") === "learning", leftOf("New Cell"));
+  check("no measurable fall reads not falling", leftOf("Flat Cell") === "not falling", leftOf("Flat Cell"));
+  check("a forecast reads as given", leftOf("Falling Cell") === "empty in about 3 weeks", leftOf("Falling Cell"));
+  check("no row reads not measurably falling", !text(words.root).includes("not measurably falling"));
+  const otherRow = rowCells(words.root, "Door Hall").map((td) => td.textContent);
+  check("a cell not judged says above its own type's figure", otherRow.includes("above 60%") && !otherRow.includes("not judged"), otherRow);
+  const otherHeads = [...words.root.querySelectorAll(".otherbox th")].map((th) => th.textContent);
+  check("Other Cells has no TIME LEFT column when no row has one", otherHeads.length > 0 && !otherHeads.some((h) => h.startsWith("TIME LEFT")), otherHeads);
+  check("a level that never moved reads never changed", otherRow.includes("never changed") || otherRow.includes("Never changed"), otherRow);
+  const wordsLine = (words.root.querySelector(".pane > p") || {}).textContent || "";
+  check("the summary leaves out a zero count of readings that are not a percentage", !wordsLine.includes("not a percentage"), wordsLine);
+  check("By Model with no model reads No models yet", text(words.root).includes("No models yet") && !text(words.root).includes("0 models"), text(words.root).slice(0, 2000));
+  check("the help names the 3 V lithium cell", text(words.root).includes("a 3 V lithium cell has dropped under 2.9 V") && !/coin cell/i.test(text(words.root)));
 
   console.log(`\n${passed} passed, ${failed} failed`);
   process.exit(failed ? 1 : 0);

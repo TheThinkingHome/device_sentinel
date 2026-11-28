@@ -1,4 +1,4 @@
-// File: tools/panel_checks/check_rhythm_words.js, Version: 0.27.16 (2026-10-31)
+// File: tools/panel_checks/check_rhythm_words.js, Version: 0.30.13 (2026-11-28)
 // Panel checks: how a device's rhythm and gaps are worded. A
 // window still being learned reads "learning" on the Devices tab; a
 // device judged by its connection says it has no rhythm to learn and
@@ -98,7 +98,7 @@ const pane = (root) => root.querySelector(".pane").textContent;
     return page;
   } }));
   text = pane(root);
-  check("Called frozen after 64m of silence", text.includes("Called frozen after 64m of silence."), text.match(/Called frozen.{0,40}/));
+  check("Called frozen after 1h of silence, whole hours past an hour (0.30.13)", text.includes("Called frozen after 1h of silence."), text.match(/Called frozen.{0,40}/));
   // In Title Case (rule GEN-06).
   // "silence" only in the status line's "of silence" and in "its
   // silence cannot be judged".

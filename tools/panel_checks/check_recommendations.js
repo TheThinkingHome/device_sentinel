@@ -1,8 +1,8 @@
-// File: tools/panel_checks/check_recommendations.js, Version: 0.30.7 (2026-11-26)
+// File: tools/panel_checks/check_recommendations.js, Version: 0.30.13 (2026-11-28)
 // Panel checks: the Recommendations tab. Its opening line counts the
 // rows and lines not ticked, as the tab and the button do, says they
 // help Device Sentinel run better and that none is required, singles
-// out no card, and reads "Nothing to recommend right now." at zero
+// out no card, and reads "Nothing new to recommend." with the acknowledged cards counted at zero
 // (rule REC-01). It also checks the Slow Reporting Devices card (rule
 // REC-06), the switched-off cards' Turn on chips (rule REC-05), a tick
 // on each row and each written line (rule REC-07), the counts on the
@@ -164,6 +164,28 @@ async function open({ tweak = () => {}, states = STATES, path = `${PREFIX}/devic
   const count2 = (payloads.recommendations.lines || []).length + (payloads.recommendations.devices || []).length + 1;
   check("The opening line counts the new card", slow.root.querySelector("p").textContent.startsWith(`${count2} recommendations`),
     slow.root.querySelector("p").textContent);
+
+  // Devices That Have Never Reported (rule REC-15): Exclude on
+  // each row, said to come from the Recommendations tab.
+  console.log("\nThe Devices That Have Never Reported card (0.30.13)");
+  const NEVER = { kind: "never_reported", title: "Devices That Have Never Reported",
+    body: "These devices have not sent a single report in 14 days or more.",
+    devices: [{ device_id: ROWS[0].device_id, name: "Old Remote", area: "Hall" }] };
+  const never = await open({ path: `${PREFIX}/recommendations?open=never_reported`, answers: {
+    recommendations: () => {
+      const base = JSON.parse(JSON.stringify(payloads.recommendations));
+      base.devices = (base.devices || []).concat([JSON.parse(JSON.stringify(NEVER))]);
+      return base;
+    },
+    device_exclude: () => ({}),
+  } });
+  const neverCard = [...never.root.querySelectorAll("article.rec")].find((a) => a.dataset.kind === "never_reported");
+  const neverChip = neverCard && [...neverCard.querySelectorAll("tbody button.chip")].find((b) => b.textContent === "Exclude");
+  check("Each row offers Exclude", Boolean(neverChip));
+  if (neverChip) { neverChip.click(); await settle(); await settle(); await settle(); }
+  const excludeCall = never.calls.find((c) => c.type === "device_sentinel/device_exclude");
+  check("Exclude excludes that device, from the Recommendations tab",
+    !!excludeCall && excludeCall.device_id === ROWS[0].device_id && excludeCall.on === true && excludeCall.source === "recommendations", excludeCall);
 
   // Acknowledgment and the count (rules REC-07, REC-08).
   console.log("\nTicks, the count and the Active Recommendations button");
@@ -342,7 +364,7 @@ async function open({ tweak = () => {}, states = STATES, path = `${PREFIX}/devic
   };
   await agree(0, "2 recommendations to help Device Sentinel run better. None of them is required.", "Recommendations (2)", "Active Recommendations (2)");
   await agree(4, "1 recommendation to help Device Sentinel run better. None of them is required.", "Recommendations (1)", "Active Recommendations (1)");
-  const done = await agree(5, "Nothing to recommend right now.", "Recommendations", null);
+  const done = await agree(5, "Nothing new to recommend. 2 acknowledged cards below.", "Recommendations", null);
   check("Every row ticked: the card is still drawn, to untick", !!done.root.querySelector('article.rec[data-kind="battery_off"]'));
 
   // Every card is answered in its own rows (rule REC-04): the area, the

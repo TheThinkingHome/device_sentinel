@@ -1,4 +1,4 @@
-// File: tools/panel_checks/check_repeat_offenders.js, Version: 0.27.10 (2026-10-27)
+// File: tools/panel_checks/check_repeat_offenders.js, Version: 0.30.13 (2026-11-28)
 // Panel checks: the Repeat Offenders table on the Daily Brief tab, and the
 // devices on MQTT's page that ride the broker.
 // Run with: LC_ALL=en_US.UTF-8 node check_repeat_offenders.js [path/to/panel.js]
@@ -94,6 +94,9 @@ const DEVICE = payloads._ids.bravo;
   check("the name opens the device", Boolean(repeatTable && repeatTable.querySelector("tbody a")), null);
   check("no pipes anywhere in the section", !pane.textContent.includes("| DEVICE") && !pane.textContent.includes("| Closet"), pane.textContent.slice(0, 400));
   check("the paragraph follows it", pane.textContent.includes("This table lists repeat offenders."), null);
+  const para = [...pane.querySelectorAll("p")].find((x) => x.textContent.includes("This table lists repeat offenders."));
+  check("in the small help style, after How to read this table (0.30.13)",
+    Boolean(para) && para.classList.contains("small") && para.textContent.startsWith("How to read this table. "), para && para.outerHTML.slice(0, 160));
 
   console.log("A day with no repeat offenders");
   const quiet = await open(`${PREFIX}/daily-brief`);

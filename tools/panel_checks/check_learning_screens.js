@@ -1,4 +1,4 @@
-// File: tools/panel_checks/check_learning_screens.js, Version: 0.30.12 (2026-11-28)
+// File: tools/panel_checks/check_learning_screens.js, Version: 0.30.13 (2026-11-28)
 // Panel checks: Battery Trends and Signal Trends on a new install
 // (rules BAT-19, SIG-18). While no device has enough days, each tab
 // opens with a box saying when its trends start, why there is a wait,
@@ -92,7 +92,7 @@ const text = (root) => root.querySelector(".pane").textContent.replace(/\s+/g, "
   check("Day 7 of 21, 14 days to go", /Day 7 of 21/.test(shown) && /14 days to go/.test(shown));
   check("The bar is a third full", /width: ?33%/.test(box.querySelector(".learntrack div").getAttribute("style")));
   check("Short drop-outs are still there", /Devices With Short Drop-Outs/.test(shown));
-  check("No chart or unsteady list while learning", !/How Each Link Sits/.test(shown) && !/Devices With Unsteady Signals/.test(shown));
+  check("No chart or unsteady list while learning", !/How Each Link Compares/.test(shown) && !/Devices With Unsteady Signals/.test(shown));
   const rows = [...root.querySelectorAll(".pane table tbody tr")].map((tr) => [...tr.cells].map((td) => td.textContent.trim()));
   check("Still Learning lists each device with its signal, days and start", rows.some((r) => r.join("|") === "Door 2nd Bedroom|LQI 112|7|Nov 27")
     && rows.some((r) => r.join("|") === "Living Room Plug|RSSI \u221258|5|Nov 29"), rows);
@@ -103,7 +103,7 @@ const text = (root) => root.querySelector(".pane").textContent.replace(/\s+/g, "
     signal_trends: (reply) => ({ ...reply, devices: [row({ device_id: "t", name: "Old Plug" })], learning: LEARNING.slice(1), need: 21, scales: { lqi: 1 }, counts: { unsteady: 0, steady: 1 } }),
   }));
   shown = text(root);
-  check("The regular page shows, with no box", !root.querySelector(".pane .learnbox") && /How Each Link Sits/.test(shown));
+  check("The regular page shows, with no box", !root.querySelector(".pane .learnbox") && /How Each Link Compares/.test(shown));
   check("Still Learning comes under it", /Still Learning 1 device/.test(shown) && /Living Room Plug/.test(shown));
 
   console.log("Signal Trends with nothing learning");

@@ -1,4 +1,4 @@
-// File: tools/panel_checks/check_device_page_layout.js, Version: 0.30.5 (2026-11-23)
+// File: tools/panel_checks/check_device_page_layout.js, Version: 0.30.13 (2026-11-28)
 // Panel checks: the device page's top half and the Recommendations tab's
 // device cards. The Identity section's order and groups (rule DASH-08),
 // live values, sensor links, both rule charts, Previous and Next,
@@ -160,9 +160,9 @@ const rowCell = (root, label) => {
     && radioRows.indexOf("Notes") === radioRows.indexOf("Radio Channel") + 1, radioRows);
   ({ root, window, events, hass, panel } = await open());
   check("No Live readings section, and no Heartbeat row", !/Live readings/.test(root.textContent) && !order.includes("Heartbeat"));
-  check("Battery level: the value, then when it changed", /^19\.5% changed 3\.2h ago/.test(rowCell(root, "Battery level").textContent),
+  check("Battery level: the value, then when it changed", /^19\.5% changed 3h ago/.test(rowCell(root, "Battery level").textContent),
     rowCell(root, "Battery level").textContent);
-  check("Signal: the value with its unit", /^116 lqi changed 4m ago/.test(rowCell(root, "Signal").textContent), rowCell(root, "Signal").textContent);
+  check("Signal: the value with its unit, lqi as link quality", /^116 link quality changed 4m ago/.test(rowCell(root, "Signal").textContent), rowCell(root, "Signal").textContent);
   check("Last seen: a time of day", /\d{1,2}:\d\d/.test(rowCell(root, "Last seen").textContent), rowCell(root, "Last seen").textContent);
   // Four minutes ago is still today, except in the first minutes after midnight.
   if (new Date(NOW - 4 * 60e3).getDate() === new Date(NOW).getDate()) check("Last seen today: the time alone", !/[A-Z][a-z]{2} \d{1,2},/.test(rowCell(root, "Last seen").textContent), rowCell(root, "Last seen").textContent);
@@ -207,7 +207,7 @@ const rowCell = (root, label) => {
     && [...charts[1].children].filter((d) => !d.classList.contains("ruleline")).length === 40);
   check("The set-aside days: hatched, then grey", charts[0].querySelectorAll(".aside").length === 1 && charts[1].querySelectorAll(".grey").length === 2);
   check("The bars are drawn, not blank", [...root.querySelectorAll(".rulechart > div:not(.ruleline)")].some((d) => parseFloat(d.style.height) > 5));
-  check("Each chart's red line carries its figure", [...root.querySelectorAll(".ruleline span")].map((s) => s.textContent).join("|") === "72m|75m",
+  check("Each chart's red line carries its figure", [...root.querySelectorAll(".ruleline span")].map((s) => s.textContent).join("|") === "1h|1h",
     [...root.querySelectorAll(".ruleline span")].map((s) => s.textContent));
   check("The paragraph on why there are two", /uses whichever of the two is shorter/.test(root.textContent));
 
@@ -421,11 +421,11 @@ const rowCell = (root, label) => {
   const rawStates = { ...STATES, "sensor.bravo_battery": { state: "182", attributes: { unit_of_measurement: "%" }, last_changed: new Date().toISOString() } };
   ({ root } = await open({ states: rawStates, tweak: (p) => { p.readings[0].raw_scale = true; } }));
   const raw = rowCell(root, "Battery level").textContent;
-  check("A raw-scale battery reads as raw beside its percentage", raw.startsWith("182 raw (91%)"), raw);
+  check("A raw-scale battery reads as its percentage alone", raw.startsWith("91% "), raw);
   ({ root } = await open({ states: { ...rawStates, "sensor.bravo_battery": { ...rawStates["sensor.bravo_battery"], state: "181" } },
     tweak: (p) => { p.readings[0].raw_scale = true; } }));
   const odd = rowCell(root, "Battery level").textContent;
-  check("An odd raw reading keeps its half point", odd.startsWith("181 raw (90.5%)"), odd);
+  check("An odd raw reading keeps its half point", odd.startsWith("90.5% "), odd);
   ({ root } = await open({ states: rawStates }));
   const plain = rowCell(root, "Battery level").textContent;
   check("A battery not marked raw reads as before", plain.startsWith("182%"), plain);

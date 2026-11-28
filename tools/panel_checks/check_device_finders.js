@@ -2,7 +2,7 @@
 // Licensed under GPL-3.0-or-later. See the LICENSE file in this repository.
 // Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 //   Repository: https://github.com/TheThinkingHome/device_sentinel
-// File: tools/panel_checks/check_device_finders.js, Version: 0.28.10 (2026-11-10)
+// File: tools/panel_checks/check_device_finders.js, Version: 0.30.13 (2026-11-28)
 //
 // Panel checks: finding a device, and taking an exclusion back from the
 // dashboard (rules DASH-12, MUTE-03). The Devices tab's name
@@ -208,6 +208,16 @@ const linkButton = (root, start) => [...root.querySelectorAll(".pane button.link
 
   ({ root } = await open(`${PREFIX}/devices`, { devices: { rows: reply.rows, excluded: [] } }));
   check("With nothing excluded, the chip reads 0", chipNamed("Excluded") && chipNamed("Excluded").textContent === "Excluded 0");
+
+  // A device's own Mute everything reads plain "Muted"; any other mute
+  // names its source (rule MUTE-10).
+  const mutedRows = JSON.parse(JSON.stringify(reply.rows));
+  mutedRows[0].muted = "Global (device)";
+  mutedRows[1].muted = "Global (integration: Bluetooth)";
+  ({ root } = await open(`${PREFIX}/devices`, { devices: { rows: mutedRows, excluded: [] } }));
+  const standingText = (name) => { const tr = bodyRows(root).find((r) => r.firstChild.textContent === name); return tr ? tr.children[4].textContent : null; };
+  check("A device's own Mute everything reads Muted", standingText(mutedRows[0].name) === "Muted", standingText(mutedRows[0].name));
+  check("An integration's mute names its source", standingText(mutedRows[1].name) === "Muted: Global (integration: Bluetooth)", standingText(mutedRows[1].name));
 
   console.log("\nAn integration's page has the Integrations tab's five buttons (rule MUTE-03)");
   const domain = fleet.integration.domain;

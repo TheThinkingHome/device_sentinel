@@ -1,4 +1,4 @@
-<!-- File: tools/panel_checks/README.md, Version: 0.30.6 (2026-11-24) -->
+<!-- File: tools/panel_checks/README.md, Version: 0.30.13 (2026-11-28) -->
 # Panel Checks
 
 The dashboard is JavaScript, which pytest cannot run. These checks load
@@ -64,6 +64,7 @@ written rather than what it proves).
 | A device's page | `check_dated_histories.js` | 4 | a skipped day breaks a chart's line |
 | A device's page | `check_status_bar.js` | 16 | the status bar: green within the rhythm, yellow past it, red when frozen, gray for unavailable with "Unavailable since" (with the date when it went on an earlier day) and the bar stopped when the device went, and no NaN from a time that cannot be read; and Its Rhythm's line under the wait rule, the button at its own width, chart titles at 16px and room between the charts |
 | A device's page | `check_device_page_text.js` | 24 | the page reads at one size: secondary text at 14px, the heartbeat line plain, sensor names in the page's font, and other tabs unchanged; the Identity table lines up under its heading and its group names read at its size |
+| Every tab | `check_text_sizes.js` | 60 | the text sizes of 0.30.13: rows and buttons 15px, small help, column headings and their sort buttons 13px, chips, "As of" and the header labels 14px, Bank counts and chart axes 12px, no grey paragraph with a size of its own, a device's page at 15px, and the printout unchanged |
 | Devices | `check_device_finders.js` | 53 | the Devices tab's search, Area and Label filters, an area in a row as a link that narrows the list, its Excluded chip, information only, and Set aside chip, each chip's own choices, the known type of an excluded device, the page a name opens, and an integration's page with the Integrations tab's five buttons, lit when on and undone by a second press, saying whether its history is still kept, and wording and counting its devices as the Devices tab does |
 | Battery | `check_battery_steps.js` | 9 | how a battery reports, "Battery reports in" on its page in Advanced, and on Battery Trends |
 | Battery | `check_battery_weeks.js` | 46 | five weekly averages, a model's pace as the slowest to the fastest of its other cells, an accelerating cell's sentence and no knee, a cell above twice the threshold not judged, the weekly columns, each battery named under Other Cells, with Not set where none is known, and a summary whose parts add up |
@@ -74,7 +75,7 @@ written rather than what it proves).
 | Signal | `check_signal_trends.js` | 8 | Signal Trends' rows add up: THIS WEEK, BEFORE THIS WEEK and CHANGE, the caption's fixed wording, and no "+0" or "-0.0" |
 | Signal | `check_signal_chart.js` | 10 | the Signal chart on a device's page: RSSI named, the railed-day rings in the legend, and "recording began" inside the chart, above the plot area and clear of every line |
 
-1277 checks in 54 files, as of 14 November 2026 (0.29.1).
+1698 checks in 66 files, as of 28 November 2026 (0.30.13).
 
 ## Running Them
 

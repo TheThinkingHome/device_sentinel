@@ -1,4 +1,4 @@
-// File: tools/panel_checks/check_controls_band.js, Version: 0.28.9 (2026-11-10)
+// File: tools/panel_checks/check_controls_band.js, Version: 0.30.13 (2026-11-28)
 // Panel checks: the controls in a band of their own above the tabs, and
 // tabs that read as tabs (rule DASH-02).
 // Run with: LC_ALL=en_US.UTF-8 node check_controls_band.js [path/to/panel.js]
@@ -93,8 +93,8 @@ const rule = (root, selector) => {
   check("the tiles sit side by side and may wrap", /display: flex/.test(tiles) && /flex-wrap: wrap/.test(tiles), tiles);
   check("each tile takes only its own width", /flex: 0 0 auto/.test(rule(root, ".body > .head > .status .part")), rule(root, ".body > .head > .status .part"));
   const asof = rule(root, ".body > .head > .actions .asof");
-  check("the time sits at the band's bottom right, in small text",
-    /position: absolute/.test(asof) && /right: 18px/.test(asof) && /bottom: 4px/.test(asof) && /font-size: 12px/.test(asof), asof);
+  check("the time sits at the band's bottom right, at the chips' size (0.30.13)",
+    /position: absolute/.test(asof) && /right: 18px/.test(asof) && /bottom: 4px/.test(asof) && /font-size: 14px/.test(asof), asof);
   const time = root.querySelector(".head .actions .asof");
   check("the time is still inside the band, after the buttons", Boolean(time) && head.contains(time) && time === time.parentElement.lastElementChild, time && time.outerHTML);
 

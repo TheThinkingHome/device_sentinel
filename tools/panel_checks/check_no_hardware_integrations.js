@@ -1,4 +1,4 @@
-// File: tools/panel_checks/check_no_hardware_integrations.js, Version: 0.27.11 (2026-10-28)
+// File: tools/panel_checks/check_no_hardware_integrations.js, Version: 0.30.13 (2026-11-28)
 // Panel checks: an integration with no hardware of its own, as Battery
 // Notes is, on the Integrations tab.
 // Run with: LC_ALL=en_US.UTF-8 node check_no_hardware_integrations.js [path/to/panel.js]
@@ -105,6 +105,26 @@ const rowOf = (root, name) => [...root.querySelectorAll(".pane tbody tr")]
   const summary = root.querySelector(".pane > p").textContent;
   const allChip = [...root.querySelectorAll(".chips .chip")].find((c) => c.textContent.startsWith("All "));
   check("the summary opens with the All chip's total", !!allChip && summary.startsWith(`${allChip.textContent.slice(4)} integrations,`), [allChip && allChip.textContent, summary]);
+
+  // Integrations with nothing to watch fold into one closed row (rule
+  // DASH-16).
+  console.log("\nIntegrations with nothing to watch, folded (0.30.13)");
+  const service = (domain, name, extra) => ({ domain, name, standing: "service", first_seen: false, watched: 0, muted: 0,
+    set_aside: 1, problems: 0, acknowledged: 0, outages: 0, devices: 1, excluded: false,
+    mutes: { everything: false, freeze: false, battery: false, signal: false }, recommended: null, trouble: {}, down_since: null, ...extra });
+  const folded = await open(`${PREFIX}/integrations`, { integrations: (reply) => {
+    reply.rows.push(service("sun", "Sun"), service("moon", "Moon"), service("backup", "Backup", { excluded: true }));
+    return reply;
+  } });
+  const names = () => [...folded.root.querySelectorAll(".pane tbody tr")].map((tr) => tr.cells[0].textContent);
+  const foldRow = folded.root.querySelector(".pane tr.foldrow");
+  // Sun, Moon and the fixture's own Device Sentinel service.
+  check("the services fold into one row that counts them", Boolean(foldRow) && foldRow.textContent.includes("Integrations with nothing to watch (3)"), foldRow && foldRow.textContent);
+  check("they are not listed until opened", !names().some((n) => n.startsWith("Sun") || n.startsWith("Moon")), names());
+  check("an excluded one stays in the list, where its button is", names().some((n) => n.startsWith("Backup")), names());
+  const showButton = foldRow && [...foldRow.querySelectorAll("button")].find((b) => b.textContent === "Show");
+  if (showButton) { showButton.click(); await settle(); }
+  check("Show lists them, each with its buttons", names().some((n) => n.startsWith("Sun")) && names().some((n) => n.startsWith("Moon")), names());
 
   console.log(`\n${passed} passed, ${failed} failed`);
   process.exit(failed ? 1 : 0);

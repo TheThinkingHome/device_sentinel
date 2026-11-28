@@ -2,13 +2,13 @@
 // Licensed under GPL-3.0-or-later. See the LICENSE file in this repository.
 // Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 //   Repository: https://github.com/TheThinkingHome/device_sentinel
-// File: tools/panel_checks/check_device_page_text.js, Version: 0.29.7 (2026-11-18)
+// File: tools/panel_checks/check_device_page_text.js, Version: 0.30.13 (2026-11-28)
 //
 // Panel checks: the device page reads at one size (rule DASH-06).
 // Secondary text such as "heard by Device Sentinel 9m ago" and
 // "heartbeat: when ZHA last heard it" must not drop to 11 or 12px.
 // Headings, column headings, the big figures, buttons, chips and the
-// charts' own labels keep their sizes; every other text on the page reads 14px, the heartbeat
+// charts' own labels keep their sizes; every other text on the page reads 15px, the heartbeat
 // line is plain grey text and a sensor's name is in the page's own font.
 // Other tabs are unchanged.
 //
@@ -177,7 +177,7 @@ function offenders(window, host, scope) {
     const own = [...node.childNodes].filter((n) => n.nodeType === 3 && n.textContent.trim()).map((n) => n.textContent.trim()).join(" ");
     if (!own || node.matches(KEEPS_ITS_SIZE)) continue;
     const size = sizeOf(window, node);
-    if (size !== "14px") out.push(`${size}: ${own.slice(0, 48)}`);
+    if (size !== "15px") out.push(`${size}: ${own.slice(0, 48)}`);
   }
   return out;
 }
@@ -192,21 +192,21 @@ const PAGES = [
 (async () => {
   console.log("\nThe device page reads at one size (0.26.1)");
   // The check is only worth its pass if jsdom reports the stylesheet's
-  // sizes at all: a table cell reads 14px and a chip 13px.
+  // sizes at all: a table cell reads 15px and a chip 14px.
   {
     const { window, root } = await open({ tweak: PAGES[0][1] });
     const host = lightCopy(window, root);
     const cell = host.querySelector("table.kv td");
     const chip = host.querySelector(".chip");
-    check("jsdom reports the stylesheet's sizes (a cell 14px, a chip 13px)",
-      cell && chip && sizeOf(window, cell) === "14px" && sizeOf(window, chip) === "13px",
+    check("jsdom reports the stylesheet's sizes (a cell 15px, a chip 14px)",
+      cell && chip && sizeOf(window, cell) === "15px" && sizeOf(window, chip) === "14px",
       [cell && sizeOf(window, cell), chip && sizeOf(window, chip)]);
   }
   for (const [label, tweak] of PAGES) {
     const { window, root } = await open({ tweak });
     const host = lightCopy(window, root);
     const wrong = offenders(window, host, ".pane");
-    check(`Every text reads 14px when ${label}`, wrong.length === 0, wrong.slice(0, 8));
+    check(`Every text reads 15px when ${label}`, wrong.length === 0, wrong.slice(0, 8));
   }
   {
     const { window, root } = await open({ tweak: PAGES[0][1] });
@@ -221,7 +221,7 @@ const PAGES = [
     const family = sensor ? window.getComputedStyle(sensor).fontFamily : "";
     check("A sensor's name is in the page's own font", sensor && !/mono/i.test(family), family);
     const chip = host.querySelector(".pane .chip");
-    check("Buttons and chips keep 13px", chip && sizeOf(window, chip) === "13px", chip && sizeOf(window, chip));
+    check("Buttons and chips keep their 14px", chip && sizeOf(window, chip) === "14px", chip && sizeOf(window, chip));
     const word = host.querySelector(".statusline > div:first-child");
     check("The status word keeps its 18px", word && sizeOf(window, word) === "18px", word && sizeOf(window, word));
   }
@@ -253,7 +253,7 @@ const PAGES = [
     } } });
     const host = lightCopy(window, root);
     const wrong = offenders(window, host, ".pane");
-    check("Every text reads 14px on a page built from a real device's data", wrong.length === 0, wrong.slice(0, 8));
+    check("Every text reads 15px on a page built from a real device's data", wrong.length === 0, wrong.slice(0, 8));
   }
   {
     // Other tabs are unchanged: the Integrations tab's small text keeps
@@ -266,8 +266,8 @@ const PAGES = [
     check("Leaving the device page leaves its size behind", !root.querySelector(".pane").classList.contains("devpage"));
     const host = lightCopy(window, root);
     const small = host.querySelector(".pane .small");
-    check("Other tabs keep their sizes (the Integrations tab's small text reads 12px)",
-      small && sizeOf(window, small) === "12px", small && [small.textContent.slice(0, 40), sizeOf(window, small)]);
+    check("Other tabs keep their sizes (the Integrations tab's small text reads 13px)",
+      small && sizeOf(window, small) === "13px", small && [small.textContent.slice(0, 40), sizeOf(window, small)]);
   }
   // A device judged by its connection alone: one line, no window bar,
   // no "still learning".

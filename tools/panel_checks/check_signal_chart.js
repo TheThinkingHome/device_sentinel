@@ -1,4 +1,4 @@
-// File: tools/panel_checks/check_signal_chart.js, Version: 0.27.16 (2026-10-31)
+// File: tools/panel_checks/check_signal_chart.js, Version: 0.30.13 (2026-11-28)
 // Panel checks: the Signal chart on a device's page. Its card names
 // RSSI as RSSI, its legend explains the rings drawn on days with
 // railed readings, and "recording began" sits inside the chart's
@@ -127,6 +127,31 @@ const withSignal = (scale, railedOn, reports = 2 * DAYS) => ({
   card = signalCard(root);
   check("A link quality device's card still says link quality", !!card && card.querySelector(".statusline .small").textContent === "link quality");
   check("No rings, no legend entry for them", !!card && !/railed readings/.test(card.querySelector(".legend").textContent));
+  // The day its comparison started again (rule SIG-21): a
+  // dashed line on the chart, and a sentence saying why.
+  console.log("\nA signal comparison started again (0.30.13)");
+  // Five days before the page's last day, which the fixture fixes.
+  const lastDay = new Date(`${payloads.device.series_end}T12:00:00`);
+  const startDay = new Date(lastDay.getFullYear(), lastDay.getMonth(), lastDay.getDate() - 5, 12);
+  const startIso = `${startDay.getFullYear()}-${String(startDay.getMonth() + 1).padStart(2, "0")}-${String(startDay.getDate()).padStart(2, "0")}`;
+  const restartedPage = (restarted) => ({ device: (page) => {
+    const base = withSignal("lqi", []).device(page);
+    base.signal.restarted = restarted;
+    return base;
+  } });
+  ({ root } = await open(`${PREFIX}/device/${DEVICE}`, restartedPage({ since: startIso, reason: "channel", before: 11, after: 20 })));
+  card = signalCard(root);
+  check("A dashed line marks the day", !!card && !!card.querySelector("line.restartline"));
+  check("and the card says when and why", !!card && /Signal compared from \w+ \d+, when its Zigbee network moved to channel 20\./.test(card.textContent), card && card.textContent.slice(0, 400));
+  ({ root } = await open(`${PREFIX}/device/${DEVICE}`, restartedPage({ since: startIso, reason: "repair" })));
+  card = signalCard(root);
+  check("A re-pair says it was re-paired", !!card && /Signal compared from \w+ \d+, when it was re-paired\./.test(card.textContent));
+  check("The figures name the bad-day baseline NORMAL LOW", !!card && [...card.querySelectorAll("th")].some((th) => th.textContent === "NORMAL LOW")
+    && ![...card.querySelectorAll("th")].some((th) => th.textContent === "ITS NORMAL"));
+  ({ root } = await open(`${PREFIX}/device/${DEVICE}`, restartedPage(null)));
+  card = signalCard(root);
+  check("No start, no line and no sentence", !!card && !card.querySelector("line.restartline") && !/Signal compared from/.test(card.textContent));
+
   console.log(`\n${passed} passed, ${failed} failed`);
   process.exit(failed ? 1 : 0);
 })();

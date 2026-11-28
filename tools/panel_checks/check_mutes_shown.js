@@ -1,4 +1,4 @@
-// File: tools/panel_checks/check_mutes_shown.js, Version: 0.27.10 (2026-10-27)
+// File: tools/panel_checks/check_mutes_shown.js, Version: 0.30.13 (2026-11-28)
 // Panel checks: every mute named where a device is, and the Battery Trends
 // advice pointing at a control that exists.
 // An integration's page counts its muted devices as the Integrations tab does.
@@ -78,6 +78,15 @@ const text = (root) => root.querySelector(".pane").textContent;
   let { window, root } = await open(`${PREFIX}/device/${BRAVO}?from=devices`);
   check("its standing names every mute, freeze before battery",
     text(root).includes("Watched, muted: freeze (device); battery (device)"), text(root).slice(0, 300));
+  // A device's own Mute everything reads plain "muted", not its source
+  // (rule MUTE-10).
+  {
+    const keptMute = payloads.device.identity.muted;
+    payloads.device.identity.muted = "Global (device)";
+    const { root: own } = await open(`${PREFIX}/device/${BRAVO}?from=devices`);
+    check("its own Mute everything reads \"Watched, muted\"", /Watched, muted\./.test(text(own)) && !/Global \(device\)/.test(text(own)), text(own).slice(0, 300));
+    payloads.device.identity.muted = keptMute;
+  }
 
   console.log("The Devices tab");
   ({ window, root } = await open(`${PREFIX}/devices`));

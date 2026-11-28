@@ -1,4 +1,4 @@
-// File: tools/panel_checks/check_signal_trends.js, Version: 0.27.10 (2026-10-27)
+// File: tools/panel_checks/check_signal_trends.js, Version: 0.30.13 (2026-11-28)
 // Panel checks: the Signal Trends tab. Each row adds up: THIS WEEK
 // less BEFORE THIS WEEK is CHANGE, no sign reads "+0" or "-0.0", and
 // the columns and the caption name what they show (rule SIG-12).
@@ -78,10 +78,12 @@ const TRENDS = (reply) => ({ ...reply, devices: ROWS, scales: { lqi: 3 }, counts
   const heads = tables.length ? [...tables[0].querySelectorAll("thead th")].map((th) => th.textContent.replace(/[▲▼↑↓\s]+$/u, "").trim()) : [];
   check("The first column of figures is THIS WEEK, not NOW or LAST 7 DAYS", heads.some((h) => h === "THIS WEEK")
     && !heads.some((h) => h.startsWith("NOW") || h.startsWith("LAST 7 DAYS")), heads);
-  const usualAt = heads.findIndex((h) => h === "BEFORE THIS WEEK");
+  // One normal (rule SIG-12): NORMAL, the weeks before, stands just
+  // before CHANGE; the low end is NORMAL LOW, and nothing reads ITS NORMAL.
+  const usualAt = heads.findIndex((h) => h === "NORMAL");
   const changeAt = heads.findIndex((h) => h === "CHANGE");
-  check("BEFORE THIS WEEK stands just before CHANGE, and no column reads USUAL", usualAt >= 0 && changeAt === usualAt + 1
-    && !heads.includes("USUAL"), heads);
+  check("NORMAL stands just before CHANGE, NORMAL LOW is the low end, and no column reads USUAL or ITS NORMAL", usualAt >= 0 && changeAt === usualAt + 1
+    && heads.includes("NORMAL LOW") && !heads.includes("USUAL") && !heads.includes("ITS NORMAL") && !heads.includes("BEFORE THIS WEEK"), heads);
   const caption = [...root.querySelectorAll(".pane p.small")].map((p) => p.textContent)
     .find((t) => t.startsWith("Each device's"));
   check("The caption is James's words exactly", caption === "Each device's typical signal this week, beside its history. "
@@ -106,6 +108,44 @@ const TRENDS = (reply) => ({ ...reply, devices: ROWS, scales: { lqi: 3 }, counts
   check("Spreads that round to nothing read 0.0, not -0.0 or +0.0", !!steady && !!up && steady[spreadsAt] === "0.0" && up[spreadsAt] === "0.0", [steady && steady[spreadsAt], up && up[spreadsAt]]);
   const note = root.querySelector(".pane .statusline");
   check("The chart's note says what the number above means", !!note && /0 two spreads or more above/.test(note.textContent) && !/the same above/.test(note.textContent), note && note.textContent);
+  // The middle device reads against its normal, never "0 points" (rule
+  // SIG-12).
+  check("the middle device is told against its normal", !!note && /The middle device (sits at its normal|is \d+ points? (above|below) its normal)\./.test(note.textContent) && !/ 0 points/.test(note.textContent), note && note.textContent);
+
+  // One normal: the bad-day line is red only on a row with a bad day
+  // (rule SIG-12).
+  const lineAt = heads.findIndex((h) => h === "BAD-DAY LINE");
+  const lineCell = (name) => {
+    const tr = [...root.querySelectorAll(".pane tbody tr")].find((r) => r.children[0] && r.children[0].textContent === name);
+    return tr ? tr.children[lineAt] : null;
+  };
+  check("The bad-day line is red on a device with a bad day", /error-color/.test((lineCell("Temperature Living Room") || {}).getAttribute?.("style") || ""));
+  check("and plain on a steady one", !/error-color/.test((lineCell("Steady Plug") || {}).getAttribute?.("style") || ""));
+  check("The chart is titled for what it compares", [...root.querySelectorAll(".pane h3")].some((h) => h.textContent === "How Each Link Compares With Its Normal"));
+
+  // Days Several Devices Had a Bad Day: the last 30 days, older behind Show.
+  console.log("\nThe last 30 days of bad days (0.30.13)");
+  const day = (back) => new Date(Date.now() - back * 86400e3).toISOString().slice(0, 10);
+  const days = await open(`${PREFIX}/signal-trends`, { signal_trends: (reply) => ({ ...TRENDS(reply),
+    bad_days: [{ day: day(3), devices: 2 }, { day: day(20), devices: 3 }, { day: day(60), devices: 4 }, { day: day(90), devices: 2 }] }) });
+  const dayTable = () => [...days.root.querySelectorAll(".pane table")].find((tb) => tb.textContent.startsWith("DAY"));
+  check("Two recent days are shown", dayTable() && dayTable().querySelectorAll("tbody tr").length === 2, dayTable() && dayTable().querySelectorAll("tbody tr").length);
+  const showOlder = [...days.root.querySelectorAll(".pane button")].find((b) => b.textContent === "Show 2 older days");
+  check("and the older ones behind Show 2 older days", Boolean(showOlder));
+  if (showOlder) { showOlder.click(); await settle(); }
+  check("which shows all four", dayTable() && dayTable().querySelectorAll("tbody tr").length === 4);
+
+  // A device whose comparison started again (rule SIG-21).
+  console.log("\nStill Learning after a start again (0.30.13)");
+  const again = await open(`${PREFIX}/signal-trends`, { signal_trends: (reply) => ({ ...TRENDS(reply),
+    learning: [{ device_id: "r", name: "Re-paired Plug", scale: "lqi", now: 170, days: 3, from: day(-18),
+      restarted: { since: day(3), reason: "repair" } },
+    { device_id: "c", name: "Moved Plug", scale: "lqi", now: 168, days: 3, from: day(-18),
+      restarted: { since: day(3), reason: "channel", before: 11, after: 20 } }], need: 21 }) });
+  const learnHeads = [...again.root.querySelectorAll(".pane th")].map((h) => h.textContent);
+  check("Still Learning says when each started again", learnHeads.includes("STARTED AGAIN"), learnHeads);
+  const learnText = again.root.querySelector(".pane").textContent;
+  check("re-paired, or the new channel, with the day", /re-paired \w+ \d+/.test(learnText) && /channel 20 from \w+ \d+/.test(learnText), learnText.slice(-400));
 
   console.log(`\n${passed} passed, ${failed} failed`);
   process.exit(failed ? 1 : 0);

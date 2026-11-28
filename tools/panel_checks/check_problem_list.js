@@ -1,4 +1,4 @@
-// File: tools/panel_checks/check_problem_list.js, Version: 0.30.7 (2026-11-26)
+// File: tools/panel_checks/check_problem_list.js, Version: 0.30.13 (2026-11-28)
 // Panel checks: the Problem List, a section of the Daily Brief tab
 // (rule DASH-02). Today it is the list to act on, with its filters,
 // sorts, ticks and mutes; a past day's is the problems that stood that
@@ -76,6 +76,9 @@ async function open(path, answers = {}) {
     const tr = [...pane.querySelectorAll("tbody tr")].find((r) => r.textContent.includes(name));
     return tr ? tr.cells[sinceAt].textContent : null;
   };
+  const opening = [...pane.querySelectorAll("p")].map((x) => x.textContent).find((x) => /problems?,/.test(x)) || "";
+  check("The sentence over the list says the order it is in, by device name (0.30.13)",
+    opening.startsWith("2 problems, by device name.") && !opening.includes("worst first"), opening);
   check("A never-reported device reads discovered, with the time", /^discovered \S.*\d{1,2}:\d\d/.test(since("Never Sensor") || ""), since("Never Sensor"));
   check("Any other problem keeps its bare time", !!since("Frozen Sensor") && !since("Frozen Sensor").startsWith("discovered")
     && /\d{1,2}:\d\d/.test(since("Frozen Sensor")), since("Frozen Sensor"));

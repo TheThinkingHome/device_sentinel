@@ -1,4 +1,4 @@
-// File: tools/panel_checks/check_judged_by_line.js, Version: 0.27.16 (2026-10-31)
+// File: tools/panel_checks/check_judged_by_line.js, Version: 0.30.13 (2026-11-28)
 // Panel checks: a device never judged for freezing. One rule for the
 // whole page: no freeze window, no wait rule
 // and no learning line, and in their place one sentence, "Judged by its
@@ -209,7 +209,7 @@ const noWindow = (root, label) => {
 
   console.log("\nAn ordinary device keeps its window");
   view = await open({ tweak: (p) => { p.status.last_activity = new Date(NOW - 3600e3).toISOString(); } });
-  check("Called frozen after its silence, and the Wait rule", /Called frozen after 2.0h of silence/.test(statusLine(view.root) || "")
+  check("Called frozen after its silence, and the Wait rule", /Called frozen after 2h of silence/.test(statusLine(view.root) || "")
     && waitLine(view.root) !== null, [statusLine(view.root), labelsOf(view.root)]);
 
   console.log("\nThe Devices tab's WINDOW column");
@@ -238,7 +238,7 @@ const noWindow = (root, label) => {
   cell = windowCell(rows[2].name);
   check("By its connection", cell && cell.textContent === "Judged by its connection", cell && cell.textContent);
   cell = windowCell(rows[3].name);
-  check("Any other device keeps its window", cell && cell.textContent === "2.0h", cell && cell.textContent);
+  check("Any other device keeps its window", cell && cell.textContent === "2h", cell && cell.textContent);
   check("No cell reads null or undefined", !/null|undefined|NaN/.test(view.root.querySelector("tbody").textContent));
 
   console.log(`\n${passed} passed, ${failed} failed`);
