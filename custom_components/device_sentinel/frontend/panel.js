@@ -2,7 +2,7 @@
 // Licensed under GPL-3.0-or-later. See the LICENSE file in this repository.
 // Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 //   Repository: https://github.com/TheThinkingHome/device_sentinel
-// File: panel.js, Version: 0.30.12 (2026-11-28)
+// File: panel.js, Version: 0.30.13 (2026-11-28)
 //
 // The Device Sentinel dashboard. One plain custom element: no framework,
 // no build step. Data comes from the integration's WebSocket commands
@@ -52,11 +52,12 @@ const NOT_WATCHED = "Not Watched";
 // The empty Networks tab's pictures, read from the repository so nothing
 // more is served from Home Assistant (rule DASH-17).
 const NETWORK_IMAGES = "https://raw.githubusercontent.com/TheThinkingHome/device_sentinel/main/docs/images/";
+// A Z-Wave controller's Status in words (rule STACK-15); a ready
+// controller reads "Running", as on the Networks list (rule STACK-07).
+const CONTROLLER_STATUS_WORDS = { ready: "Running", unresponsive: "Unresponsive", jammed: "Jammed" };
 // How a battery's readings move, in words a reader can use (rule BAT-02).
-// A Z-Wave controller's Status, in Home Assistant's own words (rule
-// STACK-15).
-const CONTROLLER_STATUS_WORDS = { ready: "Ready", unresponsive: "Unresponsive", jammed: "Jammed" };
-const BATTERY_STEP_WORDS = { Smooth: "small steps", Coarse: "steps of 5% or more", "Not enough data": "not known yet" };
+const BATTERY_STEP_WORDS = { Smooth: "small steps", Coarse: "steps of 5% or more", "Not enough data": "not known yet",
+  "Never changed": "never changed" };
 // Whether a gap taught the device's rhythm, and if not, why (rule FRZ-12).
 const LEARNED_WORDS = {
   yes: "Yes", "yes (downtime out)": "Yes, less Device Sentinel's own stops", "yes (truncated)": "Yes, up to the intervention",
@@ -180,7 +181,8 @@ const bounceBand = (points, smooth) => {
 // A lithium cell's level holds near full until its end (rule BAT-16): said
 // whenever the cell is not falling, so a steady reading is not taken
 // for a healthy one.
-const lithiumWords = (type) => `A lithium cell (${type}) holds its level near full for most of its life and falls quickly at the end, `
+// Named "3 V lithium cell", the one name the dashboard uses (rule BAT-16).
+const lithiumWords = () => "This 3 V lithium cell holds its level near full for most of its life and falls quickly at the end, "
   + "so a steady reading says little about how long it has left.";
 // The others of its model, as context and never as a time left: the
 // slowest and fastest of them, sent only when two or more have a
@@ -435,6 +437,14 @@ function halves(value, noun) {
 
 // The Short drop-outs row (rule SIG-16): "3 in the last 12 hours, the
 // longest 21m, the last at 7:41 PM".
+// A watched device's standing, with its mute. A device's own Mute
+// everything reads plain "muted"; any other mute names its source (rule
+// MUTE-10).
+function watchedWords(muted) {
+  if (!muted) return "Watched";
+  return muted === "Global (device)" ? "Watched, muted" : `Watched, muted: ${muted}`;
+}
+
 function shortDropWords(drops) {
   if (!drops || !drops.count) return "None";
   const last = new Date(drops.last);
@@ -442,12 +452,23 @@ function shortDropWords(drops) {
   return `${drops.count} in the last ${drops.hours || 12} hours, the longest ${span(drops.longest)}${at}`;
 }
 
+// One style for every length on the dashboard (rule GEN-09): seconds
+// under ninety, minutes under an hour, whole hours under a day, days and
+// hours under a week, then weeks in halves. No decimals.
 function span(seconds) {
-  if (seconds < 90) return `${Math.max(0, Math.round(seconds))}s`;
-  if (seconds < 5400) return `${Math.round(seconds / 60)}m`;
-  if (seconds < 172800) return `${(seconds / 3600).toFixed(1)}h`;
-  if (seconds >= 1.5 * 7 * 86400) return halves(seconds / (7 * 86400), "week");
-  return halves(seconds / 86400, "day");
+  if (!Number.isFinite(seconds)) return "";
+  const s = Math.max(0, seconds);
+  if (s < 90) return `${Math.round(s)}s`;
+  const minutes = Math.round(s / 60);
+  if (minutes < 60) return `${minutes}m`;
+  const hours = Math.round(s / 3600);
+  if (hours < 24) return `${hours}h`;
+  if (hours < 168) {
+    const d = Math.floor(hours / 24), h = hours % 24;
+    return `${d} ${d === 1 ? "day" : "days"}${h ? ` ${h}h` : ""}`;
+  }
+  // From 167.5 hours a length rounds to a week, never "half a week".
+  return halves(Math.max(s / (7 * 86400), 1), "week");
 }
 
 // The header's and the printout's moment: the time, then the date in
@@ -746,11 +767,11 @@ const STYLE = `
   .card { background: var(--card-background-color, var(--ha-card-background)); border-radius: var(--ha-card-border-radius, 12px);
     box-shadow: var(--ha-card-box-shadow, none); }
   .part { padding: 14px 16px; display: flex; flex-direction: column; gap: 6px; }
-  .part .label { font-size: 13px; color: var(--secondary-text-color); }
+  .part .label { font-size: 14px; color: var(--secondary-text-color); }
   .part .state { display: flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 500; }
   .dot { width: 10px; height: 10px; border-radius: 5px; background: var(--disabled-text-color, #888); }
   .actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-  button, select { font: inherit; font-size: 14px; font-weight: 500; }
+  button, select { font: inherit; font-size: 15px; font-weight: 500; }
   /* The browser draws a dropdown's open list on its own white
      background, so on a dark theme white choices vanish. Each choice
      takes the theme's card and text colours (rule DASH-05). */
@@ -785,17 +806,17 @@ const STYLE = `
   .maint .pill { border: 0; background: transparent; }
   .maint select { min-height: 44px; background: transparent; color: var(--primary-text-color); border: 0;
     border-left: 1px solid var(--divider-color); padding: 0 12px; border-radius: 0 22px 22px 0; }
-  .asof { margin-left: auto; font-size: 13px; color: var(--secondary-text-color); }
+  .asof { margin-left: auto; font-size: 14px; color: var(--secondary-text-color); }
   /* The header's ⋮ menu: Send Brief and Regenerate Reports (rule DASH-20). */
   .more { position: relative; display: inline-flex; align-items: center; gap: 8px; }
-  .more .menu { position: absolute; top: calc(100% + 4px); right: 0; z-index: 5; font-size: 14px; min-width: 200px; padding: 6px 0;
+  .more .menu { position: absolute; top: calc(100% + 4px); right: 0; z-index: 5; font-size: 15px; min-width: 200px; padding: 6px 0;
     background: var(--card-background-color, #fff); border: 1px solid var(--divider-color); border-radius: 12px;
     box-shadow: var(--ha-card-box-shadow, 0 2px 8px rgba(0,0,0,0.25)); }
   .more .menu[hidden] { display: none; }
   .more .menu button { display: block; width: 100%; text-align: left; padding: 10px 16px; min-height: 44px;
     background: transparent; border: 0; color: var(--primary-text-color); cursor: pointer; }
   .more .menu button:disabled { color: var(--disabled-text-color, #888); cursor: default; }
-  .more .menu .why { padding: 0 16px 8px; font-size: 12px; color: var(--secondary-text-color); }
+  .more .menu .why { padding: 0 16px 8px; font-size: 13px; color: var(--secondary-text-color); }
   /* The release running, at the foot of every view (rule DASH-15). */
   .release { margin: 12px 4px 0; font-size: 13px; color: var(--secondary-text-color); text-align: center; }
   .release a { color: inherit; }
@@ -829,7 +850,7 @@ const STYLE = `
   .body > .head > .status { flex: 1 1 auto; display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }
   .body > .head > .status .part { padding: 6px 12px; flex: 0 0 auto; }
   .body > .head > .actions { flex: 0 1 auto; }
-  .body > .head > .actions .asof { position: absolute; right: 18px; bottom: 4px; font-size: 12px; margin-left: 0; }
+  .body > .head > .actions .asof { position: absolute; right: 18px; bottom: 4px; font-size: 14px; margin-left: 0; }
   .tabs { display: flex; gap: 2px; padding: 0 8px; border-bottom: 1px solid var(--divider-color); overflow-x: auto;
     background: var(--secondary-background-color, rgba(127,127,127,0.08));
     border-radius: var(--ha-card-border-radius, 12px) var(--ha-card-border-radius, 12px) 0 0; }
@@ -842,7 +863,7 @@ const STYLE = `
   .muted { color: var(--secondary-text-color); }
   .chips { display: flex; gap: 8px; flex-wrap: wrap; }
   .chip { min-height: 28px; padding: 0 11px; border-radius: 14px; cursor: pointer; background: transparent;
-    color: var(--primary-text-color); border: 1px solid var(--divider-color); font-size: 13px; }
+    color: var(--primary-text-color); border: 1px solid var(--divider-color); font-size: 14px; }
   /* The device page's actions (rule DASH-09): small marks beside a value,
      and a line saying why a write was refused or asking first. */
   .edit { width: 28px; height: 28px; border: none; border-radius: 14px; background: transparent;
@@ -876,11 +897,14 @@ const STYLE = `
   .otherhead .chip { margin-left: auto; }
   .otherbox > .scroll { margin-top: 10px; }
   .scroll { overflow-x: auto; }
-  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  table { width: 100%; border-collapse: collapse; font-size: 15px; }
   table.pinned { table-layout: fixed; }
   table.pinned th, table.pinned td { overflow-wrap: anywhere; }
-  th { text-align: left; font-size: 12px; font-weight: 500; letter-spacing: 0.04em; color: var(--secondary-text-color);
+  th { text-align: left; font-size: 13px; font-weight: 500; letter-spacing: 0.04em; color: var(--secondary-text-color);
     padding: 8px 10px; border-bottom: 1px solid var(--divider-color); }
+  /* A sortable heading is a button, which the button rule would size as
+     the rows; it reads at the heading's size. */
+  th .sort { font-size: 13px; }
   td { padding: 9px 10px; border-bottom: 1px solid var(--divider-color); }
   a { color: var(--primary-color); text-decoration: none; }
   button.entity { background: none; border: 0; padding: 0; margin: 0; cursor: pointer; text-align: left;
@@ -922,7 +946,7 @@ const STYLE = `
   .bank { display: flex; align-items: flex-end; gap: 6px; height: 150px; border-bottom: 1px solid var(--divider-color); }
   .bank .band { flex: 1; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; }
   .bank .band > div:last-child { background: var(--primary-color); border-radius: 3px 3px 0 0; }
-  .bank .count { text-align: center; font-size: 11px; color: var(--secondary-text-color); padding-bottom: 2px; }
+  .bank .count { text-align: center; font-size: 12px; color: var(--secondary-text-color); padding-bottom: 2px; }
   .gaps > div.aside { background: repeating-linear-gradient(45deg, var(--divider-color), var(--divider-color) 3px, transparent 3px, transparent 6px); }
   /* The device page's groups and rule charts. */
   .gaps > div.grey { background: var(--divider-color); }
@@ -934,21 +958,21 @@ const STYLE = `
   .dayask { margin-top: 8px; padding: 10px 12px; border: 1px solid var(--divider-color); border-radius: 8px; line-height: 1.5; }
   .rulechart { position: relative; height: 110px; }
   .rulechart > .ruleline { position: absolute; left: 0; right: 0; height: 0; border-top: 2px solid #E24B4A; border-radius: 0; flex: none; background: none; }
-  .ruleline > span { position: absolute; right: 0; top: -18px; font-size: 11px; color: #E24B4A; }
+  .ruleline > span { position: absolute; right: 0; top: -18px; font-size: 12px; color: #E24B4A; }
   .rulebox { margin-bottom: 28px; }
   .ruletitle { font-weight: 500; font-size: 16px; margin-bottom: 4px; }
-  .inuse { font-size: 11px; padding: 1px 8px; margin-left: 8px; border-radius: 10px; background: var(--success-color, #43a047); color: #fff; }
+  .inuse { font-size: 12px; padding: 1px 8px; margin-left: 8px; border-radius: 10px; background: var(--success-color, #43a047); color: #fff; }
   .kv tr.kvgroup td { padding-top: 14px; font-size: 16px; font-weight: 500; color: var(--primary-text-color); border-bottom: 1px solid var(--divider-color); }
   .kv tr.kvsub td { background: var(--secondary-background-color, rgba(127,127,127,.06)); }
   .kv tr.kvsub td:first-child { padding-left: 10px; }
   .entitylink { font-family: var(--code-font-family, monospace); font-size: 12px; color: var(--primary-color); text-decoration: none; word-break: break-all; }
-  .hbtag { font-size: 11px; padding: 1px 8px; border-radius: 10px; background: var(--secondary-background-color, rgba(127,127,127,.12)); color: var(--secondary-text-color); }
+  .hbtag { font-size: 12px; padding: 1px 8px; border-radius: 10px; background: var(--secondary-background-color, rgba(127,127,127,.12)); color: var(--secondary-text-color); }
   .readingvalue { font-weight: 500; }
-  .prevnext { font-size: 14px; }
+  .prevnext { font-size: 15px; }
   .chart { border: 1px solid var(--divider-color); border-radius: 10px; padding: 14px 16px; display: flex;
     flex-direction: column; gap: 8px; }
   .chart svg { width: 100%; height: auto; }
-  .chart .axis { fill: var(--secondary-text-color); font-size: 11px; }
+  .chart .axis { fill: var(--secondary-text-color); font-size: 12px; }
   .airbox { max-width: 940px; }
   .airchart .netname { font-size: 12px; font-weight: 500; paint-order: stroke;
     stroke: var(--card-background-color, #1c1c1c); stroke-width: 3px; stroke-linejoin: round; }
@@ -974,10 +998,10 @@ const STYLE = `
   .intbuttons .chip:nth-child(4) { min-width: 114px; }
   .intbuttons .chip:nth-child(5) { min-width: 108px; }
   .figures th, .figures td { padding: 6px 8px; }
-  .legend { display: flex; gap: 16px; flex-wrap: wrap; font-size: 12px; color: var(--secondary-text-color); align-items: center; }
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; font-size: 13px; color: var(--secondary-text-color); align-items: center; }
   .legend .swatch { display: inline-block; width: 18px; vertical-align: middle; margin-right: 6px; }
   .readout { background: var(--secondary-background-color, rgba(127,127,127,0.1)); border-radius: 8px; padding: 10px 12px; min-height: 22px; }
-  .small { font-size: 12px; color: var(--secondary-text-color); }
+  .small { font-size: 13px; color: var(--secondary-text-color); }
   /* The device page reads at one size (rule DASH-06): its secondary
      text, such as "heard by Device Sentinel 9m ago" and the heartbeat
      line, takes the page's size. Headings, the big figures, buttons,
@@ -985,7 +1009,7 @@ const STYLE = `
      The heartbeat line is plain grey text and a sensor's name is in the
      page's own font, since a pill or monospace reads as a different
      size even at the same pixels. Other tabs are unchanged. */
-  .pane.devpage { font-size: 14px; }
+  .pane.devpage { font-size: 15px; }
   .devpage .small, .devpage .legend, .devpage .actnote, .devpage .labelchip,
   .devpage .inuse, .devpage .entitylink, .devpage .hbtag { font-size: inherit; }
   .devpage .entitylink { font-family: inherit; }
@@ -1912,7 +1936,7 @@ class DeviceSentinelPanel extends HTMLElement {
     }
     if (!all.length) return [el("p", { class: "muted", style: "margin:0" }, "Nothing needs attention.")];
     const summary = el("p", { style: "margin:0" },
-      `${all.length} ${all.length === 1 ? "problem" : "problems"}, worst first. ${acked} acknowledged.`);
+      `${all.length} ${all.length === 1 ? "problem" : "problems"}, by device name. ${acked} acknowledged.`);
     const chips = el("div", { class: "chips" },
       ...PROBLEM_FILTERS.map(([key, label]) => el("button", {
         class: "chip", type: "button", "aria-pressed": String(key === this._problemFilter),
@@ -1959,7 +1983,7 @@ class DeviceSentinelPanel extends HTMLElement {
         el("td", {}, row.since ? `${row.never_reported ? "discovered " : ""}${moment(row.since)}` : ""),
         el("td", {}, row.since ? span((at - new Date(row.since).getTime()) / 1000) : "")))));
     return [summary, chips, el("div", { class: "scroll" }, table),
-      el("p", { class: "muted", style: "margin:0;font-size:13px" },
+      el("p", { class: "muted small", style: "margin:0" },
         "Tick a problem to acknowledge it: it stays listed, but nothing reminds you of it again. "
         + "Its recovery is still reported, and the same tick shows on the to-do list.")];
   }
@@ -2044,9 +2068,10 @@ class DeviceSentinelPanel extends HTMLElement {
       // (rule REC-01).
       el("p", { style: "margin:0" }, count
         ? `${count} ${count === 1 ? "recommendation" : "recommendations"} to help Device Sentinel run better. None of them is required.`
-        : "Nothing to recommend right now."),
+        // Every card left is acknowledged, shown faded below (rule REC-08).
+        : `Nothing new to recommend. ${placed.length} acknowledged ${placed.length === 1 ? "card" : "cards"} below.`),
       report, ...placed.map((item) => item.node()),
-      el("p", { class: "muted", style: "margin:0;font-size:13px;line-height:1.5" }, closing)));
+      el("p", { class: "muted small", style: "margin:0;line-height:1.5" }, closing)));
     const target = scrollTo ? [...this._pane.querySelectorAll("article.rec")].find((a) => a.dataset.kind === scrollTo) : null;
     // A scroll is a nicety; a browser without one still shows the tab.
     if (target && typeof target.scrollIntoView === "function") target.scrollIntoView({ block: "start" });
@@ -2225,6 +2250,13 @@ class DeviceSentinelPanel extends HTMLElement {
       // behind, the devices to open in Home Assistant, where the update
       // is installed, and for Zigbee2MQTT how to have every device checked.
       if (card.kind === "firmware") action = this._recFirmware(row);
+      // A device that has never reported: excluded from the row, or
+      // checked and left (rule REC-15).
+      if (card.kind === "never_reported") {
+        action = el("button", { class: "chip", type: "button", onclick: async () => {
+          try { await this._call({ type: "device_sentinel/device_exclude", device_id: row.device_id, on: true, source: "recommendations" }); await refresh(); } catch (err) { fail(err); }
+        } }, "Exclude");
+      }
       if (card.kind === "slow") {
         action = el("button", { class: "chip", type: "button", onclick: async () => {
           try { await this._call({ type: "device_sentinel/device_mute", device_id: row.device_id, kind: "freeze", on: true, source: "recommendations" }); await refresh(); } catch (err) { fail(err); }
@@ -2685,7 +2717,7 @@ class DeviceSentinelPanel extends HTMLElement {
     const summary = el("p", { style: "margin:0;line-height:1.5" },
       `${all.length} ${all.length === 1 ? "integration" : "integrations"}, ${devices} ${devices === 1 ? "device" : "devices"} watched.`
       + (open ? ` ${open} ${open === 1 ? "is" : "are"} recommended for exclusion.` : ""));
-    const how = el("p", { class: "muted", style: "margin:0;font-size:13px;line-height:1.5" },
+    const how = el("p", { class: "muted small", style: "margin:0;line-height:1.5" },
       "Each button works on all the integration's devices at once, and pressing it again undoes it. ",
       el("strong", {}, "Exclude"), " stops the watching; what its devices recorded is deleted at midnight, "
       + "so pressing it again before then loses nothing. ",
@@ -2700,6 +2732,13 @@ class DeviceSentinelPanel extends HTMLElement {
           this._paintIntegrations();
         },
       }, `${label} ${counts[key]}`)));
+    // Integrations with nothing to watch, Home Assistant's own services,
+    // fold into one closed row under the rest (rule DASH-16).
+    const folds = (row) => row.standing === "service" && !row.excluded && !muted(row);
+    const folded = this._integrationFilter === "all" ? rows.filter(folds) : [];
+    if (folded.length) rows = rows.filter((row) => !folds(row));
+    this._servicesOpen = !!this._servicesOpen;
+    const columns = simple ? 3 : 5;
     const table = el("table", { "data-shares": "integrations" },
       el("thead", {}, el("tr", {},
         el("th", {}, header), el("th", {}, "EXCLUDE AND MUTE"),
@@ -2729,7 +2768,20 @@ class DeviceSentinelPanel extends HTMLElement {
         el("td", {}, owns(row) ? this._integrationButtons(row) : null),
         simple ? null : el("td", { class: "num" }, row.set_aside ? String(row.set_aside) : ""),
         simple ? null : el("td", { class: "num" }, row.outages ? String(row.outages) : ""),
-        el("td", { class: "trouble" }, row.excluded ? "" : this._troubleText(row))))));
+        el("td", { class: "trouble" }, row.excluded ? "" : this._troubleText(row)))),
+      ...(folded.length ? [el("tr", { class: "foldrow" }, el("td", { colspan: String(columns) },
+        el("span", {}, `Integrations with nothing to watch (${folded.length})`), " ",
+        el("button", { class: "chip", type: "button", "aria-expanded": String(this._servicesOpen),
+          onclick: () => { this._servicesOpen = !this._servicesOpen; this._paintIntegrations(); } },
+        this._servicesOpen ? "Hide" : "Show")))] : []),
+      ...(this._servicesOpen ? folded.map((row) => el("tr", {},
+        el("td", {}, this._link(row.name, this._integrationPath(row.domain)),
+          owns(row) ? ` (${row.devices}) ` : " ", el("span", { class: "small" }, row.domain),
+          el("div", { class: "small", title: STANDING_MEANING[row.standing] || "" }, this._standingText(row))),
+        el("td", {}, owns(row) ? this._integrationButtons(row) : null),
+        simple ? null : el("td", { class: "num" }, row.set_aside ? String(row.set_aside) : ""),
+        simple ? null : el("td", { class: "num" }, row.outages ? String(row.outages) : ""),
+        el("td", { class: "trouble" }, this._troubleText(row)))) : [])));
     const note = this._integrationNote && this._integrationNote.domain === "*"
       ? el("p", { class: "actnote refused" }, this._integrationNote.text) : null;
     this._pane.replaceChildren(...[summary, how, chips, note, el("div", { class: "scroll" }, table),
@@ -2850,7 +2902,7 @@ class DeviceSentinelPanel extends HTMLElement {
     const isExcluded = (d) => !d.watched && /^excluded\b/.test(d.set_aside || "");
     const excludedCount = page.devices.filter(isExcluded).length;
     const aside = page.devices.length - watched - excludedCount;
-    const standingOf = (d) => (d.watched ? (d.muted ? `Watched, muted: ${d.muted}` : "Watched")
+    const standingOf = (d) => (d.watched ? watchedWords(d.muted)
       : isExcluded(d) ? (/^excluded \(integration/.test(d.set_aside) ? "Excluded by its integration."
         : `Excluded by you, ${d.page === false ? "history deleted" : "history kept until midnight"}.`)
         : `Set aside: ${d.set_aside}`);
@@ -2924,7 +2976,7 @@ class DeviceSentinelPanel extends HTMLElement {
           el("tbody", {}, ...riders.map((d) => el("tr", {},
             el("td", {}, this._deviceLink(d.name, d.device_id)),
             el("td", {}, d.integration),
-            el("td", {}, d.watched ? (d.muted ? `Watched, muted: ${d.muted}` : "Watched") : `Set aside: ${d.set_aside}`),
+            el("td", {}, d.watched ? watchedWords(d.muted) : `Set aside: ${d.set_aside}`),
             el("td", {}, d.problem ? `${d.problem}${d.acknowledged ? ", acknowledged" : ""}` : ""))))))
       : null;
     this._pane.replaceChildren(back, head, ...(exclusion ? [exclusion] : []), stats,
@@ -3286,7 +3338,7 @@ class DeviceSentinelPanel extends HTMLElement {
     const rows = (this._snapshot && this._snapshot.integrations && this._snapshot.integrations.expected) || [];
     if (!rows.length) return [];
     return [el("h3", { class: "section" }, "Expected Outages"),
-      el("p", { class: "muted", style: "margin:0;font-size:13px;line-height:1.5" },
+      el("p", { class: "muted small", style: "margin:0;line-height:1.5" },
         "On the Networks tab and each network's page, outages at these times are marked expected and never recommended on, and the Daily Brief says so (for a hub, on its page only). One that runs well past its usual length, or one at another time, is still told."),
       el("div", { class: "scroll" }, el("table", {},
         el("thead", {}, el("tr", {}, ...["NETWORK", "AROUND", "USUALLY LASTS", ""].map((h) => el("th", {}, h)))),
@@ -3574,7 +3626,7 @@ class DeviceSentinelPanel extends HTMLElement {
       const radio = page.radio || {};
       if ((radio.heard || []).length) {
         sections.push(el("h3", { class: "section" }, "Networks the Server Hears"),
-          el("p", { class: "muted", style: "margin:0;font-size:13px;line-height:1.5" },
+          el("p", { class: "muted small", style: "margin:0;line-height:1.5" },
             "Each Wi-Fi network the server heard at its last scan, strongest first on each channel. "
             + "Red: your own Wi-Fi, or a neighbour's heard at 50% or more, over a Zigbee or Thread channel."),
           el("div", { class: "scroll" }, el("table", { "data-shares": "heard" },
@@ -3602,7 +3654,7 @@ class DeviceSentinelPanel extends HTMLElement {
       if (page.noise && (page.noise.channels || []).length) {
         const dbm = (v) => (v === null || v === undefined ? "" : `${Math.round(v)} dBm`);
         sections.push(el("h3", { class: "section" }, "Radio Noise"),
-          el("p", { class: "muted", style: "margin:0;font-size:13px;line-height:1.5" },
+          el("p", { class: "muted small", style: "margin:0;line-height:1.5" },
             "The radio noise the controller hears on each channel. Lower is quieter. Typical is the middle of its daily readings over 30 days, from Home Assistant's statistics."),
           el("div", { class: "scroll" }, el("table", {},
             el("thead", {}, el("tr", {}, ...["CHANNEL", "NOW", "Z-WAVE JS AVERAGE", "TYPICAL"].map((h) => el("th", {}, h)))),
@@ -3711,7 +3763,9 @@ class DeviceSentinelPanel extends HTMLElement {
             el("td", {}, row.when),
             el("td", {}, row.typical),
             el("td", {}, row.with)))))),
-        el("p", { style: "margin:8px 0 0;line-height:1.5" }, brief.repeat.paragraph)]
+        // The author's paragraph, in the small help style under its
+        // table, as Battery Trends' is (rule BRIEF-09).
+        el("p", { class: "small", style: "margin:8px 0 0;line-height:1.5" }, "How to read this table. ", brief.repeat.paragraph)]
       : [el("p", { class: "muted", style: "margin:0" }, brief.repeat.words)];
 
     const counts = brief.counts;
@@ -4050,9 +4104,11 @@ class DeviceSentinelPanel extends HTMLElement {
       `${cellCount} ${cellCount === 1 ? "cell reports" : "cells report"} a level. ${stateCount("low")} below the threshold, `
       + `${stateCount("volts")} voltage falling, ${stateCount("accelerating")} accelerating, `
       + `${steadyCount} charge falling at a steady pace, `
-      + (learn ? `${rest} not yet judged. Device Sentinel needs four weeks of readings to judge a cell. `
-        : `${rest} not judged or steady. ${noBattery} watched ${noBattery === 1 ? "device reports" : "devices report"} no battery at all, and `)
-      + `${unreadableRows.length} ${unreadableRows.length === 1 ? "reports" : "report"} a reading that is not a percentage.`);
+      + (learn ? `${rest} not yet judged. Device Sentinel needs four weeks of readings to judge a cell.`
+        : `${rest} not judged or steady. ${noBattery} watched ${noBattery === 1 ? "device reports" : "devices report"} no battery at all.`)
+      // Said only when there is one to say (rule BAT-18).
+      + (unreadableRows.length
+        ? ` ${unreadableRows.length} ${unreadableRows.length === 1 ? "reports" : "report"} a reading that is not a percentage.` : ""));
     // The bank.
     const top = Math.max(...bankCounts, 1);
     const bank = el("div", {},
@@ -4118,7 +4174,7 @@ class DeviceSentinelPanel extends HTMLElement {
     // (rule BAT-03).
     const voltsCell = (row) => el("td", { class: "num" }, row.volts ? `${row.volts} V` : "\u2013",
       row.volts && row.coin ? el("div", { class: "small", style: "white-space:nowrap" }, "new 3.0, spent 2.0") : "");
-    const cellWords = (row) => (row.cell ? (row.lithium ? `${row.cell}, lithium` : row.cell)
+    const cellWords = (row) => (row.cell ? row.cell
       : this._notSet("power", row.device_id, { name: row.name }));
     // Batteries With Problems, worst first: below the threshold, then
     // accelerating, then voltage falling (rule BAT-18).
@@ -4137,6 +4193,14 @@ class DeviceSentinelPanel extends HTMLElement {
       class: "chip", type: "button", "aria-pressed": String(key === this._batteryFilter),
       onclick: () => { this._batteryFilter = key; again(); },
     }, `${label} ${key === "all" ? problemsAll.length : stateCount(key)}`)));
+    const lowLeft = (row) => {
+      if (row.state === "volts") return row.left || "not yet predicted";
+      if (row.state !== "low") return row.left || "";
+      if (row.level === 0) return "empty";
+      if (row.unavailable) return "";
+      if (row.left) return row.left;
+      return row.learning ? "learning" : "not falling";
+    };
     const problemTable = el("div", { class: "scroll" }, el("table", { "data-shares": "battery", "data-base": BATTERY_BASE },
       el("thead", {}, el("tr", {},
         this._sortHead(this._batterySort, "DEVICE", "name", again),
@@ -4161,23 +4225,31 @@ class DeviceSentinelPanel extends HTMLElement {
         el("td", {}, row.since ? moment(row.since) : ""),
         // A falling voltage has no time left until there is data to
         // forecast from (rule BAT-03); a low cell shows its empty in once
-        // it is measurably falling (rule BAT-13).
-        el("td", {}, row.left || (row.state === "volts" ? "not yet predicted"
-          : row.state === "low" ? "not measurably falling" : "")))) : [el("tr", {},
+        // it is measurably falling, "empty" at 0%, nothing while its
+        // device is unavailable, "learning" under four weeks, and "not
+        // falling" otherwise (rule BAT-13).
+        el("td", {}, lowLeft(row)))) : [el("tr", {},
         el("td", { colspan: "9", class: "muted" }, this._batteryFilter === "all" ? "No battery has a problem." : "None."))]))));
     // How to read the table, in the author's words (rule BAT-18).
     const howTo = el("p", { class: "small", style: "margin:0;line-height:1.5" },
       "How to read this table. ", el("strong", {}, "Below the threshold:"),
       " a battery's percentage is at or under its type's threshold. ",
       el("strong", {}, "Voltage falling:"),
-      " a coin cell has dropped under 2.9 V. For most of its life, a coin cell can deliver a steady 3.0 V, then drops quickly, "
-      + "and Energizer says it is fully discharged at 2.0 V. When a coin cell's voltage falls below 2.9 V, it is near its end, "
+      " a 3 V lithium cell has dropped under 2.9 V. For most of its life, a 3 V lithium cell can deliver a steady 3.0 V, then drops quickly, "
+      + "and Energizer says it is fully discharged at 2.0 V. When a 3 V lithium cell's voltage falls below 2.9 V, it is near its end, "
       + "whatever its percentage shows. ", el("strong", {}, "Battery decay accelerating:"),
       " when a battery's charge drops faster each week, this curve predicts a battery near its end. ",
       el("strong", {}, "Charge falling at a steady pace:"),
       " a battery's charge drops about the same each week. A cell's charge is judged, and given a time left, only at or "
       + "under three times its type's threshold.");
+    // A cell not judged says why, in its own type's number: it is above
+    // three times its threshold (rule BAT-18).
     const OTHER_WORDS = { steady: "charge falling at a steady pace", holding: "holding its charge", not_judged: "not judged" };
+    const otherReading = (row) => (row.state === "not_judged" && typeof row.ceiling === "number"
+      ? `above ${levelText(row.ceiling)}` : OTHER_WORDS[row.state] || "");
+    // TIME LEFT only when a cell has one: a cell above its threshold and
+    // not falling needs none (rule BAT-18).
+    const anyLeft = steadyAll.some((row) => row.left);
     const steadySort = simpleView && ["days", "steps"].includes(this._steadySort.key) ? {} : this._steadySort;
     const steadyRows = this._sortRows(steadyAll, steadySort, { name: byName, type: byType,
       level: (row) => row.level, month: (row) => row.month_drop || 0, days: (row) => row.days || 0,
@@ -4190,7 +4262,7 @@ class DeviceSentinelPanel extends HTMLElement {
         el("th", { class: "num" }, "VOLTAGE"),
         this._sortHead(this._steadySort, "4 WEEKS", "month", again, "num"),
         this._sortHead(this._steadySort, "READING", "reading", again),
-        el("th", {}, "TIME LEFT"),
+        anyLeft ? el("th", {}, "TIME LEFT") : null,
         // Simple leaves out how well each cell is measured (rule DASH-04).
         simpleView ? null : this._sortHead(this._steadySort, "DAYS RECORDED", "days", again, "num"),
         simpleView ? null : this._sortHead(this._steadySort, "STEPS", "steps", again),
@@ -4202,8 +4274,8 @@ class DeviceSentinelPanel extends HTMLElement {
         el("td", { class: "num" }, levelText(row.level)),
         voltsCell(row),
         el("td", { class: "num" }, fourWeeks(row)),
-        el("td", {}, OTHER_WORDS[row.state] || ""),
-        el("td", {}, row.left || ""),
+        el("td", {}, otherReading(row)),
+        anyLeft ? el("td", {}, row.left || "") : null,
         simpleView ? null : el("td", { class: "num" }, String(row.days ?? (row.weeks || []).length * 7)),
         // How the cell reports (rule BAT-09): a coarse cell that is falling
         // sits here with no forecast, and this says why.
@@ -4228,7 +4300,7 @@ class DeviceSentinelPanel extends HTMLElement {
         // One line each, shown when its rows are there, so the MODEL, A
         // WEEK line never hides behind the lithium one.
         steadyAll.some((row) => row.lithium) ? el("p", { class: "small", style: "margin:6px 0 0;line-height:1.5" },
-          "A lithium cell holds its level near full until close to its end, so its four weeks say little about how long it has left.") : null,
+          "A 3 V lithium cell holds its level near full until close to its end, so its four weeks say little about how long it has left.") : null,
         !simpleView && steadyAll.some((row) => modelPaceRange(row.model_pace)) ? el("p", { class: "small", style: "margin:6px 0 0;line-height:1.5" },
           "MODEL, A WEEK is how many points the other cells of the same model lose a week, slowest to fastest: context, not this cell's time left.") : null,
         !simpleView && steadyAll.some((row) => !row.cell) ? el("p", { class: "small", style: "margin:6px 0 0;line-height:1.5" },
@@ -4256,7 +4328,9 @@ class DeviceSentinelPanel extends HTMLElement {
       el("h3", { class: "section" }, "Batteries With Problems"), chips, problemTable,
       el("div", { style: "margin-top:12px" }, howTo),
       el("h3", { class: "section" }, "By Model ",
-        el("span", { class: "small" }, `${modelRows.length} ${modelRows.length === 1 ? "model" : "models"}, ${cellTotal} ${cellTotal === 1 ? "cell" : "cells"}${chosen ? "" : ", all of them"}`)),
+        el("span", { class: "small" }, modelRows.length
+          ? `${modelRows.length} ${modelRows.length === 1 ? "model" : "models"}, ${cellTotal} ${cellTotal === 1 ? "cell" : "cells"}${chosen ? "" : ", all of them"}`
+          : "No models yet")),
       el("p", { class: "small", style: "margin:0;line-height:1.5" },
         "Which of your models eat batteries, and which do not. The rate is the middle of that model's cells: points lost a week over the last four weeks, from weekly averages. Mains-powered devices are absent: they report no battery."),
       el("div", { class: "scroll" }, modelTable),
@@ -4274,8 +4348,7 @@ class DeviceSentinelPanel extends HTMLElement {
     const summary = el("p", { style: "margin:0;line-height:1.5" },
       `${page.devices.length} devices report a signal`
       + `${scales.length ? `: ${scales.map(([scale, count]) => `${count} as ${named[scale] || scale}`).join(", ")}` : ""}. `
-      + `Over the last 14 days, ${page.counts.unsteady} had at least one bad day and ${page.counts.steady} `
-      + "stayed within their own normal."
+      + `Over the last 14 days, ${page.counts.unsteady} had at least one bad day and ${page.counts.steady} had none.`
       + (scales.length > 1 ? " The scales are listed apart: a link quality of 180 and an RSSI of -60 cannot share an axis." : ""));
     // Where each link sits against its own normal.
     const filters = [["all", "All"], ...scales.map(([scale]) => [scale, named[scale] || scale])];
@@ -4347,10 +4420,18 @@ class DeviceSentinelPanel extends HTMLElement {
     const middleChange = showing.length
       ? [...showing].map((row) => row.change).sort((a, b) => a - b)[Math.floor(showing.length / 2)]
       : 0;
+    // The middle device against its own normal, in the words the table
+    // uses (rule SIG-12).
+    const middleWords = (change) => {
+      const shown = Math.round(change || 0);
+      if (!shown) return "The middle device sits at its normal.";
+      const size = Math.abs(shown);
+      return `The middle device is ${size} ${size === 1 ? "point" : "points"} ${shown > 0 ? "above" : "below"} its normal.`;
+    };
     const chartNote = el("div", { class: "statusline small" },
       el("span", {}, "weaker than its normal"),
-      el("span", {}, `${showing.length} devices. ${below} sit two spreads or more below their normal, ${above} two spreads or more above. `
-        + `The middle device is ${sign(middleChange) || "0"} points.`),
+      el("span", {}, `${showing.length} ${showing.length === 1 ? "device" : "devices"}. ${below} sit two spreads or more below their normal, ${above} two spreads or more above. `
+        + middleWords(middleChange)),
       el("span", {}, "stronger"));
     // The two lists.
     // Link quality runs from 0 up, so a line below zero is off the
@@ -4382,38 +4463,52 @@ class DeviceSentinelPanel extends HTMLElement {
         mixed ? el("th", {}, "SCALE") : null,
         // The column names of rule SIG-12, in capitals as every
         // column head on the dashboard is.
+        // One normal (rule SIG-12): NORMAL is the typical reading of
+        // the weeks before this one, the figure the change is taken
+        // from; NORMAL LOW is the low end the bad-day line is drawn from.
         this._sortHead(this._signalSort, "THIS WEEK", "now", again, "num"),
-        el("th", { class: "num" }, "ITS NORMAL"),
-        el("th", { class: "num" }, "BAD-DAY LINE"),
-        this._sortHead(this._signalSort, "BAD DAYS", "bad", again, "num"),
-        el("th", { class: "num" }, "BEFORE THIS WEEK"),
+        el("th", { class: "num" }, "NORMAL"),
         this._sortHead(this._signalSort, "CHANGE", "change", again, "num"),
         el("th", { class: "num" }, "IN ITS OWN SPREADS"),
+        el("th", { class: "num" }, "NORMAL LOW"),
+        el("th", { class: "num" }, "BAD-DAY LINE"),
+        this._sortHead(this._signalSort, "BAD DAYS", "bad", again, "num"),
         el("th", { class: "num" }, "READINGS A DAY"));
       const body = rows.map((row) => el("tr", {},
         el("td", {}, this._link(row.name, this._devicePath(row.device_id))),
         mixed ? el("td", {}, named[row.scale] || row.scale) : null,
         el("td", { class: "num" }, weekOf(row) === null ? "" : String(Math.round(weekOf(row)))),
-        el("td", { class: "num" }, String(Math.round(row.normal))),
-        el("td", { class: "num", style: "color:var(--error-color, #db4437)" }, lineWords(row)),
-        el("td", { class: "num" }, String(row.bad_days)),
         el("td", { class: "num" }, usualOf(row) === null ? "" : String(Math.round(usualOf(row)))),
         // The change as the two shown numbers give it, so the row adds up.
         el("td", { class: "num", style: colour(row.spreads) },
           weekOf(row) === null || usualOf(row) === null ? sign(row.change) : sign(Math.round(weekOf(row)) - Math.round(usualOf(row)))),
         el("td", { class: "num", style: colour(row.spreads) }, spreads(row.spreads)),
+        el("td", { class: "num" }, String(Math.round(row.normal))),
+        // Red only on a device that had a bad day: on a steady one the
+        // line is a number, not an alarm.
+        el("td", { class: "num", style: row.bad_days ? "color:var(--error-color, #db4437)" : "" }, lineWords(row)),
+        el("td", { class: "num" }, String(row.bad_days)),
         el("td", { class: "num" }, row.readings_a_day === null ? "" : String(Math.round(row.readings_a_day)))));
       return el("div", { class: "scroll" },
         el("table", {}, el("thead", {}, head), el("tbody", {}, ...body)));
     };
     // Two short columns: on a scale of its own, so DEVICES sits beside
     // DAY instead of across the page.
+    // The last 30 days, older ones behind Show (rule SIG-12).
+    const cutoff = new Date(Date.now() - 30 * 86400e3).toISOString().slice(0, 10);
+    const recentBad = page.bad_days.filter((row) => row.day >= cutoff);
+    const olderBad = page.bad_days.length - recentBad.length;
+    const shownBad = this._badDaysAll ? page.bad_days : recentBad;
+    const badMore = olderBad ? el("button", { class: "chip", type: "button",
+      onclick: () => { this._badDaysAll = !this._badDaysAll; again(); } },
+    this._badDaysAll ? "Hide older days" : `Show ${olderBad} older ${olderBad === 1 ? "day" : "days"}`) : null;
     const badDays = page.bad_days.length
-      ? el("div", { class: "scroll" }, el("table", { "data-base": 12 },
+      ? el("div", { class: "scroll" }, shownBad.length ? el("table", { "data-base": 12 },
         el("thead", {}, el("tr", {}, el("th", {}, "DAY"), el("th", { class: "num" }, "DEVICES"))),
-        el("tbody", {}, ...page.bad_days.map((row) => el("tr", {},
+        el("tbody", {}, ...shownBad.map((row) => el("tr", {},
           el("td", {}, moment(`${row.day}T12:00:00`).replace(/,[^,]*$/, "")),
-          el("td", { class: "num" }, String(row.devices)))))))
+          el("td", { class: "num" }, String(row.devices))))))
+        : el("p", { class: "muted", style: "margin:0" }, "None in the last 30 days."), badMore)
       : el("p", { class: "muted", style: "margin:0" }, "No day had more than one device fall below its line.");
     const unsteady = pick("unsteady");
     const steady = pick("steady");
@@ -4441,17 +4536,27 @@ class DeviceSentinelPanel extends HTMLElement {
       const value = Math.round(row.now);
       return `${label} ${value < 0 ? `\u2212${-value}` : value}`.trim();
     };
+    // A device whose comparison started again says why (rule SIG-21).
+    const restartedWords = (row) => {
+      const r = row.restarted;
+      if (!r || !r.since) return "";
+      const day = this._learningDay(r.since, "short");
+      return r.reason === "channel" && r.after ? `channel ${r.after} from ${day}` : `re-paired ${day}`;
+    };
+    const anyRestarted = learning.some((row) => row.restarted);
     const stillLearning = learning.length ? [
       el("h3", { class: "section" }, "Still Learning ",
         el("span", { class: "small" }, `${learning.length} ${learning.length === 1 ? "device" : "devices"}`)),
       el("div", { class: "scroll" }, el("table", {},
         el("thead", {}, el("tr", {}, el("th", {}, "DEVICE"), el("th", { class: "num" }, "SIGNAL TODAY"),
-          el("th", { class: "num" }, "DAYS RECORDED"), el("th", { class: "num" }, "TREND FROM"))),
+          el("th", { class: "num" }, "DAYS RECORDED"), el("th", { class: "num" }, "TREND FROM"),
+          anyRestarted ? el("th", {}, "STARTED AGAIN") : null)),
         el("tbody", {}, ...learning.map((row) => el("tr", {},
           el("td", {}, this._link(row.name, this._devicePath(row.device_id))),
           el("td", { class: "num" }, signalWords(row)),
           el("td", { class: "num" }, String(row.days)),
-          el("td", { class: "num" }, this._learningDay(row.from, "short"))))))),
+          el("td", { class: "num" }, this._learningDay(row.from, "short")),
+          anyRestarted ? el("td", {}, restartedWords(row)) : null))))),
     ] : [];
     const dropParts = [
       el("h3", { class: "section" }, "Devices With Short Drop-Outs"),
@@ -4477,7 +4582,7 @@ class DeviceSentinelPanel extends HTMLElement {
       el("p", { class: "small", style: "margin:0;line-height:1.5" },
         "One device having a bad day is its own business. Several on the same day usually means something happened to the mesh or the house."),
       badDays,
-      el("h3", { class: "section" }, "How Each Link Sits Against Its Own Normal"),
+      el("h3", { class: "section" }, "How Each Link Compares With Its Normal"),
       el("p", { class: "small", style: "margin:0;line-height:1.5" },
         // The second figure leaves this week out, so "its whole
         // history" would not be true (rule SIG-12).
@@ -4660,6 +4765,9 @@ class DeviceSentinelPanel extends HTMLElement {
         copies[row.device_id] ? `${copies[row.device_id]} copies` : ""].filter(Boolean).join(", ");
       // A mute's own list holds commas and semicolons, so what follows it
       // starts a sentence of its own.
+      // A device's own Mute everything reads plain "Muted"; a mute from
+      // an integration, a label or a family names its source (rule MUTE-10).
+      if (row.muted === "Global (device)") return [`Muted${more ? `, ${more}` : ""}`];
       if (row.muted) return [`Muted: ${row.muted}${more ? `. ${more[0].toUpperCase()}${more.slice(1)}` : ""}`];
       return [`Watched${more ? `, ${more}` : ""}`];
     };
@@ -4702,10 +4810,10 @@ class DeviceSentinelPanel extends HTMLElement {
     // Excluded chip's key is the one line on its history.
     const meanings = ((this._snapshot.classification && this._snapshot.classification.set_aside_meanings) || [])
       .filter(([reason]) => reason !== "excluded");
-    const key = this._deviceFilter === "aside" && meanings.length ? el("div", { class: "muted", style: "font-size:13px;line-height:1.5" },
+    const key = this._deviceFilter === "aside" && meanings.length ? el("div", { class: "muted small", style: "line-height:1.5" },
       el("p", { style: "margin:0 0 4px" }, "Set aside, by reason:"),
       ...meanings.map(([reason, meaning]) => el("p", { style: "margin:0" }, el("strong", {}, reason), `: ${meaning}`)))
-      : this._deviceFilter === "excluded" ? el("p", { class: "muted", style: "margin:0;font-size:13px;line-height:1.5" },
+      : this._deviceFilter === "excluded" ? el("p", { class: "muted small", style: "margin:0;line-height:1.5" },
         "Device Sentinel does not watch an excluded device, and deletes its history at the midnight after it is excluded. "
         + "To take one back, open its integration's page, or for a device excluded on its own, its page or Exclusions and Muting in Device Sentinel's settings.") : null;
     this._pane.replaceChildren(...[summary, el("div", { class: "actrow" }, chips, typeFilter), finders,
@@ -4776,15 +4884,17 @@ class DeviceSentinelPanel extends HTMLElement {
         if (!state || state.state === "unknown" || state.state === "unavailable") continue;
         let value = state.state;
         if (kind === "battery" && reading.raw_scale && !Number.isNaN(Number(value))) {
-          // A sensor on Zigbee's raw 0 to 200 scale (rule BAT-02): its
-          // own number, marked raw, then the percentage Device Sentinel
-          // reads from it, because "182%" reads as a broken cell.
-          const half = Number(value) / 2;
-          value = `${value} raw (${levelText(half)})`;
+          // A sensor on Zigbee's raw 0 to 200 scale (rule BAT-02): the
+          // percentage Device Sentinel reads from it, because "182%"
+          // reads as a broken cell and the raw number helps nobody.
+          value = levelText(Number(value) / 2);
         } else if (state.attributes && state.attributes.unit_of_measurement && !Number.isNaN(Number(value))) {
-          value = kind === "battery" && state.attributes.unit_of_measurement === "%"
+          const unit = state.attributes.unit_of_measurement;
+          // Zigbee2MQTT's "lqi" is link quality, the words the rest of
+          // the dashboard uses (rule SIG-02).
+          value = kind === "battery" && unit === "%"
             ? levelText(Number(value))
-            : `${value}${state.attributes.unit_of_measurement === "%" ? "%" : ` ${state.attributes.unit_of_measurement}`}`;
+            : `${value}${unit === "%" ? "%" : ` ${String(unit).toLowerCase() === "lqi" ? "link quality" : unit}`}`;
         }
         if (kind === "last_seen" && !Number.isNaN(Date.parse(state.state))) {
           value = fmtWhen(new Date(state.state));
@@ -5686,7 +5796,7 @@ class DeviceSentinelPanel extends HTMLElement {
     const counted = went !== null && status.last_activity
       ? Math.max(0, (went - new Date(status.last_activity).getTime()) / 1000) : quiet;
     const fill = status.window && counted !== null ? Math.min(1, counted / status.window) : 0;
-    const standing = who.watched ? (who.muted ? `Watched, muted: ${who.muted}` : "Watched") : `Set aside: ${who.set_aside}`;
+    const standing = who.watched ? watchedWords(who.muted) : `Set aside: ${who.set_aside}`;
     // Judged by its hub (rule STACK-10): a hub reads up
     // or down from its connection, and a device it controls is judged by it.
     const hub = page.hub || null;
@@ -6414,7 +6524,8 @@ class DeviceSentinelPanel extends HTMLElement {
     };
     // Minutes while a span is short: a camera reporting every four
     // minutes reads "4m", not "0.1h".
-    const gapText = (s) => (s == null ? "" : s < 5400 ? `${Math.round(s / 60)}m` : `${(s / 3600).toFixed(1)}h`);
+    // A gap in the one style the dashboard uses (rule GEN-09).
+    const gapText = (s) => (s == null ? "" : span(s));
     const hours = gapText;
     // Ticks: the first reads from the left edge and the last from the
     // right, so neither is cut off.
@@ -6767,7 +6878,7 @@ class DeviceSentinelPanel extends HTMLElement {
       highS = Math.ceil(highS + pad);
       const midS = Math.round((lowS + highS) / 2);
       const sig = frame(lowS, highS, [[highS, String(highS)], [midS, String(midS)], [lowS, String(lowS)]],
-        `Daily ${page.signal.scale || "signal"} for ${days} days: median, low end, its normal and its bad-day line`);
+        `Daily ${page.signal.scale || "signal"} for ${days} days: median, low end, normal low and bad-day line`);
       // The band between median and low end, one shape per run of
       // measured days (rule STOR-16).
       const medRuns = runsOf(p50, sig.y);
@@ -6821,16 +6932,31 @@ class DeviceSentinelPanel extends HTMLElement {
         sig.g.append(svg("text", { x: roomRight ? first + 8 : first - 8, y: 14, class: "axis", "text-anchor": roomRight ? "start" : "end" },
           roomRight ? `\u2039 recording began ${fmt(dayOf(p50.length - 1))}` : `recording began ${fmt(dayOf(p50.length - 1))} \u203a`));
       }
+      // The day its comparison started again (rule SIG-21): a dashed
+      // line, and a sentence under the figures saying why.
+      const restart = page.signal.restarted;
+      const restartDay = restart && restart.since ? new Date(`${restart.since}T12:00:00`) : null;
+      if (restartDay && !Number.isNaN(restartDay.getTime())) {
+        const back = Math.round((new Date(end.getFullYear(), end.getMonth(), end.getDate(), 12) - restartDay) / 86400e3);
+        if (back >= 0 && back < days) {
+          sig.g.append(svg("line", { x1: x(back), x2: x(back), y1: 20, y2: sig.y(lowS), class: "restartline",
+            stroke: "var(--secondary-text-color)", "stroke-width": 1, "stroke-dasharray": "4 3" }));
+        }
+      }
+      const restartWords = restartDay && !Number.isNaN(restartDay.getTime())
+        ? ` Signal compared from ${fmt(restartDay)}, when ${restart.reason === "channel" && restart.after
+          ? `its Zigbee network moved to channel ${restart.after}` : "it was re-paired"}.`
+        : "";
       addHover(sig.g);
       const lastJudged = [...judged].reverse().find(Boolean);
       const inRange = p5.map((v, i) => ({ v, back: p5.length - 1 - i })).filter((o) => o.back < days && o.v != null);
       const lowest = inRange.reduce((a, o) => (a === null || o.v < a.v ? o : a), null);
       const figures = el("div", { class: "scroll" }, el("table", { class: "figures" },
-        el("thead", {}, el("tr", {}, ...["NOW", "ITS NORMAL", "BAD-DAY LINE", "BAD DAYS", "LOWEST DAY", "READINGS A DAY"].map((h) => el("th", {}, h)))),
+        el("thead", {}, el("tr", {}, ...["NOW", "NORMAL LOW", "BAD-DAY LINE", "BAD DAYS", "LOWEST DAY", "READINGS A DAY"].map((h) => el("th", {}, h)))),
         el("tbody", {}, el("tr", {},
           el("td", {}, page.signal.now != null ? String(Math.round(page.signal.now)) : "\u2013"),
           el("td", {}, lastJudged ? String(Math.round(lastJudged.normal)) : "\u2013"),
-          el("td", { style: "color:var(--error-color, #db4437)" }, lastJudged ? String(Math.round(lastJudged.line)) : "\u2013"),
+          el("td", { style: badDays.length ? "color:var(--error-color, #db4437)" : "" }, lastJudged ? String(Math.round(lastJudged.line)) : "\u2013"),
           el("td", {}, badDays.length ? `${badDays.length} in this range` : "none in this range"),
           el("td", {}, lowest ? `${Math.round(lowest.v)}, ${fmt(dayOf(lowest.back))}` : "\u2013"),
           el("td", {}, page.signal.readings_a_day != null ? `about ${page.signal.readings_a_day}` : "\u2013")))));
@@ -6839,10 +6965,10 @@ class DeviceSentinelPanel extends HTMLElement {
         : "No bad day in this range: its low end stayed above its bad-day line.";
       const scaleWords = { lqi: "link quality", rssi: "RSSI" };
       signalCard = card("Signal", scaleWords[page.signal.scale] || "signal", figures,
-        el("p", { class: "small", style: "margin:0;line-height:1.5" }, words), sig.g,
+        el("p", { class: "small", style: "margin:0;line-height:1.5" }, words + restartWords), sig.g,
         el("div", { class: "legend" },
           key("var(--primary-color)", "Daily median"), key("var(--primary-color)", "low end of each day", true),
-          key("var(--secondary-text-color)", "its normal"), key("var(--error-color, #db4437)", "bad-day line", true),
+          key("var(--secondary-text-color)", "normal low"), key("var(--error-color, #db4437)", "bad-day line", true),
           key("var(--error-color, #db4437)", "a bad day", false, true),
           // The rings along the top (rule SIG-07): a day with readings stuck
           // at the end of the scale.
