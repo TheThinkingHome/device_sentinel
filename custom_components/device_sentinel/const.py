@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: const.py, Version: 0.30.13 (2026-11-28)
+# File: const.py, Version: 0.30.14 (2026-11-29)
 
 """Constants for the Device Sentinel integration."""
 
@@ -3743,3 +3743,8 @@ CONNECTS_WORDS = {
     "assumed_state": "It can't report back, so Home Assistant shows what it last told it.",
     "calculated": "Worked out by Home Assistant from other readings.",
 }
+
+# Whether the Daily Brief carries In Short, its paragraph written to be
+# read aloud. Off until it reads well in an email; its composer and its
+# words are kept (rule BRIEF-03).
+BRIEF_SHOWS_IN_SHORT = False

@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: custom_components/device_sentinel/device_recommendations.py, Version: 0.30.13 (2026-11-28)
+# File: custom_components/device_sentinel/device_recommendations.py, Version: 0.30.14 (2026-11-29)
 
 """Recommendations about single devices, for the Recommendations tab.
 
@@ -452,15 +452,6 @@ class DeviceRecommendationsMixin:
                     "the Recommendations tab."
                 ),
             })
-        # A device slow to judge for freeze: its wait in use is over
-        # SLOW_REPORTER_SECONDS, it reports on a person's habits rather
-        # than a rhythm, and a freeze verdict for it comes late and is
-        # often noise. The card offers a freeze mute and changes nothing
-        # itself. A device already muted for freeze or for everything,
-        # and one the freeze rules never judge frozen, such as an awake
-        # ESPHome device or an available Matter button, light, plug or
-        # switch, are left off (rule REC-06). Not in the emailed brief,
-        # because a slow device is not a fault (rule REC-10).
         # A device listed as never reported for two weeks or more: it may
         # be paired but dead, or something that will never speak, such
         # as a remote nobody uses. It stays on the Problem List; the card
@@ -494,6 +485,16 @@ class DeviceRecommendationsMixin:
                 ),
                 "devices": rows(silent),
             })
+        # A device slow to judge for freeze: its wait in use is over
+        # SLOW_REPORTER_SECONDS, it reports on a person's habits rather
+        # than a rhythm, and a freeze verdict for it comes late and is
+        # often noise. The card offers a freeze mute and changes nothing
+        # itself. A device already muted for freeze or for everything,
+        # and one the freeze rules never judge frozen, such as an awake
+        # ESPHome device, an available Matter button, light, plug or
+        # switch, or a device its link sensor reads connected for, are
+        # left off (rule REC-06). Not in the emailed brief, because a
+        # slow device is not a fault (rule REC-10).
         slow = [d for d in watched if self._slow_reporter(d)]  # type: ignore[attr-defined]
         if slow:
             cards.append({
@@ -837,6 +838,9 @@ class DeviceRecommendationsMixin:
                 or self._dropped_esphome(device_id)  # type: ignore[attr-defined]
                 # a Matter device of a type that reports only on use, available (rule STACK-06).
                 or self._matter_available_now(device_id)  # type: ignore[attr-defined]
+                # a device its link sensor reads connected for, as a
+                # Lightwave dimmer's Connected sensor does (rule STACK-16).
+                or self._link_up(device_id)  # type: ignore[attr-defined]
             )
             and record.get(DEV_FROZEN_CATEGORY) != FREEZE_CATEGORY_FROZEN
         ):

@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: report_brief.py, Version: 0.30.13 (2026-11-28)
+# File: report_brief.py, Version: 0.30.14 (2026-11-29)
 
 """The daily brief: the one report written for a person.
 
@@ -38,6 +38,7 @@ from .repairs import (
 )
 from . import clock
 from .const import (
+    BRIEF_SHOWS_IN_SHORT,
     INC_VOLTS,
     BRIEF_SEND_NOW_TRIGGER,
     PANEL_URL_PATH,
@@ -2685,6 +2686,21 @@ class BriefMixin:
         lines += ["", REPEAT_PARAGRAPH, ""]
         return lines
 
+    def _restore_lines(self, window_start: float, window_end: float | None) -> list[str]:
+        """The restore notice, in the brief whose window holds the
+        restore, so it does not lead every brief until the next restart
+        (rule BRIEF-02)."""
+        restored_at = getattr(self, "_restore_told_at", None)
+        if self.restore_told and (
+            restored_at is None
+            or (
+                restored_at >= window_start
+                and (window_end is None or restored_at <= window_end)
+            )
+        ):
+            return [self.restore_told, ""]
+        return []
+
     def _brief_prose(
         self,
         incidents: list[dict[str, Any]],
@@ -2733,15 +2749,7 @@ class BriefMixin:
         # be replaced, and how much of it is missing.
         # Only in the brief whose window holds the restore, so it does
         # not lead every brief until the next restart.
-        restored_at = getattr(self, "_restore_told_at", None)
-        if self.restore_told and (
-            restored_at is None
-            or (
-                restored_at >= window_start
-                and (window_end is None or restored_at <= window_end)
-            )
-        ):
-            lines += [self.restore_told, ""]
+        lines += self._restore_lines(window_start, window_end)
         if house:
             lines += [" ".join(house), ""]
         if told:
@@ -2848,9 +2856,16 @@ class BriefMixin:
             scope,
             "",
         ]
-        lines += self._brief_prose(
-            incidents, now_rows, window_start, sys_events, window_end=window_end
-        )
+        if BRIEF_SHOWS_IN_SHORT:
+            lines += self._brief_prose(
+                incidents, now_rows, window_start, sys_events, window_end=window_end
+            )
+        else:
+            # In Short is set aside until it reads well in an email: its
+            # sentences run together into a wall of text. The restore
+            # notice it led with still leads the brief (rules BRIEF-02,
+            # BRIEF-03).
+            lines += self._restore_lines(window_start, window_end)
         lines += ["## Now", ""]
         if not now_rows:
             lines += ["Nothing needs attention.", ""]

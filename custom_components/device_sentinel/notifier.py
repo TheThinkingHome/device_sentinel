@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: notifier.py, Version: 0.30.12 (2026-11-28)
+# File: notifier.py, Version: 0.30.14 (2026-11-29)
 
 """The event notification engine: per-family pushes and the card.
 
@@ -429,7 +429,34 @@ class NotifierMixin:
             return text
         return with_area(text, area)
 
-    def _family_summary(self, family: str) -> str:
+    def _upstream_lines(self) -> list[str]:
+        """Each network or integration that is down, in a line of its own.
+
+        The card is a human surface and follows the same rule as the
+        list and the pushes (rule UP-05): while an upstream is down its
+        casualties are counted, not named. The sensors and the telemetry
+        audit keep the full list, because they say what is true rather
+        than what is worth reading. A poller that stopped updating has
+        no device unavailable, so it says that it stopped, not a count
+        of nothing (rule UP-17).
+        """
+        lines: list[str] = []
+        for name, count in self.suppressed_down_counts.items():
+            if name in self._bridge_readers:  # type: ignore[attr-defined]
+                display = self._integration_title(name)  # type: ignore[attr-defined]
+            else:
+                display = STACK_DISPLAY_NAMES.get(name) or self._integration_title(name)  # type: ignore[attr-defined]
+            if self.integration_stalled(name):  # type: ignore[attr-defined]
+                lines.append(f"{display} stopped updating")
+                continue
+            behind = max(self.upstream_membership(name), count)
+            # Casualties against membership, because the count drains
+            # as devices return, and printed alone it reads as one
+            # figure that will not hold still (rule UP-11).
+            lines.append(f"{display} down, {count} of {behind} devices unavailable")
+        return lines
+
+    def _family_summary(self, family: str, upstream: bool = True) -> str:
         """Return a one-line current-state summary for a family.
 
         Reads the same list properties the family sensors publish, so
@@ -457,23 +484,8 @@ class NotifierMixin:
             value = row.get("since")
             return float(value) if isinstance(value, (int, float)) else 0.0
 
-        if family == NOTIFY_FAMILY_FREEZE:
-            # The card is a human surface and follows the same rule as
-            # the list and the pushes (rule UP-05): while an upstream
-            # is down its casualties are counted, not named. The
-            # sensors and the telemetry audit keep the full list,
-            # because they say what is true rather than what is worth
-            # reading.
-            for name, count in self.suppressed_down_counts.items():
-                display = self._integration_title(name) if name in self._bridge_readers else STACK_DISPLAY_NAMES.get(name, name)  # type: ignore[attr-defined]
-                behind = max(self.upstream_membership(name), count)
-                # Casualties against membership, because the count drains
-                # as devices return, and printed alone it reads as one
-                # figure that will not hold still (rule UP-11).
-                always.append(
-                    f"{display} down, {count} of {behind} devices "
-                    "unavailable"
-                )
+        if family == NOTIFY_FAMILY_FREEZE and upstream:
+            always += self._upstream_lines()
         if family == NOTIFY_FAMILY_BATTERY:
             # Two sources, because low and falling are two questions
             # and reading only the first, a cell heading for empty
@@ -812,9 +824,11 @@ class NotifierMixin:
                 )
             self._card_written = None
             return
-        lines: list[str] = []
+        # A network or an integration that is down is not a device, so
+        # its line stands without the "Device" label (rule UP-17).
+        lines: list[str] = [_card_text(line) for line in self._upstream_lines()]
         for family in ("freeze", "battery", "signal"):
-            summary = self._family_summary(family)
+            summary = self._family_summary(family, upstream=False)
             if summary != "All clear.":
                 title = NOTIFY_FAMILY_TITLES[family]
                 # The card is drawn as Markdown and the summary names
