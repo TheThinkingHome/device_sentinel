@@ -1,6 +1,6 @@
 # Device Sentinel Rulebook: Daily Brief (BRIEF)
 
-*Version: rulebook, 28 November 2026, on Device Sentinel 0.30.13. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
+*Version: rulebook, 29 November 2026, on Device Sentinel 0.30.14. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
 
 The Daily Brief: what it says and in what order, how In Short tells a day, the tables, how causes are named, when and where it is sent, the links in it, and the maintainer files written beside it in `/config/device_sentinel/`. The brief's battery lines (Batteries falling faster each week, Batteries to Watch) are under [BAT](Rulebook__09_BAT_Battery.md), and its Recommendations section is under [REC](Rulebook__15_REC_Recommendations.md). Phone pushes and the Problem List are under [NOTE](Rulebook__12_NOTE_Notifications.md) and LIST. What a mute covers is under [MUTE](Rulebook__03_MUTE_Muting_and_Exclusion.md).
 
@@ -16,6 +16,7 @@ The Daily Brief: what it says and in what order, how In Short tells a day, the t
 ### BRIEF-02 In Short
 
 **In Short is written to be read, not scanned.**
+- **Set aside (since 0.30.14; James, 29 November 2026):** the brief, emailed and saved, does not carry In Short until it reads well in an email; two testers called it a wall of text. The brief goes from its scope line to Now. The restore sentence it opened with still leads the brief, above Now. Its composer and the rules below are kept for its return.
 - **Order:** it opens with the storage restore sentence in the one brief whose window holds the restore (see [STOR](Rulebook__18_STOR_Storage.md)). Then it tells the house's events. Then it tells the window's history as episodes in the order each began ("Since …"), with the sentences for a device dropping out and for a stitched silence ([BRIEF-06](#brief-06-a-device-that-goes-and-returns)) last. Then it tells what stands ("Right now: …"): devices oldest problem first, and each device's problems worst first inside its line.
 - **Stop and recovery:** a stop and its recovery are one sentence, with the recovery's clock time left to the table. A device that has never reported does not pair.
 - **Across midnight:** when a stop and its recovery fall on different days, both times carry their date: "stopped reporting at Oct 29, 1:04 AM and recovered at Oct 30, 1:48 AM".
@@ -23,7 +24,7 @@ The Daily Brief: what it says and in what order, how In Short tells a day, the t
 - **Never capped:** In Short names each device, where a push names three and counts the rest (see [NOTE](Rulebook__12_NOTE_Notifications.md)).
 - **Rewording:** a sentence in it that reads badly is fixed when it is seen. In Short is not searched for rewording.
 
-*Proof:* [`test_brief_wording.py`](../tests/test_brief_wording.py), [`test_restore_sentence_window.py`](../tests/test_restore_sentence_window.py).
+*Proof:* [`test_brief_in_short.py`](../tests/test_brief_in_short.py), [`test_brief_wording.py`](../tests/test_brief_wording.py), [`test_restore_sentence_window.py`](../tests/test_restore_sentence_window.py).
 
 ### BRIEF-03 House Events in In Short
 

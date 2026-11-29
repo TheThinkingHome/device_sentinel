@@ -1,6 +1,6 @@
 # Device Sentinel Rulebook: Recommendations (REC)
 
-*Version: rulebook, 28 November 2026, on Device Sentinel 0.30.13. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
+*Version: rulebook, 29 November 2026, on Device Sentinel 0.30.14. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
 
 This section covers what Device Sentinel suggests a person change about their own setup: the Recommendations tab and its cards, the ticks and counts, and the lines the emailed Daily Brief carries for them. The rest of the brief is under [BRIEF](Rulebook__13_BRIEF_Daily_Brief.md). The dashboard around the tab, and Simple and Advanced in general, are under [DASH](Rulebook__14_DASH_Dashboard.md). What each card's answer does to a device (power, type, a battery replacement) is under [DEV](Rulebook__04_DEV_Device_Identity.md) and BAT.
 
@@ -71,10 +71,10 @@ This section covers what Device Sentinel suggests a person change about their ow
 ### REC-06 Slow Reporting Devices
 
 **The Slow Reporting Devices card lists each watched device whose wait in use is over 36 hours.** It offers a freeze mute with a "Mute freeze" chip and changes nothing by itself.
-- **Left off:** a device already muted for freeze or for everything, and one the freeze rules never judge frozen (see [FRZ](Rulebook__05_FRZ_Freeze.md)).
+- **Left off:** a device already muted for freeze or for everything, and one the freeze rules never judge frozen (see [FRZ](Rulebook__05_FRZ_Freeze.md)). That includes a device its link sensor reads connected for, such as a Lightwave dimmer whose Connected sensor is on, unless a frozen verdict stands (since 0.30.14; James, 29 November 2026; see [STACK](Rulebook__08_STACK_Stacks.md)).
 - **The card reads:** "These devices go quiet for long periods. They are often devices that sleep until a person triggers or interacts with them. Because these devices do not report on a rhythm, Device Sentinel has trouble accurately reporting a frozen verdict. Often a freeze verdict for this device is noise and the best practice is to mute it. Device Sentinel will still report when it becomes unavailable or its battery runs low."
 
-*Proof:* [`test_recommendations.py`](../tests/test_recommendations.py), [`tools/panel_checks/check_recommendations.js`](../tools/panel_checks/check_recommendations.js).
+*Proof:* [`test_recommendations.py`](../tests/test_recommendations.py), [`test_slow_reporting_card.py`](../tests/test_slow_reporting_card.py), [`tools/panel_checks/check_recommendations.js`](../tools/panel_checks/check_recommendations.js).
 
 ### REC-07 Acknowledged
 
