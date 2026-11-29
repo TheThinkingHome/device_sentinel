@@ -173,7 +173,7 @@
     "name": "Device 001"
    },
    "02fa000000000000000000000000003a": {
-    "name": "Device 113"
+    "name": "Device 114"
    },
    "02fa000000000000000000000000003b": {
     "name": "Device 049"
@@ -350,7 +350,6 @@
    "freeze_muted_labels": [],
    "high_priority_targets": "**REDACTED**",
    "history_days": 180.0,
-   "low_threshold": 15.0,
    "maintenance_minutes": 10.0,
    "muted_devices": [
     "02fa000000000000000000000000005e",

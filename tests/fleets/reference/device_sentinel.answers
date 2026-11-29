@@ -295,6 +295,19 @@
      "set": "2026-10-09T12:45:55.375422+00:00"
     }
    }
+  },
+  "acknowledged": {
+   "devices": {},
+   "lines": {
+    "net:wifi:channel:to:6:crowded": true
+   },
+   "cards": {}
+  },
+  "notes": {
+   "02fa0000000000000000000000000049": {
+    "text": "Nov 25, 26 changed Zigbee channel from 11 to 20, which changed this devices rhythm from a 2.2h window to over 8.4h.",
+    "set": "2026-11-28T11:00:12.069842+00:00"
+   }
   }
  }
 }
