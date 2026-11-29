@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_anonymise_fleet.py, Version: 0.29.4 (2026-11-16)
+# File: tests/test_anonymise_fleet.py, Version: 0.30.14 (2026-11-29)
 
 """The anonymizer, the power file and the answers file (rule CODE-17).
 
@@ -280,3 +280,77 @@ def test_a_device_address_and_its_access_point_are_replaced(tmp_path: Path):
     assert rows[0]["ip"].count(".") == 3
     assert rows[0]["ap"].count(":") == 5
     assert rows[1]["ap"] is None
+
+
+def test_a_held_fault_names_no_real_device(tmp_path: Path):
+    """A fault held across a restart is a row whose sentence names the
+    device, so the name inside it becomes the device's stand-in (rule
+    CODE-17)."""
+    tool = _tool()
+    raw = tmp_path / "raw"
+    _house(raw)
+    storage = raw / "reference" / "device_sentinel.storage"
+    data = json.loads(storage.read_text(encoding="utf-8"))
+    data["data"]["held_faults"] = [
+        [DEVICE, "frozen", "freeze", "At 6:26 AM, Carol Workshop Proxy stopped reporting.", 1795614104.8]]
+    storage.write_text(json.dumps(data))
+    key = tmp_path / "key.json"
+    assert tool.main([str(raw), str(tmp_path / "out"), "--key", str(key)]) == 0
+    out = json.loads((tmp_path / "out" / "reference" / "device_sentinel.storage").read_text(encoding="utf-8"))
+    row = out["data"]["held_faults"][0]
+    stand_in = out["data"]["devices"][row[0]]["name"]
+    assert "Carol" not in json.dumps(out)
+    assert row[3] == f"At 6:26 AM, {stand_in} stopped reporting."
+    assert row[1:3] == ["frozen", "freeze"] and row[4] == 1795614104.8
+
+
+def test_a_house_that_hid_its_names_is_not_called_a_leak(tmp_path: Path):
+    """A download made with name sharing off already names each device
+    "Device 2", and a stand-in such as "Device 271" holds that text
+    without leaking anything; a real name is still caught (rule
+    CODE-17)."""
+    tool = _tool()
+    raw = tmp_path / "raw"
+    _house(raw)
+    folder = raw / "reference"
+    storage = folder / "device_sentinel.storage"
+    data = json.loads(storage.read_text(encoding="utf-8"))
+    data["data"]["devices"] = {DEVICE: {"name": "Device 2",
+                                        "firmware_history": [["Device 271 2.14.3", 1.0]]}}
+    storage.write_text(json.dumps(data))
+    diagnostics = folder / "config_entry-device_sentinel-01KX781WVRSH9TNTNCD8R6DF09.json"
+    diagnostics.write_text(json.dumps({"data": {"devices": {DEVICE: {"name": "Device 2"}},
+                                                "entry_options": {"share_names": False}}}))
+    key = tmp_path / "key.json"
+    assert tool.main([str(raw), str(tmp_path / "out"), "--key", str(key)]) == 0
+
+    data["data"]["devices"][DEVICE]["firmware_history"] = [["Carol Workshop Proxy 2.14.3", 1.0]]
+    data["data"]["devices"][DEVICE]["name"] = "Carol Workshop Proxy"
+    storage.write_text(json.dumps(data))
+    diagnostics.write_text(json.dumps({"data": {"devices": {DEVICE: {"name": "Carol Workshop Proxy"}},
+                                                "entry_options": {}}}))
+    with pytest.raises(SystemExit, match="Carol Workshop Proxy"):
+        tool.main([str(raw), str(tmp_path / "out2"), "--key", str(tmp_path / "key2.json")])
+
+
+def test_a_device_named_for_its_integration_keeps_the_domain(tmp_path: Path):
+    """A device named "Scrypted" on the scrypted integration has the
+    domain for a slug; the domain stays, since it names no person, and
+    the name itself is still replaced (rule CODE-17)."""
+    tool = _tool()
+    raw = tmp_path / "raw"
+    _house(raw)
+    folder = raw / "reference"
+    storage = folder / "device_sentinel.storage"
+    data = json.loads(storage.read_text(encoding="utf-8"))
+    data["data"]["devices"] = {DEVICE: {"name": "Scrypted", "integration": "scrypted"}}
+    data["data"]["routers_seen"] = ["scrypted"]
+    storage.write_text(json.dumps(data))
+    (folder / "config_entry-device_sentinel-01KX781WVRSH9TNTNCD8R6DF09.json").write_text(json.dumps(
+        {"data": {"devices": {DEVICE: {"name": "Scrypted", "integration": "scrypted"}},
+                  "entry_options": {}}}))
+    key = tmp_path / "key.json"
+    assert tool.main([str(raw), str(tmp_path / "out"), "--key", str(key)]) == 0
+    out = json.loads((tmp_path / "out" / "reference" / "device_sentinel.storage").read_text(encoding="utf-8"))
+    assert out["data"]["routers_seen"] == ["scrypted"]
+    assert out["data"]["devices"][next(iter(out["data"]["devices"]))]["name"] != "Scrypted"

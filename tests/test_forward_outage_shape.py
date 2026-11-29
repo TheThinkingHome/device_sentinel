@@ -54,6 +54,7 @@ FLEETS = {
     "fourth": fleet_path("fourth", "device_sentinel_storage.json"),
     "fifth": fleet_path("fifth", "device_sentinel.storage"),
     "sixth": fleet_path("sixth", "device_sentinel.storage"),
+    "seventh": fleet_path("seventh", "device_sentinel.storage"),
 }
 _UPS = (SYS_WIFI_UP, SYS_BRIDGE_UP, SYS_INTEGRATION_UP)
 
@@ -90,7 +91,7 @@ def _synthesize(data):
     return data
 
 
-@pytest.mark.parametrize("fleet", ["reference", "second", "fourth", "fifth", "sixth"])
+@pytest.mark.parametrize("fleet", ["reference", "second", "fourth", "fifth", "sixth", "seventh"])
 async def test_the_new_shape_renders_on_the_fleet(
     hass: HomeAssistant, tmp_path, fleet
 ):
