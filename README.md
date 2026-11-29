@@ -96,7 +96,7 @@ The hardware that has already run on real houses is listed in [TESTED_HARDWARE.m
 | **Zigbee2MQTT** | Working | A bridge outage is one alert, and your re-pairs are never mistaken for faults. Each bridge is watched on its own, whatever its base topic. |
 | **MQTT** | Working | A broker outage is one alert, not one per device. |
 | **ZHA** | Working | A coordinator outage is one alert, and your re-pairs are recognized. |
-| **WiFi** | Working | A Wi-Fi outage is one alert. Needs a wireless adapter on your server or a supported router. |
+| **Wi-Fi** | Working | A Wi-Fi outage is one alert. Needs a wireless adapter on your server or a supported router. |
 | **Z-Wave** | Working | A node Z-Wave JS reports dead makes its device unavailable. |
 | **Matter** | Working | A light, plug or button that reports only when used is not reported frozen because it is quiet. |
 | **Lutron Caséta** | Experimental | Devices are judged by their hub: a hub that goes down is one alert. |
