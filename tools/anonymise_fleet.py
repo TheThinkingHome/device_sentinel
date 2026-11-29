@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tools/anonymise_fleet.py, Version: 0.29.4 (2026-11-16)
+# File: tools/anonymise_fleet.py, Version: 0.30.14 (2026-11-29)
 
 """Build the committed fleet set from real houses' files.
 
@@ -92,8 +92,12 @@ def _is_upstream(value: dict[str, Any]) -> bool:
     return isinstance(device_id, str) and device_id.startswith(UPSTREAM_PREFIX)
 # A Problem List item's description can name a device too, as "Its
 # iRobot Roomba and Braava connection failed to start" does a device
-# named Roomba.
-SENTENCE_FIELDS = {"summary", "detail", "description"}
+# named Roomba. A held fault is a row, not a record, and its sentence
+# names the device: "At 6:26 AM, <name> stopped reporting."
+SENTENCE_FIELDS = {"summary", "detail", "description", "held_faults"}
+# The names a diagnostics download carries when its owner turned name
+# sharing off.
+PLACEHOLDER = re.compile(r"(?:Device|Area|Label) \d+")
 
 STORAGE_NAMES = (
     ("device_sentinel.storage", "device_sentinel.clocks"),
@@ -326,22 +330,32 @@ def _slug(name: str) -> str:
     return re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_")
 
 
-def _leaks(written: list[Path], house: House, raw_names: set[str]) -> list[str]:
+def _leaks(
+    written: list[Path], house: House, raw_names: set[str], domains: frozenset[str] = frozenset()
+) -> list[str]:
     """Every real value the run replaced, and every raw name, that
     still stands anywhere in what was written."""
     forbidden: dict[str, str] = {}
     for kind in ("ids", "entries", "trackers", "networks", "targets", "models", "addresses"):
         for real in house.used[kind]:
             forbidden[real] = kind
-    for real in house.used["names"] | raw_names:
+    # A house whose download hid its names already holds Device
+    # Sentinel's own placeholders, "Device 12", which say nothing of a
+    # person and can stand inside a stand-in ("Device 2" in "Device 271").
+    real_names = {
+        name for name in house.used["names"] | raw_names if not PLACEHOLDER.fullmatch(name)
+    }
+    for real in real_names:
         # A name too short or too common to search for as text is
         # still checked exactly, field by field, below.
         if len(real) >= 5:
             forbidden[real] = "name"
             slug = _slug(real)
-            if len(slug) >= 8:
+            # A device named for its integration, "Scrypted" on scrypted,
+            # has the domain for a slug, and a domain names no person.
+            if len(slug) >= 8 and slug not in domains:
                 forbidden[slug] = "name slug"
-    exact = house.used["names"] | raw_names
+    exact = real_names
     found: list[str] = []
     for path in written:
         data = json.loads(path.read_text(encoding="utf-8"))
@@ -420,7 +434,12 @@ def anonymise_house(raw: Path, out: Path, house: House) -> list[Path]:
     )
     written.append(target)
 
-    leaks = _leaks(written, house, stored)
+    domains = frozenset(
+        record.get("integration")
+        for record in (dump.get("devices") or {}).values()
+        if isinstance(record, dict) and isinstance(record.get("integration"), str)
+    )
+    leaks = _leaks(written, house, stored, domains)
     if leaks:
         raise SystemExit(f"{raw.name}: real values survived:\n  " + "\n  ".join(leaks))
     return written
