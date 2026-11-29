@@ -1,6 +1,6 @@
 # Device Sentinel Rulebook: Signal (SIG)
 
-*Version: rulebook, 28 November 2026, on Device Sentinel 0.30.13. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
+*Version: rulebook, 29 November 2026, on Device Sentinel 0.30.14. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
 
 How Device Sentinel reads a device's radio signal, what it keeps each day, how it judges a bad signal day and a stuck reading, and what the Signal Trends tab shows. Signal muting is under [MUTE](Rulebook__03_MUTE_Muting_and_Exclusion.md). How a railed signal reads on the Problem List is in [LIST](Rulebook__11_LIST_Problem_List.md); how it reaches a phone is in [NOTE](Rulebook__12_NOTE_Notifications.md). A device that keeps dropping out is under [UNAV](Rulebook__06_UNAV_Unavailable.md).
 
@@ -182,7 +182,7 @@ How Device Sentinel reads a device's radio signal, what it keeps each day, how i
 
 ### SIG-21 A Signal Comparison Started Again
 
-**Since 0.30.13 (James, 28 November 2026), a device's signal comparison starts again when it is re-paired or its Zigbee network moves channel.** The rule number is proposed, not yet ruled. A device on a new channel, or with a new parent, hears its routers differently, so the days before say nothing of its link now. Seen on the author's house: Zigbee moved from channel 11 to 20 on 25 November and every device was re-paired, and Signal Trends went on comparing each link with its channel 11 days.
+**Since 0.30.13 (James, 28 November 2026), a device's signal comparison starts again when it is re-paired or its Zigbee network moves channel.** A device on a new channel, or with a new parent, hears its routers differently, so the days before say nothing of its link now. Seen on the author's house: Zigbee moved from channel 11 to 20 on 25 November and every device was re-paired, and Signal Trends went on comparing each link with its channel 11 days.
 - **Re-paired:** when a re-pair restarts its Log-Normal Percentile count ([FRZ-05](Rulebook__05_FRZ_Freeze.md#frz-05-the-log-normal-percentile)), its signal comparison starts from that day too.
 - **A channel move:** each Zigbee network's channel is kept, read each minute. When one reads another channel, every watched device on that network starts from that day. A network seen for the first time, or read with no channel for a moment, starts nothing.
 - **What starts again:** only what the device is compared with, from the start day on: its normal, normal low and bad-day line. A day on or after the start is judged against those days alone, and not judged until four of them are kept ([SIG-08](#sig-08-the-bad-signal-day)). It is under Still Learning on Signal Trends until 21 days have passed ([SIG-18](#sig-18-signal-trends-while-learning)). Its history stays, and the device page's signal chart marks the day with a dashed line and says "Signal compared from Nov 25, when it was re-paired" or "…when its Zigbee network moved to channel 20".

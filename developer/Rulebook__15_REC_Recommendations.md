@@ -159,7 +159,7 @@ This section covers what Device Sentinel suggests a person change about their ow
 
 ### REC-15 Devices That Have Never Reported
 
-**Since 0.30.13 (James, 28 November 2026), a device listed as never reported for 14 days or more has a card, "Devices That Have Never Reported".** The rule number is proposed, not yet ruled. It may be paired but dead, or something that will never speak, such as a remote nobody uses. Seen on a tester's house: nine devices read "never reported" for five weeks, a row each, every day.
+**Since 0.30.13 (James, 28 November 2026), a device listed as never reported for 14 days or more has a card, "Devices That Have Never Reported".** It may be paired but dead, or something that will never speak, such as a remote nobody uses. Seen on a tester's house: nine devices read "never reported" for five weeks, a row each, every day.
 - **The card:** "These devices have not sent a single report in 14 days or more. Check each one: it may need a new battery or pairing again. A device that will never report, such as a remote nobody uses, can be excluded here. It stays on the Problem List until it reports or is excluded." Each row has Exclude, which excludes the device, from the Recommendations tab, and a tick.
 - **The days:** counted from when it was first seen, or from when it was watched again ([WATCH-08](Rulebook__02_WATCH_What_Is_Watched.md)).
 - **Its place:** before Slow Reporting Devices, in Simple too.

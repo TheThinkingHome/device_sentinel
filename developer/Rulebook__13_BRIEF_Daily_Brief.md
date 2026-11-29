@@ -60,7 +60,7 @@ The Daily Brief: what it says and in what order, how In Short tells a day, the t
 ### BRIEF-06 A Device That Goes and Returns
 
 **A device interrupted twice or more in the window is told in one sentence, with the count and the total.**
-- **Wording:** "went silent twice and recovered each time, silent for 3.0h in total", or still down where the last has not returned. One sentence per kind. A rail reads "signal railed" or "railed", never silent.
+- **Wording:** "went silent twice and recovered each time, silent for 3h in total", or still down where the last has not returned. One sentence per kind. A rail reads "signal railed" or "railed", never silent.
 - **Dropping sentences:** a sentence is dropped for this only when each device behind it is already told this way.
 - **A person's acts:** a row recording a person's act (an acknowledgment, a deletion, a re-addition) is never counted as a device failing and never joins a group.
 - **Stitched silences:** a silence the restarts only segmented is told as one silence, with its true start and span. A device is stitched when something in the window claimed a recovery and the device still holds a standing verdict that began before the window's earliest interruption, frozen, unavailable and unknown judged together as one pile. The rows behind the stitched silence leave Last 24 Hours.
