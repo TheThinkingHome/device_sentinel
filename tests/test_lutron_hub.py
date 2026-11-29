@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: test_lutron_hub.py, Version: 0.28.0 (2026-11-03)
+# File: test_lutron_hub.py, Version: 0.30.14 (2026-11-29)
 
 """Lutron: judged by its hub (rules STACK-09, STACK-10).
 
@@ -22,6 +22,7 @@ import logging
 from datetime import timedelta
 from types import SimpleNamespace
 
+import pytest
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
@@ -694,6 +695,7 @@ async def test_a_light_still_down_when_its_hub_is_back_is_listed(hass: HomeAssis
     assert _item(c, h.g_hub.id) is None
 
 
+@pytest.mark.usefixtures("brief_in_short")
 async def test_the_card_and_the_brief_say_hub_down(hass: HomeAssistant, freezer):
     h = await _house(hass, freezer)
     c = h.coord

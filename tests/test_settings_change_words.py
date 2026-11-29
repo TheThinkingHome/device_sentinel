@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: test_settings_change_words.py, Version: 0.27.10 (2026-10-27)
+# File: test_settings_change_words.py, Version: 0.30.14 (2026-11-29)
 
 """A changed setting is named by its screen label everywhere (rule BRIEF-07).
 
@@ -14,6 +14,8 @@ each name it "Repeat Offender Threshold", never by its raw option key,
 
 from __future__ import annotations
 
+import pytest
+
 from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 
@@ -23,6 +25,9 @@ from custom_components.device_sentinel.const import (
 )
 
 from tests.helpers import setup_coordinator
+
+# In Short's words, with In Short in the brief (rule BRIEF-02).
+pytestmark = pytest.mark.usefixtures("brief_in_short")
 
 DAY = 86400.0
 

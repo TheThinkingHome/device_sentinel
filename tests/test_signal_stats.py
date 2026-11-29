@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: test_signal_stats.py, Version: 0.30.4 (2026-11-23)
+# File: test_signal_stats.py, Version: 0.30.14 (2026-11-29)
 
 """The good-state statistics, what each signal day keeps, and the
 signal sensors (rules SIG-05, SIG-07, SIG-09, SIG-10, SIG-11).
@@ -334,6 +334,7 @@ async def test_the_brief_carries_no_signal_anomaly_line(
     assert "Signal fell sharply" not in brief
 
 
+@pytest.mark.usefixtures("brief_in_short")
 async def test_the_brief_is_a_page_in_the_reports_folder(
     hass: HomeAssistant,
 ):

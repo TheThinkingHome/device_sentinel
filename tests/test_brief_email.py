@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: test_brief_email.py, Version: 0.27.10 (2026-10-27)
+# File: test_brief_email.py, Version: 0.30.14 (2026-11-29)
 
 """Sending the brief, and the page a mail client renders
 (rules BRIEF-11, BRIEF-12).
@@ -13,6 +13,7 @@ so each file reads on its own (rule CODE-12).
 """
 
 
+import pytest
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
@@ -90,6 +91,7 @@ def _capture(hass, service="brief_mail"):
     return calls
 
 
+@pytest.mark.usefixtures("brief_in_short")
 async def test_the_brief_is_emailed_whole(hass: HomeAssistant):
     """The document, not a summary of it: the same text the file
     carries, with the In Short prose leading it."""

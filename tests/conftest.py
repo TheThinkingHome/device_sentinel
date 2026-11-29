@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: conftest.py, Version: 0.29.1 (2026-11-14)
+# File: conftest.py, Version: 0.30.14 (2026-11-29)
 
 """Shared test fixtures: clean report folders, the fleets, and a failure
 on any deprecation Home Assistant reports (rules REL-03, CODE-16).
@@ -403,3 +403,16 @@ def real_disk(hass):
         if mocked_io is not None:
             ha_storage._FileStoreIO = mocked_io
         _sweep()
+
+
+@pytest.fixture
+def brief_in_short(monkeypatch):
+    """The Daily Brief with In Short in it, for the tests of its words.
+
+    In Short is set aside from the brief until it reads well in an email
+    (rule BRIEF-02); its composer is kept, and these tests keep its
+    words honest for when it returns.
+    """
+    from custom_components.device_sentinel import report_brief
+
+    monkeypatch.setattr(report_brief, "BRIEF_SHOWS_IN_SHORT", True)

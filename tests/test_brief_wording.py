@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: test_brief_wording.py, Version: 0.30.13 (2026-11-28)
+# File: test_brief_wording.py, Version: 0.30.14 (2026-11-29)
 
 """How the brief says things: prose, device lines, pairing
 (rules BRIEF-02, BRIEF-03, BRIEF-04, BRIEF-06, BRIEF-09, DEV-02).
@@ -68,6 +68,9 @@ from custom_components.device_sentinel.const import (
 )
 
 from tests.helpers import settle_parked, register_device, setup_coordinator
+
+# In Short's words, with In Short in the brief (rule BRIEF-02).
+pytestmark = pytest.mark.usefixtures("brief_in_short")
 
 
 @pytest.fixture(autouse=True)

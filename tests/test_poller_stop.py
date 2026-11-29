@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_poller_stop.py, Version: 0.28.12 (2026-11-11)
+# File: tests/test_poller_stop.py, Version: 0.30.14 (2026-11-29)
 
 """A poller that stops updating is one outage, not one row per device
 (rule UP-17).
@@ -337,3 +337,28 @@ async def test_an_outage_closes_when_the_poller_loads_again(hass: HomeAssistant,
     freezer.tick(timedelta(seconds=60))
     coord._sample_integrations(dt_util.utcnow().timestamp())
     assert len(_outages(coord, SYS_INTEGRATION_DOWN)) == 1
+
+
+async def test_the_card_says_it_stopped_updating(hass: HomeAssistant, freezer):
+    """The card names the poller and says it stopped updating. It is not
+    "Device: alarm down, 0 of 15 devices unavailable", since no device is
+    unavailable and an integration is not a device (rule UP-17)."""
+    _source, fleet, coord = await _poller(hass, freezer)
+    _silent_since(coord, fleet, 2 * GAP + 60)
+    coord._sample_integrations(dt_util.utcnow().timestamp())
+    from custom_components.device_sentinel.const import CONF_PERSISTENT_ENABLED
+
+    hass.config_entries.async_update_entry(coord.entry, options={**coord.entry.options, CONF_PERSISTENT_ENABLED: True})
+    await hass.async_block_till_done()
+    # Named as the Problem List names it: Home Assistant's own name for
+    # the integration, here its domain, since the test loads none.
+    name = coord._integration_title("alarm")
+    assert coord._upstream_lines() == [f"{name} stopped updating"]
+    shown: list[str] = []
+    coord._card_show = shown.append
+    coord._card_written = None
+    await coord.async_update_card()
+    assert shown, "the card was written"
+    card = shown[-1]
+    assert card.splitlines()[0] == f"{name} stopped updating", card
+    assert "devices unavailable" not in card

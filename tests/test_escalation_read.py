@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_escalation_read.py, Version: 0.30.12 (2026-11-28)
+# File: tests/test_escalation_read.py, Version: 0.30.14 (2026-11-29)
 
 """A problem replaced by a worse one is told as the change it is
 (rules LIST-06, LIST-07).
@@ -53,6 +53,9 @@ from custom_components.device_sentinel.normalise import (
 )
 
 from .helpers import settle_parked, register_device, setup_coordinator
+
+# In Short's words, with In Short in the brief (rule BRIEF-02).
+pytestmark = pytest.mark.usefixtures("brief_in_short")
 
 # A real moment for the fixtures' stamps, because the storage check
 # refuses a time before 2020 as impossible (rule STOR-07).

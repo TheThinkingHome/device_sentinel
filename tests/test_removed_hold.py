@@ -1,7 +1,7 @@
 """The 30-day hold of a removed device's record (rule WATCH-07).
 
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
-# File: test_removed_hold.py, Version: 0.29.8 (2026-11-19)
+# File: test_removed_hold.py, Version: 0.30.14 (2026-11-29)
 # Copyright (C) 2026 James Lander
 # SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -826,6 +826,7 @@ async def test_a_removal_noticed_at_startup_fires_its_withdrawal(hass: HomeAssis
     assert [event.get("reason") for event in fired] == ["removed"], fired
 
 
+@pytest.mark.usefixtures("brief_in_short")
 async def test_a_device_leaving_with_several_problems_is_told_once(hass: HomeAssistant, hass_ws_client):
     hardware = Hardware(hass, "ro4", "Three Problems")
     coord = await setup_coordinator(hass)

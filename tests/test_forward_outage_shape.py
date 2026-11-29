@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_forward_outage_shape.py, Version: 0.30.0 (2026-11-21)
+# File: tests/test_forward_outage_shape.py, Version: 0.30.14 (2026-11-29)
 
 """Forward simulation of the stored outage shape on both captured
 houses (rules UP-11, BRIEF-05).
@@ -44,6 +44,9 @@ from custom_components.device_sentinel.const import (
 from custom_components.device_sentinel.normalise import damaged_rows
 from tests.conftest import FLEET_ABSENT, fleet_document, fleet_path
 from tests.test_fleet_invariants import _check_pages, _render_fleet
+
+# In Short's words, with In Short in the brief (rule BRIEF-02).
+pytestmark = pytest.mark.usefixtures("brief_in_short")
 
 FLEETS = {
     "reference": fleet_path("reference", "device_sentinel.storage"),
