@@ -47,6 +47,13 @@
      "set": "2026-10-07T00:06:09.229357+00:00",
      "device_id": "03fa00000000000000000000000000bd"
     },
+    "[\"Maker 031\", \"Model 031\", \"\"]": {
+     "kind": "mains",
+     "type": "Mains Powered",
+     "quantity": null,
+     "set": "2026-11-15T18:41:07.832407+00:00",
+     "device_id": "03fa00000000000000000000000000b1"
+    },
     "[\"Maker 003\", \"Model 003\", \"\"]": {
      "kind": "poe",
      "type": "PoE Powered",
@@ -227,11 +234,25 @@
     }
    }
   },
+  "acknowledged": {
+   "devices": {},
+   "lines": {
+    "no_target": true
+   },
+   "cards": {}
+  },
   "battery": {
    "03fa0000000000000000000000000067": {
     "day": "2026-10-04",
     "how": "confirmed",
     "stamp": "2026-10-06T05:00:00.296936+00:00",
+    "waiting": false,
+    "history": []
+   },
+   "03fa0000000000000000000000000002": {
+    "day": "2026-11-21",
+    "how": "confirmed",
+    "stamp": "2026-11-23T06:00:00.413987+00:00",
     "waiting": false,
     "history": []
    }

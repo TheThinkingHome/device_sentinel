@@ -74,7 +74,7 @@
     "name": "Device 009"
    },
    "03fa0000000000000000000000000019": {
-    "name": "Device 117"
+    "name": "Device 297"
    },
    "03fa000000000000000000000000001a": {
     "name": "Device 011"
@@ -389,19 +389,19 @@
     "name": "Device 131"
    },
    "03fa0000000000000000000000000091": {
-    "name": "Device 289"
+    "name": "Device 298"
    },
    "03fa0000000000000000000000000092": {
-    "name": "Device 290"
+    "name": "Device 299"
    },
    "03fa0000000000000000000000000093": {
-    "name": "Device 291"
+    "name": "Device 300"
    },
    "03fa0000000000000000000000000094": {
     "name": "Device 116"
    },
    "03fa0000000000000000000000000095": {
-    "name": "Device 292"
+    "name": "Device 301"
    },
    "03fa0000000000000000000000000096": {
     "name": "Device 111"
@@ -441,9 +441,6 @@
    },
    "03fa00000000000000000000000000a5": {
     "name": "Device 151"
-   },
-   "03fa00000000000000000000000000a6": {
-    "name": "Device 220"
    },
    "03fa00000000000000000000000000a7": {
     "name": "Device 083"
@@ -563,7 +560,7 @@
     "name": "Device 082"
    },
    "03fa00000000000000000000000000d2": {
-    "name": "Device 293"
+    "name": "Device 302"
    },
    "03fa00000000000000000000000000d3": {
     "name": "Device 064"
@@ -614,10 +611,10 @@
     "name": "Device 145"
    },
    "03fa00000000000000000000000000ed": {
-    "name": "Device 294"
+    "name": "Device 303"
    },
    "03fa00000000000000000000000000ee": {
-    "name": "Device 295"
+    "name": "Device 304"
    },
    "03fa00000000000000000000000000ef": {
     "name": "Device 274"
@@ -654,11 +651,22 @@
    },
    "03fa000000000000000000000000010f": {
     "name": "Device 279"
+   },
+   "03fa0000000000000000000000000134": {
+    "name": "Device 296"
+   },
+   "03fa0000000000000000000000000135": {
+    "name": "Device 305"
+   },
+   "03fa0000000000000000000000000136": {
+    "name": "Device 306"
    }
   },
   "entry_options": {
    "battery_days_till_empty": 7.0,
-   "battery_muted_devices": [],
+   "battery_muted_devices": [
+    "03fa000000000000000000000000004f"
+   ],
    "battery_muted_integrations": [],
    "battery_muted_labels": [],
    "brief_document_targets": "**REDACTED**",
@@ -716,7 +724,10 @@
     "ookla_speedtest",
     "sun",
     "systemmonitor",
-    "ticker"
+    "ticker",
+    "nut",
+    "backup",
+    "heads_up"
    ],
    "freeze_muted_devices": [
     "03fa00000000000000000000000000af",
@@ -727,8 +738,7 @@
    "freeze_muted_integrations": [],
    "freeze_muted_labels": [],
    "high_priority_targets": "**REDACTED**",
-   "history_days": 60.0,
-   "low_threshold": 20.0,
+   "history_days": 180,
    "maintenance_minutes": 15.0,
    "muted_devices": [
     "03fa0000000000000000000000000060",
