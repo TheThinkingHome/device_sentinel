@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: stacks.py, Version: 0.30.9 (2026-11-27)
+# File: stacks.py, Version: 0.30.15 (2026-11-30)
 
 """The one place a coordinator stack is registered.
 
@@ -28,7 +28,7 @@ from typing import Any
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
 
-from . import lightwave, stack_matter, stack_z2m, stack_zha, stack_zwave
+from . import lightwave, stack_matter, stack_z2m, stack_zha, stack_zwave, tado
 from .const import BRIDGE_SENSOR_NAMES
 
 # The one line of registration (rule STACK-01).
@@ -36,7 +36,7 @@ STACK_MODULES = (stack_zha, stack_zwave, stack_matter, stack_z2m)
 
 # Integrations that are not stacks but give each device a link sensor
 # read as a node status is (rule STACK-16).
-STATUS_MODULES = (lightwave,)
+STATUS_MODULES = (lightwave, tado)
 
 
 def bridge_name(scope: str, reader: Any) -> str:
@@ -71,6 +71,21 @@ def is_plumbing(domain: str, device: dr.DeviceEntry) -> bool:
     stack's file and nothing else (rule STACK-01).
     """
     return any(module.is_plumbing(domain, device) for module in STACK_MODULES)
+
+
+def is_grouping(domain: str, device: dr.DeviceEntry) -> bool:
+    """Return whether this device is an integration's own grouping, not
+    hardware: a Tado room, hot water or home (rule WATCH-03).
+
+    Asked on the same registry walk as plumbing. A grouping's own link
+    reads off whenever any device in it does, so judging it would list
+    one dead device twice.
+    """
+    for module in STATUS_MODULES:
+        check = getattr(module, "is_grouping", None)
+        if check is not None and module.owns_domain(domain) and check(device):
+            return True
+    return False
 
 
 def device_key(domain: str, device: dr.DeviceEntry) -> tuple[str, str] | None:
@@ -408,6 +423,47 @@ def spares_while_up(domain: str | None) -> bool:
     """Whether a link sensor reading up means the device is never newly
     called frozen (rule STACK-16)."""
     return bool(getattr(_status_module(domain), "SPARES_WHILE_UP", False))
+
+
+def judged_by_clock(domain: str | None) -> bool:
+    """Whether a device of this integration can be called frozen or
+    never reported by its clock. Tado's devices are not: Tado's cloud
+    gives no rhythm of a device's own, so a device is judged by its
+    Connection State sensor alone (rule STACK-16)."""
+    return bool(getattr(_status_module(domain), "JUDGED_BY_CLOCK", True))
+
+
+def poll_gap_floor(domain: str | None) -> float | None:
+    """The shortest gap, in seconds, an integration that reports on a
+    schedule is ever judged against, where it is known: Tado's 30
+    minutes. None for every other integration (rule UP-20)."""
+    value = getattr(_status_module(domain), "POLL_GAP_FLOOR_SECONDS", None)
+    return float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else None
+
+
+def devices_words(domain: str | None) -> str | None:
+    """What an integration's page says about how its devices are judged,
+    where that is its own (rule STACK-20)."""
+    words = getattr(_status_module(domain), "DEVICES_WORDS", None)
+    return words if isinstance(words, str) else None
+
+
+def from_cloud(domain: str | None) -> bool:
+    """Whether the integration's updates come from a cloud."""
+    return bool(getattr(_status_module(domain), "FROM_CLOUD", False))
+
+
+def is_connection_sensor(domain: str | None, ent: Any) -> bool:
+    """Whether this entity is a device's or a hub's own connection sensor
+    from an integration whose sensor is proven to mean the device can be
+    reached, Lightwave's or Tado's. The Connection Sensor Switched Off
+    card asks for it (rules STACK-16, STACK-17, REC-05). Z-Wave's node
+    status has a card of its own."""
+    if domain is None or not any(module.owns_domain(domain) for module in STATUS_MODULES):
+        return False
+    if is_hub_link(domain, ent):
+        return True
+    return not shows_status_row(domain) and is_node_status(domain, ent)
 
 
 def shows_status_row(domain: str | None) -> bool:

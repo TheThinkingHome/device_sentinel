@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: coordinator.py, Version: 0.30.13 (2026-11-28)
+# File: coordinator.py, Version: 0.30.15 (2026-11-30)
 
 """Coordinator for the Device Sentinel integration.
 
@@ -130,6 +130,8 @@ from .backup_power import BackupPowerMixin
 from .matter_mesh import MatterMeshMixin
 from .study_matter import MatterContactMixin
 from .device_notes import DeviceNotesMixin
+from .connectivity_record import ConnectivityRecordMixin
+from .poller_gaps import PollerGapMixin
 from .pollers import PollerMixin
 from .power_source import PowerMixin
 from .device_type import TypeMixin
@@ -285,6 +287,7 @@ from .const import (
     SET_ASIDE_DUPLICATE_COORDINATOR,
     SET_ASIDE_EXCLUDED,
     SET_ASIDE_NO_ENTITIES,
+    SET_ASIDE_GROUPING,
     SET_ASIDE_ROUTER_CLIENT,
     SET_ASIDE_SERVICE,
     SIGNAL_ARMING_DAYS,
@@ -380,7 +383,7 @@ from .records import (
 )
 from .reports import ReportWritingMixin
 from .stacks import detect as detect_stack
-from .stacks import device_key, is_plumbing, radio_owner
+from .stacks import device_key, is_grouping, is_plumbing, radio_owner
 from .stacks import (
     is_hub_link,
     is_node_status,
@@ -452,6 +455,8 @@ SETUP_MARK = "device_sentinel_set_up"
 class DeviceSentinelCoordinator(
     RestartValuesMixin,
     FirmwareUpdatesMixin,
+    ConnectivityRecordMixin,
+    PollerGapMixin,
     PollerMixin,
     HubMixin,
     DeviceActionsMixin,
@@ -2409,6 +2414,13 @@ class DeviceSentinelCoordinator(
             self._repairs_at_load += 1
         for note in notes:
             self._record_system_event(SYS_STORAGE_REPAIR, detail=note)
+        # Settings saved in a form Device Sentinel never writes, put
+        # right before the start (rule STOR-25): told, never silent, and
+        # not a fault of Device Sentinel's own, so Status is not changed.
+        healed = getattr(self, "_settings_heal_note", None)
+        if healed:
+            self._settings_heal_note = None
+            self._record_system_event(SYS_STORAGE_REPAIR, detail=healed)
         if notes:
             # A restore or repair of the answers is a repair at the
             # start too: Status reads Problem (rule STOR-12).
@@ -2813,8 +2825,8 @@ class DeviceSentinelCoordinator(
         # hub carries its Cloud Link, and that sensor: such a device is a
         # hub, watched even where its integration registers it as a
         # service. One whose link sensor is switched off is watched too,
-        # with no word until it is on, and the Cloud Link Switched Off
-        # card asks for it (rules STACK-17, REC-05).
+        # with no word until it is on, and the Connection Sensor Switched
+        # Off card asks for it (rules STACK-17, REC-05).
         hub_links: dict[str, str] = {}
         for ent in ent_reg.entities.values():
             if ent.device_id and is_hub_link(getattr(ent, "platform", None), ent):
@@ -2854,6 +2866,13 @@ class DeviceSentinelCoordinator(
                 # its silence is noise, and reporting it is a false
                 # alarm (rule WATCH-03).
                 set_aside[device.id] = (name, domain, SET_ASIDE_DISABLED)
+                continue
+            if is_grouping(domain, device):
+                # A Tado room, hot water or home: the integration's own
+                # grouping of devices, whose link reads off whenever one
+                # of its devices does. The devices are watched one by
+                # one, so the grouping is not (rule WATCH-03).
+                set_aside[device.id] = (name, domain, SET_ASIDE_GROUPING)
                 continue
             if is_plumbing(domain, device):
                 # A coordinator reaching the registry a second time as
@@ -5055,6 +5074,9 @@ class DeviceSentinelCoordinator(
 
         record[DEV_LAST_ACTIVITY] = stamp
         self._heard_at[device_id] = stamp
+        # The gap this report ends, counted for its integration when it
+        # reports on a schedule (rule UP-20).
+        self._note_poller_gap(device_id, stamp)
         record[DEV_EVENT_COUNT] = int(record[DEV_EVENT_COUNT]) + 1
         if record.get(DEV_SET_ASIDE_SINCE) is not None:
             # Spent: the gap spanning the absence has been judged
@@ -6214,6 +6236,8 @@ class DeviceSentinelCoordinator(
         # The lasting poller verdict, from the devices' gaps and the
         # tally just written, on every house (rule UP-17).
         self._fold_pollers(ended.isoformat())
+        # Each poller's gaps held to 180 days (rule UP-20).
+        self._trim_poller_gaps(ended.isoformat())
         # The house events and signal stress rows held to the history
         # length here, not on each write (rule STOR-14).
         self._trim_house_tables(now)

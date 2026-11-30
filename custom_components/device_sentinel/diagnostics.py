@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: diagnostics.py, Version: 0.30.7 (2026-11-26)
+# File: diagnostics.py, Version: 0.30.15 (2026-11-30)
 
 """Diagnostics support for the Device Sentinel integration.
 
@@ -96,6 +96,7 @@ from .const import (
     STARTUP_GRACE_SECONDS,
     STORM_DEVICE_THRESHOLD,
     STORM_EXEMPT_PER_HOUR,
+    DATA_POLLER_GAP_DAYS,
     DATA_POLLERS,
     DATA_STORM_MEMBERS,
     STORM_RELEASE_SECONDS,
@@ -665,6 +666,18 @@ async def _wifi_adapters(coordinator: Any) -> dict[str, Any] | None:
         return None
 
 
+def _gap_reading(reading: dict[str, Any]) -> dict[str, Any]:
+    """A poller's gap reading as the download keeps it (rule UP-20)."""
+    return {
+        "gap": reading["gap"],
+        "source": reading["source"],
+        "stop_after": reading["stop_after"],
+        "floor": reading["floor"],
+        "long_regular": reading["long"]["regular"],
+        "short_regular": reading["short"]["regular"],
+    }
+
+
 async def async_get_config_entry_diagnostics(
     hass: HomeAssistant, entry: DeviceSentinelConfigEntry
 ) -> dict[str, Any]:
@@ -992,6 +1005,18 @@ async def _learned_state(
             "muted_devices": coordinator._muted_devices,
             # The lasting poller verdicts, taken each midnight (rule UP-17).
             "pollers": dict(sorted((coordinator.data.get(DATA_POLLERS) or {}).items())),
+            # Connectivity sensors not used to judge any device, so a
+            # tester's file shows what each means (rule STACK-21).
+            "other_connectivity": coordinator.connectivity_record(names_shared(entry)),
+            # Each poller's gap between updates, counted by day, and the
+            # gap its stop is judged against (rule UP-20).
+            "poller_gaps": {
+                domain: {
+                    "days": days if isinstance(days, dict) else None,
+                    "reading": _gap_reading(coordinator.poller_gap_reading(domain)),
+                }
+                for domain, days in sorted((coordinator.data.get(DATA_POLLER_GAP_DAYS) or {}).items())
+            },
             # How many devices of each integration move together
             # (rule UP-17).
             "storm_members": {

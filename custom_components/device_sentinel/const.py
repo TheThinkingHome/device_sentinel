@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: const.py, Version: 0.30.14 (2026-11-29)
+# File: const.py, Version: 0.30.15 (2026-11-30)
 
 """Constants for the Device Sentinel integration."""
 
@@ -667,6 +667,9 @@ SET_ASIDE_COPY = "clone"
 # through its own integration where it has one; the tracker still ties
 # that device to the Wi-Fi (rule WATCH-03).
 SET_ASIDE_ROUTER_CLIENT = "router client"
+# An integration's own grouping of devices, not hardware: a Tado room,
+# hot water or home. Its devices are watched one by one (rule WATCH-03).
+SET_ASIDE_GROUPING = "a grouping of devices, not hardware"
 # An integration's standing on the Integrations tab. Service: its
 # devices report themselves as services. No hardware: it owns no device
 # at all and only adds entities to devices other integrations own, as
@@ -2662,6 +2665,25 @@ POLLER_STORMS_PER_DAY = 48
 POLLER_STORM_DAYS = 2
 POLLER_LOOKBACK_DAYS = 7
 POLLER_KEEP_DAYS = 7
+# The gaps between an integration's updates, counted by day (rule
+# UP-20): each gap rounded to a step of its band, and each day keeps the
+# steps it saw, never how often. A step is regular when it was seen on
+# GAP_LONG_REGULAR of the last GAP_LONG_DAYS days, or on GAP_SHORT_REGULAR
+# of the last GAP_SHORT_DAYS; the longer of the two regular steps is the
+# gap a stop is judged against. The bands and the counts are a start, to
+# be adjusted from testers' houses.
+DATA_POLLER_GAP_DAYS = "poller_gap_days"
+GAP_LONG_DAYS = 180
+GAP_LONG_REGULAR = 10
+GAP_SHORT_DAYS = 14
+GAP_SHORT_REGULAR = 3
+# Reports closer together than this are one update: the devices of one
+# update arrive within seconds of each other. Under the 30 to 40 seconds
+# Alarm.com takes between updates, so its gaps are still counted.
+GAP_SAME_UPDATE_SECONDS = 20.0
+# A gap longer than a day and a half hour is one step, "Over 24 h".
+GAP_OVER_DAY_MINUTES = 1500
+
 # Ended stops kept for the download, and problem sensors listed in it.
 WATCH_STOPS_KEPT = 20
 WATCH_PROBLEM_CAP = 200

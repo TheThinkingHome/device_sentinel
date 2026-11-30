@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: custom_components/device_sentinel/device_recommendations.py, Version: 0.30.14 (2026-11-29)
+# File: custom_components/device_sentinel/device_recommendations.py, Version: 0.30.15 (2026-11-30)
 
 """Recommendations about single devices, for the Recommendations tab.
 
@@ -54,6 +54,7 @@ from .const import (
 )
 from .device_fields import area_name_of
 from .naming import devices_sharing_a_name
+from .stacks import judged_by_clock
 
 KIND_POWER = "power"
 KIND_AREA = "area"
@@ -73,8 +74,10 @@ KIND_NODE_STATUS_OFF = "node_status_off"
 KIND_VOLTAGE_OFF = "voltage_off"
 # Models with devices behind on firmware, one row a model (rule REC-12).
 KIND_FIRMWARE = "firmware"
-# A Lightwave hub's Cloud Link switched off: the hub has no word to give
-# until it is on (rule STACK-17).
+# A Lightwave or Tado connection sensor switched off, a hub's or a
+# device's: it has no word to give until it is on (rules STACK-16,
+# STACK-17). Its key is the old Cloud Link card's, so a tick given to
+# that card stays.
 KIND_HUB_LINK_OFF = "hub_link_off"
 
 # The switched-off cards and the kind of sensor each one turns on
@@ -343,9 +346,9 @@ class DeviceRecommendationsMixin:
              "With it on, Device Sentinel notices the device going quiet sooner."),
             (KIND_BATTERY_OFF, "Battery Sensor Switched Off", "a battery sensor",
              "With it on, Device Sentinel warns you when the battery runs low."),
-            (KIND_HUB_LINK_OFF, "Cloud Link Switched Off", "a Cloud Link sensor",
-             "With it on, Device Sentinel tells you when the Lightwave hub loses its "
-             "connection, as one problem for the hub and the devices behind it."),
+            (KIND_HUB_LINK_OFF, "Connection Sensor Switched Off", "a connection sensor",
+             "With it on, Device Sentinel tells you when the device loses its connection. "
+             "For a hub, that is one problem for the hub and the devices it controls."),
             (KIND_NODE_STATUS_OFF, "Z-Wave Status Switched Off", "a Z-Wave status sensor",
              "It is the only place Home Assistant shows that Z-Wave can no longer reach "
              "a device, so with it on, Device Sentinel reports the device unavailable."),
@@ -823,6 +826,10 @@ class DeviceRecommendationsMixin:
         if device_id in self._muted_devices:  # type: ignore[attr-defined]
             return False
         if self._freeze_muted(device_id):  # type: ignore[attr-defined]
+            return False
+        # A Tado device is never judged frozen by its clock, so a freeze
+        # mute changes nothing for it (rule STACK-20).
+        if not judged_by_clock(self._watched.get(device_id)):  # type: ignore[attr-defined]
             return False
         record = self.data.get(DATA_DEVICES, {}).get(device_id)  # type: ignore[attr-defined]
         if not isinstance(record, dict):

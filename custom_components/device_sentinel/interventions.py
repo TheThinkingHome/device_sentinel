@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: interventions.py, Version: 0.30.13 (2026-11-28)
+# File: interventions.py, Version: 0.30.15 (2026-11-30)
 
 """Interventions and upstreams: the broker, the bridges and the integrations
 above the devices, their outages and recoveries, a person's hand on a
@@ -1384,11 +1384,10 @@ class InterventionMixin:
         """When a loaded poller's silence began, if it has been silent
         past its threshold; None otherwise (rule UP-17).
 
-        Twice its usual longest gap, and never under ten minutes, the
-        measure the Problem Sensors and Polling study proved on a
-        tester's Alarm.com. Outside the startup grace only, since
-        nothing is heard while Home Assistant starts. An entry that is
-        its device's only one is that device, judged on its own.
+        Twice its regular gap between updates, counted by day, and never
+        under ten minutes (rule UP-20). Outside the startup grace only,
+        since nothing is heard while Home Assistant starts. An entry that
+        is its device's only one is that device, judged on its own.
         """
         if self._in_startup_grace():
             return None
@@ -1403,7 +1402,7 @@ class InterventionMixin:
             entry.domain in BROKER_RIDER_DOMAINS or entry.domain == BROKER_SCOPE
         ):
             return None
-        gap = self.poller_gap(entry.domain)  # type: ignore[attr-defined]
+        gap = self.stop_gap(entry.domain)  # type: ignore[attr-defined]
         if gap is None:
             return None
         threshold = max(WATCH_STOP_FLOOR, WATCH_STOP_FACTOR * gap)

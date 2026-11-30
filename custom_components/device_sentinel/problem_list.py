@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: problem_list.py, Version: 0.30.12 (2026-11-28)
+# File: problem_list.py, Version: 0.30.15 (2026-11-30)
 
 """The problem list: the single memory every channel renders.
 
@@ -588,11 +588,8 @@ class ProblemListMixin:
         if behind <= 1:
             return "Its one device went down with it"
         if devices >= behind:
-            return f"All {behind} devices behind it went down with it"
-        return (
-            f"{devices} of the {behind} devices behind it went down "
-            f"with it"
-        )
+            return f"All {behind} of its devices went down with it"
+        return f"{devices} of its {behind} devices went down with it"
 
     @staticmethod
     def _recovering_words(

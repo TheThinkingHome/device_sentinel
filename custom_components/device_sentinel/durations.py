@@ -3,24 +3,20 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: durations.py, Version: 0.30.13 (2026-11-28)
+# File: durations.py, Version: 0.30.15 (2026-11-29)
 
-"""A duration in the words a person reads, and in a table cell.
+"""A duration in the words a person reads, in one style everywhere.
 
-Hours lose their meaning past a couple of days: "1485.3h" tells a
-person nothing they can use. Past two days a duration reads
-in days, and past a week and a half in weeks, in halves, rounded down
-so the number is never larger than the truth (rule GEN-09).
+The dashboard, the Daily Brief and the reports, a table cell and a
+sentence alike, read a length the same way, with no decimals (rule
+GEN-09): seconds under ninety, minutes under an hour, whole hours under
+a day, days and hours under a week, then weeks in halves, rounded down
+so the number is never larger than the truth.
 
-    60 hours   2 and a half days
-    10 days    10 days
-    11 days    a week and a half
-    43 days    6 weeks
-    62 days    8 and a half weeks
-
-Below two days a table cell reads in the compact form, minutes then
-hours (`compact_span`), which is the scale a rhythm is read
-at; a sentence keeps the words above.
+    45 seconds   45s
+    17 hours     17h
+    41 hours     1 day 17h
+    62 days      8 and a half weeks
 """
 
 from __future__ import annotations
@@ -30,9 +26,7 @@ from math import floor, isfinite
 DAY = 86400.0
 WEEK = 7 * DAY
 # Two days: where hours stop being the scale a person reads.
-LONG_SPAN_SECONDS = 2 * DAY
 # A week and a half: where days stop and weeks begin.
-WEEK_SPAN_SECONDS = 1.5 * WEEK
 
 
 def _halves(value: float, noun: str) -> str:
@@ -46,21 +40,6 @@ def _halves(value: float, noun: str) -> str:
     if whole == 1:
         return f"a {noun} and a half"
     return f"{whole} and a half {noun}s"
-
-
-def long_span(seconds: float) -> str:
-    """Return a duration of two days or more, in days or weeks.
-
-    A value that is not a real number reads as unknown rather than
-    raising. Storage refuses a non-finite number, so this
-    guards the paths that never touch a file.
-    """
-    if not isfinite(seconds):
-        return "?"
-    seconds = max(0.0, seconds)
-    if seconds >= WEEK_SPAN_SECONDS:
-        return _halves(seconds / WEEK, "week")
-    return _halves(seconds / DAY, "day")
 
 
 def _nearest(value: float) -> int:

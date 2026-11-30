@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: custom_components/device_sentinel/device_actions.py, Version: 0.30.4 (2026-11-23)
+# File: custom_components/device_sentinel/device_actions.py, Version: 0.30.15 (2026-11-30)
 
 """Acting from the device page (rule DASH-09).
 
@@ -60,7 +60,7 @@ from .const import (
     SYS_RECOMMENDATIONS_TAB,
 )
 from .device_fields import area_name_of, child_devices, parent_device, parent_name_part, update_device
-from .stacks import is_hub_link
+from .stacks import is_connection_sensor
 from .naming import cannot_be_told_apart, composed_name, display_name, with_parent, without_parent
 
 # What a "Turn it on" switches on, as the brief's row names it
@@ -73,8 +73,9 @@ TURN_ON_WORDS = {
     "signal": "Signal sensor",
     "voltage": "Battery voltage sensor",
     "firmware": "Firmware update check",
-    # A Lightwave hub's own link (rule STACK-17).
-    "hub_link": "Cloud Link",
+    # A Lightwave or Tado device's or hub's own connection sensor
+    # (rules STACK-16, STACK-17).
+    "hub_link": "Connection sensor",
 }
 
 # Each mute kind's three settings lists, in the order every mute is
@@ -301,9 +302,9 @@ class DeviceActionsMixin:
             "voltage": _is_voltage,
             # Home Assistant's firmware update entity (rule REC-05).
             "firmware": _is_update,
-            # A hub's own link sensor, as a Lightwave hub's Cloud Link
-            # (rule STACK-17).
-            "hub_link": lambda ent: is_hub_link(domain, ent),
+            # A device's or a hub's own connection sensor, Lightwave's
+            # or Tado's (rules STACK-16, STACK-17).
+            "hub_link": lambda ent: is_connection_sensor(domain, ent),
         }[kind]
         return [
             ent

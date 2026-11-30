@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: __init__.py, Version: 0.30.12 (2026-11-27)
+# File: __init__.py, Version: 0.30.15 (2026-11-30)
 
 """The Device Sentinel integration.
 
@@ -35,6 +35,7 @@ from homeassistant.helpers.storage import STORAGE_DIR
 from homeassistant.loader import async_get_integration
 
 from .dashboard_api import async_register_dashboard_api
+from .settings_heal import heal_settings, keep_settings_as_found
 from .const import (
     BACKUP_LAST_GOOD_SUFFIX,
     CONF_KEEP_CONFIG_ON_REMOVAL,
@@ -334,6 +335,45 @@ def _drop_dead_options(
     hass.config_entries.async_update_entry(entry, options=remaining)
 
 
+async def _async_heal_settings(
+    hass: HomeAssistant, entry: DeviceSentinelConfigEntry
+) -> str | None:
+    """Put right any setting saved in a form Device Sentinel never writes,
+    as a hand edit can leave one (rule STOR-25).
+
+    The settings as found are copied to trim_backups first; if that copy
+    cannot be written, nothing is changed and the start goes on. Nothing
+    is written when nothing is wrong. Returns the sentence for the events
+    log, or None.
+    """
+    healed, changes = heal_settings(entry.options)
+    if not changes:
+        return None
+    try:
+        kept = await hass.async_add_executor_job(
+            keep_settings_as_found, hass.config.path(TRIM_BACKUP_DIR), dict(entry.options)
+        )
+    except (OSError, TypeError, ValueError) as err:
+        LOGGER.warning(
+            "Device Sentinel found settings in a form it never writes (%s) but could not "
+            "keep a copy of them, so it left them as they are: %s",
+            "; ".join(changes), err,
+        )
+        return None
+    hass.config_entries.async_update_entry(entry, options=healed)
+    LOGGER.warning(
+        "Device Sentinel put right %d setting%s saved in a form it never writes, "
+        "keeping a copy of the settings as found in %s/%s: %s",
+        len(changes), "" if len(changes) == 1 else "s", TRIM_BACKUP_DIR, kept, "; ".join(changes),
+    )
+    count = len(changes)
+    return (
+        f"{count} setting{'' if count == 1 else 's'} saved in a form Device Sentinel never "
+        f"writes {'was' if count == 1 else 'were'} put right ({'; '.join(changes)}); a copy "
+        "of the settings as found was kept in trim_backups"
+    )
+
+
 def _drop_dead_entities(
     hass: HomeAssistant, entry: DeviceSentinelConfigEntry
 ) -> None:
@@ -425,12 +465,15 @@ async def async_setup_entry(
     version = str(integration.version)
 
     _drop_dead_options(hass, entry)
+    healed_note = await _async_heal_settings(hass, entry)
     _drop_dead_entities(hass, entry)
     # Before the first report write, so the brief the folder held is
     # in its new home when the writer looks for it.
     await _async_retire_www_folder(hass)
 
     coordinator = DeviceSentinelCoordinator(hass, entry, version)
+    # Told in the events log once it is open (rule STOR-25).
+    coordinator._settings_heal_note = healed_note
     await coordinator.async_setup()
     async_register_dashboard_api(hass)
     await _async_register_panel(hass)

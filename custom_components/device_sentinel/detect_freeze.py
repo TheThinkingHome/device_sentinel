@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: detect_freeze.py, Version: 0.30.12 (2026-11-28)
+# File: detect_freeze.py, Version: 0.30.15 (2026-11-30)
 
 """Freeze: the learned rhythm, the window, and the verdict.
 
@@ -42,7 +42,7 @@ from .device_fields import device_field
 from .device_type import SOURCE_OWNER, TYPES_THAT_REPORT_ON_USE, list_name, measures
 from .records import BAD_STATES, restart_lognormal
 from .outage_detail import parse_detail
-from .stacks import available_speaks, node_dead, node_up, spares_while_up
+from .stacks import available_speaks, judged_by_clock, node_dead, node_up, spares_while_up
 
 from .removed_days import REMOVED, counted_gaps, set_removed
 from .rhythm_rules import lognormal_days, lognormal_rhythm
@@ -912,6 +912,10 @@ class FreezeMixin:
                 return None
             linked_down = spares_while_up(self._watched.get(device_id)) and self._dead_node(device_id)
             if not linked_down:
+                if not judged_by_clock(self._watched.get(device_id)):
+                    # A Tado device is judged by its Connection State
+                    # sensor alone, never by its clock (rule STACK-16).
+                    return None
                 first = record.get(DEV_FIRST_OBSERVED)
                 if first is not None:
                     try:
@@ -944,6 +948,9 @@ class FreezeMixin:
             and silence is not None
             and silence >= window
             and not muted_freeze
+            # A Tado device is never called frozen by its clock; its
+            # Connection State sensor speaks for it (rule STACK-16).
+            and judged_by_clock(self._watched.get(device_id))
         )
 
         states = self._live_entity_states(device_id)

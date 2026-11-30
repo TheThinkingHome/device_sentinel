@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: report_brief.py, Version: 0.30.14 (2026-11-29)
+# File: report_brief.py, Version: 0.30.15 (2026-11-30)
 
 """The daily brief: the one report written for a person.
 
@@ -1303,7 +1303,7 @@ class BriefMixin:
                 # (rule UP-17).
                 count, of, hub = together
                 who = (
-                    f"The {count} devices behind {hub}" if hub
+                    f"The {count} devices on {hub}" if hub
                     else f"{count} of {title}'s {of} devices"
                 )
                 said.append((f"noisy:{domain}",

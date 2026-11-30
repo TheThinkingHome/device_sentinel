@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: dashboard.py, Version: 0.30.13 (2026-11-28)
+# File: dashboard.py, Version: 0.30.15 (2026-11-30)
 
 """What the dashboard reads from the coordinator.
 
@@ -198,7 +198,8 @@ from .outage_detail import STALLED, pair_key, parse_detail
 from .report_brief import REPEAT_PARAGRAPH
 from .device_fields import area_name_of, device_field
 from .power_source import stands_for_none
-from .stacks import bridge_name, shows_status_row
+from .poller_gaps import gap_step, gap_words, step_words, steps_up_to, steps_words
+from .stacks import bridge_name, devices_words, from_cloud, judged_by_clock, poll_gap_floor, shows_status_row
 
 
 
@@ -687,6 +688,105 @@ class IntegrationViewMixin:
             }
         return found
 
+    def gap_section(self, domain: str, name: str) -> dict[str, Any] | None:
+        """The Reporting Gaps section of an integration's page: its two
+        charts and what they decide, for an integration that reports on
+        a schedule or whose speed is known (rule UP-20). None for any
+        other."""
+        known = self.is_known_poller(domain)  # type: ignore[attr-defined]
+        if not known and poll_gap_floor(domain) is None:
+            return None
+        reading = self.poller_gap_reading(domain)  # type: ignore[attr-defined]
+        long, short = reading["long"], reading["short"]
+        floor = reading["floor"]
+        floor_step = gap_step(floor) if floor is not None else None
+        source = from_cloud(domain) and f"{name}'s cloud" or name
+        seen = [step for window in (long, short) for step, _count in window["counts"]]
+        if floor_step is not None:
+            seen.append(floor_step)
+        axis = [step for step in steps_up_to(max(seen)) if step >= min(seen)] if seen else []
+        # Each integration names the steps its own chart uses, so Tado's
+        # reads in 5-minute steps (rule UP-20).
+        steps = steps_words(axis)
+        intro = [
+            f"These charts are for {name}'s integration, not its devices. {source} sends updates on a "
+            f"schedule, so Device Sentinel learns {name}'s normal reporting interval. When no {name} "
+            f"device has updated for twice that learned interval (gap), {name} is listed as Stopped Updating.",
+            f"Each bar is a gap between updates{f', {steps}' if steps else ''}. Its height is the number of "
+            "days that gap was seen. A gap is regular when its bar reaches the dashed line.",
+        ]
+
+        def chart(window: dict[str, Any]) -> dict[str, Any]:
+            days, need, recorded = window["days"], window["need"], window["recorded"]
+            title = f"Last {days} Days"
+            detail = (
+                f"Learning: {recorded} of {need} days recorded" if recorded < need
+                else f"{recorded} days recorded · regular at {need} days"
+            )
+            counts = dict(window["counts"])
+            return {
+                "title": title,
+                "detail": detail,
+                "need": need,
+                "regular": window["regular"],
+                "bars": [{"step": step, "label": step_words(step), "days": counts.get(step, 0)} for step in axis],
+            }
+
+        lines: list[str] = []
+        long_step, short_step = long["regular"], short["regular"]
+        if long_step is not None and short_step is not None:
+            lines.append(
+                f"{name}'s gap measured {gap_words(long_step)} from the last {long['days']} days and "
+                f"{gap_words(short_step)} from the last {short['days']} days. In order to eliminate false "
+                "detection, the larger of the two measurements will be used."
+            )
+        elif long_step is not None or short_step is not None:
+            have, lack = (long, short) if long_step is not None else (short, long)
+            lines.append(
+                f"{name}'s gap measured {gap_words(have['regular'])} from the last {have['days']} days. "
+                f"The last {lack['days']} days have no regular gap yet."
+            )
+        if reading["source"] == "floor" and floor_step is not None:
+            lines.append(f"{name}'s known polling gap is {gap_words(floor_step)}, so a shorter measurement is not used.")
+        elif reading["source"] == "known" and floor_step is not None:
+            lines.append(
+                f"{name}'s gap has not been measured yet. {name}'s known polling gap of "
+                f"{gap_words(floor_step)} is used until it is."
+            )
+        elif reading["source"] == "earlier":
+            earlier = gap_step(reading["gap"])
+            lines.append(
+                f"{name}'s gap has not been measured yet, so the gap Device Sentinel found earlier, "
+                f"{gap_words(earlier if earlier is not None else 0)}, is used until it is."
+            )
+        elif reading["source"] is None:
+            lines.append("No gap is regular yet, so Stopped Updating is not checked until one is.")
+        stop = reading["stop_after"]
+        if stop is not None and not known:
+            lines.append(
+                f"Stopped Updating is checked once Device Sentinel has seen {name}'s devices update together."
+            )
+        elif stop is not None:
+            minutes = int(round(stop / 60.0))
+            after = (
+                f"{minutes} minutes" if minutes < 120
+                else f"{minutes // 60} hours" + (f" {minutes % 60} minutes" if minutes % 60 else "")
+            )
+            if reading["gap"] is not None and reading["gap"] * 2 < stop:
+                lines.append(
+                    f"Stopped Updating is never checked sooner than 10 minutes, so {name} is listed as "
+                    f"Stopped Updating after 10 minutes with no update from any {name} device."
+                )
+            else:
+                lines.append(f"{name} is listed as Stopped Updating after {after} with no update from any {name} device.")
+        return {
+            "intro": intro,
+            "charts": [chart(long), chart(short)],
+            "floor": floor_step,
+            "floor_words": f"{name}'s known gap" if floor_step is not None else None,
+            "lines": lines,
+        }
+
     def _bursts(self, domain: str) -> int:
         earliest = (dt_util.now().date() - timedelta(days=FLOOD_WINDOW_DAYS)).isoformat()
         total = 0
@@ -969,6 +1069,11 @@ class IntegrationViewMixin:
                 )
             },
             "behind_broker": behind_broker,
+            # The Reporting Gaps charts, for one that reports on a
+            # schedule (rule UP-20), and how its devices are judged,
+            # where that is its own (rule STACK-20).
+            "gaps": self.gap_section(domain, title),
+            "devices_words": devices_words(domain),
             "outages": self.integration_outages().get(domain, []),
             "bursts": self._bursts(domain),
             "recommendations": [
@@ -1427,6 +1532,10 @@ class DeviceViewMixin:
             }
         if self.judged_by_hub(device_id) or self._connection_only(device_id):  # type: ignore[attr-defined]
             return {"how": "connection"}
+        # A Tado device is judged by its Connection State sensor alone
+        # (rule STACK-20).
+        if not judged_by_clock(self._watched.get(device_id)):
+            return {"how": "connection"}
         if self._by_connection(device_id):
             return {"how": "connection"}
         return None
@@ -1681,6 +1790,9 @@ class DeviceViewMixin:
                 # reads, "off" when it is switched off, or None for a
                 # device without one (rule STACK-05).
                 "node_status": self._node_status_view(device_id),
+                # Connectivity sensors not used to judge it, shown for
+                # information in Advanced (rule STACK-21).
+                "other_connectivity": self.other_connectivity(device_id),  # type: ignore[attr-defined]
                 # A Z-Wave controller's own Status, newest change, and a
                 # Tasmota device's restarts, newest first: recorded and
                 # shown, never judged (rules STACK-15, DEV-17).
@@ -1786,7 +1898,8 @@ class DeviceViewMixin:
                 "rhythm": self._rhythm_in_use(record) if record.get(DEV_DAILY_MAX) else rhythm,
                 # No freeze window for a device judged by its connection
                 # (rule STACK-07).
-                "window": None if self._by_connection(device_id) else self._freeze_window(record),
+                "window": None if self._by_connection(device_id) or not judged_by_clock(self._watched.get(device_id))
+                else self._freeze_window(record),
                 # A Matter device of a type that reports only on use, never
                 # newly called frozen while available: the page says so in
                 # place of its window (rule STACK-06).
