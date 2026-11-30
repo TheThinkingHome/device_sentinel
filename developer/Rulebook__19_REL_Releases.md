@@ -1,6 +1,6 @@
 # Device Sentinel Rulebook: Releases (REL)
 
-*Version: rulebook, 15 November 2026, on Device Sentinel 0.29.3. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
+*Version: rulebook, 30 November 2026, on Device Sentinel 0.30.15. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
 
 This section covers how a release reaches a house, how much proof it gets before it is tagged, when it counts as stable, and what is written about it: release notes, the README and the wiki. It also covers the Battery Notes library refresh that rides with each Latest. How the code and the tests are written is under [CODE](Rulebook__20_CODE_Code_and_Tests.md). The battery library's use on the device page is under [DEV](Rulebook__04_DEV_Device_Identity.md).
 
@@ -69,7 +69,7 @@ This section covers how a release reaches a house, how much proof it gets before
 
 ### REL-08 What Ships First
 
-**Recording comes before judging, and judging before sending: no message leaves Device Sentinel until the measurements behind it are trusted.**
+**Recording comes before judging, and judging before sending: no message leaves Device Sentinel until the measurements it rests on are trusted.**
 - **New capabilities:** a new capability ships alone first, as pure observation, and is confirmed on the test houses before anything is built to read it.
 - **Groundwork:** a settings surface or other groundwork may ship ahead of the part that will use it, where it touches neither detection nor learning.
 

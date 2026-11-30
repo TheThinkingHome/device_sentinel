@@ -1,8 +1,8 @@
 # Device Sentinel Rulebook: Stacks (STACK)
 
-*Version: rulebook, 28 November 2026, on Device Sentinel 0.30.13. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
+*Version: rulebook, 30 November 2026, on Device Sentinel 0.30.15. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
 
-What Device Sentinel knows about each radio stack and hub a house runs, and what it reads from each: Zigbee2MQTT, ZHA, Z-Wave, Matter and Thread, Lutron Caséta hubs and ESPHome. This section also covers when an integration's private state may be read, Extended Diagnostics and its probe file, and what Device Sentinel never sends to a stack. A stack going down and coming back is under [UP](Rulebook__07_UP_Upstream_Outages.md). Frozen and unavailable in general are under [FRZ](Rulebook__05_FRZ_Freeze.md) and UNAV. Mutes, including a hub's, are under [MUTE](Rulebook__03_MUTE_Muting_and_Exclusion.md).
+What Device Sentinel knows about each radio stack and hub a house runs, and what it reads from each: Zigbee2MQTT, ZHA, Z-Wave, Matter and Thread, Lutron Caséta hubs, ESPHome, Lightwave and Tado. This section also covers when an integration's private state may be read, Extended Diagnostics and its probe file, and what Device Sentinel never sends to a stack. A stack going down and coming back is under [UP](Rulebook__07_UP_Upstream_Outages.md). Frozen and unavailable in general are under [FRZ](Rulebook__05_FRZ_Freeze.md) and UNAV. Mutes, including a hub's, are under [MUTE](Rulebook__03_MUTE_Muting_and_Exclusion.md).
 
 ### STACK-01 Which Stacks a House Runs
 
@@ -64,7 +64,7 @@ What Device Sentinel knows about each radio stack and hub a house runs, and what
 ### STACK-06 Matter and Thread
 
 **There is no Matter device reader.**
-- **Spared types:** a Matter device not behind a bridge whose type reports only on use (Appliance, Button, Cover, Fan, Light, Lock, Matter Bridge, Plug, Siren, Switch, Vacuum or Valve) is never newly judged frozen while any of its entities reads available, whatever powers it.
+- **Spared types:** a Matter device not on a bridge whose type reports only on use (Appliance, Button, Cover, Fan, Light, Lock, Matter Bridge, Plug, Siren, Switch, Vacuum or Valve) is never newly judged frozen while any of its entities reads available, whatever powers it.
 - **Not spared:** a sensor, and any other type, keeps the freeze rule. So does a device that measures something, unless its owner set the type.
 - **Standing verdicts:** a frozen verdict already standing stays until the device reports, and unavailable is judged as before.
 - **What the person sees:** while a device is spared, its page reads "Not called frozen while Home Assistant shows it available." and the Slow Reporting Devices card leaves it off.
@@ -131,7 +131,7 @@ What Device Sentinel knows about each radio stack and hub a house runs, and what
 - **Hue and SmartThings:** read by sampling only, once a minute from memory, beside Device Sentinel's own record of each device's state changes, with no callback added to either library. A change shorter than a minute can be missed. Nothing judges from them until a house with them has sent its data.
 - **SmartThings and Tuya:** they are there for a cloud outage. Once each has recorded a real one, one rule for cloud integrations is built from them and those probes retire.
 - **Tado (since 0.28.10):** read from the data Home Assistant's own coordinator holds, never from tado, whose free accounts have 100 requests a day. A line at each change of a device's Connection State, battery or firmware; one at each refresh with the interval set, whether it worked and the requests left; each room's link sensor when it changes; and one a day per device with how often its connection timestamp moved, which tells whether that timestamp is a clock each device could be judged by. The current values are in the download.
-- **Hub: Aqara (since 0.30.3):** offered where an Aqara device (maker Aqara or Lumi) reaches Home Assistant through Matter or HomeKit Device, as an Aqara hub shares its own devices. Read from Home Assistant's registries and states alone: a line when an Aqara device's entity turns unavailable or comes back, the hub's own included; a line when three or more Aqara devices report inside the same two seconds, with how many and through which integration; and a line a day per Aqara device with how long since it last reported and the hub it sits behind. The download lists each Aqara device, its integration, model, software, the hub it sits behind, how many devices sit behind it, how long since it reported and its entities' states. It answers whether Home Assistant ever marks a device behind the hub unavailable, which decides whether Device Sentinel can see a dead leak sensor there (James, 23 November 2026).
+- **Hub: Aqara (since 0.30.3):** offered where an Aqara device (maker Aqara or Lumi) reaches Home Assistant through Matter or HomeKit Device, as an Aqara hub shares its own devices. Read from Home Assistant's registries and states alone: a line when an Aqara device's entity turns unavailable or comes back, the hub's own included; a line when three or more Aqara devices report inside the same two seconds, with how many and through which integration; and a line a day per Aqara device with how long since it last reported and the hub it connects through. The download lists each Aqara device, its integration, model, software, the hub it connects through, how many devices connect through that hub, how long since it reported and its entities' states. It answers whether Home Assistant ever marks a device on the hub unavailable, which decides whether Device Sentinel can see a dead leak sensor there (James, 23 November 2026).
 - **Matter (more since 0.30.7):** see [STACK-19](#stack-19-matter-in-extended-diagnostics).
 - **Judging goes on:** whatever a studied library does, Device Sentinel goes on judging, listing, saving and folding.
 - **The page (since 0.29.8):** it opens with Share Names in Diagnostics ([STOR-21](Rulebook__18_STOR_Storage.md#stor-21-the-diagnostics-download)), then the list, with how to ask for support for listed hardware in the list's own help text.
@@ -195,22 +195,22 @@ What Device Sentinel knows about each radio stack and hub a house runs, and what
 - **Lights and sockets:** each is a device of its own registered via the radio device, and follows its sensor. Their own entities stay their reports.
 - **Says nothing:** unavailable (Home Assistant's Lightwave session down, the hub's own link lost, or a status other than connected or disconnected), not yet known, or switched off. The last word stands for an outage, and the freeze rule stands for a device not known to be down.
 - **The hub's Cloud Link sensor:** read since 0.30.2, under [STACK-17](#stack-17-lightwave-hubs-and-their-cloud-link). Connect Series devices, and Lightwave Smart before 5.5.0, have no Connectivity sensor and keep the ordinary rules.
-- **On the page:** no Z-Wave status row, and the Recommendations tab does not ask for the sensor switched on.
+- **On the page:** no Z-Wave status row. Since 0.30.15 a device whose Connectivity sensor is switched off is listed on the Connection Sensor Switched Off card ([REC-05](Rulebook__15_REC_Recommendations.md#rec-05-switched-off-sensors)); the freeze rule judges it meanwhile (James, 30 November 2026).
 
 *Proof:* [`test_lightwave_connectivity.py`](../tests/test_lightwave_connectivity.py), [`test_lightwave_link_only_device.py`](../tests/test_lightwave_link_only_device.py).
 
 ### STACK-17 Lightwave Hubs and Their Cloud Link
 
-**Since 0.30.2, a Lightwave hub is judged by its Cloud Link sensor, as a Lutron hub is judged by its connection ([STACK-09](#stack-09-lutron-hubs)). One row tells a hub that has lost its link, not a row for each device behind it.**
+**Since 0.30.2, a Lightwave hub is judged by its Cloud Link sensor, as a Lutron hub is judged by its connection ([STACK-09](#stack-09-lutron-hubs)). One row tells a hub that has lost its link, not a row for each device it controls.**
 - **The hub:** the device carrying Cloud Link (unique id `<hub id>_cloudLink`). Lightwave registers it as a service; it is watched as a hub all the same ([WATCH-03](Rulebook__02_WATCH_What_Is_Watched.md#watch-03-set-aside)), and shows on the Networks tab as a Lutron hub does.
 - **Down:** Cloud Link read Disconnected on two checks 55 seconds or more apart, dated from the first, published at once. On a tester's house the sensor turned to Disconnected 2 minutes 23 seconds after the hub's network cable was pulled, and to Connected 38 seconds after it was plugged back in. Its integration failing to start is down too.
 - **No opinion:** Cloud Link unavailable, or its integration still starting or unloaded. What was known stands and nothing is confirmed.
-- **Behind it:** every Lightwave device of the same entry registered under it, directly or through its radio device. While the hub is down, or going, each waits for it with its verdict as it stood, and is listed on the hub's page, not on the Problem List. While the hub is up, each keeps its own judgment ([STACK-16](#stack-16-lightwave-devices-and-their-connectivity-sensor)), unlike a Lutron hub's devices, which report only when used.
+- **The devices it controls:** every Lightwave device of the same entry registered under it, directly or through its radio device. While the hub is down, or going, each waits for it with its verdict as it stood, and is listed on the hub's page, not on the Problem List. While the hub is up, each keeps its own judgment ([STACK-16](#stack-16-lightwave-devices-and-their-connectivity-sensor)), unlike a Lutron hub's devices, which report only when used.
 - **The hub itself:** judged by Cloud Link alone, never frozen and never "never reported".
 - **Its mute:** covers the hub's own outage, and so its devices while they wait for it, and nothing of their own. Muted for unavailable, the hub going down is silent, and a socket it cannot reach while it is up is still listed. Unlike a Lutron hub's mute, which covers its devices in every family ([STACK-09](#stack-09-lutron-hubs)), because a Lutron device has no voice but its hub's (James, 22 November 2026).
 - **The return:** Lightwave updates every device at once when the hub comes back, 70 devices 13 seconds after Cloud Link read Connected on the tester's house. That burst is recorded as a storm, as any other ([UP-17](Rulebook__07_UP_Upstream_Outages.md#up-17-storms-and-pollers)).
 - **Rows and words:** as for any hub ([STACK-10](#stack-10-what-a-hubs-rows-and-pages-say)): "Hub down", with the number of devices that it controls.
-- **Cloud Link switched off:** the hub is watched with no word to give, its devices are judged on their own, and the Cloud Link Switched Off card asks for it on ([REC-05](Rulebook__15_REC_Recommendations.md#rec-05-switched-off-sensors)), in Simple too (James, 22 November 2026).
+- **Cloud Link switched off:** the hub is watched with no word to give, its devices are judged on their own, and the Connection Sensor Switched Off card (Cloud Link Switched Off before 0.30.15) asks for it on ([REC-05](Rulebook__15_REC_Recommendations.md#rec-05-switched-off-sensors)), in Simple too (James, 22 November 2026).
 - **No Cloud Link sensor:** the hub stays set aside as a service, and its devices are judged as before.
 
 *Proof:* [`test_lightwave_hub.py`](../tests/test_lightwave_hub.py).
@@ -235,3 +235,25 @@ What Device Sentinel knows about each radio stack and hub a house runs, and what
 - **The Thread map:** the routers and what each carries, and each device's role and best link, from the map of [STACK-18](#stack-18-the-thread-role), never refreshed.
 
 *Proof:* [`test_matter_contact_clock.py`](../tests/test_matter_contact_clock.py).
+
+### STACK-20 Tado Devices, Their Bridge and Their Rooms
+
+**Since 0.30.15, a Tado device is judged by its own Connection State sensor alone, never by its clock (James, 30 November 2026).** Tado's cloud sends every device's news together on its own schedule, so a device has no rhythm of its own to learn: a valve in a cold room says nothing between updates. The sensor's unique id is `connection state <serial> <home id>`.
+- **Off:** Tado's cloud has lost the device. It is unavailable, dated from the change, listed at the next minute check without the three-minute wait: Tado has already waited about 5 minutes while a room is heating, and up to about 25 while none is, as the tester's diary showed.
+- **Back on:** the device is back, which ends the outage.
+- **Never frozen, never "never reported":** whatever its clock says, and whether its sensor reads on, unavailable or is switched off. A sensor unavailable gives no word; Tado itself going quiet is one outage for the integration ([UP-17](Rulebook__07_UP_Upstream_Outages.md#up-17-storms-and-pollers)).
+- **The Internet Bridge (IB01, IB02):** a hub ([STACK-17](#stack-17-lightwave-hubs-and-their-cloud-link)), judged by its own Connection State sensor. Off is one row, "Hub down", with the number of devices that it controls. Every Tado device registered via it connects through it. While it is down none of them is listed, because the tester's diary showed each room reading disconnected while some valves went on reading connected. Once it is back, each is judged again by its own sensor.
+- **Rooms, hot water and the home:** Tado's own groupings, registered with the model Zone or Home, are set aside as "a grouping of devices, not hardware" ([WATCH-03](Rulebook__02_WATCH_What_Is_Watched.md#watch-03-set-aside)). A room's Connectivity sensor reads off whenever any device in it does, so watching it would list one dead valve twice. Its page says: "Tado's grouping of the devices in a room, its hot water or the home. Each device in it is watched by its own Connection State sensor."
+- **Switched off:** a device or bridge whose Connection State sensor is switched off gives no word at all, and the Connection Sensor Switched Off card asks for it on ([REC-05](Rulebook__15_REC_Recommendations.md#rec-05-switched-off-sensors)).
+- **Other connectivity sensors:** only Lightwave's and Tado's are proven to mean a device can be reached. Any other integration's is recorded for information only, under [STACK-21](#stack-21-connectivity-sensors-recorded-for-information).
+
+*Proof:* [`test_tado_connection.py`](../tests/test_tado_connection.py).
+
+### STACK-21 Connectivity Sensors Recorded for Information
+
+**Since 0.30.15, a connectivity sensor from any integration other than Lightwave and Tado is shown and kept, never used to judge a device (James, 30 November 2026).** Many integrations give a device a binary sensor of class connectivity, but it does not always mean the device can be reached. On testers' houses: TP-Link's "Cloud connection" reads off when TP-Link's cloud is down and the light still works (29 of them on one house); an SMLIGHT coordinator's "Ethernet" reads off when it runs on Wi-Fi; a Tesla's "Charge cable" reads off when the car is unplugged; a Starlink's reads off when the internet link is down. Trusted, each would list working devices as unavailable, or keep a frozen one from being called frozen.
+- **Trusted:** only a sensor proven on a tester's house to mean the device can be reached: Lightwave's ([STACK-16](#stack-16-lightwave-devices-and-their-connectivity-sensor), [STACK-17](#stack-17-lightwave-hubs-and-their-cloud-link)) and Tado's ([STACK-20](#stack-20-tado-devices-their-bridge-and-their-rooms)). An integration added to that list is judged by its sensor and joins the Connection Sensor Switched Off card ([REC-05](Rulebook__15_REC_Recommendations.md#rec-05-switched-off-sensors)).
+- **Every other one:** a row on its device's page in Advanced, named as Home Assistant names it, with what it reads (Connected, Disconnected or Not known) and the tag "information only, not used to judge it". Never in Simple.
+- **The download:** each one with its device, its integration, the integration's own key for the sensor (its name too where names are shared, since an older integration can put the device's name in it) and what it reads, so a tester's file can show what it means.
+
+*Proof:* [`test_connectivity_record.py`](../tests/test_connectivity_record.py), [`tools/panel_checks/check_node_status.js`](../tools/panel_checks/check_node_status.js).

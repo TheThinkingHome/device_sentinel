@@ -1,6 +1,6 @@
 # Device Sentinel Rulebook: Daily Brief (BRIEF)
 
-*Version: rulebook, 29 November 2026, on Device Sentinel 0.30.14. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
+*Version: rulebook, 30 November 2026, on Device Sentinel 0.30.15. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
 
 The Daily Brief: what it says and in what order, how In Short tells a day, the tables, how causes are named, when and where it is sent, the links in it, and the maintainer files written beside it in `/config/device_sentinel/`. The brief's battery lines (Batteries falling faster each week, Batteries to Watch) are under [BAT](Rulebook__09_BAT_Battery.md), and its Recommendations section is under [REC](Rulebook__15_REC_Recommendations.md). Phone pushes and the Problem List are under [NOTE](Rulebook__12_NOTE_Notifications.md) and LIST. What a mute covers is under [MUTE](Rulebook__03_MUTE_Muting_and_Exclusion.md).
 
@@ -61,7 +61,7 @@ The Daily Brief: what it says and in what order, how In Short tells a day, the t
 
 **A device interrupted twice or more in the window is told in one sentence, with the count and the total.**
 - **Wording:** "went silent twice and recovered each time, silent for 3h in total", or still down where the last has not returned. One sentence per kind. A rail reads "signal railed" or "railed", never silent.
-- **Dropping sentences:** a sentence is dropped for this only when each device behind it is already told this way.
+- **Dropping sentences:** a sentence is dropped for this only when each device it names is already told this way.
 - **A person's acts:** a row recording a person's act (an acknowledgment, a deletion, a re-addition) is never counted as a device failing and never joins a group.
 - **Stitched silences:** a silence the restarts only segmented is told as one silence, with its true start and span. A device is stitched when something in the window claimed a recovery and the device still holds a standing verdict that began before the window's earliest interruption, frozen, unavailable and unknown judged together as one pile. The rows behind the stitched silence leave Last 24 Hours.
 - **Never reported:** a device that has never reported keeps its own sentence.

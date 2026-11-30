@@ -1,6 +1,6 @@
 # Device Sentinel Rulebook: Code and Tests (CODE)
 
-*Version: rulebook, 17 November 2026, on Device Sentinel 0.29.5. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
+*Version: rulebook, 30 November 2026, on Device Sentinel 0.30.15. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
 
 This section covers how Device Sentinel's code is written and checked: the code standard, comments and the rule IDs they cite, the header on each file, the linters and the type checker, and how tests are written, pinned and fed. How a release is proven and shipped is under [REL](Rulebook__19_REL_Releases.md); how stored files are checked is under [STOR](Rulebook__18_STOR_Storage.md).
 
@@ -9,7 +9,7 @@ This section covers how Device Sentinel's code is written and checked: the code 
 **Each module and each function that is not trivial opens with a docstring in plain English that gives the decision and the reason for it.** The same text is never repeated in a comment block.
 - **Inline comments:** say why, never narrate what the line does.
 - **Names:** written out in full, except the standard Python short names such as `err`, `msg` and `ent`.
-- **Standing alone:** a comment or docstring stands on its own. The reason comes first in plain words, and the ID of the rule in this rulebook follows at the end as a bookmark, written "(rule [UP-05](Rulebook__07_UP_Upstream_Outages.md#up-05-devices-behind-a-down-upstream))".
+- **Standing alone:** a comment or docstring stands on its own. The reason comes first in plain words, and the ID of the rule in this rulebook follows at the end as a bookmark, written "(rule [UP-05](Rulebook__07_UP_Upstream_Outages.md#up-05-devices-of-a-down-upstream))".
 - **What is cited:** comments and docstrings cite rule IDs and nothing else: no decision number, review, release history, person or date, since the rulebook and its record hold those.
 - **Version numbers:** a version number stays only where the code itself compares with that version.
 - **The code's own text:** its log lines, report wording, test messages and names carry no decision number either.

@@ -1,6 +1,6 @@
 # Device Sentinel Rulebook: Notifications (NOTE)
 
-*Version: rulebook, 28 November 2026, on Device Sentinel 0.30.12. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
+*Version: rulebook, 30 November 2026, on Device Sentinel 0.30.15. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
 
 This section covers how Device Sentinel tells people and automations about the Problem List: phone pushes, the two priority tiers, quiet hours, the persistent card, the bus events, and the words they share with the Daily Brief. What reaches the Problem List, and when a change counts as new or as a recovery, is under [LIST](Rulebook__11_LIST_Problem_List.md). The Daily Brief itself, its targets and its email are under [BRIEF](Rulebook__13_BRIEF_Daily_Brief.md). The push for an upstream outage is under [UP](Rulebook__07_UP_Upstream_Outages.md). Repairs cards are under [REP](Rulebook__16_REP_Repairs.md).
 
@@ -23,6 +23,7 @@ This section covers how Device Sentinel tells people and automations about the P
 - **Each kind of action gets what it can use (since 0.28.12):** the Companion app gets its data, without the brief's HTML page. A group of phones only is sent as a phone is, so its pushes keep their tag and stay silent on a recovery, and a group of Telegram chats only as Telegram is. Any other notify group gets the message with no data, because a group hides a member's refusal and the person would get nothing. Telegram gets the message as plain text, so a device name holding "_" or "*" does not break it, and cut to fit Telegram's length limit. The storage-restore notice is fitted the same way.
 - **Notify entities (since 0.29.7):** Home Assistant moves notify targets to entities, and a Telegram chat under the Telegram bot integration is now only an entity. Each notify entity whose integration has no old-style action for it is offered in both lists and in Send the Full Brief To, labelled by integration and name, such as "Telegram: ottpossum (notify.ottpossum)", and saved as `entity:notify.ottpossum`. Not offered: an SMTP recipient, which has its own entry ([BRIEF-11](Rulebook__13_BRIEF_Daily_Brief.md)); the Companion app's entity, since the phone keeps its own action; an entity whose old-style action of the same name exists; and a disabled one. A Telegram chat is sent through telegram_bot.send_message, as plain text, cut to Telegram's length and silent on a recovery, as a Telegram action is. Any other notify entity is sent through notify.send_message, which takes a title and message only. A chat typed into a list as `notify.ottpossum`, which names no action, is taken as its entity and sent to the same way. One saved whose entity has gone keeps its place on the screen, and the card A Device Sentinel Notification Target No Longer Exists names it ([REP-02](Rulebook__16_REP_Repairs.md#rep-02-the-cards)), as it names a removed action.
 - **One saved before (since 0.28.12):** a persistent notification saved in either list before 0.28.11 does not stop the rest of the screen being saved; only a new one is refused.
+- **A target saved as one piece of text (since 0.30.15):** as a hand-edited file can hold, it is put right at the start, as every setting is ([STOR-25](Rulebook__18_STOR_Storage.md#stor-25-settings-put-right-at-each-start)), so it is one target, never one per letter, in both tiers and on the Notifications screen. Read letter by letter, every push went to "n", "o", "t" and none arrived.
 
 *Proof:* [`test_priority_targets.py`](../tests/test_priority_targets.py), [`test_settings_screen_text.py`](../tests/test_settings_screen_text.py), [`test_notifications.py`](../tests/test_notifications.py), [`test_settings.py`](../tests/test_settings.py), [`test_notify_platform_data.py`](../tests/test_notify_platform_data.py), [`test_notify_fitted.py`](../tests/test_notify_fitted.py), [`test_notify_group_of_phones.py`](../tests/test_notify_group_of_phones.py), [`test_restore_notice_telegram.py`](../tests/test_restore_notice_telegram.py), [`test_notify_entities.py`](../tests/test_notify_entities.py).
 
@@ -70,8 +71,9 @@ This section covers how Device Sentinel tells people and automations about the P
 - **Dropped, not saved:** a push to a normal-priority target that falls inside Quiet Hours is dropped, never kept for later.
 - **Only those pushes:** Quiet Hours stop pushes to normal-priority targets and nothing else. The persistent card, the Daily Brief and the bus events go on as usual.
 - **When they end:** nothing runs. The Problem List, the card and the Daily Brief carry the night.
+- **The first and last second:** the start second is quiet and the end second is not, for hours inside one day and for hours that run past midnight. A start and end that are the same are never quiet.
 
-*Proof:* [`test_notifications.py`](../tests/test_notifications.py), [`test_priority_targets.py`](../tests/test_priority_targets.py).
+*Proof:* [`test_notifications.py`](../tests/test_notifications.py), [`test_priority_targets.py`](../tests/test_priority_targets.py), [`test_quiet_hours.py`](../tests/test_quiet_hours.py).
 
 ### NOTE-08 Acknowledgment Silences People
 

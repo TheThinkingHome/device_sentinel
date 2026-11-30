@@ -1,6 +1,6 @@
 # Device Sentinel Rulebook: Storage (STOR)
 
-*Version: rulebook, 27 November 2026, on Device Sentinel 0.30.12. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
+*Version: rulebook, 30 November 2026, on Device Sentinel 0.30.15. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
 
 What Device Sentinel keeps on disk, how each file is written, checked, backed up and repaired, how long things are kept, what the diagnostics download carries, and what removing the integration deletes. The Storage Write Interval and How Much History to Keep are set on the Advanced screen (CFG); the Data Trim tool is [CFG-10](Rulebook__17_CFG_Settings.md#cfg-10-data-trim). The repair cards themselves are under [REP](Rulebook__16_REP_Repairs.md); the brief's sentences about storage are under [BRIEF](Rulebook__13_BRIEF_Daily_Brief.md).
 
@@ -248,3 +248,15 @@ What Device Sentinel keeps on disk, how each file is written, checked, backed up
 - **Failures:** each target is removed on its own, and a failure is logged, never raised.
 
 *Proof:* [`test_entity_defaults.py`](../tests/test_entity_defaults.py), [`test_history_file_disk.py`](../tests/test_history_file_disk.py), [`test_kept_config.py`](../tests/test_kept_config.py).
+
+### STOR-25 Settings Put Right at Each Start
+
+**Since 0.30.15, every setting is checked at each start against the form Device Sentinel writes it in, and one saved in a form it never writes is put right (James, 30 November 2026).** The settings live in Home Assistant's own file of integrations, which a person can edit by hand. Before, each reader guessed at a list saved as text: push targets were read one letter at a time, excluded devices and integrations and the label mutes as nothing, the global mutes as a mute the dashboard did not show, and Wi-Fi networks letter by letter.
+- **Put right:** a list saved as text becomes a list of that one entry, and entries in a list that are not names, or are empty, are dropped. A number or a switch saved as text is read as one where it can be ("30", "true", "off"), and otherwise removed so its default applies. Text saved as anything else is removed so its default applies.
+- **Left as it is:** a value in the right form, even one outside today's range, which its reader keeps within range; and a setting this release does not know.
+- **A copy first:** the settings as found are written to trim_backups as `device_sentinel_<date>_<time>.settings.json` before anything changes. If the copy cannot be written, nothing is changed and the start goes on.
+- **Told:** one warning in Home Assistant's log naming each setting, and one line in the events log, "Storage repaired itself at …: 1 setting saved in a form Device Sentinel never writes was put right (high_priority_targets was saved as text and is now a list); a copy of the settings as found was kept in trim_backups." Status is not changed, since the form was not Device Sentinel's own.
+- **Once:** nothing is written when nothing is wrong, so a second start writes nothing.
+- **Every setting:** a test holds the list of settings and their forms to every setting this release has.
+
+*Proof:* [`test_settings_heal.py`](../tests/test_settings_heal.py), [`test_priority_targets.py`](../tests/test_priority_targets.py).

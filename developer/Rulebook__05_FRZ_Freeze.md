@@ -1,6 +1,6 @@
 # Device Sentinel Rulebook: Freeze (FRZ)
 
-*Version: rulebook, 29 November 2026, on Device Sentinel 0.30.14. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
+*Version: rulebook, 30 November 2026, on Device Sentinel 0.30.15. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
 
 This section covers how Device Sentinel learns each device's reporting rhythm, how long it waits before calling a device frozen, which silences it learns from and which it sets aside, and how restarts, stops and clock steps are kept out of both. A device whose entities read unavailable is under [UNAV](Rulebook__06_UNAV_Unavailable.md). Freeze and unavailable mutes are under [MUTE](Rulebook__03_MUTE_Muting_and_Exclusion.md). Which devices are watched at all is under [WATCH](Rulebook__02_WATCH_What_Is_Watched.md). The stacks' own readers (ESPHome connections, Z-Wave dead nodes, Matter, hubs) are under [STACK](Rulebook__08_STACK_Stacks.md). Upstream outages are under [UP](Rulebook__07_UP_Upstream_Outages.md).
 
@@ -26,6 +26,7 @@ This section covers how Device Sentinel learns each device's reporting rhythm, h
 
 **The 14-Day Trimmed Maximum reads the newest 14 days' longest gaps, sets the longest one aside as a possible fluke, and takes the longest of the rest.**
 - **What it gives:** one bad day moves nothing, while a long gap that comes back counts.
+- **Fewer than 7 days counted:** nothing is set aside, and the rule is the longest of them, as when days removed by hand leave fewer than 7 of the 14 ([FRZ-25](#frz-25-a-day-removed-by-hand)).
 - **Always 14 days:** it reads 14 days whatever the How Much History to Keep setting keeps, so two houses with different settings judge alike. The one exception is the cap on a single gap ([FRZ-13](#frz-13-limits-on-a-learned-gap)).
 - **A day removed by hand:** it keeps its place among the 14 and is not counted, and no older day takes its place. The longest of the days still counted is set aside, so with one day removed the rule keeps 12 ([FRZ-25](#frz-25-a-day-removed-by-hand)).
 
@@ -34,7 +35,7 @@ This section covers how Device Sentinel learns each device's reporting rhythm, h
 ### FRZ-04 The 42-Day Log-Normal Percentile
 
 **From a device's 28th measured day, the 42-Day Log-Normal Percentile reads up to its newest 42 days.**
-- **How it works:** it works on the logarithm of each day's longest gap. It sets aside any day more than 2.5 spreads above or below the average, again until none is left. Then it takes the average of the rest plus 1.2816 spreads: the gap the device stays under on nine days out of ten.
+- **How it works:** it works on the logarithm of each day's longest gap. It sets aside any day more than 2.5 spreads above or below the average, again until none is left. The spread is taken over all the days read, not as a sample of them. Then it takes the average of the rest plus 1.2816 spreads: the gap the device stays under on nine days out of ten.
 - **Smallest spread:** the spread never reads below 0.15, so a device whose longest gap is nearly the same each day is not read as perfectly regular.
 - **Its name:** each rule is named with the days it read, such as "37-Day Log-Normal Percentile".
 - **A day removed by hand:** it keeps its place among the days read and is not counted. The 28 days the rule needs before it is used are counted days ([FRZ-25](#frz-25-a-day-removed-by-hand)).
@@ -67,7 +68,7 @@ This section covers how Device Sentinel learns each device's reporting rhythm, h
 ### FRZ-07 A Device Is Frozen
 
 **An armed device is frozen when its silence reaches its freeze window while it is not judged unavailable.** Its silence counts only time Device Sentinel was listening ([FRZ-10](#frz-10-only-watched-silence-counts-against-a-device)).
-- **Devices their stack speaks for:** these are never newly judged frozen. They are an ESPHome device that does not deep-sleep while Home Assistant's connection to it is up, whatever its entities read; a Matter device not behind a bridge, of a type that reports only on use, while any of its entities reads available; and a Lutron hub and the devices registered through it (see [STACK](Rulebook__08_STACK_Stacks.md)).
+- **Devices their stack speaks for:** these are never newly judged frozen. They are an ESPHome device that does not deep-sleep while Home Assistant's connection to it is up, whatever its entities read; a Matter device not on a bridge, of a type that reports only on use, while any of its entities reads available; and a Lutron hub and the devices registered through it (see [STACK](Rulebook__08_STACK_Stacks.md)).
 - **Unknown:** unknown counts as nothing, so a device whose deciding entities read only unknown is still judged by its freeze clock, unless its stack speaks for it as above (see [UNAV](Rulebook__06_UNAV_Unavailable.md)).
 - **The verdict:** it is dated from the moment the counted silence reached the window. Its entity is refreshed only when the verdict changes, never on each reading. A frozen verdict clears the moment the device reports.
 - **Devices never judged for freezing:** in place of a window, the device page and the Devices tab show "Judged by its hub, <hub>" with a link to the hub, or "Judged by its connection" for a hub itself and for an ESPHome device whose only entities switched on are notices or buttons.
@@ -108,7 +109,7 @@ This section covers how Device Sentinel learns each device's reporting rhythm, h
 ### FRZ-11 A Device's Clock
 
 **Where a device has a last-contact entity (a Last Seen), its value is the device's clock for each report. The clock never moves backwards: the later of the stored and reported times wins.**
-- **Not the device speaking:** a value a stack hands back from a cache, a bridge restoring the values of the devices behind it, or Home Assistant's restart is not the device speaking. It neither moves the clock nor ends a frozen verdict, for any device and any stack, muted or not.
+- **Not the device speaking:** a value a stack hands back from a cache, a bridge restoring the values of the devices it controls, or Home Assistant's restart is not the device speaking. It neither moves the clock nor ends a frozen verdict, for any device and any stack, muted or not.
 - **Two exceptions:** in each, the return is a real return (see [UNAV](Rulebook__06_UNAV_Unavailable.md)). A device Device Sentinel had judged unavailable, muted or not, recovers when its stack says it is available, unless it is on the list of integrations and models that report cached values and came back across a restart or a reload with the values it had ([WATCH-12](Rulebook__02_WATCH_What_Is_Watched.md#watch-12-a-value-handed-back-at-a-start)). A device muted for unavailable whose own outage began at least three minutes before the stack's hold began, or before Device Sentinel last listened, recovers the same way.
 - **Taken at its word (since 0.29.1):** a device with no last seen that is not on the list of integrations and models that report cached values is taken at its word: its value after a restart or a reconnect is the device answering ([WATCH-12](Rulebook__02_WATCH_What_Is_Watched.md#watch-12-a-value-handed-back-at-a-start)).
 
