@@ -2,7 +2,7 @@
 // Licensed under GPL-3.0-or-later. See the LICENSE file in this repository.
 // Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 //   Repository: https://github.com/TheThinkingHome/device_sentinel
-// File: panel.js, Version: 0.30.13 (2026-11-28)
+// File: panel.js, Version: 0.30.15 (2026-11-30)
 //
 // The Device Sentinel dashboard. One plain custom element: no framework,
 // no build step. Data comes from the integration's WebSocket commands
@@ -960,6 +960,12 @@ const STYLE = `
   .rulechart > .ruleline { position: absolute; left: 0; right: 0; height: 0; border-top: 2px solid #E24B4A; border-radius: 0; flex: none; background: none; }
   .ruleline > span { position: absolute; right: 0; top: -18px; font-size: 12px; color: #E24B4A; }
   .rulebox { margin-bottom: 28px; }
+  /* An integration's Reporting Gaps charts (rule UP-20). */
+  .gaps > div.floor { outline: 2px solid var(--warning-color, #ff9800); outline-offset: 1px; }
+  .gaps > .needline { position: absolute; left: 0; right: 0; height: 0; flex: none; background: none; border-radius: 0; border-top: 2px dashed var(--secondary-text-color); }
+  .gaplabels { display: flex; gap: 4px; margin-top: 4px; }
+  .gaplabels > span { flex: 1; min-width: 0; text-align: center; font-size: 11px; color: var(--secondary-text-color); white-space: nowrap; overflow: visible; }
+  .gapresult { margin-top: 4px; padding: 10px 12px; border-radius: 8px; background: var(--secondary-background-color, rgba(127,127,127,.08)); }
   .ruletitle { font-weight: 500; font-size: 16px; margin-bottom: 4px; }
   .inuse { font-size: 12px; padding: 1px 8px; margin-left: 8px; border-radius: 10px; background: var(--success-color, #43a047); color: #fff; }
   .kv tr.kvgroup td { padding-top: 14px; font-size: 16px; font-weight: 500; color: var(--primary-text-color); border-bottom: 1px solid var(--divider-color); }
@@ -2217,8 +2223,8 @@ class DeviceSentinelPanel extends HTMLElement {
         signal_off: ["signal", "Turn on its signal sensor"],
         node_status_off: ["node_status", "Turn on its Z-Wave status"],
         voltage_off: ["voltage", "Turn on its battery voltage sensor"],
-        // A Lightwave hub's own link (rule STACK-17).
-        hub_link_off: ["hub_link", "Turn on its Cloud Link"],
+        // A Lightwave or Tado connection sensor (rules STACK-16, STACK-17).
+        hub_link_off: ["hub_link", "Turn on its connection sensor"],
       };
       if (card.kind === "battery_confirm") {
         action = this._batteryAnswers(row.device_id, async (error) => {
@@ -2979,11 +2985,49 @@ class DeviceSentinelPanel extends HTMLElement {
             el("td", {}, d.watched ? watchedWords(d.muted) : `Set aside: ${d.set_aside}`),
             el("td", {}, d.problem ? `${d.problem}${d.acknowledged ? ", acknowledged" : ""}` : ""))))))
       : null;
+    // An integration that reports on a schedule: how many days each gap
+    // between its updates was seen, over 180 days and 14, and the gap
+    // its stop is judged against (rule UP-20). Each chart's longest
+    // regular gap is blue, the rest grey; the dashed line is the days a
+    // gap needs to be regular; a known speed, as Tado's 30 minutes, is
+    // outlined.
+    const gaps = page.gaps;
+    const gapChart = (c) => {
+      const top = Math.max(c.need, ...c.bars.map((b) => b.days), 1) * 1.15;
+      const every = Math.max(1, Math.ceil(c.bars.length / 8));
+      const named = (b, i) => c.bars.length <= 14 || i === 0 || i === c.bars.length - 1
+        || b.step === c.regular || b.step === gaps.floor || i % every === 0;
+      const regular = c.bars.find((b) => b.step === c.regular);
+      return el("div", { class: "rulebox" },
+        el("div", { class: "ruletitle" }, c.title, " ", el("span", { class: "small" }, `· ${c.detail}`)),
+        el("div", { class: "gaps rulechart", role: "img",
+          "aria-label": `${c.title}: the days each gap was seen${regular ? `, longest regular gap ${regular.label}` : ", no regular gap yet"}` },
+          ...c.bars.map((b) => el("div", {
+            class: [b.step === c.regular ? "" : "grey", b.step === gaps.floor ? "floor" : ""].filter(Boolean).join(" "),
+            style: `height:${b.days ? Math.max(2, Math.min(100, (b.days / top) * 100)).toFixed(1) : 0}%`,
+            title: `${b.label}: seen on ${b.days} ${b.days === 1 ? "day" : "days"}`,
+          })),
+          el("div", { class: "needline", style: `bottom:${Math.min(100, (c.need / top) * 100).toFixed(1)}%` })),
+        el("div", { class: "gaplabels" }, ...c.bars.map((b, i) => el("span", {}, named(b, i) ? b.label : ""))));
+    };
+    const gapSection = gaps ? [
+      el("h3", { class: "section" }, "Reporting Gaps"),
+      ...gaps.intro.map((text) => el("p", { class: "small", style: "margin:0 0 8px;line-height:1.6" }, text)),
+      el("div", { class: "twocol" }, ...gaps.charts.map(gapChart)),
+      el("p", { class: "small muted", style: "margin:0 0 8px" },
+        `Blue: the longest regular gap. Grey: other gaps. Dashed line: regular from here.${gaps.floor_words ? ` Outlined: ${gaps.floor_words}.` : ""}`),
+      el("div", { class: "gapresult" }, ...gaps.lines.map((line) => el("p", { style: "margin:0;line-height:1.6" }, line))),
+    ] : [];
     this._pane.replaceChildren(back, head, ...(exclusion ? [exclusion] : []), stats,
       el("h3", { class: "section" }, "Recommendations"), ...recs,
       // Headings in Title Case, book-title style (rule GEN-06).
       el("h3", { class: "section" }, "Outages, Last 14 Days"), outages,
-      el("h3", { class: "section" }, `Devices `, el("span", { class: "small" }, `${page.devices.length}, problems first`)), devices,
+      ...gapSection,
+      el("h3", { class: "section" }, `Devices `, el("span", { class: "small" }, `${page.devices.length}, problems first`)),
+      // How its devices are judged, where that is its own, as Tado's
+      // Connection State sensors (rule STACK-20).
+      ...(page.devices_words ? [el("p", { class: "small", style: "margin:0 0 8px;line-height:1.6" }, page.devices_words)] : []),
+      devices,
       ...(ridersTable ? [
         el("h3", { class: "section" }, "Also on the Broker ", el("span", { class: "small" },
           `${riders.length}, owned by another integration, and down whenever the broker is`)),
@@ -5828,7 +5872,11 @@ class DeviceSentinelPanel extends HTMLElement {
         // device it stands for is watched elsewhere (rule WATCH-03).
         who.set_aside === "router client"
           ? el("div", { class: "muted small" }, "A router's entry for a Wi-Fi client. The device itself is watched through its own integration, if it has one.")
-          : ""),
+          // A Tado room, hot water or home says what it is, since its
+          // devices are watched one by one (rule WATCH-03).
+          : who.set_aside === "a grouping of devices, not hardware"
+            ? el("div", { class: "muted small" }, "Tado's grouping of the devices in a room, its hot water or the home. Each device in it is watched by its own Connection State sensor.")
+            : ""),
       el("div", { class: "links" },
         el("span", { class: "small" }, "Live, updates every minute")));
     // Simple shows the freeze window and the rhythm only for a device
@@ -6042,6 +6090,11 @@ class DeviceSentinelPanel extends HTMLElement {
         // Device Sentinel a Z-Wave device has become unavailable. Simple:
         // only when the node is dead or its sensor is off (rule DASH-04).
         ...(who.node_status && (!simple || nodeTrouble) ? [["Z-Wave status", this._nodeStatusCell(who, acts)]] : []),
+        // Another integration's connectivity sensor, not proven to mean
+        // the device can be reached, so shown and never judged by, in
+        // Advanced only (rule STACK-21).
+        ...(simple ? [] : (who.other_connectivity || []).map((row) => [row.name,
+          el("span", {}, row.reads, el("span", { class: "hbtag", style: "margin-left:8px" }, "information only, not used to judge it"))])),
         // A Z-Wave controller's own Status, with when it began (rule
         // STACK-15). Simple: only when it is not Ready (rule DASH-04).
         ...(who.controller_status && (!simple || who.controller_status.value !== "ready")
