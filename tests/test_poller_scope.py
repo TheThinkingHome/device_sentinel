@@ -2,7 +2,7 @@
 together (rule UP-17).
 
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
-# File: test_poller_scope.py, Version: 0.30.3 (2026-11-23)
+# File: test_poller_scope.py, Version: 0.30.15 (2026-11-30)
 # Copyright (C) 2026 James Lander
 # SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -108,13 +108,13 @@ async def test_the_note_names_only_the_devices_that_move_together(hass: HomeAssi
     assert "updates all its devices" not in note
 
 
-async def test_the_note_names_the_hub_they_sit_behind(hass: HomeAssistant, freezer):
+async def test_the_note_names_the_hub_they_connect_through(hass: HomeAssistant, freezer):
     coord, bridged, own = await _house(hass, freezer, behind_hub=True)
     await _two_storms(hass, freezer, bridged, own)
     coord.data[DATA_STORM_DAYS] = _busy("matter")
     coord._fold_pollers(_day(1))
     note = dict(coord._noisy_integration_entries())["noisy:matter"]
-    assert note.startswith("The 18 devices behind Aqara Hub M3 update together")
+    assert note.startswith("The 18 devices on Aqara Hub M3 update together")
 
 
 async def test_a_day_with_no_storms_keeps_the_devices_found(hass: HomeAssistant, freezer):

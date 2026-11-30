@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_battery_day_ranges.py, Version: 0.29.3 (2026-11-15)
+# File: tests/test_battery_day_ranges.py, Version: 0.30.15 (2026-11-29)
 
 """Each day's battery low and high, level and voltage, kept as history
 (rules BAT-06, BAT-16, STOR-15, STOR-19).
@@ -414,3 +414,49 @@ async def test_the_voltage_is_read_inside_the_levels_minute(hass: HomeAssistant)
     hass.states.async_set(ids["voltage"], "2870", {"device_class": "voltage", "unit_of_measurement": "mV"})
     coord._sample_battery_held(device.id)
     assert record[DEV_BATTERY_VOLTS_TODAY_LOW] == 2.87
+
+
+async def test_a_new_level_is_heard_and_saved_without_a_change_of_state(hass: HomeAssistant):
+    """A battery that moves from 60% to 59%, still far from low, is a new
+    level: it is noted among the day's levels and marks the record to be
+    saved, though nothing turned low or recovered (rules BAT-06, STOR-15).
+    The same level again is no new level."""
+    device, ids = await _battery_device(hass, "plug", None)
+    coord = await setup_coordinator(hass)
+    coord._grace_until = 0.0
+    await hass.async_block_till_done()
+    record = coord.data[DATA_DEVICES][device.id]
+    coord._evaluate_battery(device.id)
+    coord._dirty = False
+    hass.states.async_set(ids["battery"], "59", {"device_class": "battery", "unit_of_measurement": "%"})
+    await hass.async_block_till_done()
+    coord._evaluate_battery(device.id)
+    assert 59.0 in record[DEV_BATTERY_DAY_LEVELS]
+    assert coord._dirty is True
+    coord._dirty = False
+    before = list(record.get("battery_day_counts") or [])
+    coord._evaluate_battery(device.id)
+    assert coord._dirty is False
+    assert list(record.get("battery_day_counts") or []) == before
+
+
+async def test_a_battery_that_turns_low_at_the_same_level_is_saved_and_told(hass: HomeAssistant):
+    """A battery at 25% turns low when its line is raised to 30%, with no
+    new level reported: the change of state alone is saved and told
+    (rules BAT-03, NOTE-01)."""
+    device, ids = await _battery_device(hass, "remote", None)
+    coord = await setup_coordinator(hass)
+    coord._grace_until = 0.0
+    hass.states.async_set(ids["battery"], "25", {"device_class": "battery", "unit_of_measurement": "%"})
+    await hass.async_block_till_done()
+    coord._evaluate_battery(device.id)
+    record = coord.data[DATA_DEVICES][device.id]
+    assert not record.get("battery_low")
+    told = []
+    coord._notify = lambda: told.append(True)
+    coord.threshold_for = lambda _device_id: 30
+    coord._dirty = False
+    coord._evaluate_battery(device.id, notify_on_change=True)
+    assert record.get("battery_low") is True
+    assert coord._dirty is True
+    assert told

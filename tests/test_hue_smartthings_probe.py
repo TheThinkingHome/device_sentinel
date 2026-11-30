@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_hue_smartthings_probe.py, Version: 0.28.3 (2026-11-04)
+# File: tests/test_hue_smartthings_probe.py, Version: 0.30.15 (2026-11-29)
 
 """Hue and SmartThings in Extended Diagnostics, read more fully
 (rules STACK-11, STACK-13).
@@ -19,6 +19,7 @@ found, and the minute check must carry on.
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 from collections import deque
 from types import SimpleNamespace
 
@@ -278,10 +279,15 @@ async def test_the_bridge_line_says_when_device_sentinel_last_heard_its_devices(
 
 def _location(hass, devices, subscription="9f8e7d6c-5b4a-3210-fedc-ba9876543210", client=None):
     client = client or st_client()
-    runtime = SmartThingsData(
-        devices={device.device_id: FullDevice(device=device, status={}, online=True) for device in devices},
-        scenes={}, rooms={}, client=client,
-    )
+    fields = {
+        "devices": {device.device_id: FullDevice(device=device, status={}, online=True) for device in devices},
+        "scenes": {}, "rooms": {}, "client": client,
+    }
+    # Home Assistant 2026.12 holds the stream's task beside the client;
+    # older releases have no such field.
+    if "subscription_task" in {field.name for field in dataclasses.fields(SmartThingsData)}:
+        fields["subscription_task"] = None
+    runtime = SmartThingsData(**fields)
     return _entry(hass, SMARTTHINGS_DOMAIN, runtime, title="Home",
                   data={"subscription_id": subscription}), client
 

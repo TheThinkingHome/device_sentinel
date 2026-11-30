@@ -3,9 +3,9 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_long_durations.py, Version: 0.30.13 (2026-11-28)
+# File: tests/test_long_durations.py, Version: 0.30.15 (2026-11-29)
 
-"""Figures a person can read: long spans, a running silence, a scale
+"""Figures a person can read: a running silence, a scale
 (rules GEN-09, FRZ-13).
 
 Hours carried past the point of meaning are unreadable: 1485.3h in one
@@ -19,7 +19,6 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import pytest
 from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 
@@ -33,8 +32,6 @@ from custom_components.device_sentinel.const import (
     EP_NAME,
     EP_SINCE,
 )
-from custom_components.device_sentinel.durations import long_span
-
 from .helpers import register_device, setup_coordinator
 
 PANEL = (
@@ -43,25 +40,6 @@ PANEL = (
 )
 HOUR = 3600.0
 DAY = 86400.0
-
-
-@pytest.mark.parametrize(
-    ("hours", "said"),
-    [
-        (48, "2 days"),
-        (60, "2 and a half days"),
-        (72, "3 days"),
-        (240, "10 days"),
-        (252, "a week and a half"),  # ten and a half days, where weeks begin
-        (264, "a week and a half"),  # rounded down (rule GEN-09)
-        (336, "2 weeks"),
-        (432, "2 and a half weeks"),
-        (1032, "6 weeks"),           # a long absence
-        (1485.3, "8 and a half weeks"),  # a battery flat for months
-    ],
-)
-def test_a_long_span_reads_in_days_then_weeks(hours: float, said: str):
-    assert long_span(hours * HOUR) == said
 
 
 def test_the_panel_says_the_same_words():

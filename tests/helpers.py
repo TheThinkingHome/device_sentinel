@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: helpers.py, Version: 0.30.0 (2026-11-21)
+# File: helpers.py, Version: 0.30.15 (2026-11-29)
 
 """Shared test helpers, one version of each.
 
@@ -417,3 +417,16 @@ def thresholds(level: float) -> dict:
     from custom_components.device_sentinel.const import LOW_THRESHOLD_KEYS
 
     return {key: level for key, _default in LOW_THRESHOLD_KEYS.values()}
+
+
+def give_issue(flow, issue_id: str) -> None:
+    """Hand a repair flow its issue, as Home Assistant's flow manager does.
+
+    From 2026.11 the flow reads its issue from its context and refuses to
+    have it set directly from 2026.12; before, it was a plain attribute.
+    A test that builds the flow itself gives it the way its release reads.
+    """
+    if isinstance(getattr(type(flow), "issue_id", None), property):
+        flow.context = {**(getattr(flow, "context", None) or {}), "issue_id": issue_id}
+    else:
+        flow.issue_id = issue_id

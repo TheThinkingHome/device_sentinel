@@ -2,7 +2,7 @@
 (rules UP-01, UP-05, UP-09, UP-11).
 
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
-# File: test_upstream_reporting.py, Version: 0.30.5 (2026-11-23)
+# File: test_upstream_reporting.py, Version: 0.30.15 (2026-11-30)
 # Copyright (C) 2026 James Lander
 # SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -461,7 +461,7 @@ async def test_the_sentence_says_what_went_down_with_it(
     _summary, description = coord._upstream_item_text(
         "z2m", {"upstream": 1500.0}, 77
     )
-    assert "All 77 devices behind it went down with it" in description
+    assert "All 77 of its devices went down with it" in description
 
     # A partial outage: more devices behind it than have gone down.
     # Membership comes from the live bridge readers, which this
@@ -470,7 +470,7 @@ async def test_the_sentence_says_what_went_down_with_it(
     _summary, description = coord._upstream_item_text(
         "z2m", {"upstream": 1500.0}, 60
     )
-    assert "60 of the 77 devices behind it went down with it" in description
+    assert "60 of its 77 devices went down with it" in description
 
 
 async def test_a_row_before_any_device_is_judged_says_none_yet(

@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: test_lightwave_hub.py, Version: 0.30.2 (2026-11-22)
+# File: test_lightwave_hub.py, Version: 0.30.15 (2026-11-30)
 
 """A Lightwave hub judged by its Cloud Link sensor (rule STACK-17).
 
@@ -214,8 +214,8 @@ async def test_a_set_aside_name_is_hidden_when_names_are_not_shared(hass: HomeAs
 
 async def test_cloud_link_switched_off_is_a_card_to_turn_it_on(hass: HomeAssistant, freezer):
     """A hub whose Cloud Link a person switched off has no word to give:
-    it is listed on the Cloud Link Switched Off card, in Simple too, and
-    Turn On switches it back on (rules STACK-17, REC-05)."""
+    it is listed on the Connection Sensor Switched Off card, in Simple
+    too, and Turn On switches it back on (rules STACK-17, REC-05)."""
     coord, dev, ids, _records = await _ready(hass, freezer)
     hub = dev["hub"].id
     assert coord.device_recommendations() == [] or all(
@@ -226,15 +226,15 @@ async def test_cloud_link_switched_off_is_a_card_to_turn_it_on(hass: HomeAssista
     assert hub in coord._watched and coord.is_hub(hub)
     assert coord._hub_connected(hub) is None, "a switched-off Cloud Link says nothing"
     card = next(card for card in coord.device_recommendations() if card["kind"] == "hub_link_off")
-    assert card["title"] == "Cloud Link Switched Off" and card["simple"] is True
+    assert card["title"] == "Connection Sensor Switched Off" and card["simple"] is True
     assert [row["device_id"] for row in card["devices"]] == [hub] and card["devices"][0]["by_user"]
     assert coord.page_turn_on(hub, "hub_link") == 1
     assert er.async_get(hass).async_get(ids["cloud"]).disabled_by is None
 
 
 async def test_a_muted_hub_mutes_its_outage_and_not_its_devices(hass: HomeAssistant, freezer):
-    """Muting a Lightwave hub silences the hub going down, with its
-    devices waiting behind it, and nothing of their own: a socket the hub
+    """Muting a Lightwave hub silences the hub going down, with the
+    devices it controls waiting for it, and nothing of their own: a socket the hub
     cannot reach is still listed (rule STACK-17)."""
     from custom_components.device_sentinel.const import CONF_UNAVAILABLE_MUTED_DEVICES
 

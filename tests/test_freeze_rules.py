@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: test_freeze_rules.py, Version: 0.27.16 (2026-10-31)
+# File: test_freeze_rules.py, Version: 0.30.15 (2026-11-29)
 
 """The freeze wait as the shorter of two rules
 (rules FRZ-03, FRZ-04, FRZ-05).
@@ -407,3 +407,60 @@ async def test_the_status_and_the_devices_tab_show_the_rhythm_in_use(hass: HomeA
     assert status["rhythm"] < status["window"], "the wait follows the rhythm shown"
     row = next(r for r in coord.dashboard_devices() if r["device_id"] == device.id)
     assert row["rhythm"] == pytest.approx(found["rhythm"]) and row["rhythm"] < row["window"]
+
+
+def _expected(gaps, floor=False):
+    """The Log-Normal Percentile worked out by hand from FRZ-04, for days
+    that set nothing aside: the average of the logarithms plus 1.2816
+    spreads, the spread taken over all the days and never under 0.15."""
+    logs = [math.log(gap) for gap in gaps]
+    mean = sum(logs) / len(logs)
+    spread = math.sqrt(sum((x - mean) ** 2 for x in logs) / len(logs))
+    if floor:
+        spread = max(spread, 0.15)
+    return math.exp(mean + 1.2816 * spread)
+
+
+def test_the_spread_is_read_over_all_the_days():
+    """A device whose longest gap swings between one and two hours has a
+    spread well over the floor, and the rule reads that spread, over all
+    the days, not a sample of them (rule FRZ-04)."""
+    daily = [HOUR if day % 2 else 2 * HOUR for day in range(30)]
+    fit = lognormal_rhythm(daily, 30)
+    assert fit["spread"] > 0.15
+    assert fit["rhythm"] == pytest.approx(_expected(daily))
+    assert fit["set_aside"] == []
+
+
+def test_a_steady_device_is_read_at_the_smallest_spread():
+    """A device whose longest gap barely moves is read at the floor of
+    0.15, not at its own tiny spread (rule FRZ-04)."""
+    daily = [HOUR + (day % 3) for day in range(30)]
+    fit = lognormal_rhythm(daily, 30)
+    assert fit["spread"] == pytest.approx(0.15)
+    assert fit["rhythm"] == pytest.approx(_expected(daily, floor=True))
+    assert fit["rhythm"] > _expected(daily)
+
+
+def test_a_zero_gap_is_not_read_as_a_day():
+    """A day whose longest gap stored as zero, as damage can leave, is not
+    read, and the rule still answers from the days that are (rule
+    FRZ-04)."""
+    daily = [HOUR] * 29 + [0.0]
+    fit = lognormal_rhythm(daily, 30)
+    assert fit is not None
+    assert fit["rhythm"] == pytest.approx(_expected([HOUR] * 29, floor=True))
+
+
+
+def test_a_day_two_spreads_out_is_kept():
+    """A device whose longest gap mostly holds steady, with some days far
+    from its usual, keeps them while they lie within 2.5 of its own
+    spreads: the trim reads the device's spread, not the floor (rule
+    FRZ-04)."""
+    steady = [HOUR * math.exp(0.1 if day % 2 else -0.1) for day in range(24)]
+    wide = [HOUR * math.exp(0.8 if day % 2 else -0.8) for day in range(6)]
+    daily = [*steady, *wide]
+    fit = lognormal_rhythm(daily, 30)
+    assert fit["set_aside"] == []
+    assert fit["rhythm"] == pytest.approx(_expected(daily))

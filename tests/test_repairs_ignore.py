@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: test_repairs_ignore.py, Version: 0.27.10 (2026-10-27)
+# File: test_repairs_ignore.py, Version: 0.30.15 (2026-11-29)
 
 """A repair with something to decide offers an ignore (rule REP-06).
 
@@ -33,7 +33,7 @@ from custom_components.device_sentinel.const import (
     REPAIR_NOTIFY_TARGET_MISSING,
 )
 
-from tests.helpers import setup_entry
+from tests.helpers import give_issue, setup_entry
 
 
 def _issue(hass: HomeAssistant, issue_id: str):
@@ -61,7 +61,7 @@ async def test_the_target_card_offers_both_ways_out(
     )
     flow.hass = hass
     flow.handler = DOMAIN
-    flow.issue_id = REPAIR_NOTIFY_TARGET_MISSING
+    give_issue(flow, REPAIR_NOTIFY_TARGET_MISSING)
     menu = await flow.async_step_init()
     assert menu["type"] == "menu"
     assert menu["menu_options"] == ["confirm", "ignore"]

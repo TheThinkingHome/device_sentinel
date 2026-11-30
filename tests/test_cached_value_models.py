@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_cached_value_models.py, Version: 0.29.2 (2026-11-15)
+# File: tests/test_cached_value_models.py, Version: 0.30.15 (2026-11-30)
 
 """Device Sentinel's own list of makes and models that report cached
 values after a restart, the settings list's choices, and a settings
@@ -250,20 +250,18 @@ async def test_only_integrations_the_list_can_apply_to_are_offered(hass: HomeAss
 
 
 @pytest.mark.parametrize(
-    "bad", [5, "tado", {"tado": True}, None, ["tado", 7, None]]
+    ("bad", "healed"),
+    [(5, []), ("tado", ["tado"]), ({"tado": True}, []), (None, []), (["tado", 7, None], ["tado"])],
 )
 async def test_a_hand_edited_entry_does_not_stop_the_list_being_read(
-    hass: HomeAssistant, freezer, bad
+    hass: HomeAssistant, freezer, bad, healed
 ):
-    """The added and removed lists must be lists of names. Anything else
-    reads as no change, and the list, the settings screen and the
-    diagnostics still work."""
+    """The added and removed lists must be lists of names. One edited by
+    hand into another form is put right at the start (rule STOR-25), and
+    the list, the settings screen and the diagnostics still work."""
     coord, [(ht, _eids)] = await _house(
         hass, freezer, ("blinds", "blind", "Acme", "Blind"),
-        options={
-            CONF_CACHED_ADDED: bad,
-            CONF_CACHED_REMOVED: [] if isinstance(bad, list) else bad,
-        },
+        options={CONF_CACHED_ADDED: bad, CONF_CACHED_REMOVED: []},
     )
     listed = coord.cached_integrations()
     assert "tado" in listed and "a" not in listed and "t" not in listed
@@ -274,4 +272,4 @@ async def test_a_hand_edited_entry_does_not_stop_the_list_being_read(
     else:
         assert stored_domains({CONF_CACHED_ADDED: bad}, CONF_CACHED_ADDED) == set()
     entry = entry_of(hass)
-    assert entry.options[CONF_CACHED_ADDED] == bad
+    assert entry.options[CONF_CACHED_ADDED] == healed

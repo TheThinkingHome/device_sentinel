@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: test_repairs.py, Version: 0.30.0 (2026-11-21)
+# File: test_repairs.py, Version: 0.30.15 (2026-11-29)
 
 """What reaches the Repairs panel, and what is kept out of it
 (rules REP-01 to REP-07).
@@ -48,6 +48,7 @@ from custom_components.device_sentinel.const import (
 )
 from custom_components.device_sentinel import repairs as repairs_module
 from custom_components.device_sentinel.records import _new_device_record
+from tests.helpers import give_issue
 
 from .helpers import register_device, setup_coordinator, setup_entry
 
@@ -326,7 +327,7 @@ async def test_missing_target_raised_and_removed(
     )
     flow.hass = hass
     flow.handler = DOMAIN
-    flow.issue_id = REPAIR_NOTIFY_TARGET_MISSING
+    give_issue(flow, REPAIR_NOTIFY_TARGET_MISSING)
     await flow.async_step_init()
     await flow.async_step_confirm({})
     await hass.async_block_till_done()

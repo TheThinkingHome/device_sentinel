@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_escalation_and_limits.py, Version: 0.27.10 (2026-10-27)
+# File: tests/test_escalation_and_limits.py, Version: 0.30.15 (2026-11-29)
 
 """A worse problem replacing a lesser one, and lines a person reads
 (rules LIST-07, NOTE-05).
@@ -42,7 +42,7 @@ from custom_components.device_sentinel.const import (
     SUMMARY_NAMES,
     TODO_KIND_FROZEN,
 )
-from custom_components.device_sentinel.durations import long_span
+from custom_components.device_sentinel.durations import compact_span
 from custom_components.device_sentinel.normalise import check_records
 from custom_components.device_sentinel.records import _new_device_record
 
@@ -142,9 +142,9 @@ async def test_the_worst_leads_the_push(hass: HomeAssistant):
 
 
 async def test_a_duration_that_is_not_a_number_reads_as_unknown():
-    assert long_span(float("inf")) == "?"
-    assert long_span(float("nan")) in ("?", "0 days")
-    assert long_span(62 * 86400) == "8 and a half weeks"
+    assert compact_span(float("inf")) == "?"
+    assert compact_span(float("nan")) == "?"
+    assert compact_span(62 * 86400) == "8 and a half weeks"
 
 
 async def test_a_battery_outside_a_percentage_is_not_drawn_as_one(

@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_priority_targets.py, Version: 0.28.11 (2026-11-10)
+# File: tests/test_priority_targets.py, Version: 0.30.15 (2026-11-30)
 
 """Who gets a push, and when (rules NOTE-02, NOTE-07, BRIEF-11).
 
@@ -30,7 +30,7 @@ from custom_components.device_sentinel.const import (
 )
 from custom_components.device_sentinel.repairs import delivery_is_configured
 
-from tests.helpers import setup_entry
+from tests.helpers import flat_schema, setup_entry
 from tests.test_notifications import _Harness
 
 QUIET_ALL_DAY = {
@@ -219,3 +219,42 @@ async def test_the_persistent_notification_typed_in_is_refused(hass: HomeAssista
         assert result["errors"] == {"instant": "priority_target_is_persistent"}
         assert PERSISTENT_TARGET not in (entry.options.get(CONF_HIGH_PRIORITY_TARGETS) or [])
         await hass.config_entries.async_remove(entry.entry_id)
+
+
+async def test_a_push_target_saved_as_text_is_one_target(hass: HomeAssistant):
+    """A hand-edited file can hold a push target as one piece of text: it
+    is put right at the start, so it is one target, never one per letter,
+    as the brief's is (rules NOTE-02, BRIEF-11, STOR-25)."""
+    entry = await setup_entry(hass, options={
+        CONF_HIGH_PRIORITY_TARGETS: "notify.mobile_app_phone",
+        CONF_NORMAL_PRIORITY_TARGETS: "notify.mobile_app_tablet",
+        CONF_QUIET_ENABLED: False,
+    })
+    reader = entry.runtime_data
+    assert reader._high_priority_targets() == ["notify.mobile_app_phone"]
+    assert reader._normal_priority_targets() == ["notify.mobile_app_tablet"]
+    assert reader._push_targets() == ["notify.mobile_app_phone", "notify.mobile_app_tablet"]
+
+
+async def test_saved_push_targets_skip_what_is_not_a_name(hass: HomeAssistant):
+    """An empty entry, a number or nothing at all is no target."""
+    entry = await setup_entry(hass, options={
+        CONF_HIGH_PRIORITY_TARGETS: ["notify.phone", "", 7, None],
+        CONF_NORMAL_PRIORITY_TARGETS: None,
+        CONF_QUIET_ENABLED: False,
+    })
+    assert entry.runtime_data._push_targets() == ["notify.phone"]
+
+
+async def test_the_settings_screen_shows_a_target_saved_as_text(hass: HomeAssistant):
+    """The Notifications screen opens with a target saved as text as that
+    one target, never one per letter (rule NOTE-02)."""
+    entry = await setup_entry(hass, options={CONF_HIGH_PRIORITY_TARGETS: "notify.gone_phone"})
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"next_step_id": "notifications"}
+    )
+    fields = flat_schema(result["data_schema"].schema)
+    marker = next(key for key in fields if str(key) == CONF_HIGH_PRIORITY_TARGETS)
+    default = marker.default() if callable(marker.default) else marker.default
+    assert default == ["notify.gone_phone"]
