@@ -1,4 +1,4 @@
-// File: tools/panel_checks/check_node_status.js, Version: 0.27.15 (2026-10-30)
+// File: tools/panel_checks/check_node_status.js, Version: 0.30.15 (2026-11-30)
 // Panel checks: the Z-Wave status row (rule STACK-05). A Z-Wave
 // device's page shows what Z-Wave says of the node, in red when it is
 // dead, and a switched-off sensor with the button that turns it on; a
@@ -180,6 +180,20 @@ const rowCell = (root, label) => {
 
   view = await open({ tweak: (p) => { p.identity.node_status = null; } });
   check("A device without one shows no row", rowCell(view.root, "Z-Wave status") === null, labelsOf(view.root));
+
+  // Another integration's connectivity sensor, shown for information in
+  // Advanced and never in Simple (rule STACK-21).
+  const other = [{ name: "Cloud connection", integration: "tplink", reads: "Disconnected" }];
+  view = await open({ tweak: (p) => { p.identity.other_connectivity = other; } });
+  const cloudCell = rowCell(view.root, "Cloud connection");
+  check("Advanced shows another integration's connectivity sensor by its name",
+    cloudCell !== null && cloudCell.textContent.includes("Disconnected"), cloudCell && cloudCell.textContent);
+  check("and says it is information only, not used to judge the device",
+    cloudCell !== null && cloudCell.textContent.includes("information only, not used to judge it"), cloudCell && cloudCell.textContent);
+  view.panel._modeChoice = "simple";
+  view.panel._paintDevicePage();
+  await settle();
+  check("Simple does not show it", rowCell(view.root, "Cloud connection") === null, labelsOf(view.root));
   check("No row reads NaN or undefined", !/NaN|undefined/.test(view.root.textContent));
 
   console.log(`\n${passed} passed, ${failed} failed`);
