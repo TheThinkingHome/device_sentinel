@@ -70,10 +70,10 @@ These were checked and are not on the list. Device Sentinel treats them as their
 | ESPHome devices using deep sleep | ESPHome (`esphome`) | Deep sleep is set in each device's own configuration, and the model Home Assistant shows is the chip's board, which names no product. | 15 Nov 2026 |
 | Tasmota devices using deep sleep | Tasmota (`tasmota`) | Deep sleep is a setting on the device, and most Tasmota devices report the model as Generic. | 15 Nov 2026 |
 | HomeKit accessories paired over Bluetooth | HomeKit Device (`homekit_controller`) | The same product, such as an Eve sensor, can also connect over Thread or Wi-Fi and then reports live. The model name doesn't say which. | 15 Nov 2026 |
-| Tapo sensors behind a hub, such as the T310, T315, T100 and T110 | TP-Link Smart Home (`tplink`) | Their values come from the hub at each poll. We could not show whether the hub keeps a dead sensor's last values. | 15 Nov 2026 |
-| Devices behind a Bond Bridge | Bond (`bond`) | One-way radio and infrared devices; the bridge reports what it last sent. Not checked down to the model. | 15 Nov 2026 |
+| Tapo sensors connected through a hub, such as the T310, T315, T100 and T110 | TP-Link Smart Home (`tplink`) | Their values come from the hub at each poll. We could not show whether the hub keeps a dead sensor's last values. | 15 Nov 2026 |
+| Devices controlled by a Bond Bridge | Bond (`bond`) | One-way radio and infrared devices; the bridge reports what it last sent. Not checked down to the model. | 15 Nov 2026 |
 | Freebox Home sensors | Freebox (`freebox`) | The router keeps each sensor's last values. Not checked down to the model. | 15 Nov 2026 |
-| Zigbee radiator thermostats and room sensors behind a ViCare gateway | Viessmann ViCare (`vicare`) | What the cloud returns for an offline device could not be shown. | 15 Nov 2026 |
+| Zigbee radiator thermostats and room sensors connected through a ViCare gateway | Viessmann ViCare (`vicare`) | What the cloud returns for an offline device could not be shown. | 15 Nov 2026 |
 | Rachio controllers | Rachio (`rachio`) | Its values are mostly settings, and an Online sensor shows when it is offline. Not checked down to the model. | 15 Nov 2026 |
 | Tesla vehicles | Tesla Fleet (`tesla_fleet`) | A sleeping car's values are restored, but a sleeping car is not a dead device. Held for a later decision. | 15 Nov 2026 |
 | Devices from Scrypted plugins without an online check | Scrypted (`scrypted`) | Depends on the plugin, not the model. | 15 Nov 2026 |

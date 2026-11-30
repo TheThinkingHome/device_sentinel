@@ -27,7 +27,7 @@ How to read the table:
 | Blink (`blink`) | Reports cached values | A camera that is offline stays available with the cloud's last temperature, battery and Wi-Fi values. | Code and library | 14 Nov 2026 |
 | BlueSight (`bluesight`) | Reports live | A Bluetooth proxy that is missing after a restart shows as offline. It has a Last Seen sensor. | Code | 14 Nov 2026 |
 | Bluetooth (`bluetooth`) | Reports live | It has no devices of its own. It carries the Bluetooth devices of other integrations. | Code | 14 Nov 2026 |
-| Bond (`bond`) | Some models only | Devices with Bond built in show as unavailable. Fans, shades and lights behind a Bond Bridge show what the Bridge last sent them. | Code | 14 Nov 2026 |
+| Bond (`bond`) | Some models only | Devices with Bond built in show as unavailable. Fans, shades and lights controlled by a Bond Bridge show what the Bridge last sent them. | Code | 14 Nov 2026 |
 | Broadlink (`broadlink`) | Reports live | A device that can't be reached shows as unavailable after a restart. | Code | 14 Nov 2026 |
 | Brother Printer (`brother`) | Reports live | A device that can't be reached shows as unavailable after a restart. | Code | 14 Nov 2026 |
 | BTHome (`bthome`) | Some models only | Most devices show as unavailable. Devices that mark themselves as sleepy, such as battery buttons and contact sensors, show their restored values. | Code | 14 Nov 2026 |
@@ -36,7 +36,7 @@ How to read the table:
 | Denon AVR (`denonavr`) | Reports live | A device that can't be reached shows as unavailable after a restart. | Code | 14 Nov 2026 |
 | Denon HEOS (`heos`) | Reports live | Its hub says when a device can't be reached, and the device then shows as unavailable. | Code | 14 Nov 2026 |
 | DLNA Digital Media Renderer (`dlna_dmr`) | Reports live | A device that can't be reached shows as unavailable after a restart. | Code | 14 Nov 2026 |
-| Drayton Wiser (`wiser`) | Reports cached values | Devices behind the HeatHub stay available with the hub's last values while the hub answers. A device the hub can't hear shows only "NoSignal" on its signal sensor. | Code | 15 Nov 2026 |
+| Drayton Wiser (`wiser`) | Reports cached values | Devices connected through the HeatHub stay available with the hub's last values while the hub answers. A device the hub can't hear shows only "NoSignal" on its signal sensor. | Code | 15 Nov 2026 |
 | Easee (`easee`) | Reports cached values | Every entity is always available. A charger that is offline shows the Easee cloud's last values, and its Online sensor turns off. | Code | 15 Nov 2026 |
 | ecobee (`ecobee`) | Not settled | Thermostats show as unavailable when offline. The code doesn't show what the cloud sends for a remote sensor that is gone. Treated as reporting live. | Code | 14 Nov 2026 |
 | Ecovacs (`ecovacs`) | Reports live | A robot shows no values until it reports. | Code | 14 Nov 2026 |
