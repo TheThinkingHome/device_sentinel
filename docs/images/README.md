@@ -152,7 +152,7 @@ The Same hardware row on a Bluetooth proxy's page. Two other integrations list t
 
 ### Dashboard Device Detail Rhythm Chart.png
 
-The rhythm graph: each day's longest gap, both rules' waits as dashed lines, the day that set the trimmed wait, days set aside, and a red dot where a gap ran past its window. Outages on the device's path are shaded behind it.
+The rhythm graph: each day's longest gap, both rules' waits as dashed lines, the day that set the trimmed wait, days set aside, and a red dot where a gap ran past its window. Outages on the device's path are shaded in the background.
 
 ![Dashboard Device Detail Rhythm Chart](./Dashboard%20Device%20Detail%20Rhythm%20Chart.png)
 
