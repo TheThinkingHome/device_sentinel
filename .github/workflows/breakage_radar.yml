@@ -1,0 +1,49 @@
+# File: .github/workflows/breakage_radar.yml, Version: 0.30.15 (2026-12-01)
+name: Breakage Radar
+
+# Home Assistant announces each removal of a part custom integrations
+# use, and the release it goes in, months ahead. Its own warning reaches
+# only the log of a house where that line of code runs. This reads
+# Device Sentinel's code, the dashboard included, for every announced
+# removal and marks each line that uses one. It fails only when the
+# removal is due within 30 days, so a deadline a year away never turns
+# an unrelated upload red.
+
+permissions:
+  contents: read
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+  # Weekly as well, because a new removal can be announced while
+  # nothing here changes.
+  schedule:
+    - cron: '23 11 * * 1'
+  workflow_dispatch:
+
+# One run per branch: a new commit cancels the runs of the one before
+# it. An upload through the GitHub page is one commit per batch of
+# files, and only the last commit holds the whole release, so the runs
+# for the others only queued it behind them.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  scan:
+    name: Scheduled removals
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Pinned to a commit, as every action here is; Dependabot raises
+      # the pull request when it moves. The rules ship with the pinned
+      # version, so a run needs no network call to fetch them.
+      - uses: Booyaka101/hass-breakage-radar@0fd43cd26c0981117844b616c703cebdb44a2368 # v1.22.0
+        with:
+          path: .
+          fail-on: imminent
+          window-days: "30"
+          rules: pinned
+          python-version: "3.14"
