@@ -230,7 +230,7 @@ An automation built on Device Sentinel's events. When a presence sensor is repor
 
 ### device-sentinel-banner.svg
 
-The Device Sentinel banner the README shows. It turns dark or light with the reader's browser or system setting, on GitHub and on the HACS page.
+The Device Sentinel banner the README shows. It turns dark or light with the reader's browser or system setting, on GitHub and on its Marketplace page (its HACS page before Home Assistant 2026.11).
 
 ![device-sentinel-banner](./device-sentinel-banner.svg)
 
