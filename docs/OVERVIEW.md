@@ -1,15 +1,18 @@
+[![Stars](https://img.shields.io/github/stars/TheThinkingHome/device_sentinel?label=Stars&color=41BDF5&logo=github&logoColor=white&style=flat)](https://github.com/TheThinkingHome/device_sentinel/stargazers)
+[![Active Installs](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fanalytics.home-assistant.io%2Fcustom_integrations.json&query=%24.device_sentinel.total&label=Active%20Installs&color=41BDF5&logo=home-assistant&logoColor=white)](https://github.com/TheThinkingHome/device_sentinel/actions/workflows/analytics.yml)
+[![Rank](https://img.shields.io/endpoint?url=https%3A%2F%2Fgist.githubusercontent.com%2FTheThinkingHome%2F6ee88798694fd6030d13e67ff64bd6df%2Fraw%2Fdevice_sentinel_rank.json)](https://github.com/TheThinkingHome/device_sentinel/actions/workflows/analytics.yml)
+[![Version](https://img.shields.io/github/v/release/TheThinkingHome/device_sentinel?label=Version&color=41BDF5)](https://github.com/TheThinkingHome/device_sentinel/releases/latest)
+[![License](https://img.shields.io/github/license/TheThinkingHome/device_sentinel?label=License&color=41BDF5)](../LICENSE)
+
 <img alt="Device Sentinel. Finds the devices that have stopped reporting." src="https://raw.githubusercontent.com/TheThinkingHome/device_sentinel/main/docs/images/device-sentinel-banner.svg">
 
 # Device Sentinel
 
-![Stars](https://img.shields.io/github/stars/TheThinkingHome/device_sentinel?label=Stars&color=41BDF5&logo=github)
-![Active Installs](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fanalytics.home-assistant.io%2Fcustom_integrations.json&query=%24.device_sentinel.total&label=Active%20Installs&color=41BDF5&logo=home-assistant&logoColor=white)
-![Version](https://img.shields.io/github/v/release/TheThinkingHome/device_sentinel?label=Version&color=41BDF5)
-![License](https://img.shields.io/github/license/TheThinkingHome/device_sentinel?label=License&color=41BDF5)
-![Tests](https://img.shields.io/github/actions/workflow/status/TheThinkingHome/device_sentinel/test.yml?branch=main&label=Tests)
-![Validate](https://img.shields.io/github/actions/workflow/status/TheThinkingHome/device_sentinel/validate.yml?branch=main&label=Validate)
-![Lint](https://img.shields.io/github/actions/workflow/status/TheThinkingHome/device_sentinel/lint.yml?branch=main&label=Lint)
-![CodeQL](https://img.shields.io/github/actions/workflow/status/TheThinkingHome/device_sentinel/codeql.yml?branch=main&label=CodeQL)
+[![Tests](https://img.shields.io/github/actions/workflow/status/TheThinkingHome/device_sentinel/test.yml?branch=main&label=Tests)](https://github.com/TheThinkingHome/device_sentinel/actions/workflows/test.yml)
+[![Validate](https://img.shields.io/github/actions/workflow/status/TheThinkingHome/device_sentinel/validate.yml?branch=main&label=Validate)](https://github.com/TheThinkingHome/device_sentinel/actions/workflows/validate.yml)
+[![Lint](https://img.shields.io/github/actions/workflow/status/TheThinkingHome/device_sentinel/lint.yml?branch=main&label=Lint)](https://github.com/TheThinkingHome/device_sentinel/actions/workflows/lint.yml)
+[![CodeQL](https://img.shields.io/github/actions/workflow/status/TheThinkingHome/device_sentinel/codeql.yml?branch=main&label=CodeQL)](https://github.com/TheThinkingHome/device_sentinel/actions/workflows/codeql.yml)
+[![Breakage Radar](https://img.shields.io/github/actions/workflow/status/TheThinkingHome/device_sentinel/breakage_radar.yml?branch=main&label=Breakage%20Radar)](https://github.com/TheThinkingHome/device_sentinel/actions/workflows/breakage_radar.yml)
 
 **Your dashboard cannot tell a quiet device from a dead one. Device Sentinel can, and it catches failing batteries and dropping radio links before they take your smart home down.**
 
