@@ -1,0 +1,86 @@
+# Copyright (C) 2026 James Lander, The Thinking Home
+# Licensed under GPL-3.0-or-later. See the LICENSE file in this repository.
+# Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
+#   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
+#   Repository: https://github.com/TheThinkingHome/device_sentinel
+name: Contribute your house's data
+description: Share diagnostics from a hub, integration or device that Device Sentinel doesn't fully support yet.
+title: "Extended Diagnostics: "
+labels: ["contribution"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you. Device Sentinel learns from real houses, and yours almost certainly has something it hasn't seen before.
+        [CONTRIBUTING.md](https://github.com/TheThinkingHome/device_sentinel/blob/main/CONTRIBUTING.md) walks through each step, and says what is wanted most right now.
+  - type: input
+    id: hardware
+    attributes:
+      label: Integration, hub or device
+      description: Name it the way Home Assistant does. Put the same name after "Extended Diagnostics:" in the title.
+      placeholder: Tado, Lutron Caséta Smart Bridge, Aqara door sensor
+    validations:
+      required: true
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What it is
+      options:
+        - An integration
+        - A hub or bridge
+        - A device or model
+        - A router or Wi-Fi system
+        - Something else
+    validations:
+      required: true
+  - type: textarea
+    id: what-tested
+    attributes:
+      label: What you tested, and when
+      description: Each test with its times, so the files can be read against them. Say your time zone once.
+      placeholder: |
+        Time zone: US Central.
+        Unplugged the hall lamp at 14:05, plugged it back in at 14:15.
+        Took the battery out of the back door sensor at 15:00, put it back at 17:30.
+    validations:
+      required: true
+  - type: checkboxes
+    id: extended-diagnostics
+    attributes:
+      label: Extended Diagnostics
+      options:
+        - label: I turned on Extended Diagnostics for this hardware before testing.
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostics download
+      description: |
+        Settings, Devices and Services, Device Sentinel, three-dot menu, Download diagnostics.
+        Drag the JSON file here. Open it in a text editor first: it names your devices.
+        To leave names out, turn off Share Names in Diagnostics on the Extended Diagnostics screen.
+    validations:
+      required: true
+  - type: textarea
+    id: probe-log
+    attributes:
+      label: Probe log (optional but helpful)
+      description: |
+        stack_probe.md from /config/device_sentinel/, with any older copies (stack_probe.md.1 to .3).
+        Zipping the folder is the simplest way to send them.
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: Device Sentinel version and Home Assistant version.
+      placeholder: Device Sentinel 0.30.15, Home Assistant 2026.11.2
+    validations:
+      required: true
+  - type: textarea
+    id: anything-else
+    attributes:
+      label: Anything else
+      description: What you'd like Device Sentinel to do with this hardware, or anything odd you noticed.
+  - type: markdown
+    attributes:
+      value: |
+        Rather not post your files publicly? Open the issue without them, and you'll be given an email address to send them to.
