@@ -65,7 +65,7 @@ If a battery is projected to reach empty inside your chosen horizon, say thirty 
 ## What You Get
 
 **Zero-Config Monitoring From Day One**
-Device Sentinel watches the devices in Home Assistant from the moment you install it. Non-hardware entries (like Sun or HACS) and disabled devices are automatically ignored, and hardware that two integrations both list is watched once.
+Device Sentinel watches the devices in Home Assistant from the moment you install it. Non-hardware entries (like Sun or the Marketplace) and disabled devices are automatically ignored, and hardware that two integrations both list is watched once.
 
 **One Unified Problem List**
 Every fault lands in one Home Assistant to-do list. A device that is both frozen and low on battery is one line, not two. Tick the item to acknowledge it, and it stops making noise on your phone while staying on the list until it recovers.
@@ -87,15 +87,21 @@ Every screen and setting is explained in the [wiki](https://github.com/TheThinki
 
 ## Installation
 
-Device Sentinel is in the HACS default store.
+Device Sentinel is in the Home Assistant Marketplace, and in HACS before Home Assistant 2026.11. It needs Home Assistant 2026.5 or newer.
 
-[![Open your Home Assistant instance and open this repository inside HACS.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=TheThinkingHome&repository=device_sentinel&category=integration)
+[![Open Device Sentinel in your Home Assistant's Marketplace, or in HACS before 2026.11.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=TheThinkingHome&repository=device_sentinel&category=integration)
+
+### Home Assistant 2026.11 and Newer
+
+1. Go to **Settings > Marketplace**, search for **Device Sentinel**, and open it.
+2. Select **Install**, then **Install** again in the dialog.
+3. If the setup page doesn't open on its own, go to **Settings > Devices and Services > Add Integration** and search for Device Sentinel. If Home Assistant needs a restart first, a repair under **Settings > System > Repairs** restarts it for you.
+
+### Home Assistant 2026.5 to 2026.10
 
 1. Open **HACS**, search for **Device Sentinel**, and open it.
 2. Click **Download**, then **Restart Home Assistant**.
 3. Go to **Settings > Devices and Services > Add Integration** and search for Device Sentinel.
-
-*(Requires Home Assistant 2026.5 or newer)*
 
 ### First Steps
 
