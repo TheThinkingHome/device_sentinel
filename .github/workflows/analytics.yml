@@ -6,8 +6,8 @@
 # File: .github/workflows/analytics.yml, Version: 0.30.16 (2026-12-01)
 name: Analytics
 
-# Reads only (rule CODE-05): the result goes to the run's summary, never
-# into the repository.
+# Reads only (rule CODE-05): the result goes to the run's summary and to a
+# Gist outside the repository, never into the repository.
 permissions:
   contents: read
 
@@ -21,6 +21,9 @@ jobs:
   rank:
     name: Installs and rank
     runs-on: ubuntu-latest
+    env:
+      # At job level, so a step's condition can see whether it is set.
+      GIST_TOKEN: ${{ secrets.GIST_TOKEN }}
     steps:
       - name: Download the Home Assistant Analytics feed
         # A named client: the server refuses Python's default identity.
@@ -44,4 +47,22 @@ jobs:
           print("| Version | Installs |\n|---|---|")
           for version, count in sorted(mine["versions"].items(), key=lambda item: -item[1]):
               print(f"| {version} | {count} |")
+          # Matches the README's Active Installs badge: colour 41BDF5, Home Assistant logo.
+          badge = {"schemaVersion": 1, "label": "Rank", "message": f"{rank:,} of {len(totals):,}",
+                   "color": "41BDF5", "namedLogo": "home-assistant", "logoColor": "white"}
+          with open("rank_badge.json", "w", encoding="utf-8") as badge_file:
+              json.dump({"files": {"device_sentinel_rank.json": {"content": json.dumps(badge)}}}, badge_file)
           PY
+
+      - name: Publish the rank badge
+        # The README's rank badge reads this Gist. The token can write Gists
+        # only, and the step is skipped until the secret and variable exist.
+        if: ${{ env.GIST_TOKEN != '' && vars.RANK_GIST_ID != '' }}
+        run: >-
+          curl --fail --silent --show-error --retry 3 --max-time 60
+          --request PATCH
+          --header "Authorization: Bearer $GIST_TOKEN"
+          --header "Accept: application/vnd.github+json"
+          --data @rank_badge.json
+          "https://api.github.com/gists/${{ vars.RANK_GIST_ID }}"
+          --output /dev/null
