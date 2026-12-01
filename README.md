@@ -36,15 +36,21 @@ The story behind Device Sentinel, with more pictures, is in the [overview](docs/
 
 ## Installation
 
-Device Sentinel is in the HACS default store.
+Device Sentinel is in the Home Assistant Marketplace, and in HACS before Home Assistant 2026.11. It needs Home Assistant 2026.5 or newer.
 
-[![Open your Home Assistant instance and open this repository inside HACS.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=TheThinkingHome&repository=device_sentinel&category=integration)
+[![Open Device Sentinel in your Home Assistant's Marketplace, or in HACS before 2026.11.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=TheThinkingHome&repository=device_sentinel&category=integration)
+
+### Home Assistant 2026.11 and Newer
+
+1. Go to **Settings > Marketplace**, search for **Device Sentinel**, and open it.
+2. Select **Install**, then **Install** again in the dialog.
+3. If the setup page doesn't open on its own, go to **Settings > Devices and Services > Add Integration** and search for Device Sentinel. If Home Assistant needs a restart first, a repair under **Settings > System > Repairs** restarts it for you.
+
+### Home Assistant 2026.5 to 2026.10
 
 1. Open **HACS**, search for **Device Sentinel**, and open it.
 2. Click **Download**, then **Restart Home Assistant**.
 3. Go to **Settings > Devices and Services > Add Integration** and search for Device Sentinel.
-
-*(Requires Home Assistant 2026.5 or newer)*
 
 To reinstall later without setting Device Sentinel up again, see [Remove Device Sentinel](https://github.com/TheThinkingHome/device_sentinel/wiki/Installation-and-Setup#remove-device-sentinel).
 
