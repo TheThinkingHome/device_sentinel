@@ -1,12 +1,12 @@
 # Device Sentinel Rulebook: Releases (REL)
 
-*Version: rulebook, 30 November 2026, on Device Sentinel 0.30.15. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
+*Version: rulebook, 1 December 2026, on Device Sentinel 0.30.15. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
 
 This section covers how a release reaches a house, how much proof it gets before it is tagged, when it counts as stable, and what is written about it: release notes, the README and the wiki. It also covers the Battery Notes library refresh that rides with each Latest. How the code and the tests are written is under [CODE](Rulebook__20_CODE_Code_and_Tests.md). The battery library's use on the device page is under [DEV](Rulebook__04_DEV_Device_Identity.md).
 
 ### REL-01 Changes Reach a House Through a Release
 
-**A change reaches the Panorama or any other house only through the repository: files uploaded to GitHub, a tagged release, and an install through HACS. Nobody edits the installed integration on a running system.**
+**A change reaches the Panorama or any other house only through the repository: files uploaded to GitHub, a tagged release, and an install through the Marketplace (HACS before Home Assistant 2026.11). Nobody edits the installed integration on a running system.**
 
 *Proof:* procedure, not code.
 
