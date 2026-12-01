@@ -12,6 +12,7 @@
 [![Validate](https://img.shields.io/github/actions/workflow/status/TheThinkingHome/device_sentinel/validate.yml?branch=main&label=Validate)](https://github.com/TheThinkingHome/device_sentinel/actions/workflows/validate.yml)
 [![Lint](https://img.shields.io/github/actions/workflow/status/TheThinkingHome/device_sentinel/lint.yml?branch=main&label=Lint)](https://github.com/TheThinkingHome/device_sentinel/actions/workflows/lint.yml)
 [![CodeQL](https://img.shields.io/github/actions/workflow/status/TheThinkingHome/device_sentinel/codeql.yml?branch=main&label=CodeQL)](https://github.com/TheThinkingHome/device_sentinel/actions/workflows/codeql.yml)
+[![Breakage Radar](https://img.shields.io/github/actions/workflow/status/TheThinkingHome/device_sentinel/breakage_radar.yml?branch=main&label=Breakage%20Radar)](https://github.com/TheThinkingHome/device_sentinel/actions/workflows/breakage_radar.yml)
 
 **Device Sentinel tells you when a device in your house has stopped reporting, has a falling battery, or a low signal, even while Home Assistant still shows its last value.**
 
