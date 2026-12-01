@@ -1,0 +1,41 @@
+# Copyright (C) 2026 James Lander, The Thinking Home
+# Licensed under GPL-3.0-or-later. See the LICENSE file in this repository.
+# Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
+#   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
+#   Repository: https://github.com/TheThinkingHome/device_sentinel
+# File: .github/workflows/analytics.yml, Version: 0.30.16 (2026-12-01)
+name: Analytics
+
+# Reads only (rule CODE-05): the result goes to the run's summary, never
+# into the repository.
+permissions:
+  contents: read
+
+on:
+  schedule:
+    # 12:30 UTC, 7:30 AM in Loja. Home Assistant Analytics updates about once a day.
+    - cron: "30 12 * * *"
+  workflow_dispatch:
+
+jobs:
+  rank:
+    name: Installs and rank
+    runs-on: ubuntu-latest
+    steps:
+      - name: Read Home Assistant Analytics and rank Device Sentinel
+        run: |
+          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json, urllib.request
+          with urllib.request.urlopen(
+              "https://analytics.home-assistant.io/custom_integrations.json", timeout=60
+          ) as response:
+              feed = json.load(response)
+          mine = feed["device_sentinel"]
+          totals = {key: value.get("total", 0) for key, value in feed.items() if isinstance(value, dict)}
+          rank = sum(1 for total in totals.values() if total > mine["total"]) + 1
+          print("## Device Sentinel in Home Assistant Analytics\n")
+          print(f"**{mine['total']} installs, rank {rank} of {len(totals)}**\n")
+          print("| Version | Installs |\n|---|---|")
+          for version, count in sorted(mine["versions"].items(), key=lambda item: -item[1]):
+              print(f"| {version} | {count} |")
+          PY
