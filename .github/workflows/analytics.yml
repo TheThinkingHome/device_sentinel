@@ -22,14 +22,20 @@ jobs:
     name: Installs and rank
     runs-on: ubuntu-latest
     steps:
-      - name: Read Home Assistant Analytics and rank Device Sentinel
+      - name: Download the Home Assistant Analytics feed
+        # A named client: the server refuses Python's default identity.
+        run: >-
+          curl --fail --silent --show-error --location --retry 3 --max-time 120
+          --user-agent "Device-Sentinel-Analytics/1.0 (+https://github.com/TheThinkingHome/device_sentinel)"
+          --output feed.json
+          https://analytics.home-assistant.io/custom_integrations.json
+
+      - name: Rank Device Sentinel
         run: |
           python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
-          import json, urllib.request
-          with urllib.request.urlopen(
-              "https://analytics.home-assistant.io/custom_integrations.json", timeout=60
-          ) as response:
-              feed = json.load(response)
+          import json
+          with open("feed.json", encoding="utf-8") as feed_file:
+              feed = json.load(feed_file)
           mine = feed["device_sentinel"]
           totals = {key: value.get("total", 0) for key, value in feed.items() if isinstance(value, dict)}
           rank = sum(1 for total in totals.values() if total > mine["total"]) + 1
