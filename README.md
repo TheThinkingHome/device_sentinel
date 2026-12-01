@@ -105,6 +105,22 @@ The hardware that has already run on real houses is listed in [TESTED_HARDWARE.m
 
 Each Latest release is listed in the [changelog](CHANGELOG.md) and on the [releases page](https://github.com/TheThinkingHome/device_sentinel/releases).
 
+## How Device Sentinel Is Tested
+
+![Tests](https://img.shields.io/github/actions/workflow/status/TheThinkingHome/device_sentinel/test.yml?branch=main&label=Tests)
+![Validate](https://img.shields.io/github/actions/workflow/status/TheThinkingHome/device_sentinel/validate.yml?branch=main&label=Validate)
+![Lint](https://img.shields.io/github/actions/workflow/status/TheThinkingHome/device_sentinel/lint.yml?branch=main&label=Lint)
+![CodeQL](https://img.shields.io/github/actions/workflow/status/TheThinkingHome/device_sentinel/codeql.yml?branch=main&label=CodeQL)
+
+GitHub checks each change as it is uploaded, and a release is proven on real houses before it becomes Latest.
+
+- **Tests:** the full test suite runs on three Home Assistant releases: the oldest Device Sentinel supports (2026.5), the one the test houses run, and the newest. A test fails if Home Assistant reports Device Sentinel using anything it plans to remove.
+- **Validate:** Home Assistant's own checks for an integration, and the checks HACS makes before listing one.
+- **Lint:** the code style check, at a fixed version so its rules can't change under a release.
+- **CodeQL:** GitHub's security scan of the code.
+
+Before a release is published, it also runs against recorded days from contributors' houses, and against damaged storage files, restarts and power cuts. A release becomes Latest only after it has run through two midnights on my own house and been confirmed on contributors' houses.
+
 ## AI Disclosure
 
 Device Sentinel was built with AI assistance under our direction. Every design decision is ours, and nothing reaches this repository without our review and a full test gate, with detection proven on real hardware. [AI_DISCLOSURE.md](AI_DISCLOSURE.md) explains exactly what the AI did and how every release is checked.
