@@ -6673,6 +6673,18 @@
         },
         {
             "manufacturer": "Lidl",
+            "model": "Livarno Lux switch and dimming light remote control",
+            "model_id": "FB20-002",
+            "battery_type": "CR2450"
+        },
+        {
+            "manufacturer": "Lidl",
+            "model": "Livarno Lux switch and dimming light remote control",
+            "model_id": "FB21-001",
+            "battery_type": "CR2450"
+        },
+        {
+            "manufacturer": "Lidl",
             "model": "Parkside smart watering timer (PSBZS A1)",
             "battery_type": "AA",
             "battery_quantity": 2
@@ -7402,6 +7414,12 @@
         },
         {
             "manufacturer": "NEO",
+            "model": "Door Sensor",
+            "model_id": "1122",
+            "battery_type": "CR123A"
+        },
+        {
+            "manufacturer": "NEO",
             "model": "NAS-AB02B2",
             "model_id": "_TZE200_t1blo2bj",
             "battery_type": "CR123A",
@@ -7431,6 +7449,13 @@
             "model": "Outdoor solar alarm",
             "model_id": "NAS-AB06B2",
             "battery_type": "Solar"
+        },
+        {
+            "manufacturer": "NEO",
+            "model": "PIR Sensor",
+            "model_id": "1123",
+            "battery_type": "CR123A",
+            "battery_quantity": 2
         },
         {
             "manufacturer": "Neo",
@@ -9912,6 +9937,12 @@
         {
             "manufacturer": "SONOFF",
             "model": "Temperature and humidity sensor",
+            "model_id": "SNZB-02M",
+            "battery_type": "CR2477"
+        },
+        {
+            "manufacturer": "SONOFF",
+            "model": "Temperature and humidity sensor",
             "model_id": "SNZB-02P",
             "battery_type": "CR2477"
         },
@@ -12378,6 +12409,18 @@
         },
         {
             "manufacturer": "Ubiquiti",
+            "model": "USL Entry",
+            "model_id": "USL-Entry-EU",
+            "battery_type": "CR123A"
+        },
+        {
+            "manufacturer": "Ubiquiti",
+            "model": "USL Environmental",
+            "model_id": "USL-Environmental-EU",
+            "battery_type": "CR123A"
+        },
+        {
+            "manufacturer": "Ubiquiti",
             "model": "USL Environmental",
             "model_id": "USL-Environmental-US",
             "battery_type": "CR123A"
@@ -12712,6 +12755,13 @@
         {
             "manufacturer": "Withings",
             "model": "Thermo",
+            "battery_type": "AAA",
+            "battery_quantity": 2
+        },
+        {
+            "manufacturer": "WMUN",
+            "model": "Universal smart IR remote control on batteries",
+            "model_id": "ZS05",
             "battery_type": "AAA",
             "battery_quantity": 2
         },
