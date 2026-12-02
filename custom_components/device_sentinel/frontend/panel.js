@@ -2,7 +2,7 @@
 // Licensed under GPL-3.0-or-later. See the LICENSE file in this repository.
 // Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 //   Repository: https://github.com/TheThinkingHome/device_sentinel
-// File: panel.js, Version: 0.30.17 (2026-12-02)
+// File: panel.js, Version: 0.30.18 (2026-12-02)
 //
 // The Device Sentinel dashboard. One plain custom element: no framework,
 // no build step. Data comes from the integration's WebSocket commands
@@ -3670,7 +3670,8 @@ class DeviceSentinelPanel extends HTMLElement {
         el("span", { class: "k" }, "Short drop-outs"),
         el("span", {}, sig.drops ? `${sig.drops}, on ${sig.drop_devices} ${sig.drop_devices === 1 ? "device" : "devices"}` : "0"),
         el("span", { class: "k" }, "Signal railed"), el("span", {}, String(sig.railed || 0)));
-      sections.push(el("h3", { class: "section" }, "Signal Health This Week"), sigKv);
+      // Left off a network where no device reports a signal (rule DASH-17).
+      if (sig.shown !== false) sections.push(el("h3", { class: "section" }, "Signal Health This Week"), sigKv);
       if (page.pairing) {
         const p = page.pairing;
         const last = p.last
@@ -4492,8 +4493,8 @@ class DeviceSentinelPanel extends HTMLElement {
     // The SCALE column belongs to the house, not to the chip: a filter to
     // one scale keeps it, so the columns stay where the All view put them
     // (rule SIG-12).
-    // Times its usual swing, the number of its usual day-to-day swings
-    // this week sits from its normal (rule SIG-12): "−11.5×".
+    // Its variance: the number of its usual day-to-day swings this
+    // week sits from its normal (rule SIG-12): "−11.5×".
     const swings = (v) => {
       if (v === null || v === undefined) return "";
       const shown = Number(v.toFixed(1)) || 0;
@@ -4502,7 +4503,7 @@ class DeviceSentinelPanel extends HTMLElement {
     const mixed = scales.length > 1;
     const cap = 6;
     const chart = svg("svg", { viewBox: "0 0 1100 170", role: "img",
-      "aria-label": "Each device's signal this week against its normal, in times its usual swing" });
+      "aria-label": "Each device's signal this week against its normal, as its variance" });
     chart.append(svg("line", { x1: 20, y1: 85, x2: 1080, y2: 85, stroke: "var(--divider-color)" }));
     const width = 1060 / Math.max(1, showing.length);
     showing.forEach((row, index) => {
@@ -4510,7 +4511,7 @@ class DeviceSentinelPanel extends HTMLElement {
       const height = Math.abs(z) / cap * 70;
       // In the columns' own words, so the bar and its row agree (rule SIG-12).
       const words = `${row.name}: ${Math.round(weekOf(row))} this week against ${Math.round(usualOf(row))} before this week, `
-        + `${swings(row.spreads || 0)} its usual swing`;
+        + `variance ${swings(row.spreads || 0)}`;
       const open = () => this._navigate(this._devicePath(row.device_id));
       // A thin bar is a small target, so the whole column is clickable
       // and the drawn bar sits on top of it.
@@ -4583,13 +4584,13 @@ class DeviceSentinelPanel extends HTMLElement {
         // column head on the dashboard is.
         // One normal (rule SIG-12): NORMAL is the typical reading of
         // the weeks before this one, the figure the change is taken
-        // from; NORMAL LOW is the low end the bad-day line is drawn from.
+        // from; NORMAL LOW is the low end the bad-day threshold is drawn from.
         this._sortHead(this._signalSort, "THIS WEEK", "now", again, "num"),
         el("th", { class: "num" }, "NORMAL"),
         this._sortHead(this._signalSort, "CHANGE", "change", again, "num"),
-        el("th", { class: "num" }, "TIMES ITS USUAL SWING"),
+        el("th", { class: "num" }, "VARIANCE"),
         el("th", { class: "num" }, "NORMAL LOW"),
-        el("th", { class: "num" }, "BAD-DAY LINE"),
+        el("th", { class: "num" }, "BAD-DAY THRESHOLD"),
         this._sortHead(this._signalSort, "BAD DAYS", "bad", again, "num"),
         el("th", { class: "num" }, "READINGS A DAY"));
       const body = rows.map((row) => el("tr", {},
@@ -4708,7 +4709,7 @@ class DeviceSentinelPanel extends HTMLElement {
       chips, chart, chartNote,
       el("p", { class: "muted small", style: "margin:4px 0 0;line-height:1.5" },
         "Each device is compared with itself. Its usual swing is how far its signal normally moves from one day to the next. "
-        + "The number says how many of its usual swings this week's signal sits from its normal. Red is 2 or more below, green 2 or more above."),
+        + "VARIANCE is how many of those swings this week's signal sits from its normal. Red is 2 or more below, green 2 or more above."),
       el("h3", { class: "section" }, "Devices With Unsteady Signals ", el("span", { class: "small" }, `${unsteady.length} shown`)),
       table(unsteady),
       el("h3", { class: "section" }, "Devices With Steady Signals ", el("span", { class: "small" }, `${steady.length} shown`)),
@@ -6367,8 +6368,11 @@ class DeviceSentinelPanel extends HTMLElement {
             ? el("span", {}, mkHubLink(), ` is up, connected since ${clock(hub.since)}. Lutron reports this ${hub.kind} only when someone uses it, so its silence cannot be judged.`)
             : el("span", {}, mkHubLink(), ` went down at ${clock(hub.since)}. Until it is back, this ${hub.kind} is listed on the hub's page, not on the Problem List.`))
           : (hubSelf.up
-            ? `Connected since ${clock(hubSelf.since)}. Home Assistant's Lutron integration checks the hub once a minute.`
-            : `Down since ${clock(hubSelf.since)}. ${hubSelf.behind.length === 1 ? "The device it controls is" : `The ${hubSelf.behind.length} devices it controls are`} listed on this page, not on the Problem List, until it is back.`)))) : null;
+            ? `Connected since ${clock(hubSelf.since)}.${hubSelf.note ? "" : ` Home Assistant's ${hubSelf.integration || "Lutron"} integration checks the hub once a minute.`}`
+            : `Down since ${clock(hubSelf.since)}. ${hubSelf.behind.length === 1 ? "The device it controls is" : `The ${hubSelf.behind.length} devices it controls are`} listed on this page, not on the Problem List, until it is back.`)),
+        // Why a device's alert waits behind a hub whose integration can
+        // mark it down first (rule STACK-22).
+        hubSelf && hubSelf.note ? el("p", { class: "muted", style: "margin:8px 0 0;line-height:1.5" }, hubSelf.note) : null)) : null;
     const judgedBlock = hub ? el("div", {}, el("h3", { class: "section" }, "How It Is Judged"),
       el("p", { style: "margin:0 0 10px;line-height:1.6" }, "By its hub. Lutron tells Home Assistant whether ", mkHubLink(),
         " is connected, and nothing about a single " + hub.kind + (hub.battery ? ": not when it last spoke, not when it loses power. " : ": not when it last spoke, not its battery, not when it loses power. ")
@@ -6377,6 +6381,11 @@ class DeviceSentinelPanel extends HTMLElement {
         "Each press of one of its buttons counts as the remote reporting, and shows as Last seen.")] : []),
       el("p", { class: "small", style: "margin:0;line-height:1.6" },
         "A " + hub.kind + " that loses power on its own while its hub stays up cannot be seen. Lutron does not report it."))
+      // A hub with its own connection sensor, as Tado's and Lightwave's,
+      // is judged by that sensor, never by Lutron's check (rule STACK-22).
+      : hubSelf && hubSelf.note ? el("div", {}, el("h3", { class: "section" }, "How It Is Judged"),
+        el("p", { style: "margin:0;line-height:1.6" }, `By its connection sensor. When ${hubSelf.integration || "its integration"} says it is disconnected, `
+          + "Device Sentinel reports it down and lists the devices it controls on this page."))
       : hubSelf ? el("div", {}, el("h3", { class: "section" }, "How It Is Judged"),
         el("p", { style: "margin:0 0 10px;line-height:1.6" }, "By its connection. Home Assistant's Lutron integration checks the hub once a minute. "
           + "When a check fails, Device Sentinel reports the hub down within about two minutes and lists the devices it controls on this page."),
@@ -7018,7 +7027,7 @@ class DeviceSentinelPanel extends HTMLElement {
       highS = Math.ceil(highS + pad);
       const midS = Math.round((lowS + highS) / 2);
       const sig = frame(lowS, highS, [[highS, String(highS)], [midS, String(midS)], [lowS, String(lowS)]],
-        `Daily ${page.signal.scale || "signal"} for ${days} days: median, low end, normal low and bad-day line`);
+        `Daily ${page.signal.scale || "signal"} for ${days} days: median, low end, normal low and bad-day threshold`);
       // The band between median and low end, one shape per run of
       // measured days (rule STOR-16).
       const medRuns = runsOf(p50, sig.y);
@@ -7034,7 +7043,7 @@ class DeviceSentinelPanel extends HTMLElement {
         svg("path", { d: pathOf(p5, sig.y), fill: "none", stroke: "var(--primary-color)", "stroke-width": 1.2, "stroke-dasharray": "3 3" }));
       const normal = judged.map((j) => (j ? j.normal : null));
       sig.g.append(svg("path", { d: pathOf(normal, sig.y), fill: "none", stroke: "var(--secondary-text-color)", "stroke-width": 1.4 }));
-      // The bad-day line only where it falls inside the chart.
+      // The bad-day threshold only where it falls inside the chart.
       let run = [];
       const flush = () => {
         if (run.length > 1) sig.g.append(svg("polyline", { points: run.join(" "), fill: "none", stroke: "var(--error-color, #db4437)", "stroke-width": 1.4, "stroke-dasharray": "5 4" }));
@@ -7092,7 +7101,7 @@ class DeviceSentinelPanel extends HTMLElement {
       const inRange = p5.map((v, i) => ({ v, back: p5.length - 1 - i })).filter((o) => o.back < days && o.v != null);
       const lowest = inRange.reduce((a, o) => (a === null || o.v < a.v ? o : a), null);
       const figures = el("div", { class: "scroll" }, el("table", { class: "figures" },
-        el("thead", {}, el("tr", {}, ...["NOW", "NORMAL LOW", "BAD-DAY LINE", "BAD DAYS", "LOWEST DAY", "READINGS A DAY"].map((h) => el("th", {}, h)))),
+        el("thead", {}, el("tr", {}, ...["NOW", "NORMAL LOW", "BAD-DAY THRESHOLD", "BAD DAYS", "LOWEST DAY", "READINGS A DAY"].map((h) => el("th", {}, h)))),
         el("tbody", {}, el("tr", {},
           el("td", {}, page.signal.now != null ? String(Math.round(page.signal.now)) : "\u2013"),
           el("td", {}, lastJudged ? String(Math.round(lastJudged.normal)) : "\u2013"),
@@ -7102,13 +7111,13 @@ class DeviceSentinelPanel extends HTMLElement {
           el("td", {}, page.signal.readings_a_day != null ? `about ${page.signal.readings_a_day}` : "\u2013")))));
       const words = badDays.length
         ? `Bad days in this range: ${badDays.slice().reverse().map((d) => `${fmt(dayOf(d.back))}, when its low end fell to ${Math.round(d.low)}, below that day's line of ${Math.round(d.line)}`).join("; ")}.`
-        : "No bad day in this range: its low end stayed above its bad-day line.";
+        : "No bad day in this range: its low end stayed above its bad-day threshold.";
       const scaleWords = { lqi: "link quality", rssi: "RSSI" };
       signalCard = card("Signal", scaleWords[page.signal.scale] || "signal", figures,
         el("p", { class: "small", style: "margin:0;line-height:1.5" }, words + restartWords), sig.g,
         el("div", { class: "legend" },
           key("var(--primary-color)", "Daily median"), key("var(--primary-color)", "low end of each day", true),
-          key("var(--secondary-text-color)", "normal low"), key("var(--error-color, #db4437)", "bad-day line", true),
+          key("var(--secondary-text-color)", "normal low"), key("var(--error-color, #db4437)", "bad-day threshold", true),
           key("var(--error-color, #db4437)", "a bad day", false, true),
           // The rings along the top (rule SIG-07): a day with readings stuck
           // at the end of the scale.
