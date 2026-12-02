@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: study_stacks.py, Version: 0.30.7 (2026-11-26)
+# File: study_stacks.py, Version: 0.30.17 (2026-12-01)
 
 """What six stacks say about their devices, gathered so their support
 can be built: Z-Wave and Matter in depth, and Hue, SmartThings, Tuya
@@ -69,7 +69,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 
 from .const import DATA_DEVICES, DEV_LAST_ACTIVITY, LOGGER
-from .study_matter import check_in, power_source
+from .study_matter import power_source
 
 ZWAVE_DOMAIN = "zwave_js"
 MATTER_DOMAIN = "matter"
@@ -295,7 +295,7 @@ async def matter_study(hass: HomeAssistant, coordinator: Any = None) -> dict[str
         contact = _contact_view(coordinator)
         # Read once per download: each node's device, and whether the
         # server has once been too slow to answer a check-in.
-        more_once: dict[str, Any] = {"budget": {}, "devices": _mesh_devices(coordinator)}
+        more_once: dict[str, Any] = {"devices": _mesh_devices(coordinator)}
         for node in listed:
             if _read(node, "available"):
                 available += 1
@@ -354,18 +354,21 @@ def _mesh_devices(coordinator: Any) -> dict[int, str]:
 async def _matter_more(
     coordinator: Any, client: Any, node: Any, contact: dict[int, dict[str, Any]], once: dict[str, Any]
 ) -> dict[str, Any]:
-    """Check-in, Power Source, contact clock and the device's own last report."""
+    """Power Source, contact clock and the device's own last report.
+
+    Check-ins are not gathered: Home Assistant
+    never registers a device for them."""
     number = _read(node, "node_id")
     more: dict[str, Any] = {"power_source": power_source(node)}
     if not isinstance(number, int):
         return more
-    more["check_in"] = await check_in(client, number, once["budget"])
     more["contact"] = contact.get(number)
     try:
         device_id = once["devices"].get(number)
         record = coordinator.data.get(DATA_DEVICES, {}).get(device_id) if device_id else None
         last = record.get(DEV_LAST_ACTIVITY) if isinstance(record, dict) else None
-        more["entities_last_seconds_ago"] = (
+        # The device's last report, its Matter messages counted.
+        more["last_report_seconds_ago"] = (
             round(dt_util.utcnow().timestamp() - last) if isinstance(last, (int, float)) and not isinstance(last, bool) else None
         )
         more["thread"] = coordinator.device_thread(device_id) if device_id else None

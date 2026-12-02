@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: custom_components/device_sentinel/power_source.py, Version: 0.30.16 (2026-12-01)
+# File: custom_components/device_sentinel/power_source.py, Version: 0.30.17 (2026-12-01)
 
 """What powers each device (rule DEV-06).
 
@@ -50,10 +50,13 @@ from .const import (
     DATA_DEVICES,
     DEV_BATTERY_VALUE,
     LOGGER,
+    STACK_MATTER,
     STACK_Z2M,
     STACK_ZHA,
 )
 from .device_fields import device_field
+from .matter_mesh import matter_client, node_of
+from .matter_power import reported_battery
 from .stack_zha import mains_by_ieee
 
 LIBRARY_PATH = Path(__file__).parent / "data" / "battery_library.json"
@@ -82,6 +85,8 @@ SOURCE_OWNER = "owner"
 SOURCE_LIBRARY = "library"
 # Mains, as the device's own Zigbee coordinator reports it (rule DEV-06).
 SOURCE_STACK = "stack"
+# The battery a Matter device reports in its Power Source (rule DEV-06).
+SOURCE_REPORTED = "reported"
 # How long the coordinators' word on mains is kept before it is read
 # again: every list asks for every device's power.
 STACK_POWER_SECONDS = 60.0
@@ -716,6 +721,18 @@ class PowerMixin:
                 "type": answer.battery_type,
                 "quantity": answer.quantity,
             }
+        # Then the battery a Matter device names for itself, where neither
+        # the owner nor the library does (rule DEV-06).
+        said = self.matter_battery(device_id)
+        if said is not None:
+            return {
+                "words": power_words(said[0], said[1]),
+                "source": SOURCE_REPORTED,
+                "kind": KIND_BATTERY,
+                "type": said[0],
+                "quantity": said[1],
+                "reported_by": "Matter",
+            }
         # Last, the device's own Zigbee coordinator, which knows a mains
         # device from a battery one. Only mains is taken: a battery
         # device still needs its battery named (rule DEV-06).
@@ -764,6 +781,40 @@ class PowerMixin:
             cache = (now, self._read_stack_mains())
             self._stack_mains_cache = cache
         return cache[1].get(device_id)
+
+    def matter_battery(self, device_id: str) -> tuple[str, int] | None:
+        """The battery type and count a Matter device paired straight to
+        Home Assistant reports, or None (rule DEV-06). Read again at most
+        once a minute, since every list asks for every device."""
+        now = time.monotonic()
+        cache = getattr(self, "_matter_power_cache", None)
+        if cache is None or now - cache[0] > STACK_POWER_SECONDS:
+            cache = (now, self._read_matter_batteries())
+            self._matter_power_cache = cache
+        return cache[1].get(device_id)
+
+    def _read_matter_batteries(self) -> dict[str, tuple[str, int]]:
+        found: dict[str, tuple[str, int]] = {}
+        client = matter_client(self.hass)  # type: ignore[attr-defined]
+        getter = getattr(client, "get_node", None)
+        if not callable(getter):
+            return found
+        registry = dr.async_get(self.hass)  # type: ignore[attr-defined]
+        for entry in self.hass.config_entries.async_entries(STACK_MATTER):  # type: ignore[attr-defined]
+            for device in dr.async_entries_for_config_entry(registry, entry.entry_id):
+                number = node_of(device.identifiers)
+                if number is None:
+                    continue
+                try:
+                    said = reported_battery(getter(number))
+                except Exception:  # noqa: BLE001 - another integration's client never raises up
+                    said = None
+                # Only a battery Device Sentinel knows by name, so the
+                # low line and the voltage rules read it as they would
+                # the library's (rule BAT-03).
+                if said is not None and known_battery_type(said[0]):
+                    found[device.id] = said
+        return found
 
     def _read_stack_mains(self) -> dict[str, str]:
         found: dict[str, str] = {}

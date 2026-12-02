@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: study.py, Version: 0.30.7 (2026-11-26)
+# File: study.py, Version: 0.30.17 (2026-12-01)
 
 """Gather what building support for somebody's hardware requires.
 
@@ -566,22 +566,17 @@ class StudyMixin:
             self._probe_changes.clear()
             self._zwave_unlisten()
             self._thread_stop()
-            self._matter_contact_clear()  # type: ignore[attr-defined]
             return
         if ZWAVE_DOMAIN in studied:
             self._zwave_listen()
         else:
             self._zwave_unlisten()
+        # Matter's contact clock runs whether or not Matter is studied,
+        # from the coordinator's minute (rule STACK-06).
         if MATTER_DOMAIN in studied:
             self._thread_start()
-            # Its own contact clock per Matter device (rule STACK-19).
-            try:
-                self._matter_contact_tick(now)  # type: ignore[attr-defined]
-            except Exception as err:  # noqa: BLE001 - the clock never costs the stacks their lines
-                self._probe_failure(MATTER_DOMAIN, err)
         else:
             self._thread_stop()
-            self._matter_contact_clear()  # type: ignore[attr-defined]
         wifi_nodes: dict[str, bool] = {}
         since: dict[tuple[str, ...], tuple[str, float]] = {}
         lights: dict[tuple[str, ...], bool] = {}

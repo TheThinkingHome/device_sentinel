@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: coordinator.py, Version: 0.30.16 (2026-12-01)
+# File: coordinator.py, Version: 0.30.17 (2026-12-01)
 
 """Coordinator for the Device Sentinel integration.
 
@@ -6481,6 +6481,12 @@ class DeviceSentinelCoordinator(
             self.mesh_tick(dt_util.utcnow().timestamp())
         except Exception as err:  # noqa: BLE001 - a map never stops the minute
             LOGGER.debug("device_sentinel: the Matter map was not asked for: %s", err)
+        # Matter's own clock: each message a device sends is it heard
+        # (rule STACK-06). Listens to any device not yet listened to.
+        try:
+            self._matter_contact_tick(dt_util.utcnow().timestamp())
+        except Exception as err:  # noqa: BLE001 - the clock never stops the minute
+            LOGGER.debug("device_sentinel: Matter devices not listened to: %s", err)
         # Firmware that has held ten minutes, once the restart's stale
         # registry values have settled (rule DEV-15).
         if not self._in_startup_grace():

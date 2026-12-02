@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: dashboard_api.py, Version: 0.30.13 (2026-11-28)
+# File: dashboard_api.py, Version: 0.30.17 (2026-12-01)
 
 """The WebSocket commands behind the dashboard, admins only.
 
@@ -43,6 +43,7 @@ from .const import (
     DATA_PANEL_FILE,
     DOMAIN,
     LOGGER,
+    STACK_MATTER,
     STACK_ZWAVE,
     TODO_DEVICE_ID,
     TODO_KINDS,
@@ -484,8 +485,8 @@ def ws_networks(
         _not_loaded(connection, msg["id"])
         return
     # The radio chart at the top of the tab, Advanced only (rule DASH-19).
-    # The Thread network from the Matter server's map, with a link to Home
-    # Assistant's own (rule STACK-18).
+    # The Thread network's counts for the Matter row's Thread line; the
+    # network itself is on Matter's page (rule STACK-18).
     connection.send_result(msg["id"], {
         "rows": coordinator.dashboard_networks(), "air": coordinator.air_view_safe(),
         "thread": coordinator.thread_view(),
@@ -513,6 +514,13 @@ async def ws_network(
     if page is None:
         connection.send_error(msg["id"], "not_found", "This house has no such network")
         return
+    if msg["key"] == STACK_MATTER:
+        # The Thread network from the Matter server's map, on Matter's
+        # own page (rule STACK-18).
+        try:
+            page["thread"] = coordinator.thread_view()
+        except Exception as err:  # noqa: BLE001 - the page still shows without it
+            LOGGER.debug("The Thread network was not read: %s", err)
     if msg["key"] == STACK_ZWAVE:
         # The controller's radio noise, read from Home Assistant's
         # statistics away from the event loop (rule DASH-18).

@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: custom_components/device_sentinel/matter_mesh.py, Version: 0.30.7 (2026-11-26)
+# File: custom_components/device_sentinel/matter_mesh.py, Version: 0.30.17 (2026-12-01)
 
 """The Thread mesh as the Matter server's own map shows it (rule STACK-18).
 
@@ -12,7 +12,12 @@ The Matter server keeps a map of the Thread mesh: each device's role
 strength of each link. Home Assistant draws it on its Matter panel
 (since 2026.9), so Device Sentinel draws no second map. It shows each
 Matter device's role and link on its page, and the Thread network on the
-Networks tab, with a link to Home Assistant's map.
+Matter network page, with a link to Home Assistant's map.
+
+A border router is named as Home Assistant names it: the title of its
+Open Thread Border Router entry, matched by the router's extended
+address, which that entry reads from the router itself. Without one,
+its maker and model; never its Thread host name.
 
 Read through the Matter client Home Assistant already holds, as the
 Extended Diagnostics study reads it, never by importing Matter
@@ -39,8 +44,12 @@ MESH_SECONDS = 600.0
 MESH_WAIT_SECONDS = 30.0
 # The server's map needs its schema 13 or later.
 MESH_SCHEMA = 13
+# How long one border router may take to give its extended address.
+OTBR_WAIT_SECONDS = 5.0
+OTBR_DOMAIN = "otbr"
 # Home Assistant's own map counts these roles as routers.
 ROUTER_ROLES = frozenset({"leader", "router", "reed"})
+REED_ROLE = "reed"
 SLEEPY_ROLE = "sleepy_end_device"
 END_ROLE = "end_device"
 # How Home Assistant's Matter panel opens its map.
@@ -95,7 +104,7 @@ class MatterMeshMixin:
 
     def _mesh_state(self) -> dict[str, Any]:
         if "_mesh" not in self.__dict__:
-            self._mesh = {"graph": None, "at": None, "busy": False}
+            self._mesh = {"graph": None, "at": None, "busy": False, "named": {}}
         return self._mesh
 
     @callback
@@ -124,11 +133,33 @@ class MatterMeshMixin:
         try:
             # Never refreshed: a refresh reads every device over the radio.
             mesh["graph"] = plain(await asyncio.wait_for(client.get_network_topology(refresh=False), MESH_WAIT_SECONDS))
+            mesh["named"] = await self._border_router_names()
         except Exception as err:  # noqa: BLE001 - another integration's client
             LOGGER.debug("device_sentinel: the Matter map could not be read: %s", err)
         finally:
             mesh["at"] = now
             mesh["busy"] = False
+
+    async def _border_router_names(self) -> dict[str, str]:
+        """Each Open Thread Border Router's name in Home Assistant, by its
+        extended address in upper-case hex, as the map gives it."""
+        named: dict[str, str] = {}
+        entries = self.hass.config_entries.async_entries(  # type: ignore[attr-defined]
+            OTBR_DOMAIN, include_ignore=False, include_disabled=False
+        )
+        for entry in entries:
+            reader = getattr(getattr(entry, "runtime_data", None), "get_extended_address", None)
+            title = str(getattr(entry, "title", "") or "").strip()
+            if not callable(reader) or not title:
+                continue
+            try:
+                address = await asyncio.wait_for(reader(), OTBR_WAIT_SECONDS)
+            except Exception as err:  # noqa: BLE001 - another integration's router
+                LOGGER.debug("device_sentinel: a border router's address was not read: %s", err)
+                continue
+            if isinstance(address, (bytes, bytearray)) and address:
+                named[bytes(address).hex().upper()] = title
+        return named
 
     def _mesh_parts(self) -> tuple[dict[str, dict[str, Any]], list[dict[str, Any]]] | None:
         graph = self._mesh_state()["graph"]
@@ -157,10 +188,23 @@ class MatterMeshMixin:
         return found
 
     def _mesh_name(self, node: dict[str, Any], devices: dict[int, str]) -> str:
+        """The name a person knows: the device's or the border router's
+        name in Home Assistant, else its maker and model, never a Thread
+        host name or address (rule STACK-18)."""
         number = node.get("node_id")
         if isinstance(number, int) and number in devices:
             return str(self._device_name(devices[number]))  # type: ignore[attr-defined]
-        return str(node.get("host_name") or node.get("model_name") or node.get("ext_address") or "Unknown device")
+        address = str(node.get("ext_address") or "").upper()
+        named = self._mesh_state().get("named") or {}
+        if address and address in named:
+            return str(named[address])
+        maker = " ".join(
+            str(part).strip() for part in (node.get("vendor_name"), node.get("model_name"))
+            if isinstance(part, str) and part.strip()
+        )
+        if maker:
+            return maker
+        return "Border router" if node.get("kind") == "border_router" else "Unknown device"
 
     @staticmethod
     def _is_router(node: dict[str, Any]) -> bool:
@@ -224,16 +268,22 @@ class MatterMeshMixin:
         if not thread:
             return None
         names = sorted({str(n.get("network_name")) for n in thread if n.get("network_name")})
+        # One row for each border router and each device in a router's
+        # role, linked or not, so the counts above the table agree with
+        # its rows (rule STACK-18).
         listed = sorted(
-            routers.values(),
+            (routers.get(str(n["id"])) or {"node": n, "carries": 0} for n in thread if self._is_router(n)),
             key=lambda row: (row["node"].get("kind") != "border_router", -row["carries"], self._mesh_name(row["node"], devices).casefold()),
         )
+        border = [n for n in thread if n.get("kind") == "border_router"]
+        rest = [n for n in thread if n.get("kind") != "border_router"]
         return {
             "networks": names,
-            "border_routers": sum(1 for n in thread if n.get("kind") == "border_router"),
-            "routers": sum(1 for n in thread if n.get("kind") != "border_router" and n.get("role") in ROUTER_ROLES),
-            "end_devices": sum(1 for n in thread if n.get("role") == END_ROLE),
-            "sleepy": sum(1 for n in thread if n.get("role") == SLEEPY_ROLE),
+            "border_routers": len(border),
+            "routers": sum(1 for n in rest if n.get("role") in ROUTER_ROLES - {REED_ROLE}),
+            "router_eligible": sum(1 for n in rest if n.get("role") == REED_ROLE),
+            "end_devices": sum(1 for n in rest if n.get("role") == END_ROLE),
+            "sleepy": sum(1 for n in rest if n.get("role") == SLEEPY_ROLE),
             "rows": [
                 {
                     "name": self._mesh_name(row["node"], devices),
