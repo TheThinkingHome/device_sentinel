@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: detect_freeze.py, Version: 0.30.15 (2026-11-30)
+# File: detect_freeze.py, Version: 0.30.18 (2026-12-02)
 
 """Freeze: the learned rhythm, the window, and the verdict.
 
@@ -1871,6 +1871,13 @@ class FreezeMixin:
             # one freeze window, since the drop may still prove short
             # (rule SIG-17).
             if row.get("category") == TODO_KIND_UNAVAILABLE and self.short_drop_waiting(  # type: ignore[attr-defined]
+                row["device_id"], row.get("since"), now
+            ):
+                continue
+            # A device behind a hub that went down with it, or that its
+            # integration marked down late, is the hub's row, not its own
+            # (rule STACK-22).
+            if row.get("category") == TODO_KIND_UNAVAILABLE and self.hub_claims(  # type: ignore[attr-defined]
                 row["device_id"], row.get("since"), now
             ):
                 continue

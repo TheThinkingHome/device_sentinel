@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: flapping.py, Version: 0.28.6 (2026-11-08)
+# File: flapping.py, Version: 0.30.18 (2026-12-02)
 
 """A device with short drop-outs (rule SIG-17).
 
@@ -69,7 +69,10 @@ class FlapMixin:
         cap = self._short_drop_cap()  # type: ignore[attr-defined]
         # The Short Drop-Out Limit is part of the key, so a changed
         # setting is read at once (rule SIG-16).
-        key = (id(table), len(table), id(table[-1]) if table else None, cap)
+        # The hubs are part of the key too, since a device behind a hub
+        # has none counted (rule SIG-16) and the hubs change with the
+        # registry.
+        key = (id(table), len(table), id(table[-1]) if table else None, cap, id(getattr(self, "_hub_of", None)))
         cached = getattr(self, "_short_drops_cache", None)
         if cached is not None and cached[0] == key:
             return cached[1]
@@ -81,6 +84,8 @@ class FlapMixin:
             went = _number(row.get(DROP_WENT))
             length = _number(row.get(DROP_LENGTH))
             if not isinstance(device_id, str) or went is None or length is None:
+                continue
+            if not self.drops_counted(device_id):  # type: ignore[attr-defined]
                 continue
             found.setdefault(device_id, []).append((went, went + length))
         for drops in found.values():

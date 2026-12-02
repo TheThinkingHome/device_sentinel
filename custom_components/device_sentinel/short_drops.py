@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: short_drops.py, Version: 0.28.6 (2026-11-08)
+# File: short_drops.py, Version: 0.30.18 (2026-12-02)
 
 """Each drop a device makes, recorded (rule SIG-16).
 
@@ -212,6 +212,16 @@ class ShortDropMixin:
             margin = self._freeze_grace(rhythm)  # type: ignore[attr-defined]
         return min(max(float(margin), 0.0), self._short_drop_cap())
 
+    def drops_counted(self, device_id: str) -> bool:
+        """Whether a device's drop-outs are counted (rule SIG-16).
+
+        Never for a device behind a hub, such as a Tado valve behind its
+        Internet Bridge, a Lightwave socket or a Lutron light: it reports
+        no signal, and its drop-outs follow its hub and the hub's cloud,
+        not a radio link. Its outages are told as unavailable instead.
+        """
+        return self.hub_of(device_id) is None  # type: ignore[attr-defined]
+
     def _note_drop(
         self, device_id: str, record: dict[str, Any], went: float, back: float
     ) -> None:
@@ -226,6 +236,8 @@ class ShortDropMixin:
         if not (isinstance(went, (int, float)) and isinstance(back, (int, float))):
             return
         if back <= went:
+            return
+        if not self.drops_counted(device_id):
             return
         # A device back inside the three-minute debounce never turned
         # unavailable, so it made no drop (rules UNAV-03, SIG-16).
@@ -316,6 +328,7 @@ class ShortDropMixin:
             for row in self.data.get(DATA_SHORT_DROPS) or []  # type: ignore[attr-defined]
             if isinstance(row, dict)
             and row.get(DROP_DEVICE_ID) == device_id
+            and self.drops_counted(device_id)
             and isinstance(row.get(DROP_WENT), (int, float))
             and isinstance(row.get(DROP_LENGTH), (int, float))
             # By when each came back, as the status line, the list and

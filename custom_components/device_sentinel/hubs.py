@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: hubs.py, Version: 0.30.2 (2026-11-22)
+# File: hubs.py, Version: 0.30.18 (2026-12-02)
 
 """Judged by its hub (rules STACK-09, STACK-10).
 
@@ -60,7 +60,10 @@ from .const import (
     FREEZE_CATEGORY_FROZEN,
     FREEZE_CATEGORY_UNAVAILABLE,
     FREEZE_CATEGORY_UNKNOWN,
+    HUB_AFTER_SECONDS,
+    HUB_ALERT_HOLD_SECONDS,
     HUB_DOWN_CONFIRM_SECONDS,
+    HUB_LEAD_SECONDS,
     INC_DEVICE_ID,
     INC_DURATION,
     INC_EVENT,
@@ -151,6 +154,10 @@ class HubMixin:
         # (rule STACK-09).
         self._hub_confirmed = set()
         self._hub_unreadable = set()
+        # Each hub's last outage that ended, as (went, back), so the
+        # devices its integration marks down late go under it (rule
+        # STACK-22).
+        self._hub_back: dict[str, tuple[float, float]] = {}
 
     def _rebuild_hubs(self, all_devices: Any) -> None:
         """Map each controlled device to its hub, from the registry walk.
@@ -266,6 +273,82 @@ class HubMixin:
             and hub in self._hub_link_entity
             and hub in self._hub_lost
             and self._hub_judged(hub)
+        )
+
+    def hub_claims(self, device_id: str, since: Any, now: float | None = None) -> str | None:
+        """The hub whose outage a device's own outage belongs to, or None.
+
+        Only a hub whose devices keep their own judgment while it is up,
+        as Tado's Internet Bridge and a Lightwave hub do: their
+        integration marks each device down on its own timer, up to
+        HUB_LEAD_SECONDS before the hub and up to HUB_AFTER_SECONDS after
+        it is back. A device down from that long before the hub went, to
+        that long after it came back, goes under the hub's row; one down
+        earlier was broken already and keeps its own, and one still down
+        once the window has passed becomes its own problem (rule
+        STACK-22).
+        """
+        hub = self._hub_of.get(device_id)
+        if hub is None or hub not in self._hub_link_entity or not self._hub_judged(hub):
+            return None
+        now = dt_util.utcnow().timestamp() if now is None else now
+        start = self.hub_down_since(hub, now)
+        if start is None:
+            back = self._hub_back.get(hub)
+            if back is None or now - back[1] >= HUB_AFTER_SECONDS:
+                return None
+            start = back[0]
+        if isinstance(since, (int, float)) and not isinstance(since, bool) and since < start - HUB_LEAD_SECONDS:
+            return None
+        return hub
+
+    def hub_alert_hold(self, device_id: str) -> float:
+        """How long a device's unavailable alert waits for its hub: a
+        device behind a hub whose integration can mark it down before the
+        hub waits HUB_ALERT_HOLD_SECONDS, so one hub outage is one alert
+        (rule STACK-22)."""
+        hub = self._hub_of.get(device_id)
+        if hub is None or hub not in self._hub_link_entity or not self._hub_judged(hub):
+            return 0.0
+        return HUB_ALERT_HOLD_SECONDS
+
+    def hub_integration_name(self, hub_id: str) -> str | None:
+        """The name of the integration a hub belongs to, as Home
+        Assistant shows it: "Tado", "Lightwave"."""
+        entry = self.hass.config_entries.async_get_entry(self._hub_entry.get(hub_id) or "")  # type: ignore[attr-defined]
+        if entry is None:
+            return None
+        name = self._integration_title(entry.domain)  # type: ignore[attr-defined]
+        # An integration whose name cannot be read is named by its domain,
+        # with a capital, as a sentence begins with it.
+        return f"{name[:1].upper()}{name[1:]}" if name == entry.domain else name
+
+    def hub_named(self, hub_id: str) -> str:
+        """A hub as an alert names it: "Tado's Internet Bridge", or the
+        hub's own name when it already carries its integration's
+        (rule STACK-22)."""
+        name = self._device_name(hub_id)  # type: ignore[attr-defined]
+        integration = self.hub_integration_name(hub_id)
+        if not integration or integration.lower() in name.lower():
+            return name
+        return f"{integration}'s {name}"
+
+    def hub_wait_words(self, device_id: str, since: Any, now: float) -> str | None:
+        """The Problem List's note on a device behind such a hub while its
+        alert waits: the item may still go under the hub (rule STACK-22)."""
+        if not self.hub_alert_hold(device_id):
+            return None
+        hub = self._hub_of[device_id]
+        if self.hub_down_since(hub, now) is not None:
+            return None
+        if not isinstance(since, (int, float)) or isinstance(since, bool) or now - since >= HUB_ALERT_HOLD_SECONDS:
+            return None
+        name = self._device_name(hub)  # type: ignore[attr-defined]
+        integration = self.hub_integration_name(hub) or "Its integration"
+        noun = "bridge" if "bridge" in name.lower() else "hub"
+        return (
+            f"{integration} can mark a device down before its {name}, so if the {noun} "
+            "goes down in the next few minutes, this item will be updated."
         )
 
     def hub_takes_over(self, device_id: str) -> bool:
@@ -418,7 +501,9 @@ class HubMixin:
                 if now - first >= HUB_DOWN_CONFIRM_SECONDS:
                     self._hub_confirmed.add(hub_id)
             elif connected is True:
-                self._hub_lost.pop(hub_id, None)
+                went = self._hub_lost.pop(hub_id, None)
+                if hub_id in self._hub_confirmed and went is not None:
+                    self._hub_back[hub_id] = (went, now)
                 self._hub_confirmed.discard(hub_id)
             # No opinion keeps what was known and confirms nothing: an
             # entry between retries, reloading, or a reading that failed
@@ -547,12 +632,32 @@ class HubMixin:
                 "last_seen": _iso(record.get(DEV_LAST_ACTIVITY)),
                 "problem": problem,
             })
+        integration = self.hub_integration_name(device_id)
         return {
             "up": not down,
             "since": self._hub_since_iso(device_id, now),
             "behind": behind,
             "outages": self.hub_outages(device_id),
+            # Whose hub it is, so its page names the right integration.
+            "integration": integration,
+            # A hub with its own link sensor, whose devices keep their own
+            # judgment: its page says why a device's alert waits
+            # (rule STACK-22).
+            "note": self._hub_wait_note(device_id, integration) if device_id in self._hub_link_entity else None,
         }
+
+    def _hub_wait_note(self, hub_id: str, integration: str | None) -> str:
+        """The hub page's words on why a device's alert waits (rule STACK-22)."""
+        name = self._device_name(hub_id)  # type: ignore[attr-defined]
+        noun = "bridge" if "bridge" in name.lower() else "hub"
+        maker = integration or "Its integration"
+        # What the integration does, about 10 minutes, not the window
+        # Device Sentinel allows it.
+        return (
+            f"When a {maker} {name} loses its connection to the internet, {maker} can report its devices "
+            f"down up to 10 minutes before the {noun}. So when a {maker} device is reported down, "
+            f"its phone alert waits while Device Sentinel makes sure the {noun} is not the cause."
+        )
 
     def hub_outages(self, hub_id: str, days: int = 14) -> list[dict[str, Any]]:
         """The hub's own outages in the last `days` days, newest first:

@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: narrative.py, Version: 0.30.16 (2026-12-01)
+# File: narrative.py, Version: 0.30.18 (2026-12-02)
 
 """How to say what happened: the composer.
 
@@ -43,6 +43,7 @@ from .const import (
     ACTION_DELETED,
     ACTION_READDED,
     ACTION_GAP_GREW,
+    ACTION_WITH_HUB,
     ACTION_MUTED,
     ACTION_REMOVED,
     ACTION_SET_ASIDE,
@@ -521,6 +522,10 @@ class NarrativeMixin:
         if cause == ACTION_MUTED:
             # A person's mute, not a recovery (rule LIST-09).
             return f"{name} was muted at {when}."
+        if cause == ACTION_WITH_HUB:
+            # Not a recovery: its outage went under its hub's (rule
+            # STACK-22).
+            return f"{name} went down with its hub at {when}."
         if cause == ACTION_REMOVED:
             # Removed from Home Assistant, its record held (rule WATCH-07).
             return f"{name} was removed from Home Assistant at {when}."

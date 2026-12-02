@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: network_extras.py, Version: 0.30.13 (2026-11-28)
+# File: network_extras.py, Version: 0.30.18 (2026-12-02)
 
 """More on each network's page (rules DASH-17, DASH-18).
 
@@ -660,8 +660,12 @@ class NetworkExtrasMixin:
 
     def short_drops_by_device(self, members: list[str], days: int = EXTRAS_WEEK_DAYS) -> dict[str, int]:
         """Each device's short drop-outs in the last `days` days, counted
-        as the page's Signal Health counts them."""
-        wanted = set(members)
+        as the page's Signal Health counts them. A device behind a hub
+        has none (rule SIG-16)."""
+        wanted = {
+            device_id for device_id in members
+            if self.drops_counted(device_id)  # type: ignore[attr-defined]
+        }
         now = dt_util.utcnow().timestamp()
         line = now - days * 86400.0
         first_day = (dt_util.now().date() - timedelta(days=days - 1)).isoformat()

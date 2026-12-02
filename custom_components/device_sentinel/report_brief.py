@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: report_brief.py, Version: 0.30.15 (2026-11-30)
+# File: report_brief.py, Version: 0.30.18 (2026-12-02)
 
 """The daily brief: the one report written for a person.
 
@@ -63,6 +63,7 @@ from .const import (
     ACTION_DELETED,
     ACTION_READDED,
     ACTION_GAP_GREW,
+    ACTION_WITH_HUB,
     ACTION_MUTED,
     ACTION_REMOVED,
     ACTION_SET_ASIDE,
@@ -367,6 +368,7 @@ class BriefMixin:
                 ACTION_SET_ASIDE: "set aside, no longer watched",
                 ACTION_REMOVED: "removed from Home Assistant",
                 ACTION_MUTED: "muted",
+                ACTION_WITH_HUB: "went down with its hub",
             }.get(row.get(INC_CAUSE) or "", "acknowledged")
         if kind == TODO_KIND_LOW_BATTERY:
             # Borrowed from the composer so the table and the prose

@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: problem_list.py, Version: 0.30.16 (2026-12-01)
+# File: problem_list.py, Version: 0.30.18 (2026-12-02)
 
 """The problem list: the single memory every channel renders.
 
@@ -55,6 +55,9 @@ from .const import (
     ACTION_DELETED,
     ACTION_READDED,
     ACTION_GAP_GREW,
+    ACTION_WITH_HUB,
+    DEV_FROZEN_SINCE,
+    FREEZE_CATEGORY_UNAVAILABLE,
     ACTION_MUTED,
     ACTION_REMOVED,
     ACTION_SET_ASIDE,
@@ -92,6 +95,7 @@ from .const import (
     WIFI_KEY,
     UPSTREAM_SETTLE_SECONDS,
     WITHDRAWN_REASON_GAP_GREW,
+    WITHDRAWN_REASON_HUB_DOWN,
     WITHDRAWN_REASON_MUTED,
     WITHDRAWN_REASON_REMOVED,
     WITHDRAWN_REASON_SET_ASIDE,
@@ -844,6 +848,12 @@ class ProblemListMixin:
                 lines.append(f"{word.capitalize()} since {when}.")
             else:
                 lines.append(f"{word.capitalize()}.")
+            if kind == TODO_KIND_UNAVAILABLE and device_id is not None:
+                # Its alert waits for its hub, and the item may still go
+                # under the hub's (rule STACK-22).
+                note = self.hub_wait_words(device_id, since, dt_util.utcnow().timestamp())  # type: ignore[attr-defined]
+                if note:
+                    lines.append(note)
         # What the stack says about the same device, where it can say
         # anything. It goes in the description rather than the
         # summary, because the summary is a list line read at a
@@ -960,6 +970,12 @@ class ProblemListMixin:
         record = self.data.get(DATA_DEVICES, {}).get(device_id) or {}
         category = record.get(DEV_FROZEN_CATEGORY)
         if category is None:
+            return False
+        # Gone under its hub's outage: its hub's row speaks for it, so its
+        # own item is not held (rule STACK-22).
+        if category == FREEZE_CATEGORY_UNAVAILABLE and self.hub_claims(  # type: ignore[attr-defined]
+            device_id, record.get(DEV_FROZEN_SINCE)
+        ):
             return False
         # Muted for the kind its verdict is: not held (rule MUTE-06).
         return self._muted_away(  # type: ignore[attr-defined]
@@ -1198,6 +1214,11 @@ class ProblemListMixin:
             # crossed the threshold on <date>. Its current level is
             # 12%" (rule NOTE-10).
             said = self._battery_phrase(device_id, False)  # type: ignore[attr-defined]
+        # A hub whose devices keep their own judgment is named with its
+        # integration, "Tado's Internet Bridge", so the phone says whose
+        # bridge went down (rule STACK-22).
+        if device_id is not None and device_id in getattr(self, "_hub_link_entity", {}) and self.is_hub(device_id):  # type: ignore[attr-defined]
+            name = self.hub_named(device_id)  # type: ignore[attr-defined]
         # The phone says where the device is, so two of one name in two
         # rooms read apart (rule NOTE-13).
         name = self._with_area(device_id, name)  # type: ignore[attr-defined]
@@ -1233,6 +1254,11 @@ class ProblemListMixin:
             self._pending_events.append((family, line, recovery))
             return
         delay = self._notification_delay(device_id)
+        if kind == TODO_KIND_UNAVAILABLE:
+            # A device behind a hub that can be marked down before its
+            # hub waits for it, so one hub outage is one alert (rule
+            # STACK-22).
+            delay = max(delay, self.hub_alert_hold(device_id))  # type: ignore[attr-defined]
         if delay <= 0:
             self._pending_events.append((family, line, recovery))
             return
@@ -1398,6 +1424,22 @@ class ProblemListMixin:
         for name, count, recovered in upstream or ():
             await self.async_push_upstream(name, count, recovered)
 
+    def _went_with_hub(self, device_id: str, name: str, opened: Any, now: float) -> bool:
+        """Close a device's unavailable kind as part of its hub's outage,
+        if the hub claims it: not a recovery, since the device has not
+        come back. Its held alert is dropped, the timeline says it went
+        with its hub, and the bus hears a withdrawal (rule STACK-22)."""
+        if not self.hub_claims(device_id, opened, now):  # type: ignore[attr-defined]
+            return False
+        cancel = self._held_events.pop((device_id, TODO_KIND_UNAVAILABLE), None)
+        if cancel is not None:
+            cancel()
+        self._record_incident(
+            device_id, name, TODO_KIND_UNAVAILABLE, INCIDENT_ACTION, cause=ACTION_WITH_HUB,
+        )
+        self.fire_withdrawn(device_id, name, [TODO_KIND_UNAVAILABLE], WITHDRAWN_REASON_HUB_DOWN)
+        return True
+
     def _retire_item(
         self,
         record: dict[str, Any],
@@ -1485,6 +1527,10 @@ class ProblemListMixin:
         silenced = sort_kinds(
             [k for k in kinds if k != UPSTREAM_KIND and k in (muted or ())]
         )
+        if TODO_KIND_UNAVAILABLE in kinds and TODO_KIND_UNAVAILABLE not in silenced and self._went_with_hub(
+            device_id, name, kinds.get(TODO_KIND_UNAVAILABLE), now
+        ):
+            kinds = {k: v for k, v in kinds.items() if k != TODO_KIND_UNAVAILABLE}
         for kind in silenced:
             cancel = self._held_events.pop((device_id, kind), None)
             if cancel is not None:
@@ -1667,6 +1713,10 @@ class ProblemListMixin:
                 self.fire_withdrawn(
                     device_id, problem["name"], [kind], WITHDRAWN_REASON_GAP_GREW
                 )
+                continue
+            if kind == TODO_KIND_UNAVAILABLE and self._went_with_hub(
+                device_id, problem["name"], opened, now
+            ):
                 continue
             if self._kind_muted(device_id, kind):
                 # A person muted it; nothing recovered (rule MUTE-07).

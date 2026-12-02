@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: networks.py, Version: 0.30.16 (2026-12-01)
+# File: networks.py, Version: 0.30.18 (2026-12-02)
 
 """The Networks tab and each network's page (rule DASH-17).
 
@@ -748,7 +748,10 @@ class NetworksMixin:
         dropping = set(counts)
         problems = self._problem_groups_by_device()
         railed = sum(1 for device_id in members if "signal" in (problems.get(device_id) or {}).get("groups", []))
-        return {"weak_week": weak, "drops": drops, "drop_devices": len(dropping), "railed": railed}
+        # A network none of whose devices reports a signal, as Tado's and
+        # Lightwave's, has nothing for this section to say (rule DASH-17).
+        shown = bool(set(members) & getattr(self, "_signal_devices", set()))
+        return {"weak_week": weak, "drops": drops, "drop_devices": len(dropping), "railed": railed, "shown": shown}
 
     # ----------------------------------------------------------- pairing
 

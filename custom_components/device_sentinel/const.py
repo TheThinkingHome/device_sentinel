@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: const.py, Version: 0.30.16 (2026-12-01)
+# File: const.py, Version: 0.30.18 (2026-12-02)
 
 """Constants for the Device Sentinel integration."""
 
@@ -249,6 +249,18 @@ SLOW_REPORTER_SECONDS = 36.0 * 3600.0
 # the minute check, because the library's own reconnect after a dropped
 # connection takes a few seconds and is not an outage (rule STACK-09).
 HUB_DOWN_CONFIRM_SECONDS = 55.0
+# Tado and Lightwave mark each device behind a hub down on its own timer,
+# not with the hub: on a tester's house a bridge pulled from its cable
+# took two valves down 10 minutes 23 seconds before Device Sentinel dated
+# the bridge down, four more 5 minutes before it, and five more the same
+# second it came back, each back 5 minutes and 1 second later. A device
+# behind such a hub that goes down from HUB_LEAD_SECONDS before the hub
+# to HUB_AFTER_SECONDS after it returns goes under the hub's outage. Its
+# alert waits HUB_ALERT_HOLD_SECONDS: the lead, and the two minute checks
+# a hub's loss takes to confirm (rule STACK-22).
+HUB_LEAD_SECONDS = 720.0
+HUB_AFTER_SECONDS = 420.0
+HUB_ALERT_HOLD_SECONDS = 840.0
 
 # A taint records why learning was suppressed, not merely that it was,
 # so a row can name the bridge that felled a device instead of always
@@ -2458,6 +2470,8 @@ WITHDRAWN_REASON_REPLACED = "replaced"
 WITHDRAWN_REASON_REMOVED = "removed"
 # A frozen device whose learned wait grew past its silence (rule FRZ-26).
 WITHDRAWN_REASON_GAP_GREW = "gap_grew"
+# A device behind a hub whose outage went under the hub's own (rule STACK-22).
+WITHDRAWN_REASON_HUB_DOWN = "hub_down"
 
 # The upstream pair. A stopped broker or bridge silences every device
 # behind it on purpose (rule UP-05), so without these the one failure
@@ -2815,6 +2829,10 @@ ACTION_MUTED = "muted"
 # recovery: it has not spoken, so nothing is pushed and the bus hears a
 # withdrawal (rule FRZ-26).
 ACTION_GAP_GREW = "gap_grew"
+# A device behind a hub whose outage went under the hub's own: not a
+# recovery, since it has not come back, so nothing is pushed and the bus
+# hears a withdrawal (rule STACK-22).
+ACTION_WITH_HUB = "with_hub"
 
 # How far before an incident opened an episode may have ended and still
 # be its explanation. A sampler notices an intervention up to one tick
