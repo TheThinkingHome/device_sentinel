@@ -1,6 +1,6 @@
 # Device Sentinel Rulebook: What Is Watched (WATCH)
 
-*Version: rulebook, 30 November 2026, on Device Sentinel 0.30.15. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
+*Version: rulebook, 1 December 2026, on Device Sentinel 0.30.16. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
 
 This section covers which devices Device Sentinel watches and what it reads them through. It also covers which devices it sets aside and why, what happens to a device that is removed or taken back, and the quiet first minutes after a start. Excluding and muting, the two choices a person makes, are under [MUTE](Rulebook__03_MUTE_Muting_and_Exclusion.md). What is judged once a device is watched is under [FRZ](Rulebook__05_FRZ_Freeze.md), UNAV, BAT and SIG. The stack readers are under [STACK](Rulebook__08_STACK_Stacks.md).
 
@@ -25,7 +25,7 @@ This section covers which devices Device Sentinel watches and what it reads them
 
 **A device that is set aside is never judged or reported. It keeps its record unless it was excluded.**
 - **The reason shown:** the Devices tab's Set aside chip and classification.md give one reason, the first that fits in this order: excluded (see [MUTE](Rulebook__03_MUTE_Muting_and_Exclusion.md)), service, disabled, a grouping of devices, duplicate coordinator, clone, router client, nothing switched on that can report, no entities.
-- **Service:** a device Home Assistant marks as one, such as an add-on. Since 0.30.2, a service that carries a hub's own link sensor, as a Lightwave hub carries its Cloud Link, is watched as a hub ([STACK-17](Rulebook__08_STACK_Stacks.md#stack-17-lightwave-hubs-and-their-cloud-link)).
+- **Service:** a device Home Assistant marks as one, such as an add-on or a Marketplace card ("HACS card" before 0.30.16, since Home Assistant 2026.11 calls it the Marketplace). Since 0.30.2, a service that carries a hub's own link sensor, as a Lightwave hub carries its Cloud Link, is watched as a hub ([STACK-17](Rulebook__08_STACK_Stacks.md#stack-17-lightwave-hubs-and-their-cloud-link)).
 - **In the download (since 0.30.2):** each device set aside, with its id, name, integration, model and reason, last in the file. Its name follows Share Names in Diagnostics, as every name does.
 - **Disabled:** a device disabled by a person, by its integration or with its config entry.
 - **A grouping of devices (since 0.30.15):** a Tado room, its hot water or the home, registered with the model Zone or Home. Each device in it is watched by its own Connection State sensor, and the grouping's own sensor reads off whenever any of them does ([STACK-20](Rulebook__08_STACK_Stacks.md#stack-20-tado-devices-their-bridge-and-their-rooms); James, 30 November 2026).

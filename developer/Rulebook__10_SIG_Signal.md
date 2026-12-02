@@ -1,6 +1,6 @@
 # Device Sentinel Rulebook: Signal (SIG)
 
-*Version: rulebook, 29 November 2026, on Device Sentinel 0.30.14. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
+*Version: rulebook, 1 December 2026, on Device Sentinel 0.30.16. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
 
 How Device Sentinel reads a device's radio signal, what it keeps each day, how it judges a bad signal day and a stuck reading, and what the Signal Trends tab shows. Signal muting is under [MUTE](Rulebook__03_MUTE_Muting_and_Exclusion.md). How a railed signal reads on the Problem List is in [LIST](Rulebook__11_LIST_Problem_List.md); how it reaches a phone is in [NOTE](Rulebook__12_NOTE_Notifications.md). A device that keeps dropping out is under [UNAV](Rulebook__06_UNAV_Unavailable.md).
 
@@ -97,8 +97,9 @@ How Device Sentinel reads a device's radio signal, what it keeps each day, how i
 ### SIG-12 Signal Trends
 
 **Signal Trends shows each watched, unmuted device with at least 21 days of signal.**
-- **For each device:** the middle of its last 7 days' P50 (THIS WEEK), the middle of the days before them (NORMAL), the CHANGE between the two numbers as shown, that change in its own spreads, its normal low and bad-day line from [SIG-08](#sig-08-the-bad-signal-day), its bad days over the last 14 days, and its readings a day, in that order.
+- **For each device:** the middle of its last 7 days' P50 (THIS WEEK), the middle of the days before them (NORMAL), the CHANGE between the two numbers as shown, that change in times its usual swing (TIMES ITS USUAL SWING), its normal low and bad-day line from [SIG-08](#sig-08-the-bad-signal-day), its bad days over the last 14 days, and its readings a day, in that order.
 - **One normal (since 0.30.13; James, 28 November 2026):** NORMAL is the typical reading of the weeks before this one, the figure the change is taken from; the bad-day baseline, the middle of each day's low end, is NORMAL LOW, here and on the device page (its chart's legend reads "normal low"). Before, the baseline was ITS NORMAL beside BEFORE THIS WEEK, so a link at 178 this week read against "its normal" of 96. The bad-day line is red only on a device with a bad day. The chart is titled "How Each Link Compares With Its Normal", and the summary ends "and 81 had none.".
+- **Times its usual swing (since 0.30.16; James, 1 December 2026):** a device's usual swing is how far its signal normally moves from one day to the next (the spread of its daily middles). The column says how many usual swings this week sits from its normal, "−11.5×", "+2.0×", or "0.0×" with no sign; red is 2 or more below, green 2 or more above. A help line under the chart says so, a bar's hover ends "… its usual swing", and the chart's note reads "This week 3 are much weaker than usual and 1 much stronger." Before, the column was SPREADS, a word readers took for a statistic they had to know.
 - **Above the table:** the text reads "Each device's typical signal this week, beside its history. A large drop means its radio link has weakened this week."
 - **The lists:** devices with a bad day are listed under Devices With Unsteady Signals, and the rest, each named, under Devices With Steady Signals. Days Several Devices Had a Bad Day lists each day on which more than one device had one, the last 30 days with older days behind "Show 7 older days" (since 0.30.13). Devices That Keep Dropping Out lists each device in a flap beside its signal.
 - **Both scales:** where a house has both scales, they are filtered apart.

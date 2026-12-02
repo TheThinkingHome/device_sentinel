@@ -1,6 +1,6 @@
 # Device Sentinel Rulebook: Stacks (STACK)
 
-*Version: rulebook, 30 November 2026, on Device Sentinel 0.30.15. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
+*Version: rulebook, 1 December 2026, on Device Sentinel 0.30.16. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
 
 What Device Sentinel knows about each radio stack and hub a house runs, and what it reads from each: Zigbee2MQTT, ZHA, Z-Wave, Matter and Thread, Lutron Caséta hubs, ESPHome, Lightwave and Tado. This section also covers when an integration's private state may be read, Extended Diagnostics and its probe file, and what Device Sentinel never sends to a stack. A stack going down and coming back is under [UP](Rulebook__07_UP_Upstream_Outages.md). Frozen and unavailable in general are under [FRZ](Rulebook__05_FRZ_Freeze.md) and UNAV. Mutes, including a hub's, are under [MUTE](Rulebook__03_MUTE_Muting_and_Exclusion.md).
 
@@ -68,6 +68,7 @@ What Device Sentinel knows about each radio stack and hub a house runs, and what
 - **Not spared:** a sensor, and any other type, keeps the freeze rule. So does a device that measures something, unless its owner set the type.
 - **Standing verdicts:** a frozen verdict already standing stays until the device reports, and unavailable is judged as before.
 - **What the person sees:** while a device is spared, its page reads "Not called frozen while Home Assistant shows it available." and the Slow Reporting Devices card leaves it off.
+- **Running (since 0.30.16; James, 1 December 2026):** the Networks tab and Matter's page read "Running" while the Matter integration is loaded, as every network that is up does. Home Assistant does not set Matter up while the Matter server cannot be reached, and reloads it when the connection is lost, so loaded means connected. Before, it read "Integration loaded".
 - **Next:** the upstream to build next is the Thread network: one problem when each border router carrying it is gone, from measured timings.
 - **The Thread role and contact (since 0.30.7):** each Matter device's Thread role is shown, never judged ([STACK-18](#stack-18-the-thread-role)), and Extended Diagnostics records Device Sentinel's own contact clock for each Matter device ([STACK-19](#stack-19-matter-in-extended-diagnostics)). A Matter goal of the 0.30 line (James, 26 November 2026): what the two show on real houses decides whether a router that others route through, or a sleepy sensor that checks in, is spared later.
 
