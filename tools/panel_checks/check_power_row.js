@@ -1,4 +1,4 @@
-// File: tools/panel_checks/check_power_row.js, Version: 0.30.7 (2026-11-26)
+// File: tools/panel_checks/check_power_row.js, Version: 0.30.17 (2026-12-01)
 // Panel checks: the Power row. Words, the source icon in light and
 // dark, the library icon's link, the pencil's choices, Save, the
 // report button after a save, and Use the library; the Battery Last
@@ -285,6 +285,14 @@ const OWNER = block({ words: "2× AAA", source: "owner", library: "CR1632",
   check("A mark already given shows ticked", shown && shown.checked);
   const plug = ucell && ucell.querySelector(".powericon");
   check("Mains from the coordinator says who reported it", plug && plug.getAttribute("title") === "Reported by ZHA", plug && plug.outerHTML);
+
+  // The battery a Matter device names for itself (rule DEV-06): a cell,
+  // titled with where it came from.
+  const said = await open({}, block({ words: "CR123A", source: "reported", kind: "battery", reported_by: "Matter" }));
+  const scell = rowCell(said.root, "Powered by");
+  const cell1 = scell && scell.querySelector(".powericon");
+  check("A battery Matter reports reads with a cell, reported by the device", scell && scell.textContent.includes("CR123A")
+    && cell1 && cell1.getAttribute("title") === "Reported by the device through Matter" && cell1.querySelector("rect"), cell1 && cell1.outerHTML);
 
   console.log(`\n${passed} passed, ${failed} failed`);
   process.exit(failed ? 1 : 0);
