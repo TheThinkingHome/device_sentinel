@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: custom_components/device_sentinel/battery_replacement.py, Version: 0.28.12 (2026-11-11)
+# File: custom_components/device_sentinel/battery_replacement.py, Version: 0.30.16 (2026-12-01)
 
 """Battery Last Replaced, and a person's answer to a detected one (rule BAT-07).
 
@@ -53,8 +53,10 @@ from .const import (
     DATA_DEVICES,
     DEV_BATTERY_DAILY,
     DEV_BATTERY_DAILY_PREVIOUS,
+    DEV_BATTERY_LOW,
     DEV_BATTERY_REPLACED_AT,
     DEV_BATTERY_REPLACED_PENDING,
+    DEV_BATTERY_SINCE,
     DEV_BATTERY_VALUE,
     SYS_DEVICE_PAGE,
 )
@@ -347,6 +349,20 @@ class BatteryReplacementMixin:
             }
         self._answers_save()  # type: ignore[attr-defined]
 
+    def _clear_low_replaced(self, record: dict[str, Any], given: date) -> None:
+        """End a low battery that a replacement on `given` ends: one
+        dated on or after the day it went low (rule BAT-03)."""
+        if not record.get(DEV_BATTERY_LOW):
+            return
+        since = record.get(DEV_BATTERY_SINCE)
+        went = dt_util.parse_datetime(since) if isinstance(since, str) else None
+        if went is not None and given < dt_util.as_local(went).date():
+            return
+        record[DEV_BATTERY_LOW] = False
+        record[DEV_BATTERY_SINCE] = None
+        self._critical = True  # type: ignore[attr-defined]
+        self._sync_problem_list()  # type: ignore[attr-defined]
+
     def _entered_just_before(self, device_id: str, rise_day: date) -> bool:
         """Whether a rise falls within SAME_REPLACEMENT_DAYS after a day
         the person entered: the same replacement."""
@@ -416,6 +432,9 @@ class BatteryReplacementMixin:
             # A rise still waiting for its second night is answered too,
             # so the next midnight confirms nothing over it.
             record[DEV_BATTERY_REPLACED_PENDING] = None
+            # A low battery stays low until it is replaced (rule BAT-03):
+            # a replacement dated on or after the day it went low ends it.
+            self._clear_low_replaced(record, given)
             said = f"battery {words} on {given.isoformat()}, set by hand"
         else:
             raise ValueError("Device Sentinel cannot do that")

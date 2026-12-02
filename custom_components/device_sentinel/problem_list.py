@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: problem_list.py, Version: 0.30.15 (2026-11-30)
+# File: problem_list.py, Version: 0.30.16 (2026-12-01)
 
 """The problem list: the single memory every channel renders.
 
@@ -128,7 +128,8 @@ _FAULT_LINE = {
 }
 _RECOVERY_LINE = {
     TODO_KIND_FLAPPING: "{name} no longer has short drop-outs",
-    TODO_KIND_LOW_BATTERY: "{name} battery is no longer low",
+    # A low battery ends only with a new or recharged cell (rule BAT-03).
+    TODO_KIND_LOW_BATTERY: "{name} battery replaced or recharged",
     TODO_KIND_FALLING_BATTERY: "{name} battery decay has slowed",
 }
 
@@ -774,9 +775,20 @@ class ProblemListMixin:
         )
         if hub_words:
             order = [kind for kind in order if kind != TODO_KIND_FLAPPING]
+        # A low battery stays low until it is replaced or recharged, so
+        # its item says when it crossed and what to do, never that it is
+        # below the line: a tired cell can read above it (rule BAT-03).
+        crossed_day = self._low_crossed_day(kinds.get(TODO_KIND_LOW_BATTERY))
         words = [
             self.flap_words(device_id)
             if kind == TODO_KIND_FLAPPING and device_id is not None
+            else ", ".join(
+                part for part in (
+                    self._kind_word(kind, level, left, self.battery_level_words(device_id, level)),  # type: ignore[attr-defined]
+                    f"crossed the threshold on {crossed_day}" if crossed_day else "crossed the threshold",
+                ) if part
+            )
+            if kind == TODO_KIND_LOW_BATTERY
             else hub_words
             if kind == TODO_KIND_UNAVAILABLE and hub_words
             else self._kind_word(
@@ -790,7 +802,10 @@ class ProblemListMixin:
         if TODO_KIND_FALLING_BATTERY in order and TODO_KIND_LOW_BATTERY in order:
             index = order.index(TODO_KIND_FALLING_BATTERY)
             words[index] = words[index].removeprefix("battery ")
-        summary = f"{name}: " + ", ".join(words)
+        # What to do comes last, after where the cell is heading.
+        summary = f"{name}: " + ", ".join(words) + (
+            ", replace or recharge it" if TODO_KIND_LOW_BATTERY in order else ""
+        )
         lines = []
         for kind, word in zip(order, words, strict=True):
             since = kinds.get(kind)
@@ -812,6 +827,18 @@ class ProblemListMixin:
                 continue
             if kind == TODO_KIND_FROZEN and when is not None:
                 lines.append(f"{word.capitalize()} on {when}.")
+                continue
+            if kind == TODO_KIND_LOW_BATTERY:
+                shown = (
+                    self.battery_level_words(device_id, level)  # type: ignore[attr-defined]
+                    if level is not None
+                    else None
+                )
+                lines.append(
+                    f"Battery crossed the threshold{f' on {when}' if when else ''}."
+                    + (f" Its current level is {shown}." if shown else "")
+                    + " Replace or recharge it."
+                )
                 continue
             if when is not None:
                 lines.append(f"{word.capitalize()} since {when}.")
@@ -940,6 +967,16 @@ class ProblemListMixin:
             self._freeze_muted(device_id),  # type: ignore[attr-defined]
             self._unavailable_muted(device_id),  # type: ignore[attr-defined]
         ) is not None
+
+    def _low_crossed_day(self, since: Any) -> str | None:
+        """The local day a low battery crossed its threshold, "Nov 24",
+        or None when its moment cannot be one (rule BAT-03)."""
+        if isinstance(since, bool) or not isinstance(since, (int, float)) or since <= 0:
+            return None
+        try:
+            return clock.day_text(dt_util.as_local(dt_util.utc_from_timestamp(since)))
+        except (OverflowError, OSError, ValueError):
+            return None
 
     def _plausible_time(self, since: Any) -> str | None:
         """A start time as a person reads it, or None when it cannot be one.

@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: networks.py, Version: 0.30.13 (2026-11-28)
+# File: networks.py, Version: 0.30.16 (2026-12-01)
 
 """The Networks tab and each network's page (rule DASH-17).
 
@@ -376,6 +376,12 @@ class NetworksMixin:
                 }
         # Zigbee2MQTT's devices come through the MQTT integration.
         loaded = self._entries_state(BROKER_SCOPE if is_z2m_instance(key) else key)
+        # Home Assistant keeps Matter loaded only while it is connected to
+        # the Matter server: it is not set up while the server cannot be
+        # reached, and a lost connection reloads it. So loaded is running
+        # (rule STACK-06).
+        if loaded == "loaded" and key == STACK_MATTER:
+            return {"state": "ok", "words": "Running", "since": None}
         if loaded == "loaded":
             return {"state": "ok", "words": "Integration loaded", "since": None}
         if loaded == "not_loaded":

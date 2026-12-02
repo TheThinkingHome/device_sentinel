@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: detect_battery.py, Version: 0.30.13 (2026-11-28)
+# File: detect_battery.py, Version: 0.30.16 (2026-12-01)
 
 """Battery: the level threshold and what is tracked.
 
@@ -955,16 +955,16 @@ class BatteryMixin:
 
     @callback
     def _evaluate_battery(
-        self, device_id: str, notify_on_change: bool = False
+        self, device_id: str, notify_on_change: bool = False, rejudge: bool = False
     ) -> None:
         """Judge one device's battery against the threshold.
 
-        The hysteresis, carried from the Battery Sentinel blueprint: flag at
-        or below the threshold; once flagged, stay flagged until the
-        value climbs past threshold plus the clear margin, so a cell
-        hovering exactly at the line never flaps. The margin is small
-        (3) because a load-driven rest-rebound is a genuine recovery
-        and is allowed to clear the flag (rule BAT-03).
+        Flag at or below the threshold; once flagged, stay flagged until
+        the battery is replaced or recharged (rule BAT-03). A tired cell
+        at rest climbs back a few points and falls again, so only a
+        reading past the threshold plus the clear margin, the rise a
+        new cell gives, clears it here; a replacement detected at the
+        day's end, confirmed or dated by a person clears it as well.
 
         below-threshold-since: the first crossing stamps the time,
         later evaluations carry it, recovery clears it. It lives in
@@ -973,6 +973,12 @@ class BatteryMixin:
         An unavailable or unknown battery value changes nothing: the
         last verdict holds, because liveness is the freeze detector's
         job and a dead reading is not a level reading.
+
+        `rejudge` is a person's change: a line lowered in settings or by
+        a battery type set on the device page says a level above it is
+        no longer low, so a low cell is then judged by the new line
+        alone. A line that moves on its own, as when the type a device
+        reports arrives after a restart, never clears it.
         """
         election = self._battery_entity.get(device_id)
         record = self.data[DATA_DEVICES].get(device_id)
@@ -1039,9 +1045,15 @@ class BatteryMixin:
                 )
                 return
             threshold = self.threshold_for(device_id)
-            if was_low:
-                # Clears only above the threshold plus 3 (rule BAT-03):
-                # 22 percent at a threshold of 20 still reads low.
+            seen = self.__dict__.setdefault("_battery_line_seen", {})
+            lowered = rejudge and threshold < seen.get(device_id, threshold)
+            seen[device_id] = threshold
+            if was_low and lowered:
+                is_low = level <= threshold
+            elif was_low:
+                # Clears only past the threshold plus 25, a new or
+                # recharged cell (rule BAT-03): 13.5 percent at a
+                # threshold of 10 still reads low.
                 is_low = level <= threshold + BATTERY_CLEAR_MARGIN
             else:
                 is_low = level <= threshold
@@ -1138,11 +1150,13 @@ class BatteryMixin:
         self._sync_problem_list()
 
     @callback
-    def _evaluate_all_batteries(self) -> None:
-        """Judge every elected battery; used at setup and on options
-        changes, so a threshold slid upward flags immediately."""
+    def _evaluate_all_batteries(self, rejudge: bool = False) -> None:
+        """Judge every elected battery; used at setup, on options changes
+        and when a power answer changes, so a line slid upward flags at
+        once and, after a person's change, one slid down below a low cell
+        clears it (rule BAT-03)."""
         for device_id in self._battery_entity:
-            self._evaluate_battery(device_id)
+            self._evaluate_battery(device_id, rejudge=rejudge)
 
     @property
     def battery_low_list(self) -> list[dict[str, Any]]:

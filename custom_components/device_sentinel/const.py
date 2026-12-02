@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: const.py, Version: 0.30.15 (2026-11-30)
+# File: const.py, Version: 0.30.16 (2026-12-01)
 
 """Constants for the Device Sentinel integration."""
 
@@ -719,7 +719,7 @@ SET_ASIDE_MEANINGS: tuple[tuple[str, str], ...] = (
     (
         SET_ASIDE_SERVICE,
         "Home Assistant marks it as a service rather than hardware, "
-        "such as an add-on or a HACS card.",
+        "such as an add-on or a Marketplace card.",
     ),
     (
         SET_ASIDE_DISABLED,
@@ -1743,10 +1743,12 @@ RETIRED_SLIDER_KEYS = (
 # ranges.
 LOW_THRESHOLD_MIN = 1
 LOW_THRESHOLD_MAX = 99
-# A low battery clears only above the threshold plus this, because a
-# cell hovers near the line and can recover by more than 2 points (rule
-# BAT-03).
-BATTERY_CLEAR_MARGIN = 3
+# A low battery stays low until the battery is replaced or recharged
+# (rule BAT-03). A tired cell at rest climbs back a few points and falls
+# again, so a rise counts only this far above the threshold, the rise a
+# new cell gives (BATTERY_REPLACED_RISE); a replacement detected,
+# confirmed or dated on the device page clears it too.
+BATTERY_CLEAR_MARGIN = 25
 
 # Per-device battery storage fields.
 DEV_BATTERY_LOW = "battery_low"

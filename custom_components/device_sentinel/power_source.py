@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: custom_components/device_sentinel/power_source.py, Version: 0.30.9 (2026-11-27)
+# File: custom_components/device_sentinel/power_source.py, Version: 0.30.16 (2026-12-01)
 
 """What powers each device (rule DEV-06).
 
@@ -964,6 +964,8 @@ class PowerMixin:
             if had_own:
                 many = ""
             self._power_save()
+            # The type sets the low line (rule BAT-03).
+            self._evaluate_all_batteries(rejudge=True)  # type: ignore[attr-defined]
             now = self.power_of(device_id)
             if now is not None and now["source"] == SOURCE_OWNER:
                 used = f", the model's {now['words']} used"
@@ -1012,6 +1014,8 @@ class PowerMixin:
         else:
             self._power_entries[device_id] = entry
         self._power_save()
+        # The type sets the low line (rule BAT-03).
+        self._evaluate_all_batteries(rejudge=True)  # type: ignore[attr-defined]
         self._page_done(  # type: ignore[attr-defined]
             device_id, f"power set to {power_words(entry['type'], entry['quantity'])}{many}"
         )

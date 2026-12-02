@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: narrative.py, Version: 0.30.12 (2026-11-28)
+# File: narrative.py, Version: 0.30.16 (2026-12-01)
 
 """How to say what happened: the composer.
 
@@ -76,7 +76,6 @@ from .const import (
     TODO_SORT_NAME,
     BATTERY_CLEAR_MARGIN,
     DEV_BATTERY_SINCE,
-    BATTERY_REPLACED_LANDS,
 )
 from .escalation import ESCALATED_FROM, state_word
 
@@ -287,12 +286,9 @@ class NarrativeMixin:
                 return f"battery crossed the threshold{on}. Its current level is {shown}"
             # Back above the line. The level it fell to is not stored,
             # so no number is given: "now 55%" would read as if 55 were
-            # the low reading. A cell back at the level the replacement
-            # rule calls full may be new or recharged, and the brief
-            # does not claim which (rule BAT-06).
-            if level >= BATTERY_REPLACED_LANDS:
-                return "battery read low, since replaced or recharged"
-            return "battery read low, since recovered"
+            # the low reading. Only a new or recharged cell climbs this
+            # far, and the brief does not claim which (rule BAT-03).
+            return "battery read low, since replaced or recharged"
         return "battery is low" if state else "battery read low"
 
     @staticmethod

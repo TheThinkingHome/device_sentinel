@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: coordinator.py, Version: 0.30.15 (2026-11-30)
+# File: coordinator.py, Version: 0.30.16 (2026-12-01)
 
 """Coordinator for the Device Sentinel integration.
 
@@ -6975,7 +6975,9 @@ class DeviceSentinelCoordinator(
             len(self._muted_devices),
         )
         self._schedule_brief()
-        self._evaluate_all_batteries()
+        # A person's change: a line lowered judges a low cell afresh
+        # (rule BAT-03).
+        self._evaluate_all_batteries(rejudge=True)
         # An integration unticked from those that report cached values:
         # its devices leave their watch (rule WATCH-12).
         self.restart_settle()
