@@ -1,6 +1,6 @@
 # Device Sentinel Rulebook: Device Identity (DEV)
 
-*Version: rulebook, 26 November 2026, on Device Sentinel 0.30.7. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
+*Version: rulebook, 1 December 2026, on Device Sentinel 0.30.17. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
 
 This section covers what a device is called, what kind of device it is, what powers it and how it connects. It also covers which other devices it is grouped with and what firmware it has run. How the battery itself is read and judged is under [BAT](Rulebook__09_BAT_Battery.md), and where the answers are stored is under [STOR](Rulebook__18_STOR_Storage.md). The Power Not Set, Type Not Set and Model With More Than One Type cards are under [REC](Rulebook__15_REC_Recommendations.md); the rest of the device page is under [DASH](Rulebook__14_DASH_Dashboard.md).
 
@@ -44,15 +44,16 @@ This section covers what a device is called, what kind of device it is, what pow
 
 ### DEV-06 What Powers a Device
 
-**What powers a device comes from, in order: the answer given for that device, the answer given for its model, the Battery Notes library shipped inside Device Sentinel, then, since 0.30.7, its own Zigbee coordinator. Otherwise it reads "Not known".**
+**What powers a device comes from, in order: the answer given for that device, the answer given for its model, the Battery Notes library shipped inside Device Sentinel, then, since 0.30.17, the battery a Matter device reports, then, since 0.30.7, its own Zigbee coordinator. Otherwise it reads "Not known".**
 - **A model's answer:** an answer entered on one device covers each device of the same model, meaning the same manufacturer, model and model ID exactly as Home Assistant reports them. The hardware version is left out. A device with no manufacturer or no model keeps its answer to itself.
 - **A maker or model that stands for none (since 0.28.10):** "Default-Manufacturer", "Default-Model", "Unknown" and the like, compared without capitals, count as none: devices that share one are not the same hardware, so an answer on one covers only that one. An answer stored that way before belongs to the device that gave it. On a tester's house, four HomeKit accessories reported Default-Manufacturer and Default-Model. Tasmota's "Generic" counts as none, and so does a maker that names the chip, not the product: ESPHome reports a device built on a bare board as made by Espressif, with the board as its model, and on two testers' houses one board name covered a dryer sensor, a furnace monitor and a display, or a dimmer and audio boards. Since 0.28.12 the other chip makers ESPHome reports do too: Beken, Realtek and Lightning, as converted Tuya hardware reports, and Nordic Semiconductor. Raspberry Pi does not, since its own products report that maker. A device given its own project name keeps it as its model.
 - **The Zigbee coordinator (since 0.30.7; James, 26 November 2026):** a device Zigbee2MQTT or ZHA reports as mains is Mains Powered, reported by that coordinator, and leaves Power Not Set. Only mains is taken: a battery or DC answer is left to the person, who must still name the battery. A device that reports a battery level is never taken as mains on the coordinator's word. Read again at most once a minute.
+- **A Matter device's own report (since 0.30.17; James, 1 December 2026):** a Matter device paired straight to Home Assistant names its battery in its Power Source: by its common designation (1 is AAA, 29 is CR123A), its IEC or ANSI designation, or its replacement words when those are a designation alone ("AAA", "CR123A"). A count of 0, or none, is taken as 1: "We can't have 0 batteries. And that is what the pencil is for." Words that are a sentence ("Remove the back cover and replace the battery.") fill nothing, and neither does a device that reports no battery: a plug or lamp that says nothing is not mains. Only a battery Device Sentinel knows by name is taken. The row's icon is a cell, "Reported by the device through Matter". On a tester's house it named the HEIMAN "Smoke sensor(S1)", model 4102, CR123A, which Battery Notes' library does not list. Read again at most once a minute.
 - **The library:** it is read-only and never downloaded while running. An installed Battery Notes is never read, linked or depended on.
 - **No looser match:** the lookup is Battery Notes' own and nothing looser, because a match that is not certain is worse than "Not known" and a report to the library.
 - **Bad entries:** a malformed library entry is skipped and the rest kept, with one warning naming the count. A device's own fields are read as text.
 
-*Proof:* [`test_power_source.py`](../tests/test_power_source.py), [`test_fleet_answers.py`](../tests/test_fleet_answers.py), [`test_recommendation_models.py`](../tests/test_recommendation_models.py).
+*Proof:* [`test_power_source.py`](../tests/test_power_source.py), [`test_matter_power.py`](../tests/test_matter_power.py), [`test_fleet_answers.py`](../tests/test_fleet_answers.py), [`test_recommendation_models.py`](../tests/test_recommendation_models.py).
 
 ### DEV-07 The Power Row
 
