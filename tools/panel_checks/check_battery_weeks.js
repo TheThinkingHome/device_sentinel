@@ -1,4 +1,4 @@
-// File: tools/panel_checks/check_battery_weeks.js, Version: 0.30.13 (2026-11-28)
+// File: tools/panel_checks/check_battery_weeks.js, Version: 0.30.16 (2026-12-01)
 // Panel checks: battery trends by the week on a device's
 // page and on Battery Trends.
 // A model's pace is the slowest to the fastest of the other cells of
@@ -314,16 +314,16 @@ const trends = {
   });
   const countedLine = (counted.root.querySelector(".pane > p") || {}).textContent || "";
   check("the summary counts each cell once, in its worst state",
-    countedLine.startsWith("4 cells report a level. 2 below the threshold, 1 voltage falling, 0 accelerating, 0 charge falling at a steady pace, 1 not judged or steady."),
+    countedLine.startsWith("4 cells report a level. 2 crossed the threshold, 1 voltage falling, 0 accelerating, 0 charge falling at a steady pace, 1 not judged or steady."),
     countedLine);
   const chipText = [...counted.root.querySelectorAll(".chips .chip")].map((b) => b.textContent);
-  check("the chips count each state", chipText.join("|") === "All 3|Below the Threshold 2|Accelerating 0|Voltage Falling 1", chipText);
+  check("the chips count each state", chipText.join("|") === "All 3|Crossed the Threshold 2|Accelerating 0|Voltage Falling 1", chipText);
   const coinCells = rowCells(counted.root, "Thermometer").map((td) => td.textContent);
   check("a falling voltage shows the coin cell scale and no time left yet",
     coinCells.includes("voltage falling") && coinCells.includes("2.6 Vnew 3.0, spent 2.0") && coinCells.includes("not yet predicted"), coinCells);
   const order = [...counted.root.querySelectorAll("tr")].map((tr) => tr.children[2] && tr.children[2].textContent)
-    .filter((t) => ["below the threshold", "decay accelerating", "voltage falling"].includes(t));
-  check("worst first: below the threshold, then voltage falling", order.join("|") === "below the threshold|below the threshold|voltage falling", order);
+    .filter((t) => ["crossed the threshold", "decay accelerating", "voltage falling"].includes(t));
+  check("worst first: crossed the threshold, then voltage falling", order.join("|") === "crossed the threshold|crossed the threshold|voltage falling", order);
   [...counted.root.querySelectorAll(".chips .chip")].find((b) => b.textContent.startsWith("Voltage Falling")).click();
   await settle();
   const filtered = [...counted.root.querySelectorAll("tr")].map((tr) => tr.children[0] && tr.children[0].textContent);

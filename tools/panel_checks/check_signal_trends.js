@@ -1,4 +1,4 @@
-// File: tools/panel_checks/check_signal_trends.js, Version: 0.30.13 (2026-11-28)
+// File: tools/panel_checks/check_signal_trends.js, Version: 0.30.16 (2026-12-01)
 // Panel checks: the Signal Trends tab. Each row adds up: THIS WEEK
 // less BEFORE THIS WEEK is CHANGE, no sign reads "+0" or "-0.0", and
 // the columns and the caption name what they show (rule SIG-12).
@@ -90,7 +90,7 @@ const TRENDS = (reply) => ({ ...reply, devices: ROWS, scales: { lqi: 3 }, counts
     + "A large drop means its radio link has weakened this week.", caption);
   const bar = root.querySelector(".pane svg rect[role=link] title");
   check("A bar's words name the same two figures", !!bar && /this week against 218 before this week/.test(bar.textContent)
-    && !/usual|last 7 days/.test(bar.textContent), bar && bar.textContent);
+    && /its usual swing$/.test(bar.textContent) && !/usual(?! swing)|last 7 days/.test(bar.textContent), bar && bar.textContent);
   const cells = (name) => {
     for (const t of tables) {
       const tr = [...t.querySelectorAll("tbody tr")].find((r) => r.textContent.startsWith(name));
@@ -103,11 +103,15 @@ const TRENDS = (reply) => ({ ...reply, devices: ROWS, scales: { lqi: 3 }, counts
   check("Temperature Living Room reads 174, usual 218, change -44", !!temp && temp[weekAt] === "174" && temp[usualAt] === "218" && temp[changeAt] === "-44", temp);
   const steady = cells("Steady Plug");
   const up = cells("Up Plug");
-  const spreadsAt = heads.findIndex((h) => h.startsWith("IN ITS OWN SPREADS"));
+  const swingAt = heads.findIndex((h) => h.startsWith("TIMES ITS USUAL SWING"));
+  const temp2 = cells("Temperature Living Room");
+  check("The usual swing column is named in plain words, never spreads", swingAt >= 0 && !heads.some((h) => /SPREAD/.test(h)), heads);
+  check("A row reads in times its usual swing: -2.5 reads \u22122.5\u00d7", !!temp2 && temp2[swingAt] === "\u22122.5\u00d7", temp2 && temp2[swingAt]);
   check("A change that rounds to nothing reads 0, not -0 or +0", !!steady && !!up && steady[changeAt] === "0" && up[changeAt] === "0", [steady && steady[changeAt], up && up[changeAt]]);
-  check("Spreads that round to nothing read 0.0, not -0.0 or +0.0", !!steady && !!up && steady[spreadsAt] === "0.0" && up[spreadsAt] === "0.0", [steady && steady[spreadsAt], up && up[spreadsAt]]);
+  check("Swings that round to nothing read 0.0\u00d7, never with a sign", !!steady && !!up && steady[swingAt] === "0.0\u00d7" && up[swingAt] === "0.0\u00d7", [steady && steady[swingAt], up && up[swingAt]]);
   const note = root.querySelector(".pane .statusline");
-  check("The chart's note says what the number above means", !!note && /0 two spreads or more above/.test(note.textContent) && !/the same above/.test(note.textContent), note && note.textContent);
+  check("The chart's note says how many are much weaker and much stronger than usual", !!note && /This week \d+ (is|are) much weaker than usual and \d+ much stronger\./.test(note.textContent) && !/spread/.test(note.textContent), note && note.textContent);
+  check("A help line says what the usual swing is", /Its usual swing is how far its signal normally moves from one day to the next\./.test(root.querySelector(".pane").textContent));
   // The middle device reads against its normal, never "0 points" (rule
   // SIG-12).
   check("the middle device is told against its normal", !!note && /The middle device (sits at its normal|is \d+ points? (above|below) its normal)\./.test(note.textContent) && !/ 0 points/.test(note.textContent), note && note.textContent);

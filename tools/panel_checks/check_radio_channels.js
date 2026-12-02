@@ -1,4 +1,4 @@
-// File: tools/panel_checks/check_radio_channels.js, Version: 0.29.7 (2026-11-18)
+// File: tools/panel_checks/check_radio_channels.js, Version: 0.30.16 (2026-12-01)
 // Panel checks: radio channels (rules SIG-19, DASH-19, REC-13).
 // The Networks tab's chart sits at the top, Advanced only, red where a
 // network overlaps a Zigbee or Thread channel. A device page's Radio
@@ -131,6 +131,30 @@ const chart = (root) => root.querySelector(".pane [data-chart=air]");
   check("the chart keeps its own width", /\.airbox \{ max-width: 940px; \}/.test(root.querySelector("style").textContent));
   check("the 50% line is dashed", c && [...c.querySelectorAll("line")].some((l) => l.getAttribute("stroke-dasharray")));
   check("no stray words", noStrays(root), text(root));
+  // Each network's name is in its own bar's colour, so Thread on 25 is
+  // never in Zigbee green (rule SIG-12).
+  const spans = c ? [...c.querySelectorAll("tspan")].filter((t) => / on \d+$/.test(t.textContent)) : [];
+  check("each network's name in its bar's colour", spans.length === bars.length
+    && spans.every((t, i) => (t.getAttribute("style") || "").includes(bars[i].getAttribute("fill"))),
+    spans.map((t) => [t.textContent, t.getAttribute("style")]));
+  // The names start far enough in that "Zigbee" is never cut off.
+  const names = c ? [...c.querySelectorAll("text.axis")].find((t) => / on 11/.test(t.textContent)) : null;
+  check("the names start inside the chart", names && Number(names.getAttribute("x")) >= 56, names && names.getAttribute("x"));
+  const keys = [...root.querySelectorAll(".pane [data-chart=air] .legend > span")].map((s) => s.textContent);
+  check("the key: both Wi-Fi colours, the red, Zigbee, and no Thread without Thread",
+    keys.join() === "Your Wi-Fi,A neighbour's Wi-Fi,Covers a Zigbee or Thread channel,Zigbee", keys);
+  check("the help says what the server hears and that another room differs",
+    text(root).includes("This is what the server hears. A coordinator in another room can hear something else."), text(root));
+
+  console.log("A Thread network beside Zigbee");
+  ({ root } = await open("/networks", "advanced", { networks: async () => ({ ...JSON.parse(JSON.stringify(NETWORKS)),
+    air: { ...AIR, zigbee: [AIR.zigbee[0]], thread: [{ key: "matter", name: "Thread", channel: 25, mhz: 2475, devices: 4 }] } }) }));
+  const tc = chart(root);
+  const tspans = tc ? [...tc.querySelectorAll("tspan")].filter((t) => / on \d+$/.test(t.textContent)) : [];
+  const t25 = tspans.find((t) => t.textContent === "Thread on 25");
+  check("Thread on 25 is in Thread's colour, not Zigbee's", t25 && /info-color/.test(t25.getAttribute("style") || "")
+    && !/success-color/.test(t25.getAttribute("style") || ""), tspans.map((t) => [t.textContent, t.getAttribute("style")]));
+  check("the key has Thread", [...root.querySelectorAll(".pane [data-chart=air] .legend > span")].some((s) => s.textContent === "Thread"));
 
   console.log("The chart, Simple");
   ({ root } = await open("/networks", "simple"));
@@ -141,6 +165,9 @@ const chart = (root) => root.querySelector(".pane [data-chart=air]");
     air: { ...AIR, scan: "no_adapter", scanned_at: null, wifi: [] } }) }));
   check("the Zigbee bars still show", chart(root) && chart(root).querySelectorAll("rect").length === 2);
   check("with a note saying why there is no Wi-Fi", text(root).includes("no Wi-Fi adapter"), text(root));
+  const noWifiKeys = [...root.querySelectorAll(".pane [data-chart=air] .legend > span")].map((s) => s.textContent);
+  check("no Wi-Fi colours in the key when no Wi-Fi is heard", noWifiKeys.join() === "Zigbee", noWifiKeys);
+  check("and no line about what the server hears", !text(root).includes("This is what the server hears"), text(root));
 
   check("no red key when nothing is red", !text(root).includes("Covers a Zigbee or Thread channel"));
   ({ root } = await open("/networks", "advanced", { networks: async () => ({ ...JSON.parse(JSON.stringify(NETWORKS)),
@@ -151,6 +178,10 @@ const chart = (root) => root.querySelector(".pane [data-chart=air]");
   ({ root } = await open("/networks", "advanced", { networks: async () => ({ ...JSON.parse(JSON.stringify(NETWORKS)),
     air: { ...AIR, scan: "no_supervisor", wifi: [], zigbee: [], thread: [] } }) }));
   check("no chart at all", !chart(root));
+  ({ root } = await open("/networks", "advanced", { networks: async () => ({ ...JSON.parse(JSON.stringify(NETWORKS)),
+    air: { ...AIR, scan: "no_supervisor", scanned_at: null, wifi: [] } }) }));
+  check("without Supervisor, the note says where Wi-Fi is heard",
+    text(root).includes("Device Sentinel hears Wi-Fi only on Home Assistant OS or Supervised when enabled, so only the Zigbee and Thread channels are shown."), text(root));
   ({ root } = await open("/networks", "advanced", { networks: async () => ({ rows: NETWORKS.rows }) }));
   check("a 0.29.5 answer with no chart data still paints the tab", !chart(root) && text(root).includes("Zigbee2MQTT"));
 

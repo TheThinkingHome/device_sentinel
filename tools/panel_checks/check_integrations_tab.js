@@ -1,4 +1,4 @@
-// File: tools/panel_checks/check_integrations_tab.js, Version: 0.30.12 (2026-11-28)
+// File: tools/panel_checks/check_integrations_tab.js, Version: 0.30.16 (2026-12-01)
 // Panel checks: the Integrations tab excludes and mutes whole
 // integrations, one press each (rules MUTE-02, MUTE-03, MUTE-09,
 // DASH-16), and Simple's Battery Trends and Devices leave columns out
@@ -194,9 +194,17 @@ const named = (tr, words) => buttonsOf(tr).find((b) => b.textContent.replace("âœ
     check("no question is ever asked", !root.querySelector(".ask"));
 
     const chip = (label) => [...root.querySelectorAll(".pane .chip")].find((c) => c.textContent.startsWith(label));
-    check("chips: All, Recommended, Trouble, Excluded, Muted",
-      [...root.querySelectorAll(".pane .chips .chip")].map((c) => c.textContent).join() === "All 4,Recommended 1,Trouble 2,Excluded 1,Muted 2",
+    check("chips: All, Watched, Recommended, Trouble, Excluded, Muted",
+      [...root.querySelectorAll(".pane .chips .chip")].map((c) => c.textContent).join() === "All 4,Watched 2,Recommended 1,Trouble 2,Excluded 1,Muted 2",
       [...root.querySelectorAll(".pane .chips .chip")].map((c) => c.textContent));
+    // Watched: not excluded, not muted for everything, with a device
+    // watched; Google Cast is excluded and iRobot Roomba muted for
+    // everything (rule DASH-16).
+    chip("Watched").click();
+    await settle();
+    check("Watched shows the integrations whose devices are watched",
+      [...root.querySelectorAll(".pane tbody tr")].map((tr) => tr.cells[0].querySelector("a").textContent).join() === "Alexa Media Player,ZHA",
+      [...root.querySelectorAll(".pane tbody tr")].map((tr) => tr.cells[0].querySelector("a").textContent));
     chip("Recommended").click();
     await settle();
     check("Recommended shows only those with a recommendation",

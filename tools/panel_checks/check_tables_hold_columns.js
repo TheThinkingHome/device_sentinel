@@ -1,4 +1,4 @@
-// File: tools/panel_checks/check_tables_hold_columns.js, Version: 0.30.13 (2026-11-28)
+// File: tools/panel_checks/check_tables_hold_columns.js, Version: 0.30.16 (2026-12-01)
 // Panel checks: every table keeps its columns still, whatever is filtered
 // or sorted, on the reference fleet's real contents.
 // Run with: LC_ALL=en_US.UTF-8 node check_tables_hold_columns.js [path/to/panel.js]
@@ -26,15 +26,27 @@ function check(label, ok, detail) {
 }
 const settle = () => new Promise((resolve) => setTimeout(resolve, 60));
 
-async function open(address) {
+async function open(address, measured = null) {
   const virtualConsole = new VirtualConsole();
   virtualConsole.on("jsdomError", (err) => {
     if (!String(err.message).includes("Not implemented")) console.log("jsdom:", err.message);
   });
   const dom = new JSDOM("<!DOCTYPE html><html><body></body></html>", {
     runScripts: "outside-only", url: `http://ha.local${address}`, virtualConsole,
+    pretendToBeVisual: Boolean(measured),
   });
   const { window } = dom;
+  if (measured) {
+    // jsdom lays nothing out: a table measured at its narrowest, with
+    // automatic layout, reads as the width given (rule DASH-04).
+    const plain = window.HTMLElement.prototype.getBoundingClientRect;
+    window.HTMLElement.prototype.getBoundingClientRect = function () {
+      if (this.tagName === "TABLE" && this.style.tableLayout === "auto" && this.style.width === "min-content") {
+        return { width: measured, height: 100, top: 0, left: 0, right: measured, bottom: 100, x: 0, y: 0 };
+      }
+      return plain.call(this);
+    };
+  }
   window.customElements.define("ha-menu-button", class extends window.HTMLElement {});
   window.eval(fs.readFileSync(PANEL, "utf8"));
   const panel = window.document.createElement("device-sentinel-panel");
@@ -154,6 +166,17 @@ const settleLong = () => new Promise((resolve) => setTimeout(resolve, 80));
   await settleLong();
   const t = tables(root)[0];
   check("a table in a scrolling box keeps a minimum width, so it scrolls instead of crushing", t && t.parentElement.classList.contains("scroll") && parseInt(t.style.minWidth, 10) > 0, t && t.style.minWidth);
+  const firstGuess = t && t.style.minWidth;
+
+  console.log("A minimum measured from what the table holds");
+  let page;
+  ({ root, window: page } = await open(`${PREFIX}/devices`, 612));
+  await settleLong();
+  await new Promise((resolve) => page.requestAnimationFrame(() => setTimeout(resolve, 20)));
+  const m = tables(root)[0];
+  check("the minimum is the narrowest the table can be, and a tenth more", m && m.style.minWidth === "674px", [m && m.style.minWidth, firstGuess]);
+  check("the measuring copy is gone", m && m.parentElement.querySelectorAll("table").length === 1, m && m.parentElement.querySelectorAll("table").length);
+  check("and the table keeps its column widths", m && m.classList.contains("pinned") && m.querySelectorAll("colgroup col").length > 0);
 
   console.log(`\n${passed} passed, ${failed} failed`);
   process.exit(failed ? 1 : 0);
