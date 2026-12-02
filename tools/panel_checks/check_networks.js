@@ -1,4 +1,4 @@
-// File: tools/panel_checks/check_networks.js, Version: 0.30.9 (2026-11-27)
+// File: tools/panel_checks/check_networks.js, Version: 0.30.18 (2026-12-02)
 // Panel checks: the Networks tab and a network's page (rule DASH-17).
 // Simple shows the tab, each network's state, its devices and anything to
 // turn on; Advanced adds the last outage, the coordinator, the outages,
@@ -166,6 +166,11 @@ const noStrays = (root) => !/\b(null|undefined|NaN)\b|\[object/.test(text(root))
   check("the coordinator", text(root).includes("The Coordinator") && text(root).includes("EmberZNet"));
   check("outages over 30 days", text(root).includes("Outages in the Last 30 Days") && text(root).includes("3m"), text(root));
   check("signal health this week", text(root).includes("Signal Health This Week") && text(root).includes("5, on 2 devices"));
+  // A network none of whose devices reports a signal, as Tado's, has no
+  // Signal Health section (rule DASH-17).
+  const { root: quiet } = await open("/network/z2m?from=networks", "advanced",
+    { network: () => ({ ...JSON.parse(JSON.stringify(PAGE)), signal: { weak_week: 0, drops: 0, drop_devices: 0, railed: 0, shown: false } }) });
+  check("no Signal Health on a network with no signal readings", !text(quiet).includes("Signal Health This Week") && text(quiet).includes("Outages in the Last 30 Days"), text(quiet).slice(0, 200));
   check("pairing", text(root).includes("Last pairing window"));
   check("no stray words on the page", noStrays(root), text(root));
 

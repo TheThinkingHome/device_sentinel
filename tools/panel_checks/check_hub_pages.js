@@ -1,4 +1,4 @@
-// File: check_hub_pages.js, Version: 0.28.8 (2026-11-09)
+// File: check_hub_pages.js, Version: 0.30.18 (2026-12-02)
 // Panel checks: a device judged by its hub (rule STACK-10). A hub's
 // page, the pages of the devices it controls, and the Devices tab's
 // STANDING.
@@ -198,6 +198,21 @@ const hubPage = (tweak) => (m) => {
   text = r.root.textContent;
   check("A hub that is up says when it connected and how it is checked",
     /Connected since .*\. Home Assistant's Lutron integration checks the hub once a minute\./.test(text));
+
+  // A hub with its own connection sensor, as Tado's Internet Bridge:
+  // its own integration named, never Lutron, and why an alert waits
+  // (rule STACK-22).
+  const NOTE = "When a Tado Internet Bridge loses its connection to the internet, Tado can report its devices down up to 10 minutes "
+    + "before the bridge. So when a Tado device is reported down, its phone alert waits while Device Sentinel makes sure the bridge is not the cause.";
+  r = await open({ answers: { device: hubPage((p) => {
+    p.identity.name = "Internet Bridge";
+    p.hub_self = { up: true, since: ago(30), behind: BEHIND.map((d) => ({ ...d, standing: "Watched" })), outages: [],
+      integration: "Tado", note: NOTE };
+  }) } });
+  text = r.root.textContent;
+  check("A Tado bridge's page names Tado and never Lutron", !text.includes("Lutron") && !text.includes("Smart Away")
+    && text.includes("By its connection sensor. When Tado says it is disconnected, Device Sentinel reports it down"), text.slice(0, 600));
+  check("and says why a device's alert waits", text.includes(NOTE));
 
   r = await open({ answers: { device: hubPage((p) => { p.identity.name = "Kitchen Main Lights"; p.hub = { ...HUB }; }) } });
   text = r.root.textContent;
