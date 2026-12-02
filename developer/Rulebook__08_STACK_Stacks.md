@@ -1,6 +1,6 @@
 # Device Sentinel Rulebook: Stacks (STACK)
 
-*Version: rulebook, 1 December 2026, on Device Sentinel 0.30.17. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
+*Version: rulebook, 2 December 2026, on Device Sentinel 0.30.18. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
 
 What Device Sentinel knows about each radio stack and hub a house runs, and what it reads from each: Zigbee2MQTT, ZHA, Z-Wave, Matter and Thread, Lutron Caséta hubs, ESPHome, Lightwave and Tado. This section also covers when an integration's private state may be read, Extended Diagnostics and its probe file, and what Device Sentinel never sends to a stack. A stack going down and coming back is under [UP](Rulebook__07_UP_Upstream_Outages.md). Frozen and unavailable in general are under [FRZ](Rulebook__05_FRZ_Freeze.md) and UNAV. Mutes, including a hub's, are under [MUTE](Rulebook__03_MUTE_Muting_and_Exclusion.md).
 
@@ -262,3 +262,16 @@ What Device Sentinel knows about each radio stack and hub a house runs, and what
 - **The download:** each one with its device, its integration, the integration's own key for the sensor (its name too where names are shared, since an older integration can put the device's name in it) and what it reads, so a tester's file can show what it means.
 
 *Proof:* [`test_connectivity_record.py`](../tests/test_connectivity_record.py), [`tools/panel_checks/check_node_status.js`](../tools/panel_checks/check_node_status.js).
+
+### STACK-22 A Hub's Outage and the Devices Marked Down Around It
+
+**Since 0.30.18, a device behind a hub whose devices keep their own judgment (Tado's Internet Bridge, a Lightwave hub) that goes down from 12 minutes before the hub to 7 minutes after it is back goes under the hub's outage, and its alert waits for the hub (James, 2 December 2026).** Tado marks each device down on its own timer, not with its bridge, on its own checks 5 minutes apart: on a tester's house a bridge pulled from its cable read down 27 minutes later, two valves read down 10 minutes and 23 seconds before Device Sentinel dated the bridge down and four more 5 minutes before it, and five more read down the second it came back and stayed so 5 minutes and 1 second. 10 minutes would have missed the first two by 23 seconds. Before, that was one row for the bridge and eleven for its devices.
+- **Listed at once:** a device behind such a hub that goes down is on the Problem List at once. While its alert waits, the item's tap-open text adds James's note: "Tado can mark a device down before its Internet Bridge, so if the bridge goes down in the next few minutes, this item will be updated." The integration and the hub are named as the house names them; "the bridge" for a hub whose name says bridge, else "the hub".
+- **Its alert waits 14 minutes:** the 12, and the two minute checks a hub's loss takes to confirm ([STACK-09](#stack-09-lutron-hubs)), or the device's own debounce if that is longer. Back in that time, nothing is sent. The note shows while the alert waits.
+- **The hub goes down in that time:** the device's item leaves the Problem List as part of the hub's outage, not as a recovery: its alert is never sent, the timeline says it "went down with its hub", and the bus hears `device_sentinel_withdrawn` with the reason `hub_down`. The hub's row, "Hub down, N devices that it controls", and one alert stand for it. Down more than 12 minutes before the hub went, it was broken already and keeps its own row.
+- **After the hub is back:** a device that goes down in the 7 minutes after is the hub's too, and is not listed. One still down when the 7 minutes have passed is its own problem, listed then.
+- **The alert:** the hub is named with its integration, "Tado's Internet Bridge went down.", unless its own name already carries the integration's.
+- **The hub's page:** says why a device's alert waits (James's words): "When a Tado Internet Bridge loses its connection to the internet, Tado can report its devices down up to 10 minutes before the bridge. So when a Tado device is reported down, its phone alert waits while Device Sentinel makes sure the bridge is not the cause." Its connected line names the hub's own integration, never Lutron.
+- **Not Lutron:** a Lutron device is judged by its hub alone and never goes down on its own ([STACK-09](#stack-09-lutron-hubs)).
+
+*Proof:* [`test_hub_outage_window.py`](../tests/test_hub_outage_window.py).
