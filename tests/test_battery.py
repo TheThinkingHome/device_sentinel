@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_battery.py, Version: 0.30.4 (2026-11-23)
+# File: tests/test_battery.py, Version: 0.30.16 (2026-12-01)
 
 """Battery detection: the low verdict and the daily recorder
 (rules BAT-01, BAT-02, BAT-03, BAT-06).
@@ -118,7 +118,8 @@ async def test_binary_fallback_and_on_is_low(hass: HomeAssistant):
 
 
 async def test_threshold_and_hysteresis(hass: HomeAssistant):
-    """Flag at or below 20; clear only above 23 (threshold + 3).
+    """Flag at or below 20; clear only above 45 (threshold + 25), a new
+    or recharged cell.
 
     The threshold is set here rather than taken from the default,
     because the hysteresis is under test, so the number it hinges on
@@ -148,11 +149,11 @@ async def test_threshold_and_hysteresis(hass: HomeAssistant):
     assert rec[DEV_BATTERY_LOW] is True
     assert rec[DEV_BATTERY_SINCE] == since_first  # since carried
 
-    hass.states.async_set(eids["pct"], "23")  # at the margin: still low (rule BAT-03)
+    hass.states.async_set(eids["pct"], "45")  # at the margin: still low (rule BAT-03)
     await hass.async_block_till_done()
     assert rec[DEV_BATTERY_LOW] is True
 
-    hass.states.async_set(eids["pct"], "24")  # above the margin: recovers
+    hass.states.async_set(eids["pct"], "46")  # past the margin: a new cell
     await hass.async_block_till_done()
     assert rec[DEV_BATTERY_LOW] is False
     assert rec[DEV_BATTERY_SINCE] is None
@@ -255,7 +256,7 @@ async def test_list_shape_and_order(hass: HomeAssistant):
         "lithium": DEFAULT_LOW_THRESHOLD_LITHIUM,
         "rechargeable": DEFAULT_LOW_THRESHOLD_RECHARGEABLE,
     }
-    assert state.attributes["clear_margin"] == 3
+    assert state.attributes["clear_margin"] == 25
 
 
 async def test_since_survives_reload(hass: HomeAssistant, hass_storage):

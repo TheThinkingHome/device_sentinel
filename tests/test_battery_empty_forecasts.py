@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_battery_empty_forecasts.py, Version: 0.30.0 (2026-11-21)
+# File: tests/test_battery_empty_forecasts.py, Version: 0.30.16 (2026-12-01)
 
 """Forecasts to empty after a cell's first low (rules BAT-13, BAT-15).
 
@@ -56,8 +56,9 @@ def _row(made: date, near: float, far: float | None, target: float) -> list:
 
 
 async def test_the_first_low_holds_the_target_at_empty(hass: HomeAssistant):
-    """Low once, the target is 0 until a new battery goes in, even back
-    above the threshold; a second low keeps the first time."""
+    """Low once, the target is 0 until a new battery goes in; a tired
+    cell back above the threshold stays low (rule BAT-03), and a second
+    low keeps the first time."""
     device, entity_id = _battery_device(hass, "Door 2nd Bedroom", 25.0)
     coord = await setup_coordinator(hass, {**thresholds(18.0)})
     coord._grace_until = 0.0
@@ -71,7 +72,7 @@ async def test_the_first_low_holds_the_target_at_empty(hass: HomeAssistant):
 
     hass.states.async_set(entity_id, "22", {"device_class": "battery"})
     await hass.async_block_till_done()
-    assert record[DEV_BATTERY_LOW] is False
+    assert record[DEV_BATTERY_LOW] is True, "kept until replaced"
     assert battery_latched(record) and coord.battery_target(22.0, record) == 0.0
     assert coord.battery_until_words({"days": 10, "days_far": 20, "target": 0.0}).startswith("empty in ")
 

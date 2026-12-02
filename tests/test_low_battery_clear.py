@@ -3,12 +3,14 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: test_low_battery_clear.py, Version: 0.30.0 (2026-11-21)
+# File: test_low_battery_clear.py, Version: 0.30.16 (2026-12-01)
 
-"""A low battery clears only above the threshold plus 3, and says when it
-crossed (rule BAT-03): 18 percent at the default 15 still reads low, and
-the brief and the push read "battery crossed the threshold on Oct 24.
-Its current level is 17%."
+"""A low battery stays low until it is replaced or recharged, and says
+when it crossed (rule BAT-03). A tired cell at rest climbs back a few
+points and falls again: at a threshold of 15 it still reads low at 18
+and at 40, and clears only past 40, the rise a new cell gives, or when a
+replacement is dated on its device page. The brief and the push read
+"battery crossed the threshold on Oct 24. Its current level is 17%."
 """
 
 from homeassistant.core import HomeAssistant
@@ -38,19 +40,52 @@ async def _low(hass, uid):
     return coord, device, eids, record
 
 
-async def test_17_and_18_still_read_low(hass: HomeAssistant):
+async def test_a_tired_cell_climbing_back_still_reads_low(hass: HomeAssistant):
     coord, _device, eids, record = await _low(hass, 3)
-    for level in ("17", "18"):
+    for level in ("17", "18", "19", "25", "40"):
         hass.states.async_set(eids["pct"], level)
         await hass.async_block_till_done()
         assert record[DEV_BATTERY_LOW] is True, level
 
 
-async def test_above_18_it_clears(hass: HomeAssistant):
+async def test_a_bounce_like_door_2nd_bedroom_stays_low(hass: HomeAssistant):
+    """Low at 10, down to 7.5, back up to 13.5: the same tired cell."""
+    coord, _device, eids, record = await _low(hass, 8)
+    for level in ("10", "9.5", "9", "7.5", "8", "9.5", "12.5", "13", "13.5"):
+        hass.states.async_set(eids["pct"], level)
+        await hass.async_block_till_done()
+        assert record[DEV_BATTERY_LOW] is True, level
+
+
+async def test_a_new_or_recharged_cell_clears_it(hass: HomeAssistant):
     coord, _device, eids, record = await _low(hass, 4)
-    hass.states.async_set(eids["pct"], "19")
+    hass.states.async_set(eids["pct"], "41")
     await hass.async_block_till_done()
     assert record[DEV_BATTERY_LOW] is False
+
+
+async def test_a_replacement_dated_on_its_page_clears_it(hass: HomeAssistant):
+    from homeassistant.util import dt as dt_util
+
+    coord, device, eids, record = await _low(hass, 9)
+    hass.states.async_set(eids["pct"], "30")
+    await hass.async_block_till_done()
+    assert record[DEV_BATTERY_LOW] is True
+    coord.battery_answer(device.id, "date", dt_util.now().date().isoformat())
+    await hass.async_block_till_done()
+    assert record[DEV_BATTERY_LOW] is False
+    assert record[DEV_BATTERY_SINCE] is None
+
+
+async def test_a_replacement_dated_before_it_went_low_leaves_it_low(hass: HomeAssistant):
+    from datetime import timedelta
+
+    from homeassistant.util import dt as dt_util
+
+    coord, device, eids, record = await _low(hass, 10)
+    coord.battery_answer(device.id, "date", (dt_util.now().date() - timedelta(days=30)).isoformat())
+    await hass.async_block_till_done()
+    assert record[DEV_BATTERY_LOW] is True
 
 
 async def test_the_words_say_when_it_crossed_and_where_it_stands(hass: HomeAssistant):
@@ -64,8 +99,10 @@ async def test_the_words_say_when_it_crossed_and_where_it_stands(hass: HomeAssis
 
 async def test_back_above_the_line_no_number_is_given(hass: HomeAssistant):
     coord, device, _eids, record = await _low(hass, 6)
+    record[DEV_BATTERY_VALUE] = 60.0
+    assert coord._battery_phrase(device.id, False) == "battery read low, since replaced or recharged"
     record[DEV_BATTERY_VALUE] = 40.0
-    assert coord._battery_phrase(device.id, False) == "battery read low, since recovered"
+    assert coord._battery_phrase(device.id, False).startswith("battery crossed the threshold")
 
 
 async def test_a_row_of_history_is_told_by_its_own_time(hass: HomeAssistant):

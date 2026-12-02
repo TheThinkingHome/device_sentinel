@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: test_battery_thresholds_by_type.py, Version: 0.30.12 (2026-11-28)
+# File: test_battery_thresholds_by_type.py, Version: 0.30.16 (2026-12-01)
 
 """A low line for each battery type (rule BAT-03).
 
@@ -86,7 +86,25 @@ async def test_each_type_is_low_at_its_own_line(hass: HomeAssistant):
     assert await _read(hass, coord, coin, cr, 19)
     assert await _read(hass, coord, blind, rch, 20)
     assert await _read(hass, coord, unknown, unk, 20), "a type not known is judged at 20%"
-    assert not await _read(hass, coord, unknown, unk, 24), "clears above 20 plus 3"
+    assert await _read(hass, coord, unknown, unk, 24), "a tired cell back at 24 is still low"
+    assert not await _read(hass, coord, unknown, unk, 46), "clears above 20 plus 25, a new cell"
+
+
+async def test_a_type_with_a_lower_line_clears_a_low_cell_above_it(hass: HomeAssistant):
+    """A cell low at 15% as a type not known (20%) is not low once a
+    person sets it to AAA (10%): the lower line judges it alone, at once
+    (rule BAT-03)."""
+    cell, eid = await _cell(hass, "door_lower")
+    coord = await setup_coordinator(hass)
+    await registry_settled(hass)
+    coord._grace_until = 0.0
+    assert await _read(hass, coord, cell, eid, 15)
+    coord.page_set_power(cell.id, "AAA", 2)
+    await hass.async_block_till_done()
+    assert not coord.data["devices"][cell.id].get(DEV_BATTERY_LOW)
+    assert not await _read(hass, coord, cell, eid, 14), "back to the sticky rule under the new line"
+    assert await _read(hass, coord, cell, eid, 10)
+    assert await _read(hass, coord, cell, eid, 13), "a tired AAA back at 13 is still low"
 
 
 async def test_a_coin_cell_falls_at_its_resting_voltage(hass: HomeAssistant):
@@ -167,3 +185,17 @@ async def test_an_upgraded_house_is_told_once(hass: HomeAssistant, hass_storage)
 async def test_a_new_install_is_not_told(hass: HomeAssistant):
     coord = await setup_coordinator(hass)
     assert not [row for row in coord.data[DATA_SYSTEM_EVENTS] if row.get(SYS_KIND) == SYS_SETTINGS_CHANGED]
+
+
+async def test_a_type_that_arrives_on_its_own_never_clears_a_low_cell(hass: HomeAssistant):
+    """Only a person's change re-judges by a lower line. A type that
+    arrives without one, as a Matter device's report after a restart,
+    leaves a tired cell low (rule BAT-03)."""
+    cell, eid = await _cell(hass, "door_quiet")
+    coord = await setup_coordinator(hass)
+    await registry_settled(hass)
+    coord._grace_until = 0.0
+    assert await _read(hass, coord, cell, eid, 15)
+    coord._power_entries[cell.id] = {"kind": "battery", "type": "AAA", "quantity": 2, "set": "2026-12-01T00:00:00+00:00"}
+    assert await _read(hass, coord, cell, eid, 14), "still the tired cell"
+

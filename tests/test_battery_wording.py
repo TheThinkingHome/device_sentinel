@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_battery_wording.py, Version: 0.30.12 (2026-11-28)
+# File: tests/test_battery_wording.py, Version: 0.30.16 (2026-12-01)
 
 """What the brief says when a battery level jumps (rule BAT-06).
 
@@ -142,11 +142,13 @@ async def test_a_battery_still_low_says_its_level(hass: HomeAssistant):
     # When it crossed is not on this record, so no day is given (rule BAT-03).
     assert coord._battery_phrase(device.id, False) == "battery crossed the threshold. Its current level is 8%"
 
-async def test_a_battery_back_up_says_recovered(hass: HomeAssistant):
+async def test_a_battery_back_up_says_replaced_or_recharged(hass: HomeAssistant):
+    """Only a new or recharged cell clears a low battery, so the words
+    never say it recovered (rule BAT-03)."""
     device, _ = register_device(hass, "cell", name="Door Sensor")
     coord = await setup_coordinator(hass)
     coord.data["devices"][device.id][DEV_BATTERY_VALUE] = 55.0
-    assert coord._battery_phrase(device.id, False) == "battery read low, since recovered"
+    assert coord._battery_phrase(device.id, False) == "battery read low, since replaced or recharged"
 
 async def test_a_battery_near_full_says_replaced_or_recharged(hass: HomeAssistant):
     device, _ = register_device(hass, "cell", name="Door Sensor")

@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_networks_tab.py, Version: 0.30.13 (2026-11-28)
+# File: tests/test_networks_tab.py, Version: 0.30.16 (2026-12-01)
 
 """The Networks tab and each network's page (rule DASH-17).
 
@@ -470,6 +470,31 @@ async def test_the_broker_reads_integration_not_loaded(hass: HomeAssistant):
     entry.add_to_hass(hass)
     entry.mock_state(hass, ConfigEntryState.SETUP_RETRY)
     assert coordinator.network_status("mqtt")["words"] == "Integration not loaded"
+
+
+async def test_matter_loaded_reads_running(hass: HomeAssistant):
+    """Home Assistant keeps Matter loaded only while it reaches the Matter
+    server, so loaded reads "Running", as every network that is up does
+    (rule STACK-06). Waiting to retry reads not loaded."""
+    from homeassistant.config_entries import ConfigEntryState
+
+    coordinator = await setup_coordinator(hass)
+    entry = MockConfigEntry(domain="matter")
+    entry.add_to_hass(hass)
+    entry.mock_state(hass, ConfigEntryState.LOADED)
+    assert coordinator.network_status("matter") == {"state": "ok", "words": "Running", "since": None}
+    entry.mock_state(hass, ConfigEntryState.SETUP_RETRY)
+    assert coordinator.network_status("matter")["words"] == "Integration not loaded"
+
+
+async def test_another_loaded_network_still_reads_integration_loaded(hass: HomeAssistant):
+    from homeassistant.config_entries import ConfigEntryState
+
+    coordinator = await setup_coordinator(hass)
+    entry = MockConfigEntry(domain="zha")
+    entry.add_to_hass(hass)
+    entry.mock_state(hass, ConfigEntryState.LOADED)
+    assert coordinator.network_status("zha")["words"] == "Integration loaded"
 
 
 @pytest.mark.usefixtures("_mid_afternoon")

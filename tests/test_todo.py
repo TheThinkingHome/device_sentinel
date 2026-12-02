@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: test_todo.py, Version: 0.30.12 (2026-11-28)
+# File: test_todo.py, Version: 0.30.16 (2026-12-01)
 
 """The problem list: one item per device, maintained by the sync
 (rules LIST-01, LIST-03, LIST-05, LIST-06, LIST-07, NOTE-12).
@@ -20,6 +20,7 @@ lifecycle, the bus events, and the real-plumbing wiring.
 """
 
 import random
+import re
 from datetime import timedelta
 
 import pytest
@@ -362,7 +363,7 @@ async def test_one_item_per_device_across_lists(hass: HomeAssistant):
 
     assert len(coord.todo_items) == 1
     item = _item_for(coord, device.id)
-    assert item["summary"] == "FJ40 Vibration: unavailable, battery 14%"
+    assert item["summary"] == "FJ40 Vibration: unavailable, battery 14%, crossed the threshold on Jul 20, replace or recharge it"
     assert set(item["kinds"]) == {
         FREEZE_CATEGORY_UNAVAILABLE, TODO_KIND_LOW_BATTERY,
     }
@@ -388,13 +389,13 @@ async def test_kind_joins_and_leaves_one_item(hass: HomeAssistant):
     coord._sync_problem_list()
     item = _item_for(coord, device.id)
     assert item["uid"] == uid  # same item, not a duplicate
-    assert item["summary"] == "Laundry Leak: stopped reporting, battery 9%"
+    assert item["summary"] == "Laundry Leak: stopped reporting, battery 9%, crossed the threshold on Jul 20, replace or recharge it"
 
     _clear_freeze(coord, device.id)
     coord._sync_problem_list()
     item = _item_for(coord, device.id)
     assert item["uid"] == uid
-    assert item["summary"] == "Laundry Leak: battery 9%"
+    assert item["summary"] == "Laundry Leak: battery 9%, crossed the threshold on Jul 20, replace or recharge it"
     assert list(item["kinds"]) == [TODO_KIND_LOW_BATTERY]
 
 
@@ -499,9 +500,10 @@ async def test_battery_flip_syncs_without_a_tick(hass: HomeAssistant):
     coord._evaluate_battery(device.id)
     item = _item_for(coord, device.id)
     assert item is not None
-    assert item["summary"] == "Door Contact: battery 14%"
+    assert re.fullmatch(r"Door Contact: battery 14%" + r", crossed the threshold on [A-Z][a-z]{2} \d{1,2}, replace or recharge it", item["summary"]), item["summary"]
 
-    hass.states.async_set(eids["pct"], "35")
+    # A new cell: 35 would still be the tired one (rule BAT-03).
+    hass.states.async_set(eids["pct"], "60")
     coord._evaluate_battery(device.id)
     await settle_parked(hass, coord)
     assert _item_for(coord, device.id) is None
@@ -657,7 +659,10 @@ async def test_low_and_falling_read_as_one_line(
         16.0,
         "decay is accelerating, empty in about 2 weeks",
     )
-    assert summary == "Dying Cell: battery 16%, decay is accelerating, empty in about 2 weeks"
+    assert summary == (
+        "Dying Cell: battery 16%, crossed the threshold, decay is accelerating, empty in about 2 weeks, "
+        "replace or recharge it"
+    )
 
 
 async def test_the_falling_kind_keeps_an_acknowledgment(
@@ -723,7 +728,10 @@ async def test_the_falling_line_says_what_is_empty(
         16.0,
         "decay is accelerating, empty in about 2 weeks",
     )
-    assert both == "Dying Cell: battery 16%, decay is accelerating, empty in about 2 weeks"
+    assert both == (
+        "Dying Cell: battery 16%, crossed the threshold, decay is accelerating, empty in about 2 weeks, "
+        "replace or recharge it"
+    )
     assert both.count("battery") == 1
 
     # No projection yet, so it says the direction without a time.
