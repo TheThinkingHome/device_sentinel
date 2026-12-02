@@ -3,20 +3,21 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_matter_contact_clock.py, Version: 0.30.7 (2026-11-26)
+# File: tests/test_matter_contact_clock.py, Version: 0.30.17 (2026-12-01)
 
-"""Device Sentinel's own contact clock for each Matter device (rule STACK-19).
+"""Device Sentinel's own contact clock for each Matter device (rules
+STACK-06, STACK-19).
 
-While Matter is studied, any value a device sends through Home
-Assistant's Matter client counts as contact, even one no entity shows.
-The download sets the clock beside the device's last report through its
-entities, with its check-in state and its Power Source answer. Recorded
-only: no verdict changes, and nothing is stored.
+Any value a device sends through Home Assistant's Matter client counts
+as contact, even one no entity shows. The clock runs
+whether or not Matter is studied, and each message is the device heard
+(see test_matter_heard.py). The download sets the clock's counts beside
+the device's last report, with its Power Source answer; check-ins are no
+longer gathered.
 """
 
 from __future__ import annotations
 
-import asyncio
 from types import SimpleNamespace
 
 from homeassistant.config_entries import ConfigEntryState
@@ -26,7 +27,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.device_sentinel import study_matter
 from custom_components.device_sentinel.const import CONF_STUDY_HARDWARE, STUDIABLE
-from custom_components.device_sentinel.study_matter import check_in, power_source
+from custom_components.device_sentinel.study_matter import power_source
 from custom_components.device_sentinel.study_stacks import matter_study
 
 from tests.helpers import setup_coordinator
@@ -68,14 +69,6 @@ class _Client:
     def send(self, number, what="attribute_updated"):
         for callback in list(self.listeners.get(number, [])):
             callback(_Event(what), None)
-
-    async def get_icd_state(self, number):
-        if number == 9:
-            await asyncio.sleep(10)
-        return SimpleNamespace(
-            supported=True, lit_supported=False, registered=False, operating_mode="sit",
-            awake=None, available=True, next_expected_checkin=None,
-        )
 
     async def get_network_topology(self, refresh=False):
         return {"nodes": [], "connections": []}
@@ -131,7 +124,7 @@ async def test_a_value_or_event_is_contact_and_a_server_update_is_not(hass: Home
     assert view[6]["longest_silence_seconds"] == 700, "a silence still running counts"
 
 
-async def test_cleared_when_matter_is_not_studied_or_the_client_changes(hass: HomeAssistant):
+async def test_cleared_when_the_client_changes(hass: HomeAssistant):
     client = _Client([_node(5)])
     _house(hass, client)
     coord = await _studied(hass)
@@ -165,30 +158,20 @@ async def test_a_listener_never_raises(hass: HomeAssistant):
 
 
 def test_power_source_from_the_device():
+    """By the Matter specification's numbers: 20 the common designation
+    (2 is AA), 21 ANSI, 22 IEC, 25 the number of cells; 31 is the list of
+    endpoints the source powers, never a count."""
     node = _node(5, {
-        "1/47/65532": 0b1010, "1/47/20": "AA", "1/47/31": 2, "1/47/19": "x" * 90,
-        "0/47/65532": True, "2/6/65532": 1,
+        "1/47/65532": 0b1010, "1/47/20": 2, "1/47/21": "15A", "1/47/22": "LR6", "1/47/25": 2,
+        "1/47/31": [], "1/47/19": "x" * 90, "0/47/65532": True, "2/6/65532": 1,
     })
     found = power_source(node)["sources"]
     assert found == [{
         "endpoint": "1", "wired": False, "battery": True, "rechargeable": False, "replaceable": True,
-        "ansi": "AA", "quantity": 2, "replacement": "x" * 60,
+        "designation": 2, "ansi": "15A", "iec": "LR6", "quantity": 2, "replacement": "x" * 60,
     }]
     assert power_source(_node(6, {"1/47/65532": 1}))["sources"][0]["wired"] is True
     assert power_source(_node(7)) is None and power_source(SimpleNamespace()) is None
-
-
-async def test_check_in_needs_schema_12_and_gives_up_in_time(hass: HomeAssistant, monkeypatch):
-    client = _Client([])
-    assert (await check_in(client, 5))["operating_mode"] == "sit"
-    monkeypatch.setattr(study_matter, "CHECK_IN_SECONDS", 0.05)
-    assert await check_in(client, 9) == {"error": "TimeoutError"}
-    # One slow answer and the rest of the download is not kept waiting.
-    budget: dict = {}
-    assert await check_in(client, 9, budget) == {"error": "TimeoutError"}
-    assert await check_in(client, 5, budget) == {"error": "skipped"}
-    client.server_info = SimpleNamespace(schema_version=11)
-    assert await check_in(client, 5) is None
 
 
 async def test_the_download_sets_the_clock_beside_the_entities(hass: HomeAssistant):
@@ -200,9 +183,9 @@ async def test_the_download_sets_the_clock_beside_the_entities(hass: HomeAssista
     client.send(5)
     study = await matter_study(hass, coord)
     rows = {row["node_id"]: row for row in study["fabrics"][0]["node_rows"]}
-    assert rows[5]["contact"]["heard"] == 1 and rows[5]["check_in"]["supported"] is True
+    assert rows[5]["contact"]["heard"] == 1 and "check_in" not in rows[5]
     assert rows[5]["power_source"]["sources"][0]["wired"] is True and rows[6]["power_source"] is None
-    assert "entities_last_seconds_ago" in rows[5] and devices
+    assert "last_report_seconds_ago" in rows[5] and devices
     assert "thread_map" in study
     # Without the coordinator the study is as before.
     bare = await matter_study(hass)
