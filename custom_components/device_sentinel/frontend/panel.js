@@ -2,7 +2,7 @@
 // Licensed under GPL-3.0-or-later. See the LICENSE file in this repository.
 // Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 //   Repository: https://github.com/TheThinkingHome/device_sentinel
-// File: panel.js, Version: 0.30.16 (2026-12-01)
+// File: panel.js, Version: 0.30.17 (2026-12-02)
 //
 // The Device Sentinel dashboard. One plain custom element: no framework,
 // no build step. Data comes from the integration's WebSocket commands
@@ -1485,17 +1485,27 @@ class DeviceSentinelPanel extends HTMLElement {
     return rows;
   }
 
-  // The Thread network on the Networks tab (rule STACK-18): how many of
-  // each kind, and in Advanced each router with what it carries.
+  // How many of each kind a Thread network holds, the kinds it has only,
+  // in the words its table's ROLE column uses (rule STACK-18):
+  // "2 border routers, 1 router-eligible end device, 6 sleepy end devices".
+  _threadCounts(t) {
+    const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+    return [
+      [t.border_routers, "border router", "border routers"],
+      [t.routers, "router", "routers"],
+      [t.router_eligible, "router-eligible end device", "router-eligible end devices"],
+      [t.end_devices, "end device", "end devices"],
+      [t.sleepy, "sleepy end device", "sleepy end devices"],
+    ].filter(([n]) => Number.isInteger(n) && n > 0).map(([n, one, many]) => count(n, one, many)).join(", ");
+  }
+
+  // The Thread network on the Matter network page (rule STACK-18): how
+  // many of each kind, and in
+  // Advanced each border router and router with what it carries.
   _threadCard(t, simple) {
     if (!t || !Array.isArray(t.rows)) return null;
     const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
-    const counts = [
-      count(t.border_routers || 0, "border router", "border routers"),
-      count(t.routers || 0, "router", "routers"),
-      count(t.end_devices || 0, "end device", "end devices"),
-      count(t.sleepy || 0, "sleepy end device", "sleepy end devices"),
-    ].join(", ");
+    const counts = this._threadCounts(t) || "no devices on the map yet";
     const names = Array.isArray(t.networks) && t.networks.length ? ` (${t.networks.join(", ")})` : "";
     const table = simple || !t.rows.length ? null : el("div", { class: "scroll" }, el("table", { "data-shares": "thread" },
       el("thead", {}, el("tr", {}, ...["ROUTER", "ROLE", "CARRIES", "LINK"].map((h) => el("th", {}, h)))),
@@ -1512,6 +1522,16 @@ class DeviceSentinelPanel extends HTMLElement {
         "Read from the Matter server's network map, which can lag a few minutes. ",
         typeof t.map_path === "string" && t.map_path.startsWith("/config/")
           ? this._link("Open Home Assistant's Matter map", t.map_path) : null));
+  }
+
+  // The Thread card, or nothing where a map cannot be drawn: the rest of
+  // the page still shows.
+  _threadCardSafe(t, simple) {
+    try {
+      return this._threadCard(t, simple);
+    } catch (err) {
+      return null;
+    }
   }
 
   // A temperature kept in °C, in the unit Home Assistant is set to.
@@ -1897,6 +1917,24 @@ class DeviceSentinelPanel extends HTMLElement {
         },
       }, name === "Recommendations" && this._snapshot && this._activeRecs()
         ? `Recommendations (${this._activeRecs()})` : name)));
+    this._showOpenTab();
+  }
+
+  _showOpenTab() {
+    // On a narrow or zoomed screen the tab row scrolls sideways. The tab
+    // that opens is brought into the row's view, so the row never shows a
+    // page whose tab is out of sight. Only the row moves, never the page,
+    // and a refresh of the same tab leaves a row the person scrolled alone.
+    if (this._tabShown === this._tab) return;
+    const row = this._tabRow;
+    const open = row.querySelector('[aria-selected="true"]');
+    if (!open) return;
+    const box = row.getBoundingClientRect();
+    if (!box.width) return;
+    const tab = open.getBoundingClientRect();
+    if (tab.right > box.right) row.scrollLeft += Math.ceil(tab.right - box.right);
+    else if (tab.left < box.left) row.scrollLeft -= Math.ceil(box.left - tab.left);
+    this._tabShown = this._tab;
   }
 
   _paintPane() {
@@ -3304,12 +3342,17 @@ class DeviceSentinelPanel extends HTMLElement {
       return;
     }
     const heads = ["NETWORK", "STATUS", "DEVICES", "WITH A PROBLEM", ...(simple ? [] : ["LAST OUTAGE"])];
+    const thread = this._snapshot.networks.thread;
     const table = el("table", { "data-shares": "networks" },
       el("thead", {}, el("tr", {}, ...heads.map((h) => el("th", {}, h)))),
       el("tbody", {}, ...rows.map((row) => {
         const words = this._problemWords(row.counts);
         return el("tr", {},
-          el("td", {}, this._link(row.name, this._networkPath(row.key))),
+          el("td", {}, this._link(row.name, this._networkPath(row.key)),
+            // Matter's Thread network, which its page shows (rule STACK-18).
+            row.key === "matter" && thread && this._threadCounts(thread)
+              ? el("div", { class: "muted small" }, this._link(`Thread: ${this._threadCounts(thread)}`, this._networkPath(row.key)))
+              : null),
           el("td", {}, this._networkState(row.status)),
           el("td", {}, `${row.watched} ${row.key === "mqtt" ? "through it" : "watched"}`),
           el("td", {}, row.with_problem
@@ -3324,15 +3367,8 @@ class DeviceSentinelPanel extends HTMLElement {
     // The radio chart first: it is about every network at once.
     const air = simple ? null : this._airChart(this._snapshot.networks.air);
     const watch = this._watchWifi(this._snapshot.networks.air);
-    // The Thread network, from the Matter server's map (rule STACK-18).
-    let thread = null;
-    try {
-      thread = this._threadCard(this._snapshot.networks.thread, simple);
-    } catch (err) {
-      thread = null;
-    }
     this._pane.replaceChildren(...(air ? [air] : []), intro, el("div", { class: "scroll" }, table), foot,
-      ...(thread ? [thread] : []), ...(watch ? [watch] : []));
+      ...(watch ? [watch] : []));
   }
 
   // A network's page (rule DASH-17). Simple shows its state, its devices
@@ -3724,6 +3760,9 @@ class DeviceSentinelPanel extends HTMLElement {
             el("span", { class: "k" }, `Channel ${t.channel}`),
             el("span", {}, `${t.devices} ${t.devices === 1 ? "device reports" : "devices report"} it`)])));
       }
+      // The Thread network, from the Matter server's map (rule STACK-18).
+      const thread = this._threadCardSafe(page.thread, simple);
+      if (thread) sections.push(thread);
       if (page.noise && (page.noise.channels || []).length) {
         const dbm = (v) => (v === null || v === undefined ? "" : `${Math.round(v)} dBm`);
         sections.push(el("h3", { class: "section" }, "Radio Noise"),
@@ -3735,6 +3774,9 @@ class DeviceSentinelPanel extends HTMLElement {
               el("td", {}, String(c.channel)), el("td", {}, dbm(c.now)), el("td", {}, dbm(c.average)),
               el("td", {}, c.typical === null || c.typical === undefined ? el("span", { class: "muted" }, `learning, ${c.days} of 14 days`) : dbm(c.typical))))))));
       }
+    } else {
+      const thread = this._threadCardSafe(page.thread, simple);
+      if (thread) sections.push(thread);
     }
     // Previous and Next on a device opened from here step through the
     // devices this page links to, in its order (rule DASH-09).
@@ -5247,6 +5289,16 @@ class DeviceSentinelPanel extends HTMLElement {
       const title = "From the Battery Notes library";
       return el("a", { class: "powericon", href: power.library_home, target: "_blank", rel: "noopener noreferrer",
         title, "aria-label": `${title}, opens its repository` }, icon);
+    }
+    if (power.source === "reported") {
+      // The battery a Matter device names for itself (rule DEV-06): a
+      // cell, drawn small.
+      const ink = dark ? "#B0C4DE" : "#224A5E";
+      icon.append(
+        svg("rect", { x: 7, y: 4, width: 10, height: 17, rx: 1.6, fill: "none", stroke: ink, "stroke-width": 1.8 }),
+        svg("path", { d: "M10 2.2 H14 M10 11 H14 M12 9 V13", fill: "none", stroke: ink, "stroke-width": 1.8, "stroke-linecap": "round" }));
+      const title = `Reported by the device through ${power.reported_by || "Matter"}`;
+      return el("span", { class: "powericon", title, role: "img", "aria-label": title }, icon);
     }
     if (power.source === "stack") {
       // Mains as the device's own Zigbee coordinator reports it (rule
