@@ -2,7 +2,7 @@
 // Licensed under GPL-3.0-or-later. See the LICENSE file in this repository.
 // Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 //   Repository: https://github.com/TheThinkingHome/device_sentinel
-// File: panel.js, Version: 0.30.15 (2026-11-30)
+// File: panel.js, Version: 0.30.16 (2026-12-01)
 //
 // The Device Sentinel dashboard. One plain custom element: no framework,
 // no build step. Data comes from the integration's WebSocket commands
@@ -219,6 +219,7 @@ const MUTE_SOURCES = [
 ];
 const INTEGRATION_FILTERS = [
   ["all", "All"],
+  ["watched", "Watched"],
   ["recommended", "Recommended"],
   ["trouble", "Trouble"],
   ["excluded", "Excluded"],
@@ -546,8 +547,8 @@ const DEVICES_SHARE = {
   "DEVICE": 2.6, "TYPE": 2.0, "AREA": 1.5, "INTEGRATION": 1.6, "STANDING": 3.2, "PROBLEM": 1.6,
   "LAST REPORT": 1.15, "WINDOW": 1.4,
 };
-// The Integrations tab: the five buttons get the room they need, so
-// none breaks inside a word (rule DASH-16).
+// The Integrations tab: the five buttons get the room they need on a
+// wide screen, so none breaks inside a word (rule DASH-16).
 const INTEGRATION_SHARE = { "INTEGRATION": 3, "EXCLUDE AND MUTE": 4.6, "SET ASIDE": 0.9, "OUTAGES, 14 DAYS": 1.1, "TROUBLE": 1.6 };
 // The history table's own widths, the ones its printout uses.
 const HISTORY_WIDTHS = [8, 8, 11, 9, 11, 9, 44];
@@ -592,10 +593,28 @@ function pinTable(table) {
   table.classList.add("pinned");
   // On a shared scale the table is only as wide as its columns.
   if (base) table.style.width = `${((total / scale) * 100).toFixed(3)}%`;
-  // Seventy pixels per share: on a phone the table scrolls sideways in
-  // its box rather than crushing its columns.
+  // On a narrow screen the table scrolls sideways in its box rather than
+  // crushing its columns. Its minimum is what its own contents need, each
+  // word whole, measured once the browser has laid it out, so it holds
+  // for larger text, a zoomed page and longer words alike (rule DASH-04).
+  // Until then, and where nothing is laid out, seventy pixels a share.
   if (table.parentElement && table.parentElement.classList.contains("scroll")) {
-    table.style.minWidth = `${Math.round(total * (table.dataset.shares === "integrations" ? 125 : 70))}px`;
+    table.style.minWidth = `${Math.round(total * 70)}px`;
+    const fit = () => {
+      if (!table.isConnected || !table.parentElement) return;
+      const copy = table.cloneNode(true);
+      const cols = copy.querySelector("colgroup");
+      if (cols) cols.remove();
+      copy.classList.remove("pinned");
+      copy.style.cssText = "position:absolute;visibility:hidden;left:0;top:0;table-layout:auto;width:min-content;min-width:0";
+      table.parentElement.append(copy);
+      const need = copy.getBoundingClientRect().width;
+      copy.remove();
+      // A tenth more than the narrowest it can be, so a word does not sit
+      // against its column's edge.
+      if (need > 0) table.style.minWidth = `${Math.ceil(need * 1.1)}px`;
+    };
+    if (typeof requestAnimationFrame === "function") requestAnimationFrame(fit);
   }
 }
 
@@ -994,8 +1013,10 @@ const STYLE = `
   tr.excluded .chip:not(.on) { opacity: 0.4; border-style: dashed; }
   .recommended { color: var(--warning-color, #b26a00); font-size: 13px; margin-top: 2px; line-height: 1.4; }
   td.trouble { color: var(--error-color, #db4437); }
-  /* The five buttons stay on one line, each word whole. */
-  .intbuttons { flex-wrap: nowrap; gap: 6px; }
+  /* The five buttons share one line where there is room, and wrap onto
+     a second on a narrow screen rather than widen the table: room for the
+     first three keeps it to two lines. Each word stays whole. */
+  .intbuttons { flex-wrap: wrap; gap: 6px; min-width: 346px; }
   .intbuttons .chip { white-space: nowrap; padding: 0 8px; text-align: center; }
   /* Each button keeps one width, lit or not, so they stand in columns. */
   .intbuttons .chip:nth-child(1) { min-width: 92px; }
@@ -1599,7 +1620,7 @@ class DeviceSentinelPanel extends HTMLElement {
       }
     }).observe(this._pane, { childList: true, subtree: true });
     // The release running, linked to its notes (rule DASH-15), so a
-    // person sees which one this is without opening Settings or HACS.
+    // person sees which one this is without opening Settings or the Marketplace.
     this._release = el("p", { class: "release" });
     this._body = el("div", { class: "body" },
       el("div", { class: "head" }, this._statusRow, actions),
@@ -2693,10 +2714,12 @@ class DeviceSentinelPanel extends HTMLElement {
     const owns = (row) => Boolean(row.devices);
     const muted = (row) => Boolean(row.mutes && Object.values(row.mutes).some(Boolean));
     const hasTrouble = (row) => Boolean(row.down_since || Object.keys(row.trouble || {}).length);
-    // Recommended, with trouble, excluded and muted, each its own chip
-    // (rule DASH-16).
+    // Watched, recommended, with trouble, excluded and muted, each its
+    // own chip (rule DASH-16). Watched is an integration with devices to
+    // watch, neither excluded nor muted for everything.
     const filters = {
       all: () => true,
+      watched: (row) => !row.excluded && !(row.mutes && row.mutes.everything) && (row.watched || 0) > 0,
       recommended: (row) => Boolean(row.recommended),
       trouble: (row) => !row.excluded && hasTrouble(row),
       excluded: (row) => Boolean(row.excluded),
@@ -3071,7 +3094,8 @@ class DeviceSentinelPanel extends HTMLElement {
     if (!wifi.length && !bars.length) return null;
     // Drawn at its own size: wider than this, the lettering would grow
     // with the page and the band would read thin.
-    const W = 900, H = 300, L = 40, R = 16, T = 58, B = 46;
+    // The left margin holds the word "Zigbee" over the channel row whole.
+    const W = 900, H = 300, L = 56, R = 16, T = 58, B = 46;
     const lo = 2397, hi = 2486;
     const x = (mhz) => L + ((mhz - lo) / (hi - lo)) * (W - L - R);
     const y = (pct) => T + (1 - pct / 100) * (H - T - B);
@@ -3151,16 +3175,22 @@ class DeviceSentinelPanel extends HTMLElement {
       parts.push(svg("rect", { x: x(b.mhz) - 1.5, y: y(100), width: 3, height: y(0) - y(100), fill: b.colour },
         svg("title", {}, `${b.label}, channel ${b.channel}`)));
     }
-    // The names of the Zigbee and Thread networks, beside the row of channels.
-    const zNames = bars.map((b) => `${b.label} on ${b.channel}`).join(" · ");
-    parts.push(svg("text", { class: "axis", x: L, y: 14, style: `fill:${zigbeeColour}` }, zNames));
+    // The names of the Zigbee and Thread networks, beside the row of
+    // channels, each in its own bar's colour.
+    parts.push(svg("text", { class: "axis", x: L, y: 14 }, ...bars.flatMap((b, i) => [
+      i ? svg("tspan", { style: "fill:var(--secondary-text-color, #727272)" }, " · ") : null,
+      svg("tspan", { style: `fill:${b.colour}` }, `${b.label} on ${b.channel}`),
+    ])));
     const chart = svg("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", class: "airchart",
       "aria-label": "The 2.4 GHz band as the server hears it: each Wi-Fi network, and each Zigbee and Thread channel" }, ...parts);
     const swatch = (colour, text, fill) => el("span", {},
       el("span", { class: "swatch", style: `width:12px;height:10px;border:1px solid ${colour};background:${fill ? colour : "none"}` }), text);
+    // A key only for what the chart draws: no Wi-Fi colours on a server
+    // that hears no Wi-Fi, and no Zigbee colour without a Zigbee channel.
     const legend = el("div", { class: "legend" },
-      swatch(own, "Your Wi-Fi"), swatch(other, "A neighbour's Wi-Fi"),
-      ...(wifi.some((r) => r.bad) ? [swatch(bad, "Covers a Zigbee or Thread channel")] : []), swatch(zigbeeColour, "Zigbee", true),
+      ...(wifi.length ? [swatch(own, "Your Wi-Fi"), swatch(other, "A neighbour's Wi-Fi")] : []),
+      ...(wifi.some((r) => r.bad) ? [swatch(bad, "Covers a Zigbee or Thread channel")] : []),
+      ...((air.zigbee || []).length ? [swatch(zigbeeColour, "Zigbee", true)] : []),
       ...((air.thread || []).length ? [swatch("var(--info-color, #039be5)", "Thread", true)] : []));
     const when = air.scanned_at ? new Date(air.scanned_at) : null;
     const note = air.scan === "ok" && when && Number.isFinite(when.getTime())
@@ -3169,16 +3199,15 @@ class DeviceSentinelPanel extends HTMLElement {
     const why = {
       no_adapter: "This server has no Wi-Fi adapter, so only the Zigbee and Thread channels are shown.",
       adapter_off: "This server's Wi-Fi adapter is turned off in Settings, System, Network, so only the Zigbee and Thread channels are shown.",
-      no_supervisor: "Device Sentinel hears Wi-Fi only on Home Assistant OS or Supervised, so only the Zigbee and Thread channels are shown.",
+      no_supervisor: "Device Sentinel hears Wi-Fi only on Home Assistant OS or Supervised when enabled, so only the Zigbee and Thread channels are shown.",
       not_yet: "The first Wi-Fi scan has not run yet. It runs about a minute after Home Assistant starts.",
     }[air.scan];
     return el("div", { class: "chart airbox", "data-chart": "air" },
       el("div", { class: "statusline" }, el("strong", {}, "What the Server Hears"), el("span", { class: "small" }, note)),
       chart, legend,
       el("p", { class: "muted", style: "margin:0;line-height:1.5" },
-        "Zigbee, Thread and 2.4 GHz Wi-Fi share one band. A Wi-Fi network over a Zigbee or Thread channel can drown it out. "
-        + "This is what the server hears where it stands; a coordinator in another room can hear something else. "
-        + "Point at a shape to see each network on it."),
+        "Zigbee, Thread and 2.4 GHz Wi-Fi share one band. A Wi-Fi network over a Zigbee or Thread channel can drown it out."
+        + (wifi.length ? " This is what the server hears. A coordinator in another room can hear something else." : "")),
       why ? el("p", { class: "muted", style: "margin:0" }, why) : null);
   }
 
@@ -4145,7 +4174,7 @@ class DeviceSentinelPanel extends HTMLElement {
       learn.day, learn.need) : null;
     const rest = steadyAll.length - steadyCount;
     const summary = el("p", { style: "margin:0;line-height:1.5" },
-      `${cellCount} ${cellCount === 1 ? "cell reports" : "cells report"} a level. ${stateCount("low")} below the threshold, `
+      `${cellCount} ${cellCount === 1 ? "cell reports" : "cells report"} a level. ${stateCount("low")} crossed the threshold, `
       + `${stateCount("volts")} voltage falling, ${stateCount("accelerating")} accelerating, `
       + `${steadyCount} charge falling at a steady pace, `
       + (learn ? `${rest} not yet judged. Device Sentinel needs four weeks of readings to judge a cell.`
@@ -4220,10 +4249,10 @@ class DeviceSentinelPanel extends HTMLElement {
       row.volts && row.coin ? el("div", { class: "small", style: "white-space:nowrap" }, "new 3.0, spent 2.0") : "");
     const cellWords = (row) => (row.cell ? row.cell
       : this._notSet("power", row.device_id, { name: row.name }));
-    // Batteries With Problems, worst first: below the threshold, then
+    // Batteries With Problems, worst first: crossed the threshold, then
     // accelerating, then voltage falling (rule BAT-18).
-    const STATES = [["all", "All"], ["low", "Below the Threshold"], ["accelerating", "Accelerating"], ["volts", "Voltage Falling"]];
-    const STATE_WORDS = { low: "below the threshold", accelerating: "decay accelerating", volts: "voltage falling" };
+    const STATES = [["all", "All"], ["low", "Crossed the Threshold"], ["accelerating", "Accelerating"], ["volts", "Voltage Falling"]];
+    const STATE_WORDS = { low: "crossed the threshold", accelerating: "decay accelerating", volts: "voltage falling" };
     const STATE_RANK = { low: 0, accelerating: 1, volts: 2 };
     this._batteryFilter = this._batteryFilter || "all";
     const chosenProblems = problemsAll.filter((row) => this._batteryFilter === "all" || row.state === this._batteryFilter);
@@ -4276,8 +4305,9 @@ class DeviceSentinelPanel extends HTMLElement {
         el("td", { colspan: "9", class: "muted" }, this._batteryFilter === "all" ? "No battery has a problem." : "None."))]))));
     // How to read the table, in the author's words (rule BAT-18).
     const howTo = el("p", { class: "small", style: "margin:0;line-height:1.5" },
-      "How to read this table. ", el("strong", {}, "Below the threshold:"),
-      " a battery's percentage is at or under its type's threshold. ",
+      "How to read this table. ", el("strong", {}, "Crossed the threshold:"),
+      " a battery's percentage reached its type's threshold. It stays here until the battery is replaced or recharged, "
+      + "since a tired cell climbs back a few points at rest and falls again. ",
       el("strong", {}, "Voltage falling:"),
       " a 3 V lithium cell has dropped under 2.9 V. For most of its life, a 3 V lithium cell can deliver a steady 3.0 V, then drops quickly, "
       + "and Energizer says it is fully discharged at 2.0 V. When a 3 V lithium cell's voltage falls below 2.9 V, it is near its end, "
@@ -4336,7 +4366,7 @@ class DeviceSentinelPanel extends HTMLElement {
       el("div", { class: "otherhead" },
         el("span", { class: "othertitle" }, "Other Cells"),
         el("span", { class: "small muted" },
-          `${steadyAll.length} ${steadyAll.length === 1 ? "cell that is" : "cells that are"} not below the threshold, not falling by voltage and not accelerating`),
+          `${steadyAll.length} ${steadyAll.length === 1 ? "cell that is" : "cells that are"} not low, not falling by voltage and not accelerating`),
         el("button", { class: "chip", type: "button", "aria-expanded": String(this._otherCellsOpen),
           onclick: () => { this._otherCellsOpen = !this._otherCellsOpen; again(); } },
         this._otherCellsOpen ? "Hide" : "Show")),
@@ -4417,18 +4447,20 @@ class DeviceSentinelPanel extends HTMLElement {
       const shown = Math.round(v) || 0;
       return `${shown > 0 ? "+" : ""}${shown}`;
     };
-    const spreads = (v) => {
-      if (v === null || v === undefined) return "";
-      const shown = Number(v.toFixed(1)) || 0;
-      return `${shown > 0 ? "+" : ""}${shown.toFixed(1)}`;
-    };
     // The SCALE column belongs to the house, not to the chip: a filter to
     // one scale keeps it, so the columns stay where the All view put them
     // (rule SIG-12).
+    // Times its usual swing, the number of its usual day-to-day swings
+    // this week sits from its normal (rule SIG-12): "−11.5×".
+    const swings = (v) => {
+      if (v === null || v === undefined) return "";
+      const shown = Number(v.toFixed(1)) || 0;
+      return `${shown < 0 ? "\u2212" : shown > 0 ? "+" : ""}${Math.abs(shown).toFixed(1)}\u00d7`;
+    };
     const mixed = scales.length > 1;
     const cap = 6;
     const chart = svg("svg", { viewBox: "0 0 1100 170", role: "img",
-      "aria-label": "Each device's signal against its own normal, in its own spreads" });
+      "aria-label": "Each device's signal this week against its normal, in times its usual swing" });
     chart.append(svg("line", { x1: 20, y1: 85, x2: 1080, y2: 85, stroke: "var(--divider-color)" }));
     const width = 1060 / Math.max(1, showing.length);
     showing.forEach((row, index) => {
@@ -4436,7 +4468,7 @@ class DeviceSentinelPanel extends HTMLElement {
       const height = Math.abs(z) / cap * 70;
       // In the columns' own words, so the bar and its row agree (rule SIG-12).
       const words = `${row.name}: ${Math.round(weekOf(row))} this week against ${Math.round(usualOf(row))} before this week, `
-        + `${spreads(row.spreads || 0)} of its own spreads`;
+        + `${swings(row.spreads || 0)} its usual swing`;
       const open = () => this._navigate(this._devicePath(row.device_id));
       // A thin bar is a small target, so the whole column is clickable
       // and the drawn bar sits on top of it.
@@ -4474,7 +4506,7 @@ class DeviceSentinelPanel extends HTMLElement {
     };
     const chartNote = el("div", { class: "statusline small" },
       el("span", {}, "weaker than its normal"),
-      el("span", {}, `${showing.length} ${showing.length === 1 ? "device" : "devices"}. ${below} sit two spreads or more below their normal, ${above} two spreads or more above. `
+      el("span", {}, `${showing.length} ${showing.length === 1 ? "device" : "devices"}. This week ${below} ${below === 1 ? "is" : "are"} much weaker than usual and ${above} much stronger. `
         + middleWords(middleChange)),
       el("span", {}, "stronger"));
     // The two lists.
@@ -4513,7 +4545,7 @@ class DeviceSentinelPanel extends HTMLElement {
         this._sortHead(this._signalSort, "THIS WEEK", "now", again, "num"),
         el("th", { class: "num" }, "NORMAL"),
         this._sortHead(this._signalSort, "CHANGE", "change", again, "num"),
-        el("th", { class: "num" }, "IN ITS OWN SPREADS"),
+        el("th", { class: "num" }, "TIMES ITS USUAL SWING"),
         el("th", { class: "num" }, "NORMAL LOW"),
         el("th", { class: "num" }, "BAD-DAY LINE"),
         this._sortHead(this._signalSort, "BAD DAYS", "bad", again, "num"),
@@ -4526,7 +4558,7 @@ class DeviceSentinelPanel extends HTMLElement {
         // The change as the two shown numbers give it, so the row adds up.
         el("td", { class: "num", style: colour(row.spreads) },
           weekOf(row) === null || usualOf(row) === null ? sign(row.change) : sign(Math.round(weekOf(row)) - Math.round(usualOf(row)))),
-        el("td", { class: "num", style: colour(row.spreads) }, spreads(row.spreads)),
+        el("td", { class: "num", style: colour(row.spreads) }, swings(row.spreads)),
         el("td", { class: "num" }, String(Math.round(row.normal))),
         // Red only on a device that had a bad day: on a steady one the
         // line is a number, not an alarm.
@@ -4632,6 +4664,9 @@ class DeviceSentinelPanel extends HTMLElement {
         // history" would not be true (rule SIG-12).
         "Each device's typical signal this week, beside its history. A large drop means its radio link has weakened this week."),
       chips, chart, chartNote,
+      el("p", { class: "muted small", style: "margin:4px 0 0;line-height:1.5" },
+        "Each device is compared with itself. Its usual swing is how far its signal normally moves from one day to the next. "
+        + "The number says how many of its usual swings this week's signal sits from its normal. Red is 2 or more below, green 2 or more above."),
       el("h3", { class: "section" }, "Devices With Unsteady Signals ", el("span", { class: "small" }, `${unsteady.length} shown`)),
       table(unsteady),
       el("h3", { class: "section" }, "Devices With Steady Signals ", el("span", { class: "small" }, `${steady.length} shown`)),
