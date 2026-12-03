@@ -202,8 +202,59 @@ const modelPaceWords = (pace) => {
   const said = levelNumber(pace.pace_low) === "0" && range !== high ? `up to ${high}` : range;
   return `Others of this model lose ${said} ${said === "1" || said === "up to 1" ? "point" : "points"} a week.`;
 };
-// The contribution form's own choices, in its order (rule DASH-21).
-const CONTRIBUTION_KINDS = ["An integration", "A hub or bridge", "A device or model", "A router or Wi-Fi system", "Something else"];
+// The GitHub forms the What's New tab fills (rule DASH-21), field by
+// field in each form's own order, by the form's own field ids. Kinds:
+// title (the issue's title), line and text (boxes), choice (the form's
+// dropdown, its options copied from the form), study (the Hardware to
+// Study switches), diagnostics (the download from Settings), files
+// (Device Sentinel's own files, each downloaded on its own press) and
+// versions (filled in, shown read-only). Checked against the forms.
+const WN_FORMS = {
+  "problem": {
+    "label": "Report a problem", "path": "issues/new", "template": "bug_report.yml",
+    "button": "Download diagnostics and open GitHub",
+    "fields": [
+      { "id": "title", "kind": "title", "label": "Title", "help": "A few words: what went wrong.", "required": true },
+      { "id": "what-happened", "kind": "text", "label": "What happened", "help": "What did Device Sentinel do, and what did you expect instead?", "required": true },
+      { "id": "diagnostics", "kind": "diagnostics", "label": "Diagnostics download", "required": true },
+      { "id": "reports", "kind": "files", "label": "Diagnostic files", "help": "Helpful if the problem is about rhythms, freeze windows, or what is watched.", "files": ["device_telemetry.md", "classification.md"] },
+      { "id": "versions", "kind": "versions", "label": "Versions", "required": true }
+    ]
+  },
+  "feature": {
+    "label": "Suggest a feature", "path": "issues/new", "template": "feature_request.yml",
+    "button": "Open GitHub",
+    "fields": [
+      { "id": "title", "kind": "title", "label": "Title", "help": "A few words: what you would like.", "required": true },
+      { "id": "problem", "kind": "text", "label": "The problem it solves", "help": "What real situation in your home does this address?", "required": true },
+      { "id": "proposal", "kind": "text", "label": "What you propose", "required": true }
+    ]
+  },
+  "contribute": {
+    "label": "Contribute my house's data", "path": "issues/new", "template": "contribution.yml",
+    "button": "Download diagnostics and open GitHub", "title_from": "hardware", "title_prefix": "Extended Diagnostics: ",
+    "fields": [
+      { "id": "hardware", "kind": "line", "label": "Integration, hub or device", "help": "Name it the way Home Assistant does.", "required": true },
+      { "id": "kind", "kind": "choice", "label": "What it is", "required": true,
+        "options": ["An integration", "A hub or bridge", "A device or model", "A router or Wi-Fi system", "Something else"] },
+      { "id": "what-tested", "kind": "text", "label": "What you tested, and when", "help": "Each test with its times. Say your time zone once.", "required": true },
+      { "id": "extended-diagnostics", "kind": "study", "label": "Hardware to Study" },
+      { "id": "diagnostics", "kind": "diagnostics", "label": "Diagnostics download", "required": true },
+      { "id": "probe-log", "kind": "files", "label": "Probe log", "help": "Written while hardware is studied.", "files": ["stack_probe.md", "stack_probe.md.1", "stack_probe.md.2", "stack_probe.md.3"] },
+      { "id": "versions", "kind": "versions", "label": "Versions", "required": true },
+      { "id": "anything-else", "kind": "text", "label": "Anything else", "help": "What you'd like Device Sentinel to do with this hardware, or anything odd you noticed." }
+    ]
+  },
+  "question": {
+    "label": "Ask a question", "path": "discussions/new", "category": "q-a",
+    "button": "Open GitHub Discussions",
+    "fields": [
+      { "id": "title", "kind": "title", "label": "Your question", "required": true },
+      { "id": "body", "kind": "text", "label": "More detail" }
+    ]
+  }
+};
+// end WN_FORMS
 // The longest web address GitHub takes, near enough; past it the longest
 // box is shortened and the person told (rule DASH-21).
 const WN_LIMIT = 8000;
@@ -220,6 +271,10 @@ function wnLink(base, values) {
     shortened = true;
   }
   return { href: url.href, shortened };
+}
+// A file size in plain words.
+function wnSize(bytes) {
+  return bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
 }
 const BUILT = new Set(["Daily Brief", "Battery Trends", "Signal Trends", "Integrations", "Networks", "Devices", "Recommendations", "What's New"]);
 const PROBLEM_FILTERS = [
@@ -858,29 +913,68 @@ const STYLE = `
   .more .menu .why { padding: 0 16px 8px; font-size: 13px; color: var(--secondary-text-color); }
   /* The release running, at the foot of every view (rule DASH-15). */
   .release { margin: 12px 4px 0; font-size: 13px; color: var(--secondary-text-color); text-align: center; }
-  /* The What's New tab: one screen, each box scrolling on its own (rule DASH-21). */
-  .wnbadge { display: inline-block; margin-left: 4px; padding: 0 6px; border-radius: 8px; font-size: 12px;
-    background: var(--primary-color); color: var(--text-primary-color, #fff); }
-  .wnhead { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; margin-bottom: 12px; }
-  .wnhide { border: 1px solid var(--divider-color); border-radius: 8px; padding: 8px 12px; max-width: 340px; }
-  .wngrid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px;
-    height: calc(100vh - 330px); min-height: 380px; }
-  .wncol { display: flex; flex-direction: column; gap: 16px; min-height: 0; }
-  .wncard { display: flex; flex-direction: column; flex: 1 1 0; min-height: 0; margin: 0; }
-  .wntitle { margin: 0 0 8px; font-size: 17px; font-weight: 500; }
-  .wnbody { overflow: auto; min-height: 0; line-height: 1.5; }
-  .wnlist { margin: 0; padding-left: 20px; }
-  .wnlist li { margin: 0 0 6px; }
-  .wnradios { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-bottom: 8px; }
-  .wnfield { display: flex; flex-direction: column; gap: 4px; margin: 8px 0 0; }
-  .wninput { font: inherit; padding: 6px 8px; border: 1px solid var(--divider-color); border-radius: 6px;
-    background: var(--card-background-color); color: var(--primary-text-color); }
-  textarea.wninput { min-height: 60px; resize: vertical; }
-  .wnswitches { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 4px 12px; }
-  .wnnext { margin-top: 10px; padding: 8px 12px; border: 1px dashed var(--divider-color); border-radius: 8px; }
-  @media (max-width: 800px) {
-    .wngrid { grid-template-columns: 1fr; height: auto; }
-    .wnbody { max-height: 50vh; }
+  /* The What's New tab (rule DASH-21): separate boxes, each as tall as its
+     words, on one screen; a box scrolls only past its share of it. */
+  .wnbadge { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 9px; font-size: 12px; font-weight: 600;
+    background: var(--primary-color); color: var(--text-primary-color, #fff); vertical-align: middle; }
+  .wnhead { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; margin: 4px 0 18px; }
+  .wnh2 { margin: 0; font-size: 28px; font-weight: 500; line-height: 1.25; }
+  .wnsince { margin: 6px 0 0; font-size: 16px; color: var(--secondary-text-color); }
+  .wnhide { border: 1px solid var(--divider-color); border-radius: 12px; padding: 10px 16px; max-width: 400px;
+    background: var(--card-background-color, var(--ha-card-background)); }
+  .wnhidetick { display: flex; align-items: center; gap: 10px; cursor: pointer; font-size: 16px; }
+  .wnhidetick input { width: 18px; height: 18px; accent-color: var(--primary-color); }
+  .wnnote { margin: 6px 0 0; font-size: 13px; color: var(--secondary-text-color); }
+  .wngrid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+  .wncol { display: flex; flex-direction: column; gap: 20px; min-height: 0; }
+  .wncard { display: flex; flex-direction: column; flex: 0 1 auto; min-height: 0; margin: 0; padding: 16px 22px;
+    border: 1px solid var(--divider-color); border-radius: var(--ha-card-border-radius, 12px);
+    background: var(--card-background-color, var(--ha-card-background)); }
+  .wncard.wnbreak { border-left: 4px solid var(--primary-color); }
+  .wntitle { margin: 0 0 10px; font-size: 20px; font-weight: 500; flex: none; }
+  .wnextra { margin-left: 10px; font-size: 15px; font-weight: 400; color: var(--secondary-text-color); }
+  .wnbody { overflow: auto; min-height: 0; font-size: 16px; line-height: 1.55; }
+  .wnok { margin: 0; color: var(--success-color, #43a047); }
+  .wnpara { margin: 0 0 10px; }
+  .wnlist { margin: 0; padding-left: 22px; }
+  .wnlist li { margin: 0 0 10px; }
+  .wnfoot { margin: 6px 0 0; font-size: 14px; color: var(--secondary-text-color); }
+  .wnradios { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 0 0 4px; }
+  .wnradio { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+  .wnradio input { width: 18px; height: 18px; margin: 0; accent-color: var(--primary-color); }
+  .wnfield { display: flex; flex-direction: column; gap: 5px; margin: 12px 0 0; }
+  .wnlabel { font-size: 14px; color: var(--secondary-text-color); }
+  .wnreq { color: var(--primary-color); }
+  .wnhelp { font-size: 13px; color: var(--secondary-text-color); }
+  .wninput { font: inherit; font-size: 15px; padding: 9px 12px; border: 1px solid var(--divider-color); border-radius: 8px;
+    background: var(--primary-background-color); color: var(--primary-text-color); }
+  .wninput.wnmissing { border-color: var(--error-color, #db4437); }
+  textarea.wninput { min-height: 64px; resize: vertical; }
+  .wnversions { flex-direction: row; align-items: baseline; gap: 10px; font-size: 15px; }
+  .wnswitches { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px 16px; }
+  .wnswitch { display: flex; align-items: center; gap: 10px; cursor: pointer; }
+  .wnswitch input { appearance: none; -webkit-appearance: none; flex: none; position: relative; width: 40px; height: 22px; margin: 0;
+    border-radius: 11px; background: var(--disabled-color, #6f6f6f); cursor: pointer; transition: background 0.15s; }
+  .wnswitch input::before { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%;
+    background: #fff; transition: left 0.15s; }
+  .wnswitch input:checked { background: var(--primary-color); }
+  .wnswitch input:checked::before { left: 21px; }
+  .wnswitch input:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
+  .wnattlist { margin: 0; padding-left: 20px; }
+  .wnattlist li { margin: 0 0 6px; }
+  .wntag { display: inline-block; margin-left: 8px; padding: 0 7px; border-radius: 8px; font-size: 12px;
+    border: 1px solid var(--divider-color); color: var(--secondary-text-color); }
+  .wntag.wnmust { border-color: var(--primary-color); color: var(--primary-color); }
+  .wnfile { font-family: var(--code-font-family, monospace); font-size: 14px; }
+  .wnfiles { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+  .wnget { font: inherit; font-size: 13px; padding: 4px 10px; border-radius: 14px; cursor: pointer;
+    border: 1px solid var(--divider-color); background: transparent; color: var(--primary-color); }
+  .wnaction { margin-top: 14px; flex: none; }
+  .wnnext { margin-top: 14px; padding: 10px 14px; border: 1px dashed var(--divider-color); border-radius: 10px; font-size: 15px; }
+  .wnnext p { margin: 0 0 6px; }
+  @media (max-width: 900px) {
+    .wngrid { grid-template-columns: 1fr; }
+    .wnbody { max-height: 60vh; }
   }
   .release a { color: inherit; }
   /* A tab older than the dashboard served (rule DASH-14). */
@@ -2132,6 +2226,8 @@ class DeviceSentinelPanel extends HTMLElement {
 
   // The What's New tab (rule DASH-21): what changed since the house last
   // looked, what the developer is looking for, and a way to reach him.
+  // Separate boxes, each as tall as its words; the page fits one screen,
+  // and a box scrolls only when its words run past its share of it.
   // Everything is read from Home Assistant; only the person's own press
   // opens GitHub.
   async _paintWhatsNew() {
@@ -2162,8 +2258,8 @@ class DeviceSentinelPanel extends HTMLElement {
       });
       return parts;
     };
-    const card = (title, extra, ...body) => el("div", { class: "card wncard" },
-      el("h3", { class: "wntitle" }, title, extra ? el("span", { class: "muted small" }, ` ${extra}`) : null),
+    const card = (title, extra, cls, ...body) => el("section", { class: `wncard${cls ? ` ${cls}` : ""}` },
+      el("h3", { class: "wntitle" }, title, extra ? el("span", { class: "wnextra" }, extra) : null),
       el("div", { class: "wnbody" }, ...body));
     const hide = el("input", { type: "checkbox", id: "wn-hide",
       onchange: async (event) => {
@@ -2179,75 +2275,88 @@ class DeviceSentinelPanel extends HTMLElement {
     if (this._snapshot && this._snapshot.status && this._snapshot.status.whats_new === false) hide.checked = true;
     const head = el("div", { class: "wnhead" },
       el("div", {},
-        el("h2", { style: "margin:0" }, `What's New in Device Sentinel ${wn.version}`),
+        el("h2", { class: "wnh2" }, `What's New in Device Sentinel ${wn.version}`),
         wn.since && !wn.welcome
-          ? el("p", { class: "muted", style: "margin:4px 0 0" }, `Everything since ${wn.since}, the version this house ran before the update.`)
+          ? el("p", { class: "wnsince" }, `Everything since ${wn.since}, the version this house ran before the update.`)
           : null),
       el("div", { class: "wnhide" },
-        el("label", { for: "wn-hide", style: "display:flex;align-items:center;gap:8px;cursor:pointer" }, hide, "Hide this page until the next update"),
-        el("p", { class: "muted small", style: "margin:4px 0 0" }, "You can turn What's New off permanently in Settings, Advanced.")));
+        el("label", { for: "wn-hide", class: "wnhidetick" }, hide, "Hide this page until the next update"),
+        el("p", { class: "wnnote" }, "You can turn What's New off permanently in Settings, Advanced.")));
     const left = [];
     if (wn.welcome) {
-      left.push(card("Welcome", null, ...String(wn.welcome).split(/\n\s*\n/).map((part, i) => el("p", { style: `margin:${i ? "10px" : "0"} 0 0;line-height:1.6` }, ...rich(part)))));
+      left.push(card("Welcome", null, "wnwelcome", ...String(wn.welcome).split(/\n\s*\n/).map((part) => el("p", { class: "wnpara" }, ...rich(part)))));
     } else {
-      left.push(card("Breaking Changes", null, wn.breaking.length
+      left.push(card("Breaking Changes", null, "wnbreak", wn.breaking.length
         ? el("ul", { class: "wnlist" }, ...wn.breaking.map((row) => el("li", {}, ...rich(row.text), ` (${row.version})`)))
-        : el("p", { style: "margin:0" }, "None in this update. Your settings, mutes and learned rhythms are kept.")));
-      left.push(card("What's New", wn.since ? `since ${wn.since}` : null,
+        : el("p", { class: "wnok" }, "✓ None in this update. Your settings, mutes and learned rhythms are kept.")));
+      left.push(card("What's New", wn.since ? `since ${wn.since}` : null, "wnnew",
         wn.releases.length
           ? el("ul", { class: "wnlist" }, ...wn.releases.map((row) => el("li", {}, ...rich(row.line), ` (${row.version})`)))
-          : el("p", { style: "margin:0" }, "Nothing new to show."),
-        el("p", { class: "muted small", style: "margin:8px 0 0" }, "Every change in full: ",
+          : el("p", { class: "wnpara" }, "Nothing new to show."),
+        el("p", { class: "wnfoot" }, "Every change in full: ",
           el("a", { href: `${wn.repository}/releases`, target: "_blank", rel: "noopener noreferrer" }, "Release notes on GitHub"))));
     }
-    left.push(card("What I'm Looking For Right Now", null,
+    left.push(card("What I'm Looking For Right Now", null, "wnlook",
       wn.looking_for.length ? el("ul", { class: "wnlist" }, ...wn.looking_for.map((text) => el("li", {}, ...rich(text)))) : null,
-      el("p", { class: "muted small", style: "margin:8px 0 0" }, "How to help: ",
+      el("p", { class: "wnfoot" }, "How to help: ",
         el("a", { href: `${wn.repository}/blob/main/CONTRIBUTING.md`, target: "_blank", rel: "noopener noreferrer" }, "CONTRIBUTING.md"),
         ...(wn.discussion ? [" · The current list: ",
           el("a", { href: wn.discussion, target: "_blank", rel: "noopener noreferrer" }, "the pinned discussion")] : []))));
-    const talk = card("Talk to the Developer", null, ...this._wnTalk(wn));
-    this._pane.replaceChildren(head, el("div", { class: "wngrid" },
-      el("div", { class: "wncol" }, ...left), el("div", { class: "wncol" }, talk)));
+    const talk = card("Talk to the Developer", null, "wntalk", ...this._wnTalk(wn));
+    // The button stays in sight under the form; the form scrolls above it.
+    const action = talk.querySelector(".wnaction");
+    if (action) talk.append(action);
+    const grid = el("div", { class: "wngrid" },
+      el("div", { class: "wncol" }, ...left), el("div", { class: "wncol" }, talk));
+    this._pane.replaceChildren(head, grid);
+    this._wnFit();
+    if (!this._wnResize) {
+      this._wnResize = () => { if (this._tab === "What's New") this._wnFit(); };
+      window.addEventListener("resize", this._wnResize);
+    }
   }
 
-  // Talk to the Developer (rule DASH-21): the chosen form's boxes, the
-  // Hardware to Study switches with Contribute, and one button that opens
-  // GitHub filled in and, for a problem or the house's data, downloads the
-  // diagnostics. Nothing is sent by Device Sentinel.
+  // One screen (rule DASH-21): each column may be as tall as the window
+  // below its top, and no taller; a box then scrolls on its own.
+  _wnFit() {
+    const grid = this._pane && this._pane.querySelector(".wngrid");
+    if (!grid) return;
+    const wide = window.matchMedia ? !window.matchMedia("(max-width: 900px)").matches : true;
+    const room = Math.max(320, Math.floor(window.innerHeight - grid.getBoundingClientRect().top - 24));
+    for (const col of grid.querySelectorAll(".wncol")) col.style.maxHeight = wide ? `${room}px` : "";
+  }
+
+  // Talk to the Developer (rule DASH-21): the chosen GitHub form, box for
+  // box in its own order, the files it asks for, and one button that
+  // opens GitHub filled in and, where the form asks for it, downloads
+  // the diagnostics. Nothing is sent by Device Sentinel.
   _wnTalk(wn) {
-    const kinds = [
-      ["problem", "Report a problem"], ["feature", "Suggest a feature"],
-      ["contribute", "Contribute my house's data"], ["question", "Ask a question"],
-    ];
     const kind = this._wnKind || "problem";
-    const form = this._wnForm || (this._wnForm = {});
+    const spec = WN_FORMS[kind];
+    const forms = this._wnForms || (this._wnForms = {});
+    const form = forms[kind] || (forms[kind] = {});
     const versions = `Device Sentinel ${wn.version}, Home Assistant ${wn.ha_version}`;
-    const field = (key, label, tag = "textarea", extra = {}) => {
-      const input = el(tag, { class: "wninput", id: `wn-${key}`, ...extra,
-        oninput: (event) => { form[key] = event.target.value; } });
-      input.value = form[key] || "";
-      return el("label", { class: "wnfield", for: `wn-${key}` }, el("span", { class: "muted small" }, label), input);
-    };
-    const radios = el("div", { class: "wnradios", role: "radiogroup" }, ...kinds.map(([key, label]) =>
-      el("label", { style: "display:flex;align-items:center;gap:6px;cursor:pointer" },
+    // The person's own date, as the file they will look for is named.
+    const today = new Date();
+    const date = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+    const radios = el("div", { class: "wnradios", role: "radiogroup" }, ...Object.entries(WN_FORMS).map(([key, other]) =>
+      el("label", { class: "wnradio" },
         el("input", { type: "radio", name: "wn-kind", value: key, ...(key === kind ? { checked: "" } : {}),
-          onchange: () => { this._wnKind = key; this._wnNext = null; this._paintWhatsNew(); } }), label)));
-    const boxes = [];
-    if (kind === "problem") boxes.push(field("what", "What happened, and when"));
-    if (kind === "feature") boxes.push(field("problem", "The problem it solves"), field("proposal", "What you propose"));
-    if (kind === "question") boxes.push(field("qtitle", "Your question", "input", { type: "text" }), field("qbody", "More detail"));
-    if (kind === "contribute") {
-      const select = el("select", { class: "wninput", id: "wn-kindof",
-        onchange: (event) => { form.kindof = event.target.value; } },
-        ...CONTRIBUTION_KINDS.map((option) => el("option", { value: option, ...(form.kindof === option ? { selected: "" } : {}) }, option)));
-      if (!form.kindof) form.kindof = CONTRIBUTION_KINDS[0];
-      boxes.push(field("hardware", "Integration, hub or device", "input", { type: "text" }),
-        el("label", { class: "wnfield", for: "wn-kindof" }, el("span", { class: "muted small" }, "What it is"), select),
-        field("tested", "What you tested, and when"),
-        field("more", "Anything else"));
-      const toggle = (label, on, message) => el("label", { style: "display:flex;align-items:center;gap:8px;cursor:pointer" },
-        el("input", { type: "checkbox", ...(on ? { checked: "" } : {}),
+          onchange: () => { this._wnKind = key; this._wnNext = null; this._paintWhatsNew(); } }), other.label)));
+    const labelled = (field, ...control) => el("label", { class: "wnfield", "data-field": field.id, for: `wn-${field.id}` },
+      el("span", { class: "wnlabel" }, field.label, field.required ? el("span", { class: "wnreq" }, " *") : null),
+      ...control);
+    // A box's help is its placeholder, so the form stays as short as the mock-up.
+    const box = (field, tag) => {
+      const input = el(tag, { class: "wninput", id: `wn-${field.id}`, ...(tag === "input" ? { type: "text" } : {}),
+        ...(field.help ? { placeholder: field.help } : {}),
+        oninput: (event) => { form[field.id] = event.target.value; event.target.classList.remove("wnmissing"); } });
+      input.value = form[field.id] || "";
+      return labelled(field, input);
+    };
+    const switches = () => {
+      const toggle = (label, on, message) => el("label", { class: "wnswitch" },
+        el("input", { type: "checkbox", role: "switch", ...(on ? { checked: "" } : {}),
           onchange: async (event) => {
             try {
               await this._call({ type: "device_sentinel/whats_new_switch", ...message(event.target.checked) });
@@ -2255,53 +2364,98 @@ class DeviceSentinelPanel extends HTMLElement {
             } catch (err) {
               event.target.checked = !event.target.checked;
             }
-          } }), label);
-      boxes.push(el("div", { class: "wnfield" },
-        el("span", { class: "muted small" }, "Hardware to Study (the same switches as Extended Diagnostics in Settings)"),
+          } }), el("span", {}, label));
+      return el("div", { class: "wnfield", "data-field": "extended-diagnostics" },
+        el("span", { class: "wnlabel" }, "Hardware to Study (the same switches as Extended Diagnostics in Settings)"),
         el("div", { class: "wnswitches" },
           ...wn.study.map((row) => toggle(row.label, row.on, (on) => ({ study: row.label, on }))),
           toggle("Share Names in Diagnostics", wn.share_names, (on) => ({ share_names: on }))),
-        el("span", { class: "muted small" }, "Only the hardware this house has is listed.")));
-    }
-    const repo = wn.repository;
-    const go = () => {
-      const date = new Date().toISOString().slice(0, 10);
-      let url;
-      if (kind === "question") {
-        url = wnLink(`${repo}/discussions/new`, { category: "q-a", title: form.qtitle || "", body: form.qbody || "" });
-      } else if (kind === "feature") {
-        url = wnLink(`${repo}/issues/new`, { template: "feature_request.yml", problem: form.problem || "", proposal: form.proposal || "" });
-      } else if (kind === "contribute") {
-        url = wnLink(`${repo}/issues/new`, { template: "contribution.yml", title: `Extended Diagnostics: ${form.hardware || ""}`,
-          hardware: form.hardware || "", kind: form.kindof || CONTRIBUTION_KINDS[0], "what-tested": form.tested || "",
-          versions, "anything-else": form.more || "" });
-      } else {
-        url = wnLink(`${repo}/issues/new`, { template: "bug_report.yml", "what-happened": form.what || "", versions });
+        el("span", { class: "wnhelp" }, "Only the hardware this house has is listed."));
+    };
+    const files = wn.files || {};
+    const attachments = [];
+    const fields = [];
+    for (const field of spec.fields) {
+      if (field.kind === "title" || field.kind === "line") fields.push(box(field, "input"));
+      else if (field.kind === "text") fields.push(box(field, "textarea"));
+      else if (field.kind === "study") fields.push(switches());
+      else if (field.kind === "versions") {
+        fields.push(el("div", { class: "wnfield wnversions", "data-field": field.id },
+          el("span", { class: "wnlabel" }, field.label), el("span", {}, versions)));
+      } else if (field.kind === "choice") {
+        if (!form[field.id]) form[field.id] = field.options[0];
+        const select = el("select", { class: "wninput", id: `wn-${field.id}`,
+          onchange: (event) => { form[field.id] = event.target.value; } },
+          ...field.options.map((option) => el("option", { value: option, ...(form[field.id] === option ? { selected: "" } : {}) }, option)));
+        fields.push(labelled(field, select));
+      } else if (field.kind === "diagnostics") {
+        if (!attachments.length) fields.push(null);
+        attachments.push(el("li", { "data-field": field.id },
+          el("span", { class: "wnfile" }, `device_sentinel_diagnostics_${date}.json`),
+          el("span", { class: "wntag wnmust" }, "required"),
+          el("span", { class: "wnhelp" }, " downloaded with the button")));
+      } else if (field.kind === "files") {
+        if (!attachments.length) fields.push(null);
+        const have = field.files.filter((name) => name in files);
+        attachments.push(el("li", { "data-field": field.id, title: field.help || "" },
+          have.length
+            ? el("span", { class: "wnfiles" }, ...have.map((name) => el("button", { class: "wnget", type: "button",
+                title: `Download ${name}`, onclick: () => this._wnDownloadFile(name) }, `${name} (${wnSize(files[name])})`)))
+            : el("span", { class: "wnhelp" }, `${field.label}: none written yet `),
+          el("span", { class: "wntag" }, "optional")));
       }
+    }
+    // The attachments sit where the form first asks for a file.
+    const attach = attachments.length ? el("div", { class: "wnfield wnattach" },
+      el("span", { class: "wnlabel" }, "Attachments"),
+      el("ul", { class: "wnattlist" }, ...attachments),
+      el("span", { class: "wnhelp" }, "Check each file before you attach it: it names your devices. Press a file's name to download it.")) : null;
+    const go = () => {
+      const missing = spec.fields.filter((field) => field.required && ["title", "line", "text"].includes(field.kind) && !String(form[field.id] || "").trim());
+      for (const field of missing) {
+        const input = this._pane.querySelector(`#wn-${field.id}`);
+        if (input) input.classList.add("wnmissing");
+      }
+      if (missing.length) {
+        const first = this._pane.querySelector(`#wn-${missing[0].id}`);
+        if (first) first.focus();
+        return;
+      }
+      const values = {};
+      if (spec.template) values.template = spec.template;
+      if (spec.category) values.category = spec.category;
+      if (spec.title_from) values.title = `${spec.title_prefix || ""}${form[spec.title_from] || ""}`;
+      for (const field of spec.fields) {
+        if (field.kind === "title") values.title = form[field.id] || "";
+        else if (["line", "text", "choice"].includes(field.kind)) values[field.id] = form[field.id] || "";
+        else if (field.kind === "versions") values[field.id] = versions;
+      }
+      const url = wnLink(`${wn.repository}/${spec.path}`, values);
       // Opened first, inside the press, so the browser lets the tab open.
       window.open(url.href, "_blank", "noopener");
-      if (kind === "problem" || kind === "contribute") this._wnDownload(wn.entry_id, date);
-      this._wnNext = { kind, date, shortened: url.shortened };
+      const download = spec.fields.some((field) => field.kind === "diagnostics");
+      if (download) this._wnDownload(wn.entry_id, date);
+      this._wnNext = { kind, date, shortened: url.shortened, download };
       this._paintWhatsNew();
     };
-    const label = kind === "question" ? "Open GitHub Discussions"
-      : kind === "feature" ? "Open GitHub" : "Download diagnostics and open GitHub";
-    const action = el("div", { class: "actrow", style: "margin-top:10px" },
-      el("button", { class: "pill new", type: "button", onclick: go }, label),
-      el("span", { class: "muted small" }, "Needs a GitHub account."));
-    const next = this._wnNext;
+    const action = el("div", { class: "actrow wnaction" },
+      el("button", { class: "pill new", type: "button", onclick: go }, spec.button),
+      el("span", { class: "wnhelp" }, "Needs a GitHub account."));
+    const next = this._wnNext && this._wnNext.kind === kind ? this._wnNext : null;
     const steps = next ? el("div", { class: "wnnext" },
-      next.shortened ? el("p", { style: "margin:0 0 6px" }, "Your message was too long for the address and was shortened. Paste the rest into GitHub.") : null,
-      el("p", { style: "margin:0" }, el("strong", {}, "Next: "), next.kind === "question"
-        ? "a new GitHub tab opens with your question filled in."
-        : "a new GitHub tab opens with your words and versions already filled in."),
-      ...(next.kind === "problem" || next.kind === "contribute" ? [
-        el("p", { style: "margin:4px 0 0" }, "1. Open ", el("strong", {}, `device_sentinel_diagnostics_${next.date}.json`),
+      next.shortened ? el("p", {}, "Your message was too long for the address and was shortened. Paste the rest into GitHub.") : null,
+      next.failed ? el("p", {}, "The diagnostics could not be downloaded. Download them from Settings, Devices and Services, Device Sentinel, three-dot menu, Download diagnostics.") : null,
+      el("p", {}, el("strong", {}, "Next: "), "a new GitHub tab opens with your words and versions already filled in."),
+      ...(next.download ? [
+        el("p", {}, "1. Open ", el("strong", {}, `device_sentinel_diagnostics_${next.date}.json`),
           " from your Downloads and check it: it names your devices."),
-        el("p", { style: "margin:4px 0 0" }, "2. Drag it into the ", el("strong", {}, "Diagnostics download"), " box, then press ",
-          el("strong", {}, "Create"), "."),
-        el("p", { style: "margin:4px 0 0" }, "Rather it wasn't public? Leave it out, and you'll be given an email address to send it to.")] : [])) : null;
-    return [radios, ...boxes, action, steps];
+        el("p", {}, "2. Drag it into the ", el("strong", {}, "Diagnostics download"), " box, and any file you downloaded above into the box of the same name."),
+        el("p", {}, "3. Press ", el("strong", {}, "Create"), "."),
+        el("p", { class: "wnhelp" }, "Rather it wasn't public? Leave the files out, and you'll be given an email address to send them to.")]
+        : [el("p", {}, "Then press ", el("strong", {}, "Create"), " on GitHub.")])) : null;
+    const at = fields.indexOf(null);
+    if (at >= 0) fields[at] = attach;
+    return [radios, ...fields, action, steps];
   }
 
   // The diagnostics, downloaded through the browser as Settings downloads
@@ -2310,17 +2464,33 @@ class DeviceSentinelPanel extends HTMLElement {
     try {
       const response = await this._hass.fetchWithAuth(`/api/diagnostics/config_entry/${entryId}`);
       if (!response.ok) throw new Error(String(response.status));
-      const blob = await response.blob();
-      const link = document.createElement("a");
-      link.href = URL.createObjectURL(blob);
-      link.download = `device_sentinel_diagnostics_${date}.json`;
-      document.body.append(link);
-      link.click();
-      link.remove();
-      setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+      this._wnSave(await response.blob(), `device_sentinel_diagnostics_${date}.json`);
     } catch (err) {
       this._wnNext = { ...(this._wnNext || {}), failed: true };
+      if (this._tab === "What's New") this._paintWhatsNew();
     }
+  }
+
+  // One of Device Sentinel's own files a form asks for, downloaded on the
+  // person's press (rule DASH-21).
+  async _wnDownloadFile(name) {
+    try {
+      const file = await this._call({ type: "device_sentinel/whats_new_file", name });
+      this._wnSave(new Blob([file.text], { type: "text/markdown" }), name);
+    } catch (err) {
+      this._wnStale = true;
+      if (this._tab === "What's New") this._paintWhatsNew();
+    }
+  }
+
+  _wnSave(blob, name) {
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(blob);
+    link.download = name;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(link.href), 10000);
   }
 
   _paintRecommendations() {
