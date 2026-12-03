@@ -6,6 +6,7 @@
 // Run with: LC_ALL=en_US.UTF-8 node check_whats_new.js [path/to/panel.js]
 const fs = require("fs");
 const { JSDOM, VirtualConsole } = require("jsdom");
+const yamlText = (name) => fs.readFileSync(require("path").join(__dirname, "..", "..", ".github", "ISSUE_TEMPLATE", name), "utf8");
 
 const PANEL = process.argv[2] || require("path").join(__dirname, "..", "..", "custom_components", "device_sentinel", "frontend", "panel.js");
 const payloads = JSON.parse(fs.readFileSync(__dirname + "/payloads.json", "utf8"));
@@ -33,6 +34,7 @@ const VIEW = {
   discussion: null,
   study: [{ label: "Tado", on: false }, { label: "Problem Sensors and Polling", on: true }],
   share_names: true, entry_id: "entry1", ha_version: "2026.10.3", repository: REPO,
+  files: { "device_telemetry.md": 44000, "classification.md": 20000 },
 };
 
 async function open({ shown = true, view = VIEW, path = `${PREFIX}/whats-new`, simple = false } = {}) {
@@ -65,6 +67,7 @@ async function open({ shown = true, view = VIEW, path = `${PREFIX}/whats-new`, s
       const kind = message.type.replace("device_sentinel/", "");
       if (kind === "whats_new") return JSON.parse(JSON.stringify(view));
       if (kind === "whats_new_hide" || kind === "whats_new_switch") return {};
+      if (kind === "whats_new_file") return { name: message.name, text: `# ${message.name}` };
       if (kind === "status") {
         const status = JSON.parse(JSON.stringify(payloads.status));
         status.whats_new = shown;
@@ -166,53 +169,82 @@ const press = async (node) => { node.click(); await settle(); await settle(); };
   }
 
   console.log("Talk to the Developer");
+  const typeInto = (root, id, value) => {
+    const box = root.querySelector(`#wn-${id}`);
+    box.value = value;
+    box.dispatchEvent(new box.ownerDocument.defaultView.Event("input"));
+  };
+  const choose = async (root, key) => {
+    const radio = root.querySelector(`input[name="wn-kind"][value="${key}"]`);
+    radio.dispatchEvent(new root.ownerDocument.defaultView.Event("change"));
+    await settle(); await settle();
+  };
+  const button = (root, words) => [...root.querySelectorAll("button")].find((b) => b.textContent === words);
+  const fieldsOf = (root) => [...root.querySelectorAll(".wntalk [data-field]")].map((n) => n.getAttribute("data-field"));
+  // Each form's field ids, in its own order, read from the template.
+  const idsOf = (name) => [...yamlText(name).matchAll(/^\s+id:\s*([\w-]+)\s*$/gm)].map((m) => m[1]);
   {
     const { root, opened, fetched } = await open();
     const radios = [...root.querySelectorAll('input[name="wn-kind"]')];
     check("four choices", radios.length === 4, radios.map((r) => r.value));
-    const box = root.querySelector("#wn-what");
-    box.value = "Frozen at 3 am & again";
-    box.dispatchEvent(new box.ownerDocument.defaultView.Event("input"));
-    check("Needs a GitHub account", text(root).includes("Needs a GitHub account."));
-    const button = [...root.querySelectorAll("button")].find((b) => b.textContent === "Download diagnostics and open GitHub");
-    await press(button);
+    check("a problem shows a box or line for each field of the bug form, in its order",
+      JSON.stringify(fieldsOf(root)) === JSON.stringify(["title", ...idsOf("bug_report.yml")]), fieldsOf(root));
+    check("the versions are shown before they are sent", text(root).includes("Device Sentinel 0.30.19, Home Assistant 2026.10.3"));
+    check("the attachments are listed before the press, with the diagnostics required",
+      text(root).includes("Attachments") && /device_sentinel_diagnostics_\d{4}-\d\d-\d\d\.json/.test(text(root))
+      && root.querySelector('[data-field="diagnostics"] .wnmust').textContent === "required");
+    check("the bug form's own files each have their own download", [...root.querySelectorAll(".wnget")].map((b) => b.textContent.split(" ")[0]).join() === "device_telemetry.md,classification.md");
+    await press(button(root, "Download diagnostics and open GitHub"));
+    check("nothing opens without a title and what happened", opened.length === 0 && root.querySelector("#wn-title").classList.contains("wnmissing")
+      && root.querySelector("#wn-what-happened").classList.contains("wnmissing"));
+    typeInto(root, "title", "Hall light frozen");
+    typeInto(root, "what-happened", "Frozen at 3 am & again");
+    await press(button(root, "Download diagnostics and open GitHub"));
     const url = new URL(opened[0]);
     check("a problem opens the bug form", url.pathname === "/TheThinkingHome/device_sentinel/issues/new" && url.searchParams.get("template") === "bug_report.yml", opened[0]);
-    check("its box and versions are filled in", url.searchParams.get("what-happened") === "Frozen at 3 am & again"
+    check("its title, box and versions are filled in", url.searchParams.get("title") === "Hall light frozen"
+      && url.searchParams.get("what-happened") === "Frozen at 3 am & again"
       && url.searchParams.get("versions") === "Device Sentinel 0.30.19, Home Assistant 2026.10.3", [...url.searchParams]);
     check("the diagnostics are downloaded signed in", fetched[0] === "/api/diagnostics/config_entry/entry1", fetched);
     check("the next steps name the file to check", /device_sentinel_diagnostics_\d{4}-\d\d-\d\d\.json/.test(text(root)) && text(root).includes("it names your devices"));
   }
   {
+    const { root, calls } = await open();
+    await press(root.querySelector(".wnget"));
+    check("a file is fetched from Device Sentinel's own folder on its own press", calls.some((c) => c.type === "device_sentinel/whats_new_file" && c.name === "device_telemetry.md"));
+  }
+  {
     const { root, opened, fetched } = await open();
-    await press(root.querySelector('input[name="wn-kind"][value="feature"]'));
-    root.querySelector('input[name="wn-kind"][value="feature"]').dispatchEvent(new root.ownerDocument.defaultView.Event("change"));
-    await settle(); await settle();
-    const problem = root.querySelector("#wn-problem");
-    check("a feature shows its two boxes", problem && root.querySelector("#wn-proposal"));
-    problem.value = "x"; problem.dispatchEvent(new root.ownerDocument.defaultView.Event("input"));
-    await press([...root.querySelectorAll("button")].find((b) => b.textContent === "Open GitHub"));
+    await choose(root, "feature");
+    check("a feature shows a box for each field of the feature form",
+      JSON.stringify(fieldsOf(root)) === JSON.stringify(["title", ...idsOf("feature_request.yml")]), fieldsOf(root));
+    typeInto(root, "title", "Weekly brief");
+    typeInto(root, "problem", "x");
+    typeInto(root, "proposal", "y");
+    await press(button(root, "Open GitHub"));
     const url = new URL(opened[0]);
-    check("a feature opens its form, filled in", url.searchParams.get("template") === "feature_request.yml" && url.searchParams.get("problem") === "x", opened[0]);
-    check("a feature downloads nothing", fetched.length === 0);
+    check("a feature opens its form, filled in with its title", url.searchParams.get("template") === "feature_request.yml"
+      && url.searchParams.get("title") === "Weekly brief" && url.searchParams.get("problem") === "x" && url.searchParams.get("proposal") === "y", opened[0]);
+    check("a feature downloads nothing and lists no attachments", fetched.length === 0 && !text(root).includes("Attachments"));
   }
   {
     const { root, opened } = await open();
-    const radio = root.querySelector('input[name="wn-kind"][value="question"]');
-    radio.dispatchEvent(new root.ownerDocument.defaultView.Event("change"));
-    await settle(); await settle();
-    await press([...root.querySelectorAll("button")].find((b) => b.textContent === "Open GitHub Discussions"));
+    await choose(root, "question");
+    typeInto(root, "title", "Why frozen?");
+    await press(button(root, "Open GitHub Discussions"));
     const url = new URL(opened[0]);
-    check("a question opens Discussions Q&A", url.pathname.endsWith("/discussions/new") && url.searchParams.get("category") === "q-a", opened[0]);
+    check("a question opens Discussions Q&A with its title", url.pathname.endsWith("/discussions/new") && url.searchParams.get("category") === "q-a"
+      && url.searchParams.get("title") === "Why frozen?", opened[0]);
   }
   {
     const { root, opened, calls } = await open();
-    const radio = root.querySelector('input[name="wn-kind"][value="contribute"]');
-    radio.dispatchEvent(new root.ownerDocument.defaultView.Event("change"));
-    await settle(); await settle();
+    await choose(root, "contribute");
+    check("Contribute shows a box or line for each field of the contribution form, in its order",
+      JSON.stringify(fieldsOf(root)) === JSON.stringify(idsOf("contribution.yml")), fieldsOf(root));
     const all = text(root);
     check("Contribute shows the house's study switches", all.includes("Tado") && all.includes("Problem Sensors and Polling"));
     check("and Share Names beside them", all.includes("Share Names in Diagnostics"));
+    check("a probe log not written yet says so", all.includes("Probe log: none written yet"));
     const ticks = [...root.querySelectorAll(".wnswitches input")];
     check("each switch shows its setting", ticks.length === 3 && !ticks[0].checked && ticks[1].checked && ticks[2].checked, ticks.map((t) => t.checked));
     ticks[0].checked = true;
@@ -223,21 +255,38 @@ const press = async (node) => { node.click(); await settle(); await settle(); };
     ticks[2].dispatchEvent(new root.ownerDocument.defaultView.Event("change"));
     await settle();
     check("Share Names too", calls.some((c) => c.type === "device_sentinel/whats_new_switch" && c.share_names === false));
-    const hw = root.querySelector("#wn-hardware");
-    hw.value = "Tado"; hw.dispatchEvent(new root.ownerDocument.defaultView.Event("input"));
-    await press([...root.querySelectorAll("button")].find((b) => b.textContent === "Download diagnostics and open GitHub"));
+    typeInto(root, "hardware", "Tado");
+    typeInto(root, "what-tested", "Bridge off 14:05");
+    await press(button(root, "Download diagnostics and open GitHub"));
     const url = new URL(opened[0]);
     check("Contribute opens its form with title and kind", url.searchParams.get("template") === "contribution.yml"
       && url.searchParams.get("title") === "Extended Diagnostics: Tado" && url.searchParams.get("kind") === "An integration", opened[0]);
   }
   {
+    const { root, opened } = await open({ view: { ...VIEW, files: { "stack_probe.md": 2048, "stack_probe.md.1": 900000 } } });
+    await choose(root, "contribute");
+    check("each probe log copy written has its own download", [...root.querySelectorAll(".wnget")].map((b) => b.textContent).join() === "stack_probe.md (2 KB),stack_probe.md.1 (879 KB)");
+    void opened;
+  }
+  {
     const { root, opened } = await open();
-    const box = root.querySelector("#wn-what");
-    box.value = "x".repeat(9000);
-    box.dispatchEvent(new box.ownerDocument.defaultView.Event("input"));
-    await press([...root.querySelectorAll("button")].find((b) => b.textContent === "Download diagnostics and open GitHub"));
+    typeInto(root, "title", "t");
+    typeInto(root, "what-happened", "x".repeat(9000));
+    await press(button(root, "Download diagnostics and open GitHub"));
     check("a long message is shortened to fit the address", opened[0].length <= 8000, opened[0].length);
     check("and the person is told", text(root).includes("too long for the address and was shortened"));
+  }
+
+  console.log("The look");
+  {
+    const { root } = await open();
+    const cards = [...root.querySelectorAll(".wncard")];
+    check("each section is its own box", cards.length === 4 && cards.every((c) => c.tagName === "SECTION"));
+    check("Breaking Changes is marked, and none is a tick", cards[0].classList.contains("wnbreak") && root.querySelector(".wnok") === null);
+  }
+  {
+    const { root } = await open({ view: { ...VIEW, breaking: [] } });
+    check("no breaking change shows as a tick", root.querySelector(".wnok") && root.querySelector(".wnok").textContent.startsWith("✓"));
   }
 
   console.log(`\n${passed} passed, ${failed} failed`);
