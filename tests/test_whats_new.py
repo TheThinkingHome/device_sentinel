@@ -1,0 +1,281 @@
+# Copyright (C) 2026 James Lander, The Thinking Home
+# Licensed under GPL-3.0-or-later. See the LICENSE file in this repository.
+# Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
+#   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
+#   Repository: https://github.com/TheThinkingHome/device_sentinel
+# File: tests/test_whats_new.py, Version: 0.30.19 (2026-12-02)
+
+"""The What's New tab (rules DASH-21, REL-18).
+
+After an update the tab shows every release the house has not seen,
+from the last page it opened. The hide tick holds until the installed
+version changes; the setting turns the tab off permanently. A new
+install sees a welcome. The page's switches write the same settings as
+the Extended Diagnostics screen, and its GitHub addresses fill the
+issue forms by the forms' own field ids.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+
+import yaml
+from homeassistant.core import HomeAssistant
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+from custom_components.device_sentinel.const import (
+    CONF_SHARE_NAMES,
+    CONF_STUDY_HARDWARE,
+    CONF_WHATS_NEW,
+    DATA_WHATS_NEW,
+    WHATS_NEW_FROM,
+    WHATS_NEW_HIDDEN,
+    WHATS_NEW_SEEN,
+    WHATS_NEW_WELCOME,
+)
+from custom_components.device_sentinel.whats_new import (
+    WHATS_NEW_FILE,
+    load_whats_new,
+    note_version,
+    version_tuple,
+)
+from tests.helpers import setup_coordinator
+
+ROOT = Path(__file__).resolve().parent.parent
+PANEL = ROOT / "custom_components" / "device_sentinel" / "frontend" / "panel.js"
+MANIFEST = ROOT / "custom_components" / "device_sentinel" / "manifest.json"
+TEMPLATES = ROOT / ".github" / "ISSUE_TEMPLATE"
+
+
+async def _call(client, **message):
+    await client.send_json_auto_id(message)
+    return await client.receive_json()
+
+
+def _lines(*versions: str) -> dict:
+    return {
+        "welcome": "What you will see here.",
+        "looking_for": ["**Lutron.**"],
+        "releases": [
+            {"version": v, "line": f"**Line {v}.**", "breaking": [f"Break {v}."] if v.endswith("8") else []}
+            for v in versions
+        ],
+    }
+
+
+# The record kept across starts
+
+
+def test_release_numbers_compare_as_numbers():
+    assert version_tuple("0.30.19") > version_tuple("0.30.9")
+    assert version_tuple("0.31.0") > version_tuple("0.30.19")
+    assert version_tuple(None) == (0,)
+    assert version_tuple("0.30.x") == (0,)
+
+
+def test_an_update_opens_the_page_from_the_version_before():
+    record = note_version({}, "0.28.13", "0.30.19", True)
+    assert record[WHATS_NEW_FROM] == "0.28.13"
+    assert record[WHATS_NEW_HIDDEN] is False
+    assert record[WHATS_NEW_WELCOME] is False
+
+
+def test_an_update_starts_from_the_last_page_opened():
+    # Hidden on 0.30.17 without ever opening its page, then updated
+    # twice: the page shows everything since the page last opened.
+    record = {WHATS_NEW_FROM: "0.30.15", WHATS_NEW_SEEN: "0.30.16", WHATS_NEW_HIDDEN: True, WHATS_NEW_WELCOME: False}
+    record = note_version(record, "0.30.17", "0.30.19", True)
+    assert record[WHATS_NEW_FROM] == "0.30.16"
+    assert record[WHATS_NEW_HIDDEN] is False
+
+
+def test_a_restart_on_the_same_version_keeps_the_hide():
+    record = {WHATS_NEW_FROM: "0.30.18", WHATS_NEW_SEEN: "0.30.19", WHATS_NEW_HIDDEN: True, WHATS_NEW_WELCOME: False}
+    assert note_version(record, "0.30.19", "0.30.19", True) == record
+
+
+def test_a_new_install_sees_the_welcome():
+    record = note_version(None, None, "0.30.19", False)
+    assert record[WHATS_NEW_WELCOME] is True
+    assert record[WHATS_NEW_FROM] is None
+
+
+def test_a_house_from_before_the_tab_is_not_new():
+    # Devices learned, but no version recorded: an update, not an install.
+    record = note_version(None, None, "0.30.19", True)
+    assert record[WHATS_NEW_WELCOME] is False
+
+
+# What the page shows
+
+
+async def test_the_page_shows_each_release_since_newest_first(hass: HomeAssistant):
+    coord = await setup_coordinator(hass)
+    coord.version = "0.30.19"
+    coord.data[DATA_WHATS_NEW] = {WHATS_NEW_FROM: "0.30.16"}
+    view = coord.whats_new_view(_lines("0.30.15", "0.30.16", "0.30.17", "0.30.18", "0.30.19", "0.30.20"))
+    assert [row["version"] for row in view["releases"]] == ["0.30.19", "0.30.18", "0.30.17"]
+    assert view["breaking"] == [{"version": "0.30.18", "text": "Break 0.30.18."}]
+    assert view["since"] == "0.30.16"
+    assert view["welcome"] is None
+    assert view["version"] == "0.30.19"
+
+
+async def test_a_jump_across_the_whole_line_shows_every_release(hass: HomeAssistant):
+    coord = await setup_coordinator(hass)
+    coord.version = "0.30.19"
+    coord.data[DATA_WHATS_NEW] = {WHATS_NEW_FROM: "0.29.8"}
+    lines = load_whats_new()
+    view = coord.whats_new_view(lines)
+    assert len(view["releases"]) == len(lines["releases"])
+
+
+async def test_a_new_install_shows_the_welcome(hass: HomeAssistant):
+    coord = await setup_coordinator(hass)
+    coord.data[DATA_WHATS_NEW] = {WHATS_NEW_FROM: None, WHATS_NEW_WELCOME: True}
+    view = coord.whats_new_view(_lines("0.30.19"))
+    assert view["welcome"] == "What you will see here."
+
+
+async def test_the_tick_hides_the_tab_and_the_setting_turns_it_off(hass: HomeAssistant):
+    coord = await setup_coordinator(hass)
+    assert coord.whats_new_shown() is True
+    coord.whats_new_hide(True)
+    assert coord.whats_new_shown() is False
+    coord.whats_new_hide(False)
+    hass.config_entries.async_update_entry(coord.entry, options={**coord.entry.options, CONF_WHATS_NEW: False})
+    await hass.async_block_till_done()
+    assert coord.whats_new_shown() is False
+
+
+async def test_a_damaged_file_shows_nothing_new(hass: HomeAssistant, tmp_path):
+    broken = tmp_path / "whats_new.json"
+    broken.write_text("{not json", encoding="utf-8")
+    assert load_whats_new(broken) == {}
+    coord = await setup_coordinator(hass)
+    view = coord.whats_new_view({})
+    assert view["releases"] == [] and view["breaking"] == [] and view["looking_for"] == []
+
+
+# The commands
+
+
+async def test_opening_the_page_marks_it_seen(hass: HomeAssistant, hass_ws_client):
+    coord = await setup_coordinator(hass)
+    client = await hass_ws_client(hass)
+    reply = await _call(client, type="device_sentinel/whats_new")
+    assert reply["success"], reply
+    assert coord.data[DATA_WHATS_NEW].get(WHATS_NEW_SEEN) is None
+    reply = await _call(client, type="device_sentinel/whats_new", seen=True)
+    assert reply["success"], reply
+    assert coord.data[DATA_WHATS_NEW][WHATS_NEW_SEEN] == coord.version
+    status = (await _call(client, type="device_sentinel/status"))["result"]
+    assert status["whats_new"] is True
+
+
+async def test_the_hide_command_hides_the_tab(hass: HomeAssistant, hass_ws_client):
+    await setup_coordinator(hass)
+    client = await hass_ws_client(hass)
+    reply = await _call(client, type="device_sentinel/whats_new_hide", hidden=True)
+    assert reply["success"] and reply["result"] == {"shown": False}
+    status = (await _call(client, type="device_sentinel/status"))["result"]
+    assert status["whats_new"] is False
+
+
+async def test_only_hardware_this_house_has_is_offered(hass: HomeAssistant, hass_ws_client):
+    MockConfigEntry(domain="tado").add_to_hass(hass)
+    await setup_coordinator(hass)
+    client = await hass_ws_client(hass)
+    study = (await _call(client, type="device_sentinel/whats_new"))["result"]["study"]
+    labels = [row["label"] for row in study]
+    assert "Tado" in labels
+    assert "Problem Sensors and Polling" in labels
+    assert "Sonos" not in labels
+
+
+async def test_a_switch_on_the_page_is_the_setting(hass: HomeAssistant, hass_ws_client):
+    MockConfigEntry(domain="tado").add_to_hass(hass)
+    coord = await setup_coordinator(hass)
+    client = await hass_ws_client(hass)
+    reply = await _call(client, type="device_sentinel/whats_new_switch", study="Tado", on=True)
+    assert reply["success"], reply
+    await hass.async_block_till_done()
+    assert coord.entry.options[CONF_STUDY_HARDWARE] == ["Tado"]
+    study = (await _call(client, type="device_sentinel/whats_new"))["result"]["study"]
+    assert {"label": "Tado", "on": True} in study
+    await _call(client, type="device_sentinel/whats_new_switch", study="Tado", on=False)
+    await hass.async_block_till_done()
+    assert coord.entry.options[CONF_STUDY_HARDWARE] == []
+    await _call(client, type="device_sentinel/whats_new_switch", share_names=False)
+    await hass.async_block_till_done()
+    assert coord.entry.options[CONF_SHARE_NAMES] is False
+
+
+async def test_hardware_the_house_lacks_cannot_be_switched_on(hass: HomeAssistant, hass_ws_client):
+    coord = await setup_coordinator(hass)
+    client = await hass_ws_client(hass)
+    reply = await _call(client, type="device_sentinel/whats_new_switch", study="Sonos", on=True)
+    assert not reply["success"]
+    assert not coord.entry.options.get(CONF_STUDY_HARDWARE)
+
+
+# The shipped lines (rule REL-18)
+
+
+def test_the_running_release_has_its_line():
+    version = json.loads(MANIFEST.read_text(encoding="utf-8"))["version"]
+    lines = load_whats_new(WHATS_NEW_FILE)
+    assert version in [row["version"] for row in lines["releases"]]
+    assert isinstance(lines["welcome"], str) and lines["welcome"]
+
+
+def test_every_line_is_one_line_with_a_bold_lead():
+    for row in load_whats_new(WHATS_NEW_FILE)["releases"]:
+        assert re.fullmatch(r"\d+\.\d+\.\d+", row["version"]), row
+        assert row["line"].startswith("**") and "\n" not in row["line"], row
+        assert "—" not in row["line"], row
+        for text in row.get("breaking") or []:
+            assert "—" not in text, row
+
+
+# The GitHub forms the page fills (rule DASH-21)
+
+
+def _field_ids(name: str) -> set[str]:
+    form = yaml.safe_load((TEMPLATES / name).read_text(encoding="utf-8"))
+    return {item["id"] for item in form["body"] if "id" in item}
+
+
+def test_the_page_fills_fields_the_forms_have():
+    panel = PANEL.read_text(encoding="utf-8")
+    assert {"what-happened", "versions"} <= _field_ids("bug_report.yml")
+    assert '"what-happened": form.what' in panel
+    assert {"problem", "proposal"} <= _field_ids("feature_request.yml")
+    assert "problem: form.problem" in panel and "proposal: form.proposal" in panel
+    assert {"hardware", "kind", "what-tested", "versions", "anything-else"} <= _field_ids("contribution.yml")
+    assert '"what-tested": form.tested' in panel and '"anything-else": form.more' in panel
+
+
+def test_the_page_offers_the_contribution_forms_own_choices():
+    form = yaml.safe_load((TEMPLATES / "contribution.yml").read_text(encoding="utf-8"))
+    kind = next(item for item in form["body"] if item.get("id") == "kind")
+    shown = re.search(r"const CONTRIBUTION_KINDS = (\[[^\]]+\]);", PANEL.read_text(encoding="utf-8"))
+    assert json.loads(shown.group(1)) == kind["attributes"]["options"]
+
+
+def test_every_link_in_the_shipped_lines_opens_a_published_wiki_page():
+    """A wrong page name opens a blank create-this-page screen, so each
+    link is pinned like the integration's other wiki links (rule REL-14)."""
+    from tests.test_hardening import PUBLISHED_PAGES, _page_of  # noqa: PLC0415
+
+    lines = load_whats_new(WHATS_NEW_FILE)
+    texts = [lines["welcome"], *lines["looking_for"]]
+    for row in lines["releases"]:
+        texts += [row["line"], *(row.get("breaking") or [])]
+    links = [url for text in texts for url in re.findall(r"\]\((https://[^)\s]+)\)", text)]
+    assert links, "the welcome links the wiki"
+    for url in links:
+        assert url.startswith("https://github.com/TheThinkingHome/device_sentinel/wiki/"), url
+        assert _page_of(url) in PUBLISHED_PAGES, url
