@@ -35,6 +35,11 @@ from .const import (
     DEFAULT_SHARE_NAMES,
     DEFAULT_WHATS_NEW,
     LOGGER,
+    PROBE_FILE_ROLLS,
+    REPORT_CLASSIFICATION,
+    REPORT_DIR,
+    REPORT_STACK_PROBE,
+    REPORT_TELEMETRY,
     WHATS_NEW_FROM,
     WHATS_NEW_HIDDEN,
     WHATS_NEW_SEEN,
@@ -43,6 +48,18 @@ from .const import (
 
 WHATS_NEW_FILE = Path(__file__).parent / "whats_new.json"
 REPOSITORY = "https://github.com/TheThinkingHome/device_sentinel"
+
+# The files in Device Sentinel's own folder that the GitHub forms ask
+# for, and the only ones the page may download (rule DASH-21): the bug
+# form's diagnostic files, and the contribution form's probe log with
+# its older copies.
+WHATS_NEW_FILES = (
+    REPORT_TELEMETRY,
+    REPORT_CLASSIFICATION,
+    REPORT_STACK_PROBE,
+    *(f"{REPORT_STACK_PROBE}.{n}" for n in range(1, PROBE_FILE_ROLLS + 1)),
+)
+WHATS_NEW_FILE_MAX_BYTES = 5_000_000
 
 
 def version_tuple(value: Any) -> tuple[int, ...]:
@@ -160,6 +177,37 @@ class WhatsNewMixin:
             "ha_version": HA_VERSION,
             "repository": REPOSITORY,
         }
+
+    def _whats_new_path(self, name: str) -> Path:
+        return Path(self.hass.config.path(REPORT_DIR)) / name  # type: ignore[attr-defined]
+
+    async def async_whats_new_files(self) -> dict[str, int]:
+        """Which of the forms' files this house has, by name, with their
+        sizes in bytes (rule DASH-21)."""
+
+        def sizes() -> dict[str, int]:
+            found = {}
+            for name in WHATS_NEW_FILES:
+                path = self._whats_new_path(name)
+                if path.is_file():
+                    found[name] = path.stat().st_size
+            return found
+
+        return await self.hass.async_add_executor_job(sizes)  # type: ignore[attr-defined]
+
+    async def async_whats_new_file(self, name: str) -> str | None:
+        """One of the forms' files, as text, for the page to download; None
+        for a name outside the list, a missing file or one too large."""
+        if name not in WHATS_NEW_FILES:
+            return None
+
+        def read() -> str | None:
+            path = self._whats_new_path(name)
+            if not path.is_file() or path.stat().st_size > WHATS_NEW_FILE_MAX_BYTES:
+                return None
+            return path.read_text(encoding="utf-8", errors="replace")
+
+        return await self.hass.async_add_executor_job(read)  # type: ignore[attr-defined]
 
     def whats_new_seen(self) -> None:
         """The page was opened: what it showed is told, so the next update

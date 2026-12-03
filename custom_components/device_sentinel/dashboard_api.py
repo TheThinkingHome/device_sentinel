@@ -38,6 +38,7 @@ from .device_recommendations import NETWORK_RANK
 from .device_type import TYPE_CHOICES, TYPE_OTHER
 from .power_source import power_choices
 from .report_brief import RECOMMENDATIONS_CLOSING
+from .whats_new import WHATS_NEW_FILES
 from .const import (
     CONF_SHARE_NAMES,
     CONF_STUDY_HARDWARE,
@@ -149,6 +150,7 @@ def async_register_dashboard_api(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_whats_new)
     websocket_api.async_register_command(hass, ws_whats_new_hide)
     websocket_api.async_register_command(hass, ws_whats_new_switch)
+    websocket_api.async_register_command(hass, ws_whats_new_file)
 
 
 def _coordinator(hass: HomeAssistant) -> Any | None:
@@ -1240,6 +1242,7 @@ async def ws_whats_new(
         return
     lines = await coordinator.async_whats_new_lines()
     view = coordinator.whats_new_view(lines)
+    view["files"] = await coordinator.async_whats_new_files()
     if msg["seen"]:
         coordinator.whats_new_seen()
     connection.send_result(msg["id"], view)
@@ -1307,3 +1310,26 @@ def ws_whats_new_switch(
         return
     connection.send_result(msg["id"], {})
 
+
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "device_sentinel/whats_new_file",
+        vol.Required("name"): vol.In(WHATS_NEW_FILES),
+    }
+)
+@websocket_api.async_response
+async def ws_whats_new_file(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """One file a GitHub form asks for, from Device Sentinel's own folder,
+    for the page to download through the browser (rule DASH-21)."""
+    coordinator = _coordinator(hass)
+    if coordinator is None:
+        _not_loaded(connection, msg["id"])
+        return
+    text = await coordinator.async_whats_new_file(msg["name"])
+    if text is None:
+        connection.send_error(msg["id"], "not_found", f"{msg['name']} is not there yet")
+        return
+    connection.send_result(msg["id"], {"name": msg["name"], "text": text})
