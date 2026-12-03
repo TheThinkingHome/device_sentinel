@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: coordinator.py, Version: 0.30.17 (2026-12-01)
+# File: coordinator.py, Version: 0.30.19 (2026-12-02)
 
 """Coordinator for the Device Sentinel integration.
 
@@ -219,6 +219,7 @@ from .const import (
     DATA_SIGNAL_WEIGHTING,
     DATA_BRIEF_CLOSED_DAY,
     DATA_LAST_VERSION,
+    DATA_WHATS_NEW,
     CONF_TRIM_DEVICES,
     CONF_TRIM_INTEGRATIONS,
     DATA_STATS_EPOCH,
@@ -351,6 +352,7 @@ from .hardware_copies import choose_copies, find_groups, rank_of
 from .naming import display_name
 from .router_ties import RouterTiesMixin
 from .study import StudyMixin
+from .whats_new import WhatsNewMixin, note_version
 from .study_tado import TadoStudyMixin
 from .study_sonos import SonosStudyMixin
 from .study_aqara import AqaraStudyMixin
@@ -496,6 +498,7 @@ class DeviceSentinelCoordinator(
     TadoStudyMixin,
     SonosStudyMixin,
     AqaraStudyMixin,
+    WhatsNewMixin,
     DashboardMixin,
     IntegrationViewMixin,
     NetworksMixin,
@@ -2130,6 +2133,11 @@ class DeviceSentinelCoordinator(
             isinstance(came_from, str)
             and _store_version_tuple(came_from) < (0, 27, 7)
             and CONF_EXCLUDED_INTEGRATIONS not in self.entry.options
+        )
+        # The What's New tab opens again on a version change, from the
+        # last release whose page this house opened (rule DASH-21).
+        loaded[DATA_WHATS_NEW] = note_version(
+            loaded.get(DATA_WHATS_NEW), came_from, self.version, bool(loaded.get(DATA_DEVICES))
         )
         loaded[DATA_LAST_VERSION] = self.version
         # The rotation arms only when the live file on disk is one

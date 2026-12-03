@@ -1,0 +1,184 @@
+# Copyright (C) 2026 James Lander, The Thinking Home
+# Licensed under GPL-3.0-or-later. See the LICENSE file in this repository.
+# Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
+#   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
+#   Repository: https://github.com/TheThinkingHome/device_sentinel
+# File: whats_new.py, Version: 0.30.19 (2026-12-02)
+
+"""The What's New tab (rule DASH-21).
+
+A place to tell each house what changed, with no pop-up, no phone
+alert and nothing sent out of the house. Each release ships its own
+lines in whats_new.json inside the integration; nothing is fetched.
+
+After an update the tab shows every release the house has not seen,
+one line each, newest first, from the last release whose page it
+opened. Ticking "Hide this page until the next update" removes the tab
+until the installed version changes; the What's New setting turns it
+off permanently. A new install sees a welcome instead of the
+changelog. Kept per house in storage, so one tick is every admin's.
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+from homeassistant.const import __version__ as HA_VERSION
+
+from .const import (
+    CONF_SHARE_NAMES,
+    CONF_STUDY_HARDWARE,
+    CONF_WHATS_NEW,
+    DATA_WHATS_NEW,
+    DEFAULT_SHARE_NAMES,
+    DEFAULT_WHATS_NEW,
+    LOGGER,
+    WHATS_NEW_FROM,
+    WHATS_NEW_HIDDEN,
+    WHATS_NEW_SEEN,
+    WHATS_NEW_WELCOME,
+)
+
+WHATS_NEW_FILE = Path(__file__).parent / "whats_new.json"
+REPOSITORY = "https://github.com/TheThinkingHome/device_sentinel"
+
+
+def version_tuple(value: Any) -> tuple[int, ...]:
+    """A release number as a tuple of numbers, so releases compare in order; anything
+    that is not one reads as (0,), older than every release."""
+    if not isinstance(value, str):
+        return (0,)
+    parts = []
+    for part in value.strip().split("."):
+        if not part.isdigit():
+            return (0,)
+        parts.append(int(part))
+    return tuple(parts) or (0,)
+
+
+def load_whats_new(path: Path = WHATS_NEW_FILE) -> dict[str, Any]:
+    """The lines shipped with the integration (rule REL-18), or an empty
+    set when the file is missing or damaged: the page then says nothing
+    new rather than failing."""
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as err:
+        LOGGER.warning("device_sentinel: What's New could not be read: %s", err)
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def note_version(store: Any, came_from: Any, running: str, had_devices: bool) -> dict[str, Any]:
+    """The What's New record after a start (rules DASH-21, STOR-26).
+
+    On a version change the page opens again, from the last release
+    whose page this house opened, or from the version it ran before if
+    it never opened one. A house with no earlier version and no devices
+    is a new install, and sees the welcome. The same version keeps the
+    record as it was.
+    """
+    record = dict(store) if isinstance(store, dict) else {}
+    if came_from == running and record:
+        return record
+    seen = record.get(WHATS_NEW_SEEN)
+    fresh = not came_from and not had_devices
+    since = seen if isinstance(seen, str) else came_from if isinstance(came_from, str) else None
+    return {
+        WHATS_NEW_FROM: None if fresh else since,
+        WHATS_NEW_SEEN: seen if isinstance(seen, str) else None,
+        WHATS_NEW_HIDDEN: False,
+        WHATS_NEW_WELCOME: fresh,
+    }
+
+
+class WhatsNewMixin:
+    """The What's New tab's record and what it shows."""
+
+    _whats_new_lines: dict[str, Any] | None = None
+
+    def _whats_new_record(self) -> dict[str, Any]:
+        record = self.data.get(DATA_WHATS_NEW)  # type: ignore[attr-defined]
+        if not isinstance(record, dict):
+            record = {}
+            self.data[DATA_WHATS_NEW] = record  # type: ignore[attr-defined]
+        return record
+
+    def whats_new_shown(self) -> bool:
+        """Whether the tab is on the row: the setting on, and not hidden
+        until the next update."""
+        if not self.entry.options.get(CONF_WHATS_NEW, DEFAULT_WHATS_NEW):  # type: ignore[attr-defined]
+            return False
+        return not self._whats_new_record().get(WHATS_NEW_HIDDEN)
+
+    async def async_whats_new_lines(self) -> dict[str, Any]:
+        """The shipped lines, read once from the file, off the event loop."""
+        if self._whats_new_lines is None:
+            self._whats_new_lines = await self.hass.async_add_executor_job(load_whats_new)  # type: ignore[attr-defined]
+        return self._whats_new_lines
+
+    def whats_new_view(self, lines: dict[str, Any]) -> dict[str, Any]:
+        """What the tab shows (rule DASH-21)."""
+        record = self._whats_new_record()
+        running = self.version  # type: ignore[attr-defined]
+        since = record.get(WHATS_NEW_FROM)
+        low = version_tuple(since)
+        high = version_tuple(running)
+        releases = []
+        breaking = []
+        for row in lines.get("releases") or []:
+            if not isinstance(row, dict) or not isinstance(row.get("version"), str):
+                continue
+            at = version_tuple(row["version"])
+            if not low < at <= high:
+                continue
+            if isinstance(row.get("line"), str):
+                releases.append({"version": row["version"], "line": row["line"]})
+            for text in row.get("breaking") or []:
+                if isinstance(text, str):
+                    breaking.append({"version": row["version"], "text": text})
+        releases.sort(key=lambda row: version_tuple(row["version"]), reverse=True)
+        breaking.sort(key=lambda row: version_tuple(row["version"]), reverse=True)
+        options = self.entry.options  # type: ignore[attr-defined]
+        chosen = set(options.get(CONF_STUDY_HARDWARE) or [])
+        from .config_flow import _studiable  # noqa: PLC0415 - the Settings screen's own list
+
+        offered = sorted(set(_studiable(self.hass)) | chosen)  # type: ignore[attr-defined]
+        return {
+            "shown": self.whats_new_shown(),
+            "version": running,
+            "since": since if isinstance(since, str) else None,
+            "welcome": lines.get("welcome") if record.get(WHATS_NEW_WELCOME) else None,
+            "releases": releases,
+            "breaking": breaking,
+            "looking_for": [text for text in lines.get("looking_for") or [] if isinstance(text, str)],
+            "discussion": lines.get("discussion") if isinstance(lines.get("discussion"), str) else None,
+            "study": [{"label": label, "on": label in chosen} for label in offered],
+            "share_names": bool(options.get(CONF_SHARE_NAMES, DEFAULT_SHARE_NAMES)),
+            "entry_id": self.entry.entry_id,  # type: ignore[attr-defined]
+            "ha_version": HA_VERSION,
+            "repository": REPOSITORY,
+        }
+
+    def whats_new_seen(self) -> None:
+        """The page was opened: what it showed is told, so the next update
+        starts from here (rule DASH-21)."""
+        record = self._whats_new_record()
+        if record.get(WHATS_NEW_SEEN) != self.version:  # type: ignore[attr-defined]
+            record[WHATS_NEW_SEEN] = self.version  # type: ignore[attr-defined]
+            self._dirty = True  # type: ignore[attr-defined]
+
+    def whats_new_hide(self, hidden: bool) -> None:
+        """The tick: hidden until the installed version changes."""
+        record = self._whats_new_record()
+        record[WHATS_NEW_HIDDEN] = bool(hidden)
+        self._dirty = True  # type: ignore[attr-defined]
+        self._critical = True  # type: ignore[attr-defined]
+
+    def whats_new_set_option(self, key: str, value: Any) -> None:
+        """A switch on the page writes the same setting as Settings does:
+        a Hardware to Study choice, or Share Names in Diagnostics."""
+        options = dict(self.entry.options)  # type: ignore[attr-defined]
+        options[key] = value
+        self.hass.config_entries.async_update_entry(self.entry, options=options)  # type: ignore[attr-defined]

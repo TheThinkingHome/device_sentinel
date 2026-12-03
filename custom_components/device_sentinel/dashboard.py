@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: dashboard.py, Version: 0.30.15 (2026-11-30)
+# File: dashboard.py, Version: 0.30.19 (2026-12-02)
 
 """What the dashboard reads from the coordinator.
 
@@ -391,6 +391,8 @@ class DashboardMixin:
             "dashboard": self.dashboard_mode,
             # The release running, for the dashboard's foot (rule DASH-15).
             "release": self.dashboard_release(),
+            # Whether the What's New tab is on the row (rule DASH-21).
+            "whats_new": self.whats_new_shown(),  # type: ignore[attr-defined]
         }
 
     def dashboard_release(self) -> dict[str, str | None]:

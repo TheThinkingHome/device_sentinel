@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: const.py, Version: 0.30.18 (2026-12-02)
+# File: const.py, Version: 0.30.19 (2026-12-02)
 
 """Constants for the Device Sentinel integration."""
 
@@ -605,6 +605,14 @@ DATA_STATS_EPOCH = "stats_epoch"
 # file written by an older version, which reads as an upgrade, which it
 # is.
 DATA_LAST_VERSION = "last_version"
+# The What's New tab's record, per house (rule DASH-21): the release the
+# page shows from, the last release whose page was opened, whether it is
+# hidden until the next update, and whether this is a new install.
+DATA_WHATS_NEW = "whats_new"
+WHATS_NEW_FROM = "from"
+WHATS_NEW_SEEN = "seen"
+WHATS_NEW_HIDDEN = "hidden"
+WHATS_NEW_WELCOME = "welcome"
 # The local day whose brief was last closed and sent, as an ISO date.
 # Daylight saving is Device Sentinel's to handle (rule BRIEF-11): Home
 # Assistant's time tracker fires twice for a time inside the hour the
@@ -2169,6 +2177,9 @@ CONF_PERSISTENT_ENABLED = "persistent_enabled"
 # only while the person stays on it (rule DASH-03).
 CONF_DASHBOARD_MODE = "dashboard_mode"
 CONF_KEEP_CONFIG_ON_REMOVAL = "keep_config_on_removal"
+# The What's New tab, on by default; off, it never appears (rule DASH-21).
+CONF_WHATS_NEW = "whats_new"
+DEFAULT_WHATS_NEW = True
 DASHBOARD_SIMPLE = "simple"
 DASHBOARD_ADVANCED = "advanced"
 DASHBOARD_MODES = (DASHBOARD_SIMPLE, DASHBOARD_ADVANCED)

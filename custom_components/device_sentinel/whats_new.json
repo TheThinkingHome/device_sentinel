@@ -1,0 +1,128 @@
+{
+  "_about": "What's New, shipped with each release and never fetched (rule DASH-21). One line per release, written and settled at each release (rule REL-18).",
+  "welcome": "Welcome to Device Sentinel. This page will show you what changed after you install an update. It highlights breaking changes so that you are not caught off guard. And it is a way for you to reach the developer with a problem you may be having, or if you wish to contribute to the project. Nobody working on Device Sentinel runs every integration or owns every sensor or device, so sharing your data with the team is a way for you to improve the project for all users.\n\nDevice Sentinel is learning your house: in about a week it will have learned each of your devices' [freeze rhythms](https://github.com/TheThinkingHome/device_sentinel/wiki/Freeze-Detection), in about a month it will be able to predict when your [batteries](https://github.com/TheThinkingHome/device_sentinel/wiki/Low-Battery) will reach your low threshold, and in about three weeks it will know enough about your devices' [signal strengths](https://github.com/TheThinkingHome/device_sentinel/wiki/Signal-Strength) to give you advice on how to improve their performance.\n\nYour job in the first week is to remove the integrations and devices that are not physical hardware in your home by [excluding and muting](https://github.com/TheThinkingHome/device_sentinel/wiki/Exclusions-and-Muting) them.",
+  "looking_for": [
+    "**Lutron Caséta:** can the bridge tell when a light has lost power?",
+    "**Z-Wave:** how your controller marks a device dead, and alive again.",
+    "**Your opinion:** after a week or two, what worked and what didn't."
+  ],
+  "discussion": null,
+  "releases": [
+    {
+      "version": "0.30.19",
+      "line": "**What's New**, this page, with a way to reach the developer from your dashboard.",
+      "breaking": []
+    },
+    {
+      "version": "0.30.18",
+      "line": "**One alert when a Tado or Lightwave hub goes down**, with its devices under the hub's row.",
+      "breaking": [
+        "A device that goes down with its Tado or Lightwave hub leaves the Problem List with `device_sentinel_withdrawn` and the reason `hub_down`, not `device_sentinel_recovered`."
+      ]
+    },
+    {
+      "version": "0.30.17",
+      "line": "**Matter devices paired directly to Home Assistant** are heard each time they report, even when nothing on screen changes.",
+      "breaking": []
+    },
+    {
+      "version": "0.30.16",
+      "line": "**A low battery stays on the Problem List** until you replace or recharge it.",
+      "breaking": [
+        "A low battery's `device_sentinel_recovered` comes only when the battery is replaced or recharged."
+      ]
+    },
+    {
+      "version": "0.30.15",
+      "line": "**Tado judged by its connection sensors.**",
+      "breaking": []
+    },
+    {
+      "version": "0.30.14",
+      "line": "**Fewer false Tado alarms**, a shorter Daily Brief and a cleaner Recommendations tab.",
+      "breaking": [
+        "In Short is out of the emailed Daily Brief."
+      ]
+    },
+    {
+      "version": "0.30.13",
+      "line": "**Larger text and clearer wording** on the dashboard.",
+      "breaking": []
+    },
+    {
+      "version": "0.30.12",
+      "line": "**Keep your settings when you reinstall**, and see which batteries need you.",
+      "breaking": [
+        "A 3 V lithium cell judged by its voltage moves from \"Battery: low\" to \"Battery: falling\", with the event kind `falling_battery`.",
+        "A frozen device whose usual wait grew leaves the Problem List with `device_sentinel_withdrawn` and the reason `gap_grew`."
+      ]
+    },
+    {
+      "version": "0.30.11",
+      "line": "**Lightwave works again** after its firmware 5.5.2.",
+      "breaking": []
+    },
+    {
+      "version": "0.30.10",
+      "line": "**Two Zigbee2MQTT fixes** for houses with more than one bridge.",
+      "breaking": []
+    },
+    {
+      "version": "0.30.9",
+      "line": "**More than one Zigbee2MQTT bridge**, each watched on its own.",
+      "breaking": []
+    },
+    {
+      "version": "0.30.8",
+      "line": "**Coin cells no longer called low** on a cold night.",
+      "breaking": []
+    },
+    {
+      "version": "0.30.7",
+      "line": "**Fewer recommendations to work through**, and a first look at Thread.",
+      "breaking": []
+    },
+    {
+      "version": "0.30.6",
+      "line": "**Times follow your Home Assistant's time zone.**",
+      "breaking": []
+    },
+    {
+      "version": "0.30.5",
+      "line": "**A ⋮ menu at the top right** holds Send Brief, Regenerate Reports and Settings.",
+      "breaking": [
+        "The gear is gone: its settings link is in the ⋮ menu at the top right."
+      ]
+    },
+    {
+      "version": "0.30.4",
+      "line": "**Times and dates in the format you chose** in your Home Assistant profile.",
+      "breaking": [
+        "Entity names are in sentence case, such as \"Battery: low\". Entity IDs are unchanged."
+      ]
+    },
+    {
+      "version": "0.30.3",
+      "line": "**Router Wi-Fi clients kept off the Problem List**, and steps to watch your Wi-Fi.",
+      "breaking": []
+    },
+    {
+      "version": "0.30.2",
+      "line": "**A Lightwave hub that loses its cloud is one problem**, with the number of devices it controls.",
+      "breaking": []
+    },
+    {
+      "version": "0.30.1",
+      "line": "**Each battery's full history is kept** for battery-life forecasts to come.",
+      "breaking": []
+    },
+    {
+      "version": "0.30.0",
+      "line": "**Batteries judged by their type**, each type with its own low threshold.",
+      "breaking": [
+        "Your low battery threshold became three, one for each battery type. Automations that read the Low Batteries sensor's `low_threshold` read `low_thresholds`.",
+        "\"WiFi\" is written \"Wi-Fi\". Change any automation that looks for \"WiFi network\" in a Problem List item."
+      ]
+    }
+  ]
+}

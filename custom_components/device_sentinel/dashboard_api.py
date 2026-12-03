@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: dashboard_api.py, Version: 0.30.17 (2026-12-01)
+# File: dashboard_api.py, Version: 0.30.19 (2026-12-02)
 
 """The WebSocket commands behind the dashboard, admins only.
 
@@ -39,6 +39,8 @@ from .device_type import TYPE_CHOICES, TYPE_OTHER
 from .power_source import power_choices
 from .report_brief import RECOMMENDATIONS_CLOSING
 from .const import (
+    CONF_SHARE_NAMES,
+    CONF_STUDY_HARDWARE,
     DATA_DEVICES,
     DATA_PANEL_FILE,
     DOMAIN,
@@ -144,6 +146,9 @@ def async_register_dashboard_api(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_brief)
     websocket_api.async_register_command(hass, ws_battery_trends)
     websocket_api.async_register_command(hass, ws_signal_trends)
+    websocket_api.async_register_command(hass, ws_whats_new)
+    websocket_api.async_register_command(hass, ws_whats_new_hide)
+    websocket_api.async_register_command(hass, ws_whats_new_switch)
 
 
 def _coordinator(hass: HomeAssistant) -> Any | None:
@@ -1214,3 +1219,91 @@ async def ws_signal_trends(
         return
     page = await hass.async_add_executor_job(coordinator.signal_trends)
     connection.send_result(msg["id"], page)
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "device_sentinel/whats_new",
+        # The page opened: what it shows is told (rule DASH-21).
+        vol.Optional("seen", default=False): bool,
+    }
+)
+@websocket_api.async_response
+async def ws_whats_new(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """The What's New tab (rule DASH-21)."""
+    coordinator = _coordinator(hass)
+    if coordinator is None:
+        _not_loaded(connection, msg["id"])
+        return
+    lines = await coordinator.async_whats_new_lines()
+    view = coordinator.whats_new_view(lines)
+    if msg["seen"]:
+        coordinator.whats_new_seen()
+    connection.send_result(msg["id"], view)
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {vol.Required("type"): "device_sentinel/whats_new_hide", vol.Required("hidden"): bool}
+)
+@callback
+def ws_whats_new_hide(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """The tick: the tab is hidden until the installed version changes
+    (rule DASH-21)."""
+    coordinator = _coordinator(hass)
+    if coordinator is None:
+        _not_loaded(connection, msg["id"])
+        return
+    coordinator.whats_new_hide(msg["hidden"])
+    connection.send_result(msg["id"], {"shown": coordinator.whats_new_shown()})
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "device_sentinel/whats_new_switch",
+        # A Hardware to Study choice by its label, or Share Names.
+        vol.Optional("study"): str,
+        vol.Optional("share_names"): bool,
+        vol.Optional("on"): bool,
+    }
+)
+@callback
+def ws_whats_new_switch(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """A switch on the What's New tab: it writes the same setting as the
+    Extended Diagnostics screen, at once (rule DASH-21)."""
+    coordinator = _coordinator(hass)
+    if coordinator is None:
+        _not_loaded(connection, msg["id"])
+        return
+    try:
+        if "share_names" in msg:
+            coordinator.whats_new_set_option(CONF_SHARE_NAMES, bool(msg["share_names"]))
+        elif "study" in msg:
+            from .config_flow import _studiable  # noqa: PLC0415 - the Settings screen's own list
+
+            label = msg["study"]
+            chosen = list(coordinator.entry.options.get(CONF_STUDY_HARDWARE) or [])
+            if label not in set(_studiable(hass)) | set(chosen):
+                connection.send_error(msg["id"], "not_found", "This house has no such hardware to study")
+                return
+            if msg.get("on") and label not in chosen:
+                chosen.append(label)
+            elif not msg.get("on") and label in chosen:
+                chosen.remove(label)
+            coordinator.whats_new_set_option(CONF_STUDY_HARDWARE, sorted(chosen))
+        else:
+            connection.send_error(msg["id"], "invalid", "Nothing to switch")
+            return
+    except HomeAssistantError as err:
+        connection.send_error(msg["id"], "refused", str(err) or "Home Assistant refused the change")
+        return
+    connection.send_result(msg["id"], {})
+
