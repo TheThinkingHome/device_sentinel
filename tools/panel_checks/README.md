@@ -1,4 +1,4 @@
-<!-- File: tools/panel_checks/README.md, Version: 0.30.18 (2026-12-02) -->
+<!-- File: tools/panel_checks/README.md, Version: 0.30.19 (2026-12-02) -->
 # Panel Checks
 
 The dashboard is JavaScript, which pytest cannot run. These checks load
@@ -75,8 +75,9 @@ written rather than what it proves).
 | A device's page | `check_wifi_address.js` | 11 | a Wi-Fi device's IP Address and Access Point, and devices sharing one address on the Recommendations tab |
 | Signal | `check_signal_trends.js` | 20 | Signal Trends' rows add up: THIS WEEK, BEFORE THIS WEEK and CHANGE, the caption's fixed wording, and no "+0" or "-0.0"; VARIANCE and BAD-DAY THRESHOLD |
 | Signal | `check_signal_chart.js` | 10 | the Signal chart on a device's page: RSSI named, the railed-day rings in the legend, and "recording began" inside the chart, above the plot area and clear of every line |
+| What's New | `check_whats_new.js` | 45 | the What's New tab: on the row after an update with its version, hidden by the tick or the setting and still opened by its address, in Simple too; the heading, the since line, the tick and its note, the boxes in order, one line per release, a breaking change or the line saying none, the welcome on a new install with its paragraphs and wiki links, the four ways to talk to the developer, each filling its GitHub form, the download, the live study switches and Share Names, and a long message shortened |
 
-1698 checks in 66 files, as of 28 November 2026 (0.30.13).
+1797 checks in 69 files, as of 2 December 2026 (0.30.19).
 
 ## Running Them
 
