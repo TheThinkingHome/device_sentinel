@@ -1,6 +1,6 @@
 # Device Sentinel Rulebook: Storage (STOR)
 
-*Version: rulebook, 30 November 2026, on Device Sentinel 0.30.15. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
+*Version: rulebook, 2 December 2026, on Device Sentinel 0.30.19. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
 
 What Device Sentinel keeps on disk, how each file is written, checked, backed up and repaired, how long things are kept, what the diagnostics download carries, and what removing the integration deletes. The Storage Write Interval and How Much History to Keep are set on the Advanced screen (CFG); the Data Trim tool is [CFG-10](Rulebook__17_CFG_Settings.md#cfg-10-data-trim). The repair cards themselves are under [REP](Rulebook__16_REP_Repairs.md); the brief's sentences about storage are under [BRIEF](Rulebook__13_BRIEF_Daily_Brief.md).
 
@@ -260,3 +260,9 @@ What Device Sentinel keeps on disk, how each file is written, checked, backed up
 - **Every setting:** a test holds the list of settings and their forms to every setting this release has.
 
 *Proof:* [`test_settings_heal.py`](../tests/test_settings_heal.py), [`test_priority_targets.py`](../tests/test_priority_targets.py).
+
+### STOR-26 The What's New Record
+
+**Since 0.30.19, storage keeps, per house, the version the What's New page shows from, the last version whose page was opened, the hide tick and whether this is a new install. At each start on a new version the page opens again from the last version opened, the tick is cleared, and a house with no earlier version and no devices is a new install. A restart on the same version keeps the record.**
+
+*Proof:* [`test_whats_new.py`](../tests/test_whats_new.py).

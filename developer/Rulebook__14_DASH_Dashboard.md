@@ -1,6 +1,6 @@
 # Device Sentinel Rulebook: Dashboard (DASH)
 
-*Version: rulebook, 2 December 2026, on Device Sentinel 0.30.18. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
+*Version: rulebook, 2 December 2026, on Device Sentinel 0.30.19. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
 
 This section covers the Device Sentinel dashboard: how it is registered, its top band and tabs, Simple and Advanced, the device page's rows and actions, the Devices tab's filters, the update banner and the footer. The Battery chart and Battery Trends are under [BAT](Rulebook__09_BAT_Battery.md), the rhythm chart and the wait rules under [FRZ](Rulebook__05_FRZ_Freeze.md), and the signal chart under [SIG](Rulebook__10_SIG_Signal.md). The Recommendations tab and its cards are under [REC](Rulebook__15_REC_Recommendations.md), including the cards staying open. What a mute does is under [MUTE](Rulebook__03_MUTE_Muting_and_Exclusion.md). The answers in the Powered by, Type and Battery last replaced rows are under [DEV](Rulebook__04_DEV_Device_Identity.md) and BAT.
 
@@ -230,3 +230,18 @@ This section covers the Device Sentinel dashboard: how it is registered, its top
 - **Refresh stays:** the dashboard is still a picture taken when it opens or is refreshed, with Refresh lighting up when there is something new (James, 22 November 2026).
 
 *Proof:* [`tools/panel_checks/check_more_menu.js`](../tools/panel_checks/check_more_menu.js), [`test_send_brief_now.py`](../tests/test_send_brief_now.py).
+
+### DASH-21 The What's New Tab
+
+**Since 0.30.19, a What's New tab after Recommendations, in Simple and Advanced, tells each house what changed with no pop-up, no phone alert and nothing sent out of the house. Its address is `/device-sentinel/whats-new` (James, 2 December 2026).**
+- **When it is on the row:** after an update, and on a new install, with the running version as a badge. "Hide this page until the next update", at the top right, takes it off the row for every admin until the installed version changes. Under the tick: "You can turn What's New off permanently in Settings, Advanced." The What's New setting in Advanced, on by default, turns it off permanently. Its address still opens it.
+- **One screen:** the page fits one screen above the fold, and each box scrolls on its own. On a narrow screen the boxes stack.
+- **Breaking Changes, first:** each with its version, or "None in this update. Your settings, mutes and learned rhythms are kept."
+- **What's New:** one line per release, newest first, for every release from the last one whose page this house opened (or the version it ran before, if it never opened one) to the one running, pre-releases included, with a link to the release notes on GitHub. Once the page is opened, those lines are done: the next update shows only what came after.
+- **A new install:** a welcome takes the place of Breaking Changes and What's New.
+- **What I'm Looking For Right Now:** the list shipped with the release, with links to CONTRIBUTING.md and, once James sets it, the pinned GitHub Discussion.
+- **Talk to the Developer:** four choices, Report a problem, Suggest a feature, Contribute my house's data and Ask a question, each with its form's boxes. One button opens GitHub in a new tab with the form filled in by the form's own field ids and the versions ("Device Sentinel <version>, Home Assistant <version>"); for a problem or the house's data it also downloads the diagnostics, signed in as the person, as `device_sentinel_diagnostics_<date>.json`, the same file Settings downloads. A question opens Discussions Q&A. "Needs a GitHub account." beside the button; the next steps beneath it after the press, with the private email route. A message too long for the address (about 8,000 characters) is shortened and the person told.
+- **Hardware to Study, live:** with Contribute, the switches from the Extended Diagnostics screen, only for hardware this house has, and Share Names in Diagnostics beside them. Each switch writes the same setting at once.
+- **Nothing is sent by Device Sentinel:** it holds no GitHub token and posts nothing; the person presses Create on GitHub.
+
+*Proof:* [`test_whats_new.py`](../tests/test_whats_new.py), [`tools/panel_checks/check_whats_new.js`](../tools/panel_checks/check_whats_new.js).

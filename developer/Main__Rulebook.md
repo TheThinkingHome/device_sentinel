@@ -1,6 +1,6 @@
 # Device Sentinel Rulebook
 
-*Version: rulebook, 2 December 2026, on Device Sentinel 0.30.18.*
+*Version: rulebook, 2 December 2026, on Device Sentinel 0.30.19*
 
 **What this is.** Each rule Device Sentinel follows, in plain words, grouped by subject into twenty sections, one file each. A rule says what holds today. Under it, a Proof line names the tests that check it. The rulebook is the contract the code is written to: code comments and docstrings give the reason in plain words, then cite the rule by its ID, written "(rule [BAT-13](Rulebook__09_BAT_Battery.md#bat-13-how-long-a-battery-has-left))".
 
@@ -15,7 +15,7 @@
 
 ## Sections
 
-314 rules in all.
+317 rules in all.
 
 | Code | Section | Rules | File |
 |---|---|---|---|
@@ -32,10 +32,10 @@
 | LIST | Problem List | 14 | [`Rulebook__11_LIST_Problem_List.md`](Rulebook__11_LIST_Problem_List.md) |
 | NOTE | Notifications | 13 | [`Rulebook__12_NOTE_Notifications.md`](Rulebook__12_NOTE_Notifications.md) |
 | BRIEF | Daily Brief | 18 | [`Rulebook__13_BRIEF_Daily_Brief.md`](Rulebook__13_BRIEF_Daily_Brief.md) |
-| DASH | Dashboard | 20 | [`Rulebook__14_DASH_Dashboard.md`](Rulebook__14_DASH_Dashboard.md) |
+| DASH | Dashboard | 21 | [`Rulebook__14_DASH_Dashboard.md`](Rulebook__14_DASH_Dashboard.md) |
 | REC | Recommendations | 15 | [`Rulebook__15_REC_Recommendations.md`](Rulebook__15_REC_Recommendations.md) |
 | REP | Repairs | 8 | [`Rulebook__16_REP_Repairs.md`](Rulebook__16_REP_Repairs.md) |
 | CFG | Settings | 10 | [`Rulebook__17_CFG_Settings.md`](Rulebook__17_CFG_Settings.md) |
-| STOR | Storage | 25 | [`Rulebook__18_STOR_Storage.md`](Rulebook__18_STOR_Storage.md) |
-| REL | Releases | 17 | [`Rulebook__19_REL_Releases.md`](Rulebook__19_REL_Releases.md) |
+| STOR | Storage | 26 | [`Rulebook__18_STOR_Storage.md`](Rulebook__18_STOR_Storage.md) |
+| REL | Releases | 18 | [`Rulebook__19_REL_Releases.md`](Rulebook__19_REL_Releases.md) |
 | CODE | Code and Tests | 19 | [`Rulebook__20_CODE_Code_and_Tests.md`](Rulebook__20_CODE_Code_and_Tests.md) |
