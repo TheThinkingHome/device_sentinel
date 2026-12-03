@@ -211,6 +211,7 @@
         "description": "Ustawienia, których większość osób nigdy nie musi zmieniać. [Zaawansowane na wiki]({wiki_link})",
         "data": {
           "dashboard_mode": "Panel: prosty lub zaawansowany",
+          "whats_new": "Pokaż What's New po aktualizacji",
           "repeat_floor": "Próg nawracających problemów",
           "storage_write_minutes": "Interwał zapisu danych",
           "history_days": "Ile historii przechowywać",
@@ -220,6 +221,7 @@
         },
         "data_description": {
           "dashboard_mode": "Tryb, w którym otwiera się panel w każdym oknie. Prosty pokazuje, co jest zepsute i co z tym zrobić; Zaawansowany dodaje trendy, wykresy i konfigurację. Przełącznik na panelu zmienia tryb do czasu opuszczenia panelu.",
+          "whats_new": "Włączone: karta What's New pojawia się na panelu po każdej aktualizacji, dopóki nie zaznaczysz Hide this page until the next update. Wyłączone: nie pojawia się nigdy.",
           "repeat_floor": "Ile niewyjaśnionych przerw w tygodniu umieszcza urządzenie w sekcji Nawracające problemy dziennego podsumowania. Przerwa jest niewyjaśniona, gdy nie tłumaczy jej żaden restart, awaria, przeładowanie ani okno parowania. Niższa wartość wskazuje urządzenia szybciej; wyższa czeka na wyraźniejszy wzorzec.",
           "storage_write_minutes": "Czas, przez jaki rutynowa aktywność jest przechowywana w pamięci, zanim zostanie zapisana na dysku. Ustaw dłużej dla wolniejszego sprzętu i hubów zapisujących dane na karcie SD. Dłuższy czas grozi utratą danych liczników w razie zaniku zasilania. Zdarzenia są zapisywane w chwili wystąpienia, więc ryzyko jest minimalne.",
           "history_days": "Ile dni dziennych rekordów baterii, sygnału oraz przerw w dostępności i zawieszeń jest przechowywanych do badania długoterminowych trendów. 30 dni to minimum, ale niektóre trendy widać dopiero w dłuższych okresach.",

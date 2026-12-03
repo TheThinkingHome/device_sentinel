@@ -213,6 +213,7 @@
         "description": "Settings most people never need to change. [Advanced on the wiki]({wiki_link})",
         "data": {
           "dashboard_mode": "Dashboard: Simple or Advanced",
+          "whats_new": "Show What's New After an Update",
           "repeat_floor": "Repeat Offender Threshold",
           "storage_write_minutes": "Storage Write Interval",
           "history_days": "How Much History to Keep",
@@ -222,6 +223,7 @@
         },
         "data_description": {
           "dashboard_mode": "The dashboard each window opens in. Simple shows what is broken and what to do about it; Advanced adds the trends, charts and setup. The switch on the dashboard changes it until you leave the dashboard.",
+          "whats_new": "On, the What's New tab appears on the dashboard after each update, until you tick Hide this page until the next update. Off, it never appears.",
           "repeat_floor": "How many unexplained interruptions in a week put a device in the daily brief's Repeat Offenders section. An interruption is unexplained when no restart, outage, reload, or pairing window accounts for it. Lower names devices sooner; higher waits for a stronger pattern.",
           "storage_write_minutes": "The amount of time routine activity is held in memory before it is written to disk. Set longer for slower hardware and hubs writing data to an SD card. Longer risks losing timer data should your system suffer a power loss. Events are written when they happen, so risk is minimal.",
           "history_days": "How many days of daily battery, signal, and unavailable and freeze gap records are kept for studying long trends. 30 days is necessary, but some trends can only be seen with longer time periods.",
