@@ -36,6 +36,7 @@ from custom_components.device_sentinel.const import (
     WHATS_NEW_WELCOME,
 )
 from custom_components.device_sentinel.whats_new import (
+    WHATS_NEW_FILES,
     WHATS_NEW_FILE,
     load_whats_new,
     note_version,
@@ -248,21 +249,71 @@ def _field_ids(name: str) -> set[str]:
     return {item["id"] for item in form["body"] if "id" in item}
 
 
-def test_the_page_fills_fields_the_forms_have():
+def _page_forms() -> dict:
     panel = PANEL.read_text(encoding="utf-8")
-    assert {"what-happened", "versions"} <= _field_ids("bug_report.yml")
-    assert '"what-happened": form.what' in panel
-    assert {"problem", "proposal"} <= _field_ids("feature_request.yml")
-    assert "problem: form.problem" in panel and "proposal: form.proposal" in panel
-    assert {"hardware", "kind", "what-tested", "versions", "anything-else"} <= _field_ids("contribution.yml")
-    assert '"what-tested": form.tested' in panel and '"anything-else": form.more' in panel
+    start = panel.index("const WN_FORMS = ") + len("const WN_FORMS = ")
+    end = panel.index(";\n// end WN_FORMS")
+    return json.loads(panel[start:end])
+
+
+def _form(name: str) -> dict:
+    return yaml.safe_load((TEMPLATES / name).read_text(encoding="utf-8"))
+
+
+def test_the_page_has_every_field_of_each_form_in_its_order():
+    """A field the form adds later, or one renamed, fails here rather than
+    leaving the person with a GitHub box the page never asked about."""
+    forms = _page_forms()
+    for kind, template in (("problem", "bug_report.yml"), ("feature", "feature_request.yml"), ("contribute", "contribution.yml")):
+        page = forms[kind]
+        assert page["template"] == template
+        ids = [item["id"] for item in _form(template)["body"] if "id" in item]
+        shown = [field["id"] for field in page["fields"] if field["kind"] != "title"]
+        assert shown == ids, (kind, shown, ids)
+        required = {item["id"] for item in _form(template)["body"] if (item.get("validations") or {}).get("required")}
+        marked = {field["id"] for field in page["fields"] if field.get("required") and field["kind"] != "title"}
+        assert marked == required, (kind, marked, required)
+
+
+def test_a_form_without_a_set_title_asks_for_one():
+    forms = _page_forms()
+    for kind, template in (("problem", "bug_report.yml"), ("feature", "feature_request.yml")):
+        assert not _form(template).get("title")
+        assert forms[kind]["fields"][0]["kind"] == "title"
+    assert _form("contribution.yml")["title"] == forms["contribute"]["title_prefix"]
 
 
 def test_the_page_offers_the_contribution_forms_own_choices():
-    form = yaml.safe_load((TEMPLATES / "contribution.yml").read_text(encoding="utf-8"))
-    kind = next(item for item in form["body"] if item.get("id") == "kind")
-    shown = re.search(r"const CONTRIBUTION_KINDS = (\[[^\]]+\]);", PANEL.read_text(encoding="utf-8"))
-    assert json.loads(shown.group(1)) == kind["attributes"]["options"]
+    kind = next(item for item in _form("contribution.yml")["body"] if item.get("id") == "kind")
+    page = next(field for field in _page_forms()["contribute"]["fields"] if field["id"] == "kind")
+    assert page["options"] == kind["attributes"]["options"]
+
+
+def test_the_page_downloads_only_files_the_server_may_give():
+    named = {name for form in _page_forms().values() for field in form["fields"] for name in field.get("files", [])}
+    assert named == set(WHATS_NEW_FILES)
+
+
+async def test_a_forms_file_is_downloaded_from_device_sentinels_folder(hass: HomeAssistant, hass_ws_client):
+    await setup_coordinator(hass)
+    folder = Path(hass.config.path("device_sentinel"))
+    await hass.async_add_executor_job(lambda: folder.mkdir(parents=True, exist_ok=True))
+    await hass.async_add_executor_job((folder / "classification.md").write_text, "# Classification\n", "utf-8")
+    client = await hass_ws_client(hass)
+    view = (await _call(client, type="device_sentinel/whats_new"))["result"]
+    assert view["files"].get("classification.md") == len("# Classification\n")
+    reply = await _call(client, type="device_sentinel/whats_new_file", name="classification.md")
+    assert reply["success"] and reply["result"]["text"] == "# Classification\n"
+    reply = await _call(client, type="device_sentinel/whats_new_file", name="stack_probe.md.2")
+    assert not reply["success"] and reply["error"]["code"] == "not_found"
+
+
+async def test_no_other_file_can_be_asked_for(hass: HomeAssistant, hass_ws_client):
+    await setup_coordinator(hass)
+    client = await hass_ws_client(hass)
+    for name in ("../secrets.yaml", "device_sentinel.storage", "/config/secrets.yaml"):
+        reply = await _call(client, type="device_sentinel/whats_new_file", name=name)
+        assert not reply["success"], name
 
 
 def test_every_link_in_the_shipped_lines_opens_a_published_wiki_page():
