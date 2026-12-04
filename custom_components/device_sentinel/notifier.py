@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: notifier.py, Version: 0.30.14 (2026-11-29)
+# File: notifier.py, Version: 0.30.20 (2026-12-04)
 
 """The event notification engine: per-family pushes and the card.
 
@@ -576,6 +576,7 @@ class NotifierMixin:
                 # devices that it controls" (rule STACK-10).
                 hub_words = (
                     self.hub_problem_words(row.get("device_id"))  # type: ignore[attr-defined]
+                    or self.hub_return_words(row.get("device_id"))  # type: ignore[attr-defined]
                     if kind == TODO_KIND_UNAVAILABLE
                     else None
                 )

@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: report_brief.py, Version: 0.30.18 (2026-12-02)
+# File: report_brief.py, Version: 0.30.20 (2026-12-04)
 
 """The daily brief: the one report written for a person.
 
@@ -63,6 +63,8 @@ from .const import (
     ACTION_DELETED,
     ACTION_READDED,
     ACTION_GAP_GREW,
+    ACTION_BACK_WITH_HUB,
+    ACTION_NOT_BACK_WITH_HUB,
     ACTION_WITH_HUB,
     ACTION_MUTED,
     ACTION_REMOVED,
@@ -356,6 +358,11 @@ class BriefMixin:
             grew = gap_grew_words(row)
             spans = f" from {grew[0]} to {grew[1]}" if grew else ""
             return f"left the Problem List: its gap grew{spans} and it has not been heard yet"
+        if event == INCIDENT_ACTION and row.get(INC_CAUSE) == ACTION_BACK_WITH_HUB:
+            # Part of its hub's outage, timed from the hub's return (rule
+            # STACK-22).
+            seconds = row.get(INC_DURATION)
+            return "came back after its hub" if seconds is None else f"came back {self._human_span(seconds)} after its hub"
         if event == INCIDENT_ACTION:
             return {
                 ACTION_ACKNOWLEDGED: "acknowledged",
@@ -369,6 +376,7 @@ class BriefMixin:
                 ACTION_REMOVED: "removed from Home Assistant",
                 ACTION_MUTED: "muted",
                 ACTION_WITH_HUB: "went down with its hub",
+                ACTION_NOT_BACK_WITH_HUB: "did not come back with its hub",
             }.get(row.get(INC_CAUSE) or "", "acknowledged")
         if kind == TODO_KIND_LOW_BATTERY:
             # Borrowed from the composer so the table and the prose
@@ -405,6 +413,9 @@ class BriefMixin:
         words = self.hub_problem_words(device_id)  # type: ignore[attr-defined]
         if words:
             return f"{words[:1].lower()}{words[1:]}"
+        back = self.hub_return_words(device_id)  # type: ignore[attr-defined]
+        if back:
+            return back
         hub = self.hub_unavailable_words(device_id)  # type: ignore[attr-defined]
         return hub[1] if hub else "unavailable"
 
@@ -2422,9 +2433,18 @@ class BriefMixin:
         floor = max(REPEAT_FLOOR_MIN, min(REPEAT_FLOOR_MAX, floor))
         wins = attribution.windows(events)
         resolved: dict[tuple[str, str], list[float]] = {}
+        # An opening closed by its hub's outage, down with the hub or back
+        # with it, is explained (rule STACK-22).
+        by_hub: dict[tuple[str, str], list[float]] = {}
         for row in rows:
             if row.get(INC_EVENT) == INCIDENT_RESOLVED:
                 resolved.setdefault(
+                    (row.get(INC_DEVICE_ID), row.get(INC_KIND)), []
+                ).append(row.get(INC_WHEN) or 0.0)
+            elif row.get(INC_EVENT) == INCIDENT_ACTION and row.get(INC_CAUSE) in (
+                ACTION_WITH_HUB, ACTION_BACK_WITH_HUB,
+            ):
+                by_hub.setdefault(
                     (row.get(INC_DEVICE_ID), row.get(INC_KIND)), []
                 ).append(row.get(INC_WHEN) or 0.0)
         found: dict[tuple[str, str], dict[str, Any]] = {}
@@ -2449,6 +2469,11 @@ class BriefMixin:
                 if t >= when
             ]
             closed = min(ends) if ends else None
+            hub_ends = [
+                t for t in by_hub.get((device_id, row.get(INC_KIND)), []) if t >= when
+            ]
+            if hub_ends and (closed is None or min(hub_ends) <= closed):
+                continue
             window = attribution.attribute(
                 wins,
                 self._watched.get(device_id),

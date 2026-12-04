@@ -55,6 +55,8 @@ from .const import (
     ACTION_DELETED,
     ACTION_READDED,
     ACTION_GAP_GREW,
+    ACTION_BACK_WITH_HUB,
+    ACTION_NOT_BACK_WITH_HUB,
     ACTION_WITH_HUB,
     DEV_FROZEN_SINCE,
     FREEZE_CATEGORY_UNAVAILABLE,
@@ -779,6 +781,13 @@ class ProblemListMixin:
         )
         if hub_words:
             order = [kind for kind in order if kind != TODO_KIND_FLAPPING]
+        # A device down while its hub is back says so, and that it may be
+        # slow to reconnect (rule STACK-22).
+        back_words = (
+            self.hub_return_words(device_id)  # type: ignore[attr-defined]
+            if device_id is not None and not hub_words and TODO_KIND_UNAVAILABLE in order
+            else None
+        )
         # A low battery stays low until it is replaced or recharged, so
         # its item says when it crossed and what to do, never that it is
         # below the line: a tired cell can read above it (rule BAT-03).
@@ -795,6 +804,8 @@ class ProblemListMixin:
             if kind == TODO_KIND_LOW_BATTERY
             else hub_words
             if kind == TODO_KIND_UNAVAILABLE and hub_words
+            else back_words
+            if kind == TODO_KIND_UNAVAILABLE and back_words
             else self._kind_word(
                 kind, level, left,
                 self.battery_level_words(device_id, level),  # type: ignore[attr-defined]
@@ -1259,6 +1270,19 @@ class ProblemListMixin:
             # hub waits for it, so one hub outage is one alert (rule
             # STACK-22).
             delay = max(delay, self.hub_alert_hold(device_id))  # type: ignore[attr-defined]
+            # A device down while its hub is back waits for the time its
+            # hub's devices are given to reconnect; if it is down when
+            # that has passed, its alert goes and the timeline says it
+            # did not come back with its hub (rule STACK-22).
+            reconnect = self.hub_return_hold(device_id, dt_util.utcnow().timestamp())  # type: ignore[attr-defined]
+            waits = getattr(self, "_hub_return_held", None)
+            if waits is None:
+                waits = self._hub_return_held = set()
+            if reconnect > delay:
+                delay = reconnect
+                waits.add(key)
+            else:
+                waits.discard(key)
         if delay <= 0:
             self._pending_events.append((family, line, recovery))
             return
@@ -1425,18 +1449,34 @@ class ProblemListMixin:
             await self.async_push_upstream(name, count, recovered)
 
     def _went_with_hub(self, device_id: str, name: str, opened: Any, now: float) -> bool:
-        """Close a device's unavailable kind as part of its hub's outage,
-        if the hub claims it: not a recovery, since the device has not
-        come back. Its held alert is dropped, the timeline says it went
-        with its hub, and the bus hears a withdrawal (rule STACK-22)."""
-        if not self.hub_claims(device_id, opened, now):  # type: ignore[attr-defined]
+        """Close a device's unavailable kind as part of its hub's outage:
+        while the hub is down and claims it, it went with its hub; while
+        the hub is back and its devices are reconnecting, it came back
+        after its hub. Neither is a recovery. Its held alert is dropped,
+        the timeline says which, and the bus hears a withdrawal (rule
+        STACK-22)."""
+        claimed = self.hub_claims(device_id, opened, now)  # type: ignore[attr-defined]
+        returned = None if claimed else self.hub_returned(device_id, opened, now)  # type: ignore[attr-defined]
+        if not claimed and returned is None:
             return False
-        cancel = self._held_events.pop((device_id, TODO_KIND_UNAVAILABLE), None)
+        key = (device_id, TODO_KIND_UNAVAILABLE)
+        cancel = self._held_events.pop(key, None)
         if cancel is not None:
             cancel()
-        self._record_incident(
-            device_id, name, TODO_KIND_UNAVAILABLE, INCIDENT_ACTION, cause=ACTION_WITH_HUB,
-        )
+            self._store_held_faults()
+        getattr(self, "_hub_return_held", set()).discard(key)
+        if claimed:
+            self._record_incident(
+                device_id, name, TODO_KIND_UNAVAILABLE, INCIDENT_ACTION, cause=ACTION_WITH_HUB,
+            )
+        else:
+            # Back while its hub's devices were reconnecting: part of the
+            # hub's outage, timed from when the hub came back (rule
+            # STACK-22).
+            self._record_incident(
+                device_id, name, TODO_KIND_UNAVAILABLE, INCIDENT_ACTION, cause=ACTION_BACK_WITH_HUB,
+                duration=max(0.0, now - returned[1]),
+            )
         self.fire_withdrawn(device_id, name, [TODO_KIND_UNAVAILABLE], WITHDRAWN_REASON_HUB_DOWN)
         return True
 
@@ -2284,8 +2324,15 @@ class ProblemListMixin:
             # recovery is not sent either.
             self._matured_in_park[key] = (family, line)
             return
+        waited = key in getattr(self, "_hub_return_held", set())
+        getattr(self, "_hub_return_held", set()).discard(key)
         if not self._still_on_the_list(device_id, kind):
             return
+        if waited:
+            self._record_incident(
+                device_id, self._device_name(device_id), kind,  # type: ignore[attr-defined]
+                INCIDENT_ACTION, cause=ACTION_NOT_BACK_WITH_HUB,
+            )
         self.hass.async_create_task(
             self.async_fire_events([(family, line, False)])
         )

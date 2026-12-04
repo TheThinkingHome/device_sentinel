@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: narrative.py, Version: 0.30.18 (2026-12-02)
+# File: narrative.py, Version: 0.30.20 (2026-12-04)
 
 """How to say what happened: the composer.
 
@@ -43,6 +43,8 @@ from .const import (
     ACTION_DELETED,
     ACTION_READDED,
     ACTION_GAP_GREW,
+    ACTION_BACK_WITH_HUB,
+    ACTION_NOT_BACK_WITH_HUB,
     ACTION_WITH_HUB,
     ACTION_MUTED,
     ACTION_REMOVED,
@@ -451,6 +453,12 @@ class NarrativeMixin:
         event = row[INC_EVENT]
         if event == INCIDENT_ACTION and row.get(INC_CAUSE) == ACTION_GAP_GREW:
             return self._gap_grew_sentence(name, row, when)
+        if event == INCIDENT_ACTION and row.get(INC_CAUSE) == ACTION_BACK_WITH_HUB:
+            # Part of its hub's outage, timed from the hub's return (rule
+            # STACK-22).
+            if row.get(INC_DURATION) is None:
+                return f"{name} came back after its hub at {when}."
+            return f"{name} came back {self._human_span(row.get(INC_DURATION))} after its hub, at {when}."
         if event == INCIDENT_ACTION:
             return self._action_sentence(name, row.get(INC_CAUSE), when)
         if event == INCIDENT_RESOLVED and is_confirmed_cause(row.get(INC_CAUSE)):
@@ -526,6 +534,10 @@ class NarrativeMixin:
             # Not a recovery: its outage went under its hub's (rule
             # STACK-22).
             return f"{name} went down with its hub at {when}."
+        if cause == ACTION_NOT_BACK_WITH_HUB:
+            # Down when its hub's devices had had their time to reconnect:
+            # its own problem from here (rule STACK-22).
+            return f"{name} did not come back with its hub, by {when}."
         if cause == ACTION_REMOVED:
             # Removed from Home Assistant, its record held (rule WATCH-07).
             return f"{name} was removed from Home Assistant at {when}."

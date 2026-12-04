@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: hubs.py, Version: 0.30.18 (2026-12-02)
+# File: hubs.py, Version: 0.30.20 (2026-12-04)
 
 """Judged by its hub (rules STACK-09, STACK-10).
 
@@ -56,6 +56,7 @@ from .const import (
     DATA_DEVICES,
     DATA_INCIDENTS,
     DEV_FROZEN_CATEGORY,
+    DEV_FROZEN_SINCE,
     DEV_LAST_ACTIVITY,
     FREEZE_CATEGORY_FROZEN,
     FREEZE_CATEGORY_UNAVAILABLE,
@@ -75,6 +76,7 @@ from .const import (
     TODO_DEVICE_ID,
     TODO_SUMMARY,
 )
+from . import clock
 from .device_fields import device_field
 from .stacks import hub_link_up, hub_members_keep_own
 from .records import BAD_STATES
@@ -281,12 +283,11 @@ class HubMixin:
         Only a hub whose devices keep their own judgment while it is up,
         as Tado's Internet Bridge and a Lightwave hub do: their
         integration marks each device down on its own timer, up to
-        HUB_LEAD_SECONDS before the hub and up to HUB_AFTER_SECONDS after
-        it is back. A device down from that long before the hub went, to
-        that long after it came back, goes under the hub's row; one down
-        earlier was broken already and keeps its own, and one still down
-        once the window has passed becomes its own problem (rule
-        STACK-22).
+        HUB_LEAD_SECONDS before the hub. A device down from that long
+        before the hub went goes under the hub's row while the hub is
+        down; one down earlier was broken before and keeps its own. Once
+        the hub is back its devices are listed again, each waiting for
+        `hub_returned` (rule STACK-22).
         """
         hub = self._hub_of.get(device_id)
         if hub is None or hub not in self._hub_link_entity or not self._hub_judged(hub):
@@ -294,13 +295,55 @@ class HubMixin:
         now = dt_util.utcnow().timestamp() if now is None else now
         start = self.hub_down_since(hub, now)
         if start is None:
-            back = self._hub_back.get(hub)
-            if back is None or now - back[1] >= HUB_AFTER_SECONDS:
-                return None
-            start = back[0]
+            return None
         if isinstance(since, (int, float)) and not isinstance(since, bool) and since < start - HUB_LEAD_SECONDS:
             return None
         return hub
+
+    def hub_returned(self, device_id: str, since: Any = None, now: float | None = None) -> tuple[str, float] | None:
+        """The hub that came back while this device is down, and when it
+        came back, during the HUB_AFTER_SECONDS its devices are given to
+        reconnect; None otherwise. `since` is when the device went, read
+        from its record when not given: one down from before the hub's
+        lead was broken before and gets no wait (rule STACK-22)."""
+        hub = self._hub_of.get(device_id)
+        if hub is None or hub not in self._hub_link_entity or not self._hub_judged(hub):
+            return None
+        now = dt_util.utcnow().timestamp() if now is None else now
+        if self.hub_down_since(hub, now) is not None:
+            return None
+        back = self._hub_back.get(hub)
+        if back is None or now - back[1] >= HUB_AFTER_SECONDS:
+            return None
+        if since is None:
+            since = (self.data.get(DATA_DEVICES, {}).get(device_id) or {}).get(DEV_FROZEN_SINCE)  # type: ignore[attr-defined]
+        if isinstance(since, (int, float)) and not isinstance(since, bool) and since < back[0] - HUB_LEAD_SECONDS:
+            return None
+        return hub, back[1]
+
+    def hub_return_hold(self, device_id: str, now: float) -> float:
+        """How much longer a device's unavailable alert waits for it to
+        reconnect after its hub came back: to the end of
+        HUB_AFTER_SECONDS, or 0.0 (rule STACK-22)."""
+        returned = self.hub_returned(device_id, None, now)
+        if returned is None:
+            return 0.0
+        return max(0.0, returned[1] + HUB_AFTER_SECONDS - now)
+
+    def hub_return_words(self, device_id: str | None, now: float | None = None) -> str | None:
+        """The Problem List's words for a device that is down while its hub
+        is back: "unavailable, its hub came back at 11:55; it may be slow
+        to reconnect" (rule STACK-22)."""
+        if device_id is None:
+            return None
+        returned = self.hub_returned(device_id, None, now)
+        if returned is None:
+            return None
+        try:
+            at = clock.time_text(dt_util.as_local(dt_util.utc_from_timestamp(returned[1])))
+        except (OverflowError, OSError, ValueError):
+            return None
+        return f"unavailable, its hub came back at {at}; it may be slow to reconnect"
 
     def hub_alert_hold(self, device_id: str) -> float:
         """How long a device's unavailable alert waits for its hub: a

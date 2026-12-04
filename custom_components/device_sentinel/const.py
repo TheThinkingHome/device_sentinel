@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: const.py, Version: 0.30.19 (2026-12-02)
+# File: const.py, Version: 0.30.20 (2026-12-04)
 
 """Constants for the Device Sentinel integration."""
 
@@ -255,11 +255,15 @@ HUB_DOWN_CONFIRM_SECONDS = 55.0
 # the bridge down, four more 5 minutes before it, and five more the same
 # second it came back, each back 5 minutes and 1 second later. A device
 # behind such a hub that goes down from HUB_LEAD_SECONDS before the hub
-# to HUB_AFTER_SECONDS after it returns goes under the hub's outage. Its
-# alert waits HUB_ALERT_HOLD_SECONDS: the lead, and the two minute checks
-# a hub's loss takes to confirm (rule STACK-22).
+# goes under the hub's outage while the hub is down. Once the hub is back,
+# its devices reconnect one at a time: on the same house some took 10 to
+# 30 minutes. A device down then is listed with no alert for up to
+# HUB_AFTER_SECONDS after the hub returned, and its alert goes only if it
+# is down when that time has passed. Its alert otherwise waits
+# HUB_ALERT_HOLD_SECONDS: the lead, and the two minute checks a hub's
+# loss takes to confirm (rule STACK-22).
 HUB_LEAD_SECONDS = 720.0
-HUB_AFTER_SECONDS = 420.0
+HUB_AFTER_SECONDS = 1800.0
 HUB_ALERT_HOLD_SECONDS = 840.0
 
 # A taint records why learning was suppressed, not merely that it was,
@@ -2844,6 +2848,14 @@ ACTION_GAP_GREW = "gap_grew"
 # recovery, since it has not come back, so nothing is pushed and the bus
 # hears a withdrawal (rule STACK-22).
 ACTION_WITH_HUB = "with_hub"
+# A device back within HUB_AFTER_SECONDS of its hub's return: part of the
+# hub's outage, so no recovery is pushed and the bus hears a withdrawal.
+# The row's duration is how long after the hub it came back (rule
+# STACK-22).
+ACTION_BACK_WITH_HUB = "back_with_hub"
+# A device down HUB_AFTER_SECONDS after its hub returned: from then
+# it is a problem of its own, and its alert is sent (rule STACK-22).
+ACTION_NOT_BACK_WITH_HUB = "not_back_with_hub"
 
 # How far before an incident opened an episode may have ended and still
 # be its explanation. A sampler notices an intervention up to one tick
