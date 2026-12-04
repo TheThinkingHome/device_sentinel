@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: test_notifications.py, Version: 0.30.12 (2026-11-28)
+# File: test_notifications.py, Version: 0.30.20 (2026-12-04)
 
 """The config-flow backbone, the notification surface, and the engine
 (rules NOTE-01 to NOTE-11).
@@ -358,6 +358,10 @@ class _Harness(NotifierMixin):
         return self._high
 
     def hub_problem_words(self, device_id):
+        # No hubs here.
+        return None
+
+    def hub_return_words(self, device_id):
         # No hubs here.
         return None
 

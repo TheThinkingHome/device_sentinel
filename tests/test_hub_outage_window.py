@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: test_hub_outage_window.py, Version: 0.30.18 (2026-12-02)
+# File: test_hub_outage_window.py, Version: 0.30.20 (2026-12-04)
 
 """A hub's outage and the devices its integration marks down on their own
 timers (rules STACK-22, SIG-16).
@@ -29,6 +29,8 @@ from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed
 
 from custom_components.device_sentinel.const import (
+    ACTION_BACK_WITH_HUB,
+    ACTION_NOT_BACK_WITH_HUB,
     ACTION_WITH_HUB,
     DATA_INCIDENTS,
     DATA_SHORT_DROPS,
@@ -160,11 +162,15 @@ async def test_devices_down_before_and_after_the_bridge_are_one_row_and_one_aler
     await _set(hass, ids["bridge"], "on")
     await _set(hass, ids["Ensuite TRV"], "off")
     await walk(hass, freezer, 2 * MINUTE)
-    assert not _listed(coord, ensuite), "marked down the second the bridge came back: the bridge's"
+    for device in (hall, kitchen, ensuite):
+        row = next(i for i in coord.todo_items if i["device_id"] == device)
+        assert "its hub came back at" in row["summary"], row["summary"]
     for name in ("Hall TRV", "Kitchen TRV", "Ensuite TRV"):
         await _set(hass, ids[name], "on")
     await walk(hass, freezer, 15 * MINUTE)
     await _held_due(hass)
+    back = [r for r in coord.data[DATA_INCIDENTS] if r.get("cause") == ACTION_BACK_WITH_HUB]
+    assert {r["device_id"] for r in back} == {hall, kitchen, ensuite}
 
     trv = [line for line in pushes if "TRV" in line]
     bridge = [line for line in pushes if "Internet Bridge" in line]
@@ -215,9 +221,11 @@ async def test_a_device_broken_long_before_the_bridge_keeps_its_own_row(hass: Ho
 
 
 async def test_a_device_still_down_after_the_window_becomes_its_own_problem(hass: HomeAssistant, freezer):
-    """Marked down with the bridge and never back: its own row once the
-    window after the bridge's return has passed."""
+    """Marked down with the bridge and never back: listed with no alert
+    while the bridge's devices reconnect, then its own problem, with its
+    alert, once 30 minutes have passed."""
     coord, dev, ids = await _ready(hass, freezer)
+    pushes = _pushes(coord)
     hall = dev["Hall TRV"].id
     await _set(hass, ids["bridge"], "off")
     await walk(hass, freezer, 3 * MINUTE)
@@ -226,9 +234,16 @@ async def test_a_device_still_down_after_the_window_becomes_its_own_problem(hass
     assert not _listed(coord, hall)
     await _set(hass, ids["bridge"], "on")
     await walk(hass, freezer, 5 * MINUTE)
-    assert not _listed(coord, hall)
-    await walk(hass, freezer, 4 * MINUTE)
-    assert _listed(coord, hall)
+    row = next(i for i in coord.todo_items if i["device_id"] == hall)
+    assert row["summary"].endswith("; it may be slow to reconnect"), row["summary"]
+    await walk(hass, freezer, 20 * MINUTE)
+    assert not [line for line in pushes if "Hall TRV" in line], pushes
+    await walk(hass, freezer, 7 * MINUTE)
+    row = next(i for i in coord.todo_items if i["device_id"] == hall)
+    assert row["summary"] == "Hall TRV: unavailable", row["summary"]
+    assert [line for line in pushes if "Hall TRV" in line], pushes
+    assert [r for r in coord.data[DATA_INCIDENTS]
+            if r.get("device_id") == hall and r.get("cause") == ACTION_NOT_BACK_WITH_HUB]
 
 
 async def test_no_short_drop_outs_behind_a_hub(hass: HomeAssistant, freezer):
@@ -319,3 +334,100 @@ async def test_valves_marked_down_ten_minutes_before_the_bridge_are_the_bridges(
     await hass.async_block_till_done()
     assert not [line for line in pushes if "TRV" in line], pushes
 
+
+
+async def test_back_ten_minutes_after_the_bridge_is_the_bridges_outage(hass: HomeAssistant, freezer):
+    """The tester's second bridge test: a valve marked down the second the
+    bridge came back, back 10 minutes later. Listed with no alert, then
+    told as back after its hub, never as a recovery."""
+    coord, dev, ids = await _ready(hass, freezer)
+    pushes = _pushes(coord)
+    recovered = record_events(hass, EVENT_RECOVERED)
+    withdrawn = record_events(hass, EVENT_WITHDRAWN)
+    kitchen = dev["Kitchen TRV"].id
+    await _set(hass, ids["bridge"], "off")
+    await walk(hass, freezer, 10 * MINUTE)
+    await _set(hass, ids["bridge"], "on")
+    await _set(hass, ids["Kitchen TRV"], "off")
+    await walk(hass, freezer, 2 * MINUTE)
+    row = next(i for i in coord.todo_items if i["device_id"] == kitchen)
+    assert row["summary"].startswith("Kitchen TRV: unavailable, its hub came back at "), row["summary"]
+    await walk(hass, freezer, 8 * MINUTE)
+    await _set(hass, ids["Kitchen TRV"], "on")
+    await walk(hass, freezer, 2 * MINUTE)
+    await _held_due(hass)
+    assert not _listed(coord, kitchen)
+    assert not [line for line in pushes if "Kitchen TRV" in line], pushes
+    assert not [e for e in recovered if e.get("device_id") == kitchen]
+    assert (kitchen, WITHDRAWN_REASON_HUB_DOWN) in {(e.get("device_id"), e.get("reason")) for e in withdrawn}
+    back = [r for r in coord.data[DATA_INCIDENTS]
+            if r.get("device_id") == kitchen and r.get("cause") == ACTION_BACK_WITH_HUB]
+    assert len(back) == 1
+    # Timed from the minute check that saw the bridge back, so a minute
+    # either way.
+    assert coord._brief_phrase(back[0]) in ("came back 9m after its hub", "came back 10m after its hub")
+    sentence = coord._compose_event(back[0])
+    assert sentence.startswith("Kitchen TRV came back ") and " after its hub, at " in sentence, sentence
+
+
+async def test_a_valve_down_just_before_the_bridge_waits_with_it(hass: HomeAssistant, freezer):
+    """The tester's Kitchen Thermostat: down 49 seconds before the bridge
+    was, its alert still held. It goes under the bridge, and once the
+    bridge is back it waits for its devices with the rest."""
+    coord, dev, ids = await _ready(hass, freezer)
+    pushes = _pushes(coord)
+    hall = dev["Hall TRV"].id
+    await _set(hass, ids["Hall TRV"], "off")
+    await walk(hass, freezer, 49)
+    await _set(hass, ids["bridge"], "off")
+    await walk(hass, freezer, 4 * MINUTE)
+    assert not _listed(coord, hall)
+    await _set(hass, ids["bridge"], "on")
+    await walk(hass, freezer, 8 * MINUTE)
+    row = next(i for i in coord.todo_items if i["device_id"] == hall)
+    assert "its hub came back at" in row["summary"], row["summary"]
+    await _set(hass, ids["Hall TRV"], "on")
+    await walk(hass, freezer, 2 * MINUTE)
+    await _held_due(hass)
+    assert not [line for line in pushes if "Hall TRV" in line], pushes
+
+
+async def test_a_device_broken_before_the_bridge_gets_no_wait_after_it(hass: HomeAssistant, freezer):
+    """Down well before the bridge went: after the bridge is back it reads
+    plain unavailable, not as reconnecting."""
+    coord, dev, ids = await _ready(hass, freezer)
+    hall = dev["Hall TRV"].id
+    await _set(hass, ids["Hall TRV"], "off")
+    await walk(hass, freezer, 30 * MINUTE)
+    await _set(hass, ids["bridge"], "off")
+    await walk(hass, freezer, 5 * MINUTE)
+    await _set(hass, ids["bridge"], "on")
+    await walk(hass, freezer, 2 * MINUTE)
+    row = next(i for i in coord.todo_items if i["device_id"] == hall)
+    assert row["summary"] == "Hall TRV: unavailable", row["summary"]
+    assert coord.hub_return_hold(hall, dt_util.utcnow().timestamp()) == 0.0
+
+
+async def test_drops_with_the_bridge_are_not_repeat_offenders(hass: HomeAssistant, freezer):
+    """Two bridge outages, a valve down with each: Repeat Offenders does not
+    list it, since its hub explains both (rule BRIEF-09). The same valve
+    down twice with the bridge up is listed."""
+    coord, dev, ids = await _ready(hass, freezer)
+    hall, kitchen = dev["Hall TRV"].id, dev["Kitchen TRV"].id
+    for _ in range(2):
+        await _set(hass, ids["Hall TRV"], "off")
+        await walk(hass, freezer, 3 * MINUTE)
+        await _set(hass, ids["bridge"], "off")
+        await walk(hass, freezer, 10 * MINUTE)
+        await _set(hass, ids["bridge"], "on")
+        await walk(hass, freezer, 5 * MINUTE)
+        await _set(hass, ids["Hall TRV"], "on")
+        await walk(hass, freezer, 60 * MINUTE)
+    for _ in range(2):
+        await _set(hass, ids["Kitchen TRV"], "off")
+        await walk(hass, freezer, 20 * MINUTE)
+        await _set(hass, ids["Kitchen TRV"], "on")
+        await walk(hass, freezer, 60 * MINUTE)
+    listed = {row["device_id"] for row in coord._repeat_offender_rows(dt_util.utcnow().timestamp())}
+    assert hall not in listed, listed
+    assert kitchen in listed, listed
