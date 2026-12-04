@@ -1,4 +1,4 @@
-// File: tools/panel_checks/check_whats_new.js, Version: 0.30.20 (2026-12-03)
+// File: tools/panel_checks/check_whats_new.js, Version: 0.30.21 (2026-12-04)
 // Panel checks: the What's New tab (rule DASH-21). Its place on the tab
 // row after an update, the hide tick and its note, the boxes, the
 // welcome on a new install, the four ways to talk to the developers, the
@@ -148,6 +148,17 @@ const press = async (node) => { node.click(); await settle(); await settle(); };
     const { root } = await open({ view: { ...VIEW, breaking: [] } });
     check("no breaking change says so in the box's title", root.querySelector(".wnnew .wntitle .wnchip").textContent === "✓ No breaking changes"
       && !root.querySelector(".wnbreakin"));
+  }
+  {
+    const { root } = await open({ view: { ...VIEW, version: "0.30.21", since: "0.29.8", latest: true,
+      releases: [{ version: "0.30.21", line: "**One** thing." }, { version: "0.30.21", line: "**Two** things." }],
+      breaking: [{ version: "0.30.21", text: "**Names** changed." }] } });
+    const lines = [...root.querySelectorAll(".wnnew .wnbody > .wnlist > li")].map((li) => li.textContent);
+    check("a Latest's summary lines carry no version", JSON.stringify(lines) === JSON.stringify(["One thing.", "Two things."]), lines);
+    const breakin = root.querySelector(".wnnew .wnbreakin");
+    check("a Latest's breaking change carries no version", breakin && !breakin.textContent.includes("(0.30.21)"), breakin && breakin.textContent);
+    check("a Latest's breaking changes are folded at the top, counted", breakin && breakin.tagName === "DETAILS" && !breakin.open
+      && breakin.parentNode.firstElementChild === breakin && breakin.querySelector("summary").textContent === "Breaking Changes (1)");
   }
   {
     const { root } = await open({ view: { ...VIEW, discussion: `${REPO}/discussions/99` } });
