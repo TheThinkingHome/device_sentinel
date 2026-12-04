@@ -2,7 +2,7 @@
 # Licensed under GPL-3.0-or-later. See the LICENSE file in this repository.
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tools/update_battery_library.py, Version: 0.30.16 (2026-12-01)
+# File: tools/update_battery_library.py, Version: 0.30.20 (2026-12-03)
 
 """Refresh the Battery Notes library Device Sentinel ships (rule REL-15).
 
@@ -40,8 +40,8 @@ from pathlib import Path
 # The commit of Battery Notes' repository the library is taken from, and
 # the SHA-256 of its library.json, so a refresh brings exactly what was
 # reviewed, never whatever its main branch holds that day.
-COMMIT = "890d93ad3e765b47ef28df1a1b2510a602157be1"
-SHA256 = "16ca30eda64546726a1e4f21fb37e36fe7d18fdc4afe02b23ba140d60c4473f1"
+COMMIT = "05e4b382948e5346e85652ddeb79f2ef8efe8239"
+SHA256 = "5eabc18390f6c3b54f78780da8070006621ed8c799bad8358948c986f71f2990"
 SOURCE = "https://raw.githubusercontent.com/andrew-codechimp/HA-Battery-Notes/{commit}/library/library.json"
 TARGET = Path("custom_components/device_sentinel/data/battery_library.json")
 KEY = ("manufacturer", "model", "model_id", "hw_version")
