@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_whats_new.py, Version: 0.30.20 (2026-12-03)
+# File: tests/test_whats_new.py, Version: 0.30.21 (2026-12-04)
 
 """The What's New tab (rules DASH-21, REL-18).
 
@@ -124,13 +124,60 @@ async def test_the_page_shows_each_release_since_newest_first(hass: HomeAssistan
     assert view["version"] == "0.30.19"
 
 
-async def test_a_jump_across_the_whole_line_shows_every_release(hass: HomeAssistant):
+async def test_an_update_to_a_latest_shows_its_summary_from_any_version(hass: HomeAssistant):
+    """From the Latest before, from inside the line, or from the last
+    pre-release: the same summary, with no version on each line."""
+    coord = await setup_coordinator(hass)
+    lines = load_whats_new()
+    running = json.loads(MANIFEST.read_text(encoding="utf-8"))["version"]
+    row = next(r for r in lines["releases"] if r["version"] == running)
+    assert row.get("latest") is True
+    coord.version = running
+    for came_from in ("0.27.17", "0.29.8", "0.30.4", "0.30.20"):
+        coord.data[DATA_WHATS_NEW] = {WHATS_NEW_FROM: came_from}
+        view = coord.whats_new_view(lines)
+        assert view["latest"] is True, came_from
+        assert [r["line"] for r in view["releases"]] == row["lines"], came_from
+        assert [b["text"] for b in view["breaking"]] == row["breaking"], came_from
+        assert view["since"] == came_from
+
+
+async def test_a_restart_on_a_latest_shows_nothing_new(hass: HomeAssistant):
+    coord = await setup_coordinator(hass)
+    lines = load_whats_new()
+    coord.version = json.loads(MANIFEST.read_text(encoding="utf-8"))["version"]
+    coord.data[DATA_WHATS_NEW] = {WHATS_NEW_FROM: coord.version}
+    view = coord.whats_new_view(lines)
+    assert view["latest"] is False and view["releases"] == [] and view["breaking"] == []
+
+
+async def test_a_pre_release_keeps_its_release_lines(hass: HomeAssistant):
+    """A Latest's summary is only for the Latest itself: a later
+    pre-release shows the release lines, the Latest's own line among them."""
+    coord = await setup_coordinator(hass)
+    lines = _lines("0.30.20", "0.30.22")
+    lines["releases"].append({
+        "version": "0.30.21", "latest": True, "line": "**Latest.**",
+        "lines": ["**One.**", "**Two.**"], "breaking": ["Break."],
+    })
+    coord.version = "0.30.22"
+    coord.data[DATA_WHATS_NEW] = {WHATS_NEW_FROM: "0.30.20"}
+    view = coord.whats_new_view(lines)
+    assert view["latest"] is False
+    assert [r["line"] for r in view["releases"]] == ["**Line 0.30.22.**", "**Latest.**"]
+    coord.version = "0.30.21"
+    view = coord.whats_new_view(lines)
+    assert view["latest"] is True
+    assert [r["line"] for r in view["releases"]] == ["**One.**", "**Two.**"]
+    assert view["breaking"] == [{"version": "0.30.21", "text": "Break."}]
+
+
+async def test_a_new_install_of_a_latest_sees_the_welcome(hass: HomeAssistant):
     coord = await setup_coordinator(hass)
     coord.version = json.loads(MANIFEST.read_text(encoding="utf-8"))["version"]
-    coord.data[DATA_WHATS_NEW] = {WHATS_NEW_FROM: "0.29.8"}
-    lines = load_whats_new()
-    view = coord.whats_new_view(lines)
-    assert len(view["releases"]) == len(lines["releases"])
+    coord.data[DATA_WHATS_NEW] = {WHATS_NEW_FROM: None, WHATS_NEW_WELCOME: True}
+    view = coord.whats_new_view(load_whats_new())
+    assert view["welcome"] and view["latest"] is False
 
 
 async def test_a_new_install_shows_the_welcome(hass: HomeAssistant):
@@ -239,6 +286,10 @@ def test_every_line_is_one_line_with_a_bold_lead():
         assert "—" not in row["line"], row
         for text in row.get("breaking") or []:
             assert "—" not in text, row
+        for text in row.get("lines") or []:
+            assert text.startswith("**") and "\n" not in text and "—" not in text, row
+        if row.get("latest"):
+            assert row.get("lines"), row
 
 
 # The GitHub forms the page fills (rule DASH-21)
