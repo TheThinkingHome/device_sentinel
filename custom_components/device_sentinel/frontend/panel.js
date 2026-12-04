@@ -2,7 +2,7 @@
 // Licensed under GPL-3.0-or-later. See the LICENSE file in this repository.
 // Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 //   Repository: https://github.com/TheThinkingHome/device_sentinel
-// File: panel.js, Version: 0.30.20 (2026-12-03)
+// File: panel.js, Version: 0.30.21 (2026-12-04)
 //
 // The Device Sentinel dashboard. One plain custom element: no framework,
 // no build step. Data comes from the integration's WebSocket commands
@@ -943,6 +943,11 @@ const STYLE = `
   .wnbreakin h4 { margin: 0 0 4px; font-size: 14px; font-weight: 600; color: var(--primary-color); }
   .wnbreakin ul { margin: 0; padding-left: 20px; }
   .wnbreakin li { margin: 0 0 4px; }
+  .wnbreakin summary { cursor: pointer; font-size: 14px; font-weight: 600; color: var(--primary-color); list-style: none; }
+  .wnbreakin summary::-webkit-details-marker { display: none; }
+  .wnbreakin summary::after { content: " ▸"; }
+  .wnbreakin[open] summary::after { content: " ▾"; }
+  .wnbreakin[open] summary { margin: 0 0 4px; }
   .wnpara { margin: 0 0 10px; }
   .wnlist { margin: 0; padding-left: 22px; }
   .wnlist li { margin: 0 0 6px; }
@@ -2303,7 +2308,9 @@ class DeviceSentinelPanel extends HTMLElement {
         wn.since && !wn.welcome ? el("span", { class: "wnsince" }, `since ${wn.since}`) : null),
       el("label", { for: "wn-hide", class: "wnhidetick" }, hide, "Hide until the next update",
         el("span", { class: "wninfo", title: off, "aria-label": off }, "i")));
-    const list = (rows, line) => el("ul", { class: "wnlist" }, ...rows.map((row) => el("li", {}, ...rich(line(row)), ` (${row.version})`)));
+    // A Latest's summary is one release, so its lines carry no version
+    // (rule DASH-21).
+    const list = (rows, line) => el("ul", { class: "wnlist" }, ...rows.map((row) => el("li", {}, ...rich(line(row)), wn.latest ? null : ` (${row.version})`)));
     let news;
     if (wn.welcome) {
       news = card("Welcome", null, "wnwelcome wnfill", ...String(wn.welcome).split(/\n\s*\n/).map((part) => el("p", { class: "wnpara" }, ...rich(part))));
@@ -2314,7 +2321,10 @@ class DeviceSentinelPanel extends HTMLElement {
           ? el("span", { class: "wnchip wnbad" }, `${count} breaking change${count === 1 ? "" : "s"}`)
           : el("span", { class: "wnchip" }, "✓ No breaking changes")],
         "wnnew wnfill",
-        count ? el("div", { class: "wnbreakin" }, el("h4", {}, "Breaking Changes"), list(wn.breaking, (row) => row.text)) : null,
+        // A Latest's summary leads, so its breaking changes stay folded
+        // at the top until pressed (rule DASH-21).
+        count && wn.latest ? el("details", { class: "wnbreakin" }, el("summary", {}, `Breaking Changes (${count})`), list(wn.breaking, (row) => row.text))
+          : count ? el("div", { class: "wnbreakin" }, el("h4", {}, "Breaking Changes"), list(wn.breaking, (row) => row.text)) : null,
         wn.releases.length ? list(wn.releases, (row) => row.line) : el("p", { class: "wnpara" }, "Nothing new to show."),
         el("p", { class: "wnfoot" }, "Every change in full: ",
           el("a", { href: `${wn.repository}/releases`, target: "_blank", rel: "noopener noreferrer" }, "Release notes on GitHub")));
