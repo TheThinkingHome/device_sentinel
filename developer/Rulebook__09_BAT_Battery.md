@@ -1,6 +1,6 @@
 # Device Sentinel Rulebook: Battery (BAT)
 
-*Version: rulebook, 1 December 2026, on Device Sentinel 0.30.16. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
+*Version: rulebook, 4 December 2026, on Device Sentinel 0.30.20.*
 
 This section covers how Device Sentinel reads a battery, says when it is low, judges where it is heading, and keeps what a better forecast will need. What powers a device (the Power row and its answers) is under [DEV](Rulebook__04_DEV_Device_Identity.md). Battery mutes are in [BAT-04](#bat-04-battery-mutes), and muting in general is under [MUTE](Rulebook__03_MUTE_Muting_and_Exclusion.md).
 
@@ -40,7 +40,7 @@ This section covers how Device Sentinel reads a battery, says when it is low, ju
 - **When a reading is judged:** as soon as it arrives. A value the device sends again unchanged after an outage is recorded and judged at its next change.
 - **Level only:** low is about the level only. A battery that stops reporting is judged by the freeze and unavailable rules, never as a battery problem.
 - **Startup grace:** a battery that first reads low inside the startup grace is held until the grace closes, then judged. A low that stood before the restart stays.
-- **The Problem List (since 0.30.16; James, 1 December 2026):** the item says the level, when it crossed and what to do, never that it is below the threshold: "Door 2nd Bedroom: battery 13.5%, crossed the threshold on Nov 24, replace or recharge it", and under it "Battery crossed the threshold on Nov 24, 2026 at 3:00 PM. Its current level is 13.5%. Replace or recharge it." Its end is told as "battery replaced or recharged".
+- **The Problem List (since 0.30.16; James, 1 December 2026):** the item says the level, when it crossed and what to do, never that it is below the threshold: "Door 2nd Bedroom: battery 13.5%, crossed the threshold on Nov 24, replace or recharge" (since 0.30.20, James, 4 December 2026; before, "replace or recharge it"), and under it "Battery crossed the threshold on Nov 24, 2026 at 3:00 PM. Its current level is 13.5%. Replace or recharge it." Its end is told as "battery replaced or recharged".
 - **The words:** while the level reads at or below the threshold plus 25, the brief, and the phone push that uses its words, say "battery crossed the threshold on <date>. Its current level is <N>%." Above that, they say "battery read low, since replaced or recharged", with no number. They never say "since recovered", since a tired cell does not recover.
 
 *Proof:* [`test_battery.py`](../tests/test_battery.py), [`test_battery_thresholds_by_type.py`](../tests/test_battery_thresholds_by_type.py), [`test_low_battery_clear.py`](../tests/test_low_battery_clear.py), [`test_coin_cell_cold_voltage.py`](../tests/test_coin_cell_cold_voltage.py), [`test_coin_cell_coarse_volts.py`](../tests/test_coin_cell_coarse_volts.py), [`test_coin_cell_voltage_falling.py`](../tests/test_coin_cell_voltage_falling.py), [`test_battery_level_text.py`](../tests/test_battery_level_text.py), [`test_battery_wording.py`](../tests/test_battery_wording.py).
@@ -166,7 +166,7 @@ One slow week does not take accelerating off. An accelerating battery reads "Bat
 - **Full warning:** an accelerating battery whose near end is inside Days Till Low Warning, and which is not already low, gets an item on the Problem List, a phone push, the Daily Brief and the Battery: falling sensor. It reads "battery decay is accelerating, reaches 15% in about 2 weeks" (since 0.30.12; James, 28 November 2026). Its push says "<name> battery decay is accelerating, …" when it starts and "<name> battery decay has slowed" when it ends.
 - **Batteries to Watch:** a battery falling at a steady pace inside Days Till Low Warning, and not already low, is listed under Batteries to Watch in the Daily Brief, and under Other Cells on Battery Trends with its time left. It gets no push and no Problem List item.
 - **Already low:** a battery already low is left out of both, since it has its own line.
-- **One line:** a device both low and accelerating reads as one line, the level, when it crossed, the direction and then what to do: "battery 16%, crossed the threshold on Nov 24, decay is accelerating, empty in about 2 weeks, replace or recharge it".
+- **One line:** a device both low and accelerating reads as one line, the level, when it crossed, the direction and then what to do: "battery 16%, crossed the threshold on Nov 24, decay is accelerating, empty in about 2 weeks, replace or recharge".
 - **No time left:** where no time left can be given, the clause reads "battery decay is accelerating".
 - **Voltage falling:** a coin cell whose voltage is falling is counted on the Battery: falling sensor too, with no push ([BAT-03](#bat-03-low-battery)). An accelerating cell is counted once, as accelerating.
 

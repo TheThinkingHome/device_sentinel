@@ -1,6 +1,6 @@
 # Device Sentinel Rulebook: What Is Watched (WATCH)
 
-*Version: rulebook, 1 December 2026, on Device Sentinel 0.30.16. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
+*Version: rulebook, 4 December 2026, on Device Sentinel 0.30.20.*
 
 This section covers which devices Device Sentinel watches and what it reads them through. It also covers which devices it sets aside and why, what happens to a device that is removed or taken back, and the quiet first minutes after a start. Excluding and muting, the two choices a person makes, are under [MUTE](Rulebook__03_MUTE_Muting_and_Exclusion.md). What is judged once a device is watched is under [FRZ](Rulebook__05_FRZ_Freeze.md), UNAV, BAT and SIG. The stack readers are under [STACK](Rulebook__08_STACK_Stacks.md).
 
@@ -58,6 +58,7 @@ This section covers which devices Device Sentinel watches and what it reads them
 - **What makes a match:** devices of different integrations hold the same network or Bluetooth address, or one's identifier holds the other's address, or a Bluetooth integration's device points at its proxy.
 - **Which one is watched:** one is chosen in this order: switched-on entities of its own, no device tracker of its own, an address recorded on the device itself (a copy joined only through its identifier ranks below it), a battery reading, the most direct connection, the most entities, the lowest id.
 - **The others:** they are set aside as clones and keep their records. They come back with their history if the group parts.
+- **A router's client entry is never the one kept (since 0.30.20; James, 4 December 2026):** it ranks below every other copy. It would be set aside as a router client ([WATCH-03](#watch-03-set-aside)) after the choice, leaving the hardware watched through nothing.
 - **No entities:** a device with no entities is never kept or set aside as a clone.
 - **On screen:** the watched device's page names each clone in a Same hardware row, with its integration named as the rest of the page names it ("UniFi Network"). The device page, the Devices tab and classification.md call such a device a clone.
 
