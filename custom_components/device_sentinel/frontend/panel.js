@@ -2,7 +2,7 @@
 // Licensed under GPL-3.0-or-later. See the LICENSE file in this repository.
 // Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 //   Repository: https://github.com/TheThinkingHome/device_sentinel
-// File: panel.js, Version: 0.30.19 (2026-12-02)
+// File: panel.js, Version: 0.30.20 (2026-12-03)
 //
 // The Device Sentinel dashboard. One plain custom element: no framework,
 // no build step. Data comes from the integration's WebSocket commands
@@ -235,8 +235,6 @@ const WN_FORMS = {
     "button": "Download diagnostics and open GitHub", "title_from": "hardware", "title_prefix": "Extended Diagnostics: ",
     "fields": [
       { "id": "hardware", "kind": "line", "label": "Integration, hub or device", "help": "Name it the way Home Assistant does.", "required": true },
-      { "id": "kind", "kind": "choice", "label": "What it is", "required": true,
-        "options": ["An integration", "A hub or bridge", "A device or model", "A router or Wi-Fi system", "Something else"] },
       { "id": "what-tested", "kind": "text", "label": "What you tested, and when", "help": "Each test with its times. Say your time zone once.", "required": true },
       { "id": "extended-diagnostics", "kind": "study", "label": "Hardware to Study" },
       { "id": "diagnostics", "kind": "diagnostics", "label": "Diagnostics download", "required": true },
@@ -913,45 +911,63 @@ const STYLE = `
   .more .menu .why { padding: 0 16px 8px; font-size: 13px; color: var(--secondary-text-color); }
   /* The release running, at the foot of every view (rule DASH-15). */
   .release { margin: 12px 4px 0; font-size: 13px; color: var(--secondary-text-color); text-align: center; }
-  /* The What's New tab (rule DASH-21): separate boxes, each as tall as its
-     words, on one screen; a box scrolls only past its share of it. */
+  /* The What's New tab (rule DASH-21): one screen with the same layout
+     each time. Two columns reach the bottom of the window; a box whose
+     words run past its space scrolls inside it, with "More" at its foot. */
   .wnbadge { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 9px; font-size: 12px; font-weight: 600;
     background: var(--primary-color); color: var(--text-primary-color, #fff); vertical-align: middle; }
-  .wnhead { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; margin: 4px 0 18px; }
-  .wnh2 { margin: 0; font-size: 28px; font-weight: 500; line-height: 1.25; }
-  .wnsince { margin: 6px 0 0; font-size: 16px; color: var(--secondary-text-color); }
-  .wnhide { border: 1px solid var(--divider-color); border-radius: 12px; padding: 10px 16px; max-width: 400px;
-    background: var(--card-background-color, var(--ha-card-background)); }
-  .wnhidetick { display: flex; align-items: center; gap: 10px; cursor: pointer; font-size: 16px; }
-  .wnhidetick input { width: 18px; height: 18px; accent-color: var(--primary-color); }
-  .wnnote { margin: 6px 0 0; font-size: 13px; color: var(--secondary-text-color); }
-  .wngrid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; align-items: start; }
-  .wncol { display: flex; flex-direction: column; gap: 20px; min-height: 0; }
-  .wncard { display: flex; flex-direction: column; flex: 0 1 auto; min-height: 0; margin: 0; padding: 16px 22px;
+  .wnpane { font-size: 14px; }
+  .wnhead { display: flex; align-items: center; justify-content: space-between; gap: 8px 16px; flex-wrap: wrap; margin: 2px 0 12px; }
+  .wnh2 { margin: 0; font-size: 21px; font-weight: 500; line-height: 1.3; }
+  .wnsince { margin-left: 10px; font-size: 14px; font-weight: 400; color: var(--secondary-text-color); }
+  .wnhidetick { display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: 14px; }
+  .wnhidetick input { width: 16px; height: 16px; margin: 0; accent-color: var(--primary-color); }
+  .wninfo { display: inline-block; width: 16px; height: 16px; border-radius: 50%; border: 1px solid var(--secondary-text-color);
+    color: var(--secondary-text-color); font-size: 11px; line-height: 15px; text-align: center; cursor: help; }
+  .wnnote { margin: 10px 2px 0; font-size: 12px; color: var(--secondary-text-color); }
+  .wngrid { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 20px; align-items: stretch; }
+  .wncol { display: flex; flex-direction: column; gap: 20px; min-height: 0; min-width: 0; }
+  .wncard { display: flex; flex-direction: column; flex: 0 1 auto; min-height: 0; min-width: 0; margin: 0; padding: 12px 18px;
     border: 1px solid var(--divider-color); border-radius: var(--ha-card-border-radius, 12px);
     background: var(--card-background-color, var(--ha-card-background)); }
-  .wncard.wnbreak { border-left: 4px solid var(--primary-color); }
-  .wntitle { margin: 0 0 10px; font-size: 20px; font-weight: 500; flex: none; }
-  .wnextra { margin-left: 10px; font-size: 15px; font-weight: 400; color: var(--secondary-text-color); }
-  .wnbody { overflow: auto; min-height: 0; font-size: 16px; line-height: 1.55; }
-  .wnok { margin: 0; color: var(--success-color, #43a047); }
+  .wncol > .wnfill { flex: 1 1 auto; }
+  .wntitle { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; margin: 0 0 8px; font-size: 17px; font-weight: 500; flex: none; }
+  .wnchip { font-size: 12px; font-weight: 400; padding: 1px 8px; border-radius: 10px;
+    border: 1px solid var(--success-color, #43a047); color: var(--success-color, #43a047); }
+  .wnchip.wnbad { border-color: var(--primary-color); color: var(--primary-color); }
+  .wnhow { margin-left: auto; font-size: 13px; font-weight: 400; }
+  .wnbody { overflow: auto; min-height: 0; line-height: 1.5; }
+  .wncol > .wnlook { flex: none; }
+  .wnlook .wnbody { max-height: calc(3 * (1.5em + 6px) + 4px); }
+  .wnbreakin { border-left: 4px solid var(--primary-color); background: rgba(255, 152, 0, 0.08); padding: 8px 12px; margin: 0 0 12px; border-radius: 6px; }
+  .wnbreakin h4 { margin: 0 0 4px; font-size: 14px; font-weight: 600; color: var(--primary-color); }
+  .wnbreakin ul { margin: 0; padding-left: 20px; }
+  .wnbreakin li { margin: 0 0 4px; }
   .wnpara { margin: 0 0 10px; }
   .wnlist { margin: 0; padding-left: 22px; }
-  .wnlist li { margin: 0 0 10px; }
+  .wnlist li { margin: 0 0 6px; }
   .wnfoot { margin: 6px 0 0; font-size: 14px; color: var(--secondary-text-color); }
-  .wnradios { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 0 0 4px; }
+  /* "More" over the foot of a box that scrolls, gone once its end shows. */
+  .wnmore { position: sticky; bottom: 0; display: flex; align-items: flex-end; justify-content: flex-end; height: 30px; margin-top: -30px;
+    padding: 0 4px 2px; font-size: 13px; color: var(--primary-color); cursor: pointer;
+    background: linear-gradient(to bottom, transparent, var(--card-background-color, var(--ha-card-background, #fff)) 65%); }
+  .wnmore[hidden] { display: none; }
+  .wnradios { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 0 0 2px; }
   .wnradio { display: flex; align-items: center; gap: 8px; cursor: pointer; }
   .wnradio input { width: 18px; height: 18px; margin: 0; accent-color: var(--primary-color); }
-  .wnfield { display: flex; flex-direction: column; gap: 5px; margin: 12px 0 0; }
-  .wnlabel { font-size: 14px; color: var(--secondary-text-color); }
+  .wnfield { display: flex; flex-direction: column; gap: 4px; margin: 9px 0 0; min-width: 0; }
+  .wnlabel { font-size: 13px; color: var(--secondary-text-color); }
   .wnreq { color: var(--primary-color); }
   .wnhelp { font-size: 13px; color: var(--secondary-text-color); }
-  .wninput { font: inherit; font-size: 15px; padding: 9px 12px; border: 1px solid var(--divider-color); border-radius: 8px;
-    background: var(--primary-background-color); color: var(--primary-text-color); }
+  .wninput { box-sizing: border-box; width: 100%; min-width: 0; font: inherit; font-size: 14px; padding: 7px 10px;
+    border: 1px solid var(--divider-color); border-radius: 8px; background: var(--primary-background-color); color: var(--primary-text-color); }
   .wninput.wnmissing { border-color: var(--error-color, #db4437); }
-  textarea.wninput { min-height: 64px; resize: vertical; }
-  .wnversions { flex-direction: row; align-items: baseline; gap: 10px; font-size: 15px; }
-  .wnswitches { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px 16px; }
+  textarea.wninput { resize: vertical; overflow-y: hidden; }
+  .wnversions { flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+  .wnstudy summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; cursor: pointer; list-style: none; }
+  .wnstudy summary::-webkit-details-marker { display: none; }
+  .wnchange { color: var(--primary-color); font-size: 13px; white-space: nowrap; }
+  .wnswitches { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); gap: 8px 16px; margin: 8px 0 4px; }
   .wnswitch { display: flex; align-items: center; gap: 10px; cursor: pointer; }
   .wnswitch input { appearance: none; -webkit-appearance: none; flex: none; position: relative; width: 40px; height: 22px; margin: 0;
     border-radius: 11px; background: var(--disabled-color, #6f6f6f); cursor: pointer; transition: background 0.15s; }
@@ -960,21 +976,20 @@ const STYLE = `
   .wnswitch input:checked { background: var(--primary-color); }
   .wnswitch input:checked::before { left: 21px; }
   .wnswitch input:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
-  .wnattlist { margin: 0; padding-left: 20px; }
-  .wnattlist li { margin: 0 0 6px; }
-  .wntag { display: inline-block; margin-left: 8px; padding: 0 7px; border-radius: 8px; font-size: 12px;
+  .wnatt { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+  .wntag { display: inline-block; padding: 0 7px; border-radius: 8px; font-size: 12px;
     border: 1px solid var(--divider-color); color: var(--secondary-text-color); }
   .wntag.wnmust { border-color: var(--primary-color); color: var(--primary-color); }
-  .wnfile { font-family: var(--code-font-family, monospace); font-size: 14px; }
-  .wnfiles { display: inline-flex; flex-wrap: wrap; gap: 6px; }
-  .wnget { font: inherit; font-size: 13px; padding: 4px 10px; border-radius: 14px; cursor: pointer;
+  .wnfile { font-family: var(--code-font-family, monospace); font-size: 13px; overflow-wrap: anywhere; }
+  .wnget { font: inherit; font-size: 13px; padding: 3px 10px; border-radius: 14px; cursor: pointer; overflow-wrap: anywhere;
     border: 1px solid var(--divider-color); background: transparent; color: var(--primary-color); }
-  .wnaction { margin-top: 14px; flex: none; }
-  .wnnext { margin-top: 14px; padding: 10px 14px; border: 1px dashed var(--divider-color); border-radius: 10px; font-size: 15px; }
+  .wnaction { margin-top: 12px; flex: none; }
+  .wnnext { margin-top: 12px; padding: 10px 14px; border: 1px dashed var(--divider-color); border-radius: 10px; }
   .wnnext p { margin: 0 0 6px; }
   @media (max-width: 900px) {
-    .wngrid { grid-template-columns: 1fr; }
+    .wngrid { grid-template-columns: minmax(0, 1fr); }
     .wnbody { max-height: 60vh; }
+    .wnlook .wnbody { max-height: calc(3 * (1.5em + 6px) + 4px); }
   }
   .release a { color: inherit; }
   /* A tab older than the dashboard served (rule DASH-14). */
@@ -1965,9 +1980,18 @@ class DeviceSentinelPanel extends HTMLElement {
     const words = release && typeof release.words === "string" ? release.words : "";
     const url = release && typeof release.url === "string"
       && release.url.startsWith("https://github.com/TheThinkingHome/device_sentinel/releases/tag/") ? release.url : null;
+    // Talk to the Developers beside it, so the way to reach the developers
+    // stays after the What's New page is hidden or turned off (rule DASH-21).
+    const talk = el("a", { href: this._tabPath("What's New"), class: "wntalklink",
+      onclick: (event) => {
+        event.preventDefault();
+        this._wnToTalk = true;
+        if (this._tab === "What's New" && !this._view) this._paintWhatsNew();
+        else this._navigate(this._tabPath("What's New"));
+      } }, "Talk to the Developers");
     this._release.replaceChildren(...(!words ? [] : url
       ? [el("a", { href: url, target: "_blank", rel: "noopener noreferrer" }, words)]
-      : [words]));
+      : [words]), ...(words ? [" · "] : []), talk);
   }
 
   // The recommendations this view shows (rule REC-09): Simple shows
@@ -2259,8 +2283,9 @@ class DeviceSentinelPanel extends HTMLElement {
       return parts;
     };
     const card = (title, extra, cls, ...body) => el("section", { class: `wncard${cls ? ` ${cls}` : ""}` },
-      el("h3", { class: "wntitle" }, title, extra ? el("span", { class: "wnextra" }, extra) : null),
+      el("h3", { class: "wntitle" }, title, ...(extra || [])),
       el("div", { class: "wnbody" }, ...body));
+    const off = "Hidden pages come back after the next update. You can turn \"What's New\" off permanently in Settings, Advanced.";
     const hide = el("input", { type: "checkbox", id: "wn-hide",
       onchange: async (event) => {
         const hidden = event.target.checked;
@@ -2274,59 +2299,77 @@ class DeviceSentinelPanel extends HTMLElement {
       } });
     if (this._snapshot && this._snapshot.status && this._snapshot.status.whats_new === false) hide.checked = true;
     const head = el("div", { class: "wnhead" },
-      el("div", {},
-        el("h2", { class: "wnh2" }, `What's New in Device Sentinel ${wn.version}`),
-        wn.since && !wn.welcome
-          ? el("p", { class: "wnsince" }, `Everything since ${wn.since}, the version this house ran before the update.`)
-          : null),
-      el("div", { class: "wnhide" },
-        el("label", { for: "wn-hide", class: "wnhidetick" }, hide, "Hide this page until the next update"),
-        el("p", { class: "wnnote" }, "You can turn What's New off permanently in Settings, Advanced.")));
-    const left = [];
+      el("h2", { class: "wnh2" }, `What's New in Device Sentinel ${wn.version}`,
+        wn.since && !wn.welcome ? el("span", { class: "wnsince" }, `since ${wn.since}`) : null),
+      el("label", { for: "wn-hide", class: "wnhidetick" }, hide, "Hide until the next update",
+        el("span", { class: "wninfo", title: off, "aria-label": off }, "i")));
+    const list = (rows, line) => el("ul", { class: "wnlist" }, ...rows.map((row) => el("li", {}, ...rich(line(row)), ` (${row.version})`)));
+    let news;
     if (wn.welcome) {
-      left.push(card("Welcome", null, "wnwelcome", ...String(wn.welcome).split(/\n\s*\n/).map((part) => el("p", { class: "wnpara" }, ...rich(part)))));
+      news = card("Welcome", null, "wnwelcome wnfill", ...String(wn.welcome).split(/\n\s*\n/).map((part) => el("p", { class: "wnpara" }, ...rich(part))));
     } else {
-      left.push(card("Breaking Changes", null, "wnbreak", wn.breaking.length
-        ? el("ul", { class: "wnlist" }, ...wn.breaking.map((row) => el("li", {}, ...rich(row.text), ` (${row.version})`)))
-        : el("p", { class: "wnok" }, "✓ None in this update. Your settings, mutes and learned rhythms are kept.")));
-      left.push(card("What's New", wn.since ? `since ${wn.since}` : null, "wnnew",
-        wn.releases.length
-          ? el("ul", { class: "wnlist" }, ...wn.releases.map((row) => el("li", {}, ...rich(row.line), ` (${row.version})`)))
-          : el("p", { class: "wnpara" }, "Nothing new to show."),
+      const count = wn.breaking.length;
+      news = card("What's New",
+        [count
+          ? el("span", { class: "wnchip wnbad" }, `${count} breaking change${count === 1 ? "" : "s"}`)
+          : el("span", { class: "wnchip" }, "✓ No breaking changes")],
+        "wnnew wnfill",
+        count ? el("div", { class: "wnbreakin" }, el("h4", {}, "Breaking Changes"), list(wn.breaking, (row) => row.text)) : null,
+        wn.releases.length ? list(wn.releases, (row) => row.line) : el("p", { class: "wnpara" }, "Nothing new to show."),
         el("p", { class: "wnfoot" }, "Every change in full: ",
-          el("a", { href: `${wn.repository}/releases`, target: "_blank", rel: "noopener noreferrer" }, "Release notes on GitHub"))));
+          el("a", { href: `${wn.repository}/releases`, target: "_blank", rel: "noopener noreferrer" }, "Release notes on GitHub")));
     }
-    left.push(card("What I'm Looking For Right Now", null, "wnlook",
-      wn.looking_for.length ? el("ul", { class: "wnlist" }, ...wn.looking_for.map((text) => el("li", {}, ...rich(text)))) : null,
-      el("p", { class: "wnfoot" }, "How to help: ",
-        el("a", { href: `${wn.repository}/blob/main/CONTRIBUTING.md`, target: "_blank", rel: "noopener noreferrer" }, "CONTRIBUTING.md"),
-        ...(wn.discussion ? [" · The current list: ",
-          el("a", { href: wn.discussion, target: "_blank", rel: "noopener noreferrer" }, "the pinned discussion")] : []))));
-    const talk = card("Talk to the Developer", null, "wntalk", ...this._wnTalk(wn));
+    const look = card("Where You Can Help Right Now",
+      [el("a", { class: "wnhow", href: wn.discussion || `${wn.repository}/blob/main/CONTRIBUTING.md`, target: "_blank", rel: "noopener noreferrer" },
+        "How to help")],
+      "wnlook",
+      wn.looking_for.length ? el("ul", { class: "wnlist" }, ...wn.looking_for.map((text) => el("li", {}, ...rich(text)))) : null);
+    const talk = card("Talk to the Developers", null, "wntalk wnfill", ...this._wnTalk(wn));
+    talk.id = "wn-talk";
     // The button stays in sight under the form; the form scrolls above it.
     const action = talk.querySelector(".wnaction");
     if (action) talk.append(action);
     const grid = el("div", { class: "wngrid" },
-      el("div", { class: "wncol" }, ...left), el("div", { class: "wncol" }, talk));
-    this._pane.replaceChildren(head, grid);
+      el("div", { class: "wncol" }, news, look), el("div", { class: "wncol" }, talk));
+    this._pane.classList.add("wnpane");
+    this._pane.replaceChildren(head, grid, el("p", { class: "wnnote" }, off));
     this._wnFit();
     if (!this._wnResize) {
       this._wnResize = () => { if (this._tab === "What's New") this._wnFit(); };
       window.addEventListener("resize", this._wnResize);
     }
+    // The footer's link opens the page with Talk to the Developers in view.
+    if (this._wnToTalk) {
+      this._wnToTalk = false;
+      if (typeof talk.scrollIntoView === "function") talk.scrollIntoView({ block: "nearest" });
+    }
   }
 
-  // One screen (rule DASH-21): each column may be as tall as the window
-  // below its top, and no taller; a box then scrolls on its own.
+  // One screen (rule DASH-21): on a wide screen both columns reach the
+  // bottom of the window, above the note, whatever their words, so the
+  // page looks the same each time. A box past its space scrolls, and
+  // "More" at its foot says so on a screen that hides scroll bars.
   _wnFit() {
     const grid = this._pane && this._pane.querySelector(".wngrid");
     if (!grid) return;
     const wide = window.matchMedia ? !window.matchMedia("(max-width: 900px)").matches : true;
-    const room = Math.max(320, Math.floor(window.innerHeight - grid.getBoundingClientRect().top - 24));
-    for (const col of grid.querySelectorAll(".wncol")) col.style.maxHeight = wide ? `${room}px` : "";
+    const note = this._pane.querySelector(".wnnote");
+    const below = note ? note.getBoundingClientRect().height + 14 : 0;
+    const room = Math.max(320, Math.floor(window.innerHeight - grid.getBoundingClientRect().top - 16 - below));
+    for (const col of grid.querySelectorAll(".wncol")) col.style.height = wide ? `${room}px` : "";
+    for (const body of grid.querySelectorAll(".wnbody")) {
+      let more = body.querySelector(":scope > .wnmore");
+      if (!more) {
+        more = el("div", { class: "wnmore", hidden: "", "aria-hidden": "true",
+          onclick: () => body.scrollBy({ top: Math.max(60, body.clientHeight - 60), behavior: "smooth" }) }, "More ▾");
+        body.append(more);
+        body.addEventListener("scroll", () => { more.hidden = body.scrollTop + body.clientHeight >= body.scrollHeight - 4; });
+      }
+      more.hidden = body.scrollTop + body.clientHeight >= body.scrollHeight - 4;
+    }
   }
 
-  // Talk to the Developer (rule DASH-21): the chosen GitHub form, box for
+  // Talk to the Developers (rule DASH-21): the chosen GitHub form, box for
   // box in its own order, the files it asks for, and one button that
   // opens GitHub filled in and, where the form asks for it, downloads
   // the diagnostics. Nothing is sent by Device Sentinel.
@@ -2346,31 +2389,62 @@ class DeviceSentinelPanel extends HTMLElement {
     const labelled = (field, ...control) => el("label", { class: "wnfield", "data-field": field.id, for: `wn-${field.id}` },
       el("span", { class: "wnlabel" }, field.label, field.required ? el("span", { class: "wnreq" }, " *") : null),
       ...control);
-    // A box's help is its placeholder, so the form stays as short as the mock-up.
+    // A box's help is its placeholder, so the form stays short. A text
+    // box starts at two lines and grows as the person writes.
+    const grow = (input) => {
+      if (input.tagName !== "TEXTAREA") return;
+      input.style.height = "auto";
+      input.style.height = `${Math.min(input.scrollHeight + 2, 240)}px`;
+      input.style.overflowY = input.scrollHeight + 2 > 240 ? "auto" : "hidden";
+    };
     const box = (field, tag) => {
-      const input = el(tag, { class: "wninput", id: `wn-${field.id}`, ...(tag === "input" ? { type: "text" } : {}),
+      const input = el(tag, { class: "wninput", id: `wn-${field.id}`, ...(tag === "input" ? { type: "text" } : { rows: "2" }),
         ...(field.help ? { placeholder: field.help } : {}),
-        oninput: (event) => { form[field.id] = event.target.value; event.target.classList.remove("wnmissing"); } });
+        oninput: (event) => {
+          form[field.id] = event.target.value;
+          event.target.classList.remove("wnmissing");
+          grow(event.target);
+          this._wnFit();
+        } });
       input.value = form[field.id] || "";
+      if (input.value) setTimeout(() => grow(input), 0);
       return labelled(field, input);
     };
+    // The study switches fold to one line that says what is on; "Change"
+    // opens them. They are the same switches as Extended Diagnostics.
     const switches = () => {
-      const toggle = (label, on, message) => el("label", { class: "wnswitch" },
+      const state = el("span", {});
+      const sayState = () => {
+        const on = wn.study.filter((row) => row.on).map((row) => row.label);
+        state.textContent = `${on.length ? `On: ${on.join(", ")}` : "Nothing studied"}. Names ${wn.share_names ? "shared" : "hidden"}.`;
+      };
+      sayState();
+      const toggle = (label, on, message, keep) => el("label", { class: "wnswitch" },
         el("input", { type: "checkbox", role: "switch", ...(on ? { checked: "" } : {}),
           onchange: async (event) => {
+            const now = event.target.checked;
             try {
-              await this._call({ type: "device_sentinel/whats_new_switch", ...message(event.target.checked) });
+              await this._call({ type: "device_sentinel/whats_new_switch", ...message(now) });
+              keep(now);
+              sayState();
               this._wnStale = true;
             } catch (err) {
-              event.target.checked = !event.target.checked;
+              event.target.checked = !now;
             }
           } }), el("span", {}, label));
-      return el("div", { class: "wnfield", "data-field": "extended-diagnostics" },
-        el("span", { class: "wnlabel" }, "Hardware to Study (the same switches as Extended Diagnostics in Settings)"),
+      const change = el("span", { class: "wnchange" }, this._wnStudyOpen ? "Done ▴" : "Change ▸");
+      const fold = el("details", { class: "wnstudy", ...(this._wnStudyOpen ? { open: "" } : {}),
+        ontoggle: (event) => {
+          this._wnStudyOpen = event.target.open;
+          change.textContent = event.target.open ? "Done ▴" : "Change ▸";
+          this._wnFit();
+        } },
+        el("summary", {}, el("span", { class: "wnlabel" }, "Hardware to Study:"), state, change),
         el("div", { class: "wnswitches" },
-          ...wn.study.map((row) => toggle(row.label, row.on, (on) => ({ study: row.label, on }))),
-          toggle("Share Names in Diagnostics", wn.share_names, (on) => ({ share_names: on }))),
-        el("span", { class: "wnhelp" }, "Only the hardware this house has is listed."));
+          ...wn.study.map((row) => toggle(row.label, row.on, (on) => ({ study: row.label, on }), (on) => { row.on = on; })),
+          toggle("Share Names in Diagnostics", wn.share_names, (on) => ({ share_names: on }), (on) => { wn.share_names = on; })),
+        el("span", { class: "wnhelp" }, "The same switches as Extended Diagnostics in Settings. Only the hardware this house has is listed."));
+      return el("div", { class: "wnfield", "data-field": "extended-diagnostics" }, fold);
     };
     const files = wn.files || {};
     const attachments = [];
@@ -2382,34 +2456,27 @@ class DeviceSentinelPanel extends HTMLElement {
       else if (field.kind === "versions") {
         fields.push(el("div", { class: "wnfield wnversions", "data-field": field.id },
           el("span", { class: "wnlabel" }, field.label), el("span", {}, versions)));
-      } else if (field.kind === "choice") {
-        if (!form[field.id]) form[field.id] = field.options[0];
-        const select = el("select", { class: "wninput", id: `wn-${field.id}`,
-          onchange: (event) => { form[field.id] = event.target.value; } },
-          ...field.options.map((option) => el("option", { value: option, ...(form[field.id] === option ? { selected: "" } : {}) }, option)));
-        fields.push(labelled(field, select));
       } else if (field.kind === "diagnostics") {
         if (!attachments.length) fields.push(null);
-        attachments.push(el("li", { "data-field": field.id },
+        attachments.push(el("div", { class: "wnatt", "data-field": field.id, title: "Downloaded with the button." },
           el("span", { class: "wnfile" }, `device_sentinel_diagnostics_${date}.json`),
-          el("span", { class: "wntag wnmust" }, "required"),
-          el("span", { class: "wnhelp" }, " downloaded with the button")));
+          el("span", { class: "wntag wnmust" }, "required")));
       } else if (field.kind === "files") {
         if (!attachments.length) fields.push(null);
         const have = field.files.filter((name) => name in files);
-        attachments.push(el("li", { "data-field": field.id, title: field.help || "" },
-          have.length
-            ? el("span", { class: "wnfiles" }, ...have.map((name) => el("button", { class: "wnget", type: "button",
-                title: `Download ${name}`, onclick: () => this._wnDownloadFile(name) }, `${name} (${wnSize(files[name])})`)))
-            : el("span", { class: "wnhelp" }, `${field.label}: none written yet `),
+        attachments.push(el("div", { class: "wnatt", "data-field": field.id, title: field.help || "" },
+          ...(have.length
+            ? have.map((name) => el("button", { class: "wnget", type: "button",
+                title: `Download ${name}`, onclick: () => this._wnDownloadFile(name) }, `${name} (${wnSize(files[name])})`))
+            : [el("span", { class: "wnhelp" }, `${field.label}: none written yet`)]),
           el("span", { class: "wntag" }, "optional")));
       }
     }
     // The attachments sit where the form first asks for a file.
     const attach = attachments.length ? el("div", { class: "wnfield wnattach" },
       el("span", { class: "wnlabel" }, "Attachments"),
-      el("ul", { class: "wnattlist" }, ...attachments),
-      el("span", { class: "wnhelp" }, "Check each file before you attach it: it names your devices. Press a file's name to download it.")) : null;
+      ...attachments,
+      el("span", { class: "wnhelp" }, "Check each file before you attach it: it names your devices.")) : null;
     const go = () => {
       const missing = spec.fields.filter((field) => field.required && ["title", "line", "text"].includes(field.kind) && !String(form[field.id] || "").trim());
       for (const field of missing) {
@@ -2427,7 +2494,7 @@ class DeviceSentinelPanel extends HTMLElement {
       if (spec.title_from) values.title = `${spec.title_prefix || ""}${form[spec.title_from] || ""}`;
       for (const field of spec.fields) {
         if (field.kind === "title") values.title = form[field.id] || "";
-        else if (["line", "text", "choice"].includes(field.kind)) values[field.id] = form[field.id] || "";
+        else if (["line", "text"].includes(field.kind)) values[field.id] = form[field.id] || "";
         else if (field.kind === "versions") values[field.id] = versions;
       }
       const url = wnLink(`${wn.repository}/${spec.path}`, values);
@@ -4173,7 +4240,10 @@ class DeviceSentinelPanel extends HTMLElement {
             ? "The first scan has not run yet."
             : radio.scan === "adapter_off"
               ? "The server's Wi-Fi adapter is turned off in Settings, System, Network."
-              : "The server cannot scan for Wi-Fi: it has no Wi-Fi adapter, or it does not run Home Assistant OS or Supervised."));
+              // Each cause in its own words, so the person knows which to check.
+              : radio.scan === "no_adapter"
+                ? "The server cannot scan for Wi-Fi: Home Assistant lists no Wi-Fi adapter on it. Check Settings, System, Network."
+                : "The server cannot scan for Wi-Fi: Device Sentinel cannot reach the Supervisor, which only Home Assistant OS and Supervised have."));
       }
       if ((radio.thread || []).length) {
         sections.push(el("h3", { class: "section" }, "Thread Channels"),
