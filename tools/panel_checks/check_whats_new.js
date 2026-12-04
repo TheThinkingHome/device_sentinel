@@ -1,8 +1,9 @@
-// File: tools/panel_checks/check_whats_new.js, Version: 0.30.19 (2026-12-02)
+// File: tools/panel_checks/check_whats_new.js, Version: 0.30.20 (2026-12-03)
 // Panel checks: the What's New tab (rule DASH-21). Its place on the tab
 // row after an update, the hide tick and its note, the boxes, the
-// welcome on a new install, the four ways to talk to the developer, the
-// filled-in GitHub addresses, the live switches and the download.
+// welcome on a new install, the four ways to talk to the developers, the
+// filled-in GitHub addresses, the folded study switches, the download,
+// and the footer's link that reaches the page hidden or not.
 // Run with: LC_ALL=en_US.UTF-8 node check_whats_new.js [path/to/panel.js]
 const fs = require("fs");
 const { JSDOM, VirtualConsole } = require("jsdom");
@@ -119,27 +120,38 @@ const press = async (node) => { node.click(); await settle(); await settle(); };
     const all = text(root);
     check("the page is read with the seen flag", calls.some((c) => c.type === "device_sentinel/whats_new" && c.seen === true));
     check("the heading names the running version", all.includes("What's New in Device Sentinel 0.30.19"), all.slice(0, 200));
-    check("it says since which version", all.includes("Everything since 0.30.16, the version this house ran before the update."));
-    check("the hide tick is at the top", all.includes("Hide this page until the next update"));
-    check("the note under it says permanently, in Settings", all.includes("You can turn What's New off permanently in Settings, Advanced."));
+    check("the heading says since which version, on the same line", root.querySelector(".wnh2 .wnsince") && root.querySelector(".wnh2 .wnsince").textContent === "since 0.30.16");
+    check("the hide tick is on the heading's line", root.querySelector(".wnhead #wn-hide") && all.includes("Hide until the next update"));
+    const note = root.querySelector(".wnnote");
+    check("the note at the foot says permanently, in Settings, the page's name in quotes", note && note.parentNode === root.querySelector(".pane")
+      && note.textContent === "Hidden pages come back after the next update. You can turn \"What's New\" off permanently in Settings, Advanced.", note && note.textContent);
+    check("the tick's ⓘ says the same", root.querySelector(".wninfo") && root.querySelector(".wninfo").title === note.textContent);
     const titles = [...root.querySelectorAll(".wntitle")].map((h) => h.childNodes[0].textContent);
-    check("the boxes in order", JSON.stringify(titles) === JSON.stringify(["Breaking Changes", "What's New", "What I'm Looking For Right Now", "Talk to the Developer"]), titles);
-    const lines = [...root.querySelectorAll(".wncard")[1].querySelectorAll("li")].map((li) => li.textContent);
+    check("the boxes in order", JSON.stringify(titles) === JSON.stringify(["What's New", "Where You Can Help Right Now", "Talk to the Developers"]), titles);
+    const cols = [...root.querySelectorAll(".wncol")].map((c) => [...c.children].map((n) => n.className));
+    check("What's New and the help box on the left, Talk to the Developers on the right", cols.length === 2
+      && cols[0][0].includes("wnnew") && cols[0][1].includes("wnlook") && cols[1][0].includes("wntalk"), cols);
+    const lines = [...root.querySelectorAll(".wnnew .wnbody > .wnlist > li")].map((li) => li.textContent);
     check("one line per release, each with its version", lines.length === 3 && lines[0].endsWith("(0.30.17)") && lines[2].endsWith("(0.30.19)"), lines);
-    check("bold leads are bold, not stars", root.querySelectorAll(".wncard")[1].querySelectorAll("strong").length === 3 && !lines[0].includes("**"));
-    check("a breaking change shows its code and version", root.querySelector(".wncard code") && root.querySelector(".wncard code").textContent === "hub_down" && all.includes("(0.30.18)"));
+    check("bold leads are bold, not stars", root.querySelectorAll(".wnnew .wnbody > .wnlist strong").length === 3 && !lines[0].includes("**"));
+    const breakin = root.querySelector(".wnnew .wnbreakin");
+    check("the breaking changes sit inside the What's New box, first", breakin && breakin.parentNode.firstElementChild === breakin
+      && breakin.querySelector("h4").textContent === "Breaking Changes");
+    check("a breaking change shows its code and version", breakin.querySelector("code") && breakin.querySelector("code").textContent === "hub_down" && breakin.textContent.includes("(0.30.18)"));
+    check("the box's title counts them", root.querySelector(".wnnew .wntitle .wnchip.wnbad").textContent === "1 breaking change");
     check("the release notes link", [...root.querySelectorAll("a")].some((a) => a.href === `${REPO}/releases`));
-    check("CONTRIBUTING.md is linked", [...root.querySelectorAll("a")].some((a) => a.href === `${REPO}/blob/main/CONTRIBUTING.md`));
-    check("no discussion link until one is set", !all.includes("the pinned discussion"));
-    check("each box scrolls on its own", root.querySelectorAll(".wnbody").length === 4);
+    const how = root.querySelector(".wnlook .wnhow");
+    check("How to help links CONTRIBUTING.md until a discussion is set", how && how.href === `${REPO}/blob/main/CONTRIBUTING.md`);
+    check("each box scrolls on its own", root.querySelectorAll(".wnbody").length === 3);
   }
   {
     const { root } = await open({ view: { ...VIEW, breaking: [] } });
-    check("no breaking change says so and what is kept", text(root).includes("None in this update. Your settings, mutes and learned rhythms are kept."));
+    check("no breaking change says so in the box's title", root.querySelector(".wnnew .wntitle .wnchip").textContent === "✓ No breaking changes"
+      && !root.querySelector(".wnbreakin"));
   }
   {
     const { root } = await open({ view: { ...VIEW, discussion: `${REPO}/discussions/99` } });
-    check("the pinned discussion is linked once set", [...root.querySelectorAll("a")].some((a) => a.href === `${REPO}/discussions/99`));
+    check("How to help links the pinned discussion once set", root.querySelector(".wnlook .wnhow").href === `${REPO}/discussions/99`);
   }
 
   console.log("A new install");
@@ -147,8 +159,8 @@ const press = async (node) => { node.click(); await settle(); await settle(); };
     const { root } = await open({ view: { ...VIEW, since: null, releases: [],
       welcome: "What you will see here.\n\nYour job is [excluding and muting](https://github.com/x/wiki/Exclusions) <b>them</b>." } });
     const titles = [...root.querySelectorAll(".wntitle")].map((h) => h.childNodes[0].textContent);
-    check("a welcome takes the place of Breaking Changes and What's New", titles[0] === "Welcome" && !titles.includes("What's New") && !titles.includes("Breaking Changes"), titles);
-    check("no since line", !text(root).includes("Everything since"));
+    check("a welcome takes the place of What's New", titles[0] === "Welcome" && !titles.includes("What's New"), titles);
+    check("no since", !root.querySelector(".wnsince"));
     const card = root.querySelector(".wncard");
     check("each paragraph of the welcome is its own", card.querySelectorAll("p").length === 2);
     const link = card.querySelector("a");
@@ -168,7 +180,7 @@ const press = async (node) => { node.click(); await settle(); await settle(); };
     check("the open tab stays on the row", tabs(root).some((t) => t.startsWith("What's New")));
   }
 
-  console.log("Talk to the Developer");
+  console.log("Talk to the Developers");
   const typeInto = (root, id, value) => {
     const box = root.querySelector(`#wn-${id}`);
     box.value = value;
@@ -182,7 +194,9 @@ const press = async (node) => { node.click(); await settle(); await settle(); };
   const button = (root, words) => [...root.querySelectorAll("button")].find((b) => b.textContent === words);
   const fieldsOf = (root) => [...root.querySelectorAll(".wntalk [data-field]")].map((n) => n.getAttribute("data-field"));
   // Each form's field ids, in its own order, read from the template.
-  const idsOf = (name) => [...yamlText(name).matchAll(/^\s+id:\s*([\w-]+)\s*$/gm)].map((m) => m[1]);
+  // A dropdown is asked only on GitHub: an address cannot fill it.
+  const idsOf = (name) => [...yamlText(name).matchAll(/^\s+- type:\s*(\w+)\s*\n\s+id:\s*([\w-]+)\s*$/gm)]
+    .filter((m) => m[1] !== "dropdown").map((m) => m[2]);
   {
     const { root, opened, fetched } = await open();
     const radios = [...root.querySelectorAll('input[name="wn-kind"]')];
@@ -242,8 +256,13 @@ const press = async (node) => { node.click(); await settle(); await settle(); };
     check("Contribute shows a box or line for each field of the contribution form, in its order",
       JSON.stringify(fieldsOf(root)) === JSON.stringify(idsOf("contribution.yml")), fieldsOf(root));
     const all = text(root);
+    check("\"What it is\" is left to GitHub", !all.includes("What it is") && !root.querySelector(".wntalk select"));
+    const fold = root.querySelector(".wnstudy");
+    check("the study switches fold to one line saying what is on", fold && !fold.open
+      && fold.querySelector("summary").textContent === "Hardware to Study:On: Problem Sensors and Polling. Names shared.Change ▸", fold && fold.querySelector("summary").textContent);
     check("Contribute shows the house's study switches", all.includes("Tado") && all.includes("Problem Sensors and Polling"));
     check("and Share Names beside them", all.includes("Share Names in Diagnostics"));
+    check("each text box starts at two lines", [...root.querySelectorAll(".wntalk textarea")].every((t) => t.getAttribute("rows") === "2"));
     check("a probe log not written yet says so", all.includes("Probe log: none written yet"));
     const ticks = [...root.querySelectorAll(".wnswitches input")];
     check("each switch shows its setting", ticks.length === 3 && !ticks[0].checked && ticks[1].checked && ticks[2].checked, ticks.map((t) => t.checked));
@@ -251,6 +270,7 @@ const press = async (node) => { node.click(); await settle(); await settle(); };
     ticks[0].dispatchEvent(new root.ownerDocument.defaultView.Event("change"));
     await settle();
     check("ticking one changes the setting at once", calls.some((c) => c.type === "device_sentinel/whats_new_switch" && c.study === "Tado" && c.on === true));
+    check("and the folded line says so", fold.querySelector("summary").textContent.includes("On: Tado, Problem Sensors and Polling."), fold.querySelector("summary").textContent);
     ticks[2].checked = false;
     ticks[2].dispatchEvent(new root.ownerDocument.defaultView.Event("change"));
     await settle();
@@ -259,8 +279,8 @@ const press = async (node) => { node.click(); await settle(); await settle(); };
     typeInto(root, "what-tested", "Bridge off 14:05");
     await press(button(root, "Download diagnostics and open GitHub"));
     const url = new URL(opened[0]);
-    check("Contribute opens its form with title and kind", url.searchParams.get("template") === "contribution.yml"
-      && url.searchParams.get("title") === "Extended Diagnostics: Tado" && url.searchParams.get("kind") === "An integration", opened[0]);
+    check("Contribute opens its form with its title, and no kind", url.searchParams.get("template") === "contribution.yml"
+      && url.searchParams.get("title") === "Extended Diagnostics: Tado" && !url.searchParams.has("kind"), opened[0]);
   }
   {
     const { root, opened } = await open({ view: { ...VIEW, files: { "stack_probe.md": 2048, "stack_probe.md.1": 900000 } } });
@@ -281,12 +301,25 @@ const press = async (node) => { node.click(); await settle(); await settle(); };
   {
     const { root } = await open();
     const cards = [...root.querySelectorAll(".wncard")];
-    check("each section is its own box", cards.length === 4 && cards.every((c) => c.tagName === "SECTION"));
-    check("Breaking Changes is marked, and none is a tick", cards[0].classList.contains("wnbreak") && root.querySelector(".wnok") === null);
+    check("each section is its own box", cards.length === 3 && cards.every((c) => c.tagName === "SECTION"));
+    check("What's New and Talk to the Developers fill their columns, the help box does not",
+      cards[0].classList.contains("wnfill") && cards[2].classList.contains("wnfill") && !cards[1].classList.contains("wnfill"));
+    check("each box has a hidden More at its foot, shown when its words run past it",
+      [...root.querySelectorAll(".wnbody")].every((b) => b.lastElementChild && b.lastElementChild.classList.contains("wnmore") && b.lastElementChild.hidden));
+  }
+
+  console.log("The footer's link");
+  {
+    const { root, window } = await open({ path: `${PREFIX}/daily-brief`, shown: false });
+    const link = root.querySelector(".release .wntalklink");
+    check("the footer says Talk to the Developers beside the release", link && link.textContent === "Talk to the Developers"
+      && root.querySelector(".release").textContent.startsWith("Device Sentinel 0.30.19 · "), root.querySelector(".release") && root.querySelector(".release").textContent);
+    await press(link); await settle();
+    check("it opens What's New, hidden or not", window.location.pathname === `${PREFIX}/whats-new` && root.querySelector("#wn-talk"), window.location.pathname);
   }
   {
-    const { root } = await open({ view: { ...VIEW, breaking: [] } });
-    check("no breaking change shows as a tick", root.querySelector(".wnok") && root.querySelector(".wnok").textContent.startsWith("✓"));
+    const { root } = await open({ path: `${PREFIX}/daily-brief`, simple: true });
+    check("in Simple too", root.querySelector(".release .wntalklink"));
   }
 
   console.log(`\n${passed} passed, ${failed} failed`);

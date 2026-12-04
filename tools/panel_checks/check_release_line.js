@@ -1,9 +1,11 @@
-// File: tools/panel_checks/check_release_line.js, Version: 0.27.10 (2026-10-27)
+// File: tools/panel_checks/check_release_line.js, Version: 0.30.20 (2026-12-03)
 // Panel checks: the release line at the foot of the dashboard (rule
 // DASH-15). It reads "Device Sentinel"
 // and the version running, in Simple and Advanced alike, on every tab
 // and page, and links to that release's notes in a new tab. A link the
 // server did not give, or one to anywhere but the notes, is not drawn.
+// Talk to the Developers sits beside it, opening the What's New page
+// (rule DASH-21).
 // Run with: LC_ALL=en_US.UTF-8 node check_release_line.js [path/to/panel.js]
 const fs = require("fs");
 const { JSDOM, VirtualConsole } = require("jsdom");
@@ -70,13 +72,16 @@ async function open({ path = PREFIX, mode = "advanced", release = RELEASE } = {}
 }
 
 const line = (root) => root.querySelector("p.release");
+const TALK = " · Talk to the Developers";
+// The release's own link, not the Talk to the Developers one beside it.
+const notes = (foot) => foot && foot.querySelector("a:not(.wntalklink)");
 
 (async () => {
   console.log("The release line");
   let { root } = await open();
   let foot = line(root);
-  check("It reads Device Sentinel and the version", !!foot && foot.textContent === "Device Sentinel 0.27.0", foot && foot.textContent);
-  const link = foot && foot.querySelector("a");
+  check("It reads Device Sentinel and the version", !!foot && foot.textContent === `Device Sentinel 0.27.0${TALK}`, foot && foot.textContent);
+  const link = notes(foot);
   check("It links to that release's notes", !!link && link.getAttribute("href") === NOTES, link && link.getAttribute("href"));
   check("In a new tab, telling the page nothing", !!link && link.getAttribute("target") === "_blank"
     && /noopener/.test(link.getAttribute("rel")) && /noreferrer/.test(link.getAttribute("rel")), link && link.outerHTML);
@@ -85,26 +90,26 @@ const line = (root) => root.querySelector("p.release");
 
   ({ root } = await open({ mode: "simple" }));
   foot = line(root);
-  check("Simple shows the same line", !!foot && foot.textContent === "Device Sentinel 0.27.0" && !!foot.querySelector("a"),
+  check("Simple shows the same line", !!foot && foot.textContent === `Device Sentinel 0.27.0${TALK}` && !!notes(foot),
     foot && foot.outerHTML);
 
   for (const path of ["/recommendations", "/battery-trends", `/device/${payloads.devices.rows[0].device_id}`]) {
     ({ root } = await open({ path: PREFIX + path }));
     foot = line(root);
-    check(`It shows on ${path}`, !!foot && foot.textContent === "Device Sentinel 0.27.0", foot && foot.textContent);
+    check(`It shows on ${path}`, !!foot && foot.textContent === `Device Sentinel 0.27.0${TALK}`, foot && foot.textContent);
   }
 
   console.log("\nWhat it will not draw");
   ({ root } = await open({ release: { words: "Device Sentinel 0.27.0", url: "https://evil.example/releases/tag/0.27.0" } }));
   foot = line(root);
-  check("A link anywhere but the notes is left off; the words stay", !!foot && !foot.querySelector("a")
-    && foot.textContent === "Device Sentinel 0.27.0", foot && foot.outerHTML);
+  check("A link anywhere but the notes is left off; the words stay", !!foot && !notes(foot)
+    && foot.textContent === `Device Sentinel 0.27.0${TALK}`, foot && foot.outerHTML);
   ({ root } = await open({ release: { words: "Device Sentinel <b>x</b>", url: null } }));
   foot = line(root);
-  check("Words are only text", !!foot && !foot.querySelector("b") && foot.textContent === "Device Sentinel <b>x</b>", foot && foot.innerHTML);
+  check("Words are only text", !!foot && !foot.querySelector("b") && foot.textContent === `Device Sentinel <b>x</b>${TALK}`, foot && foot.innerHTML);
   ({ root } = await open({ release: "none" }));
   foot = line(root);
-  check("A server that sends no release leaves the line empty", !!foot && foot.textContent === "" && !foot.querySelector("a"),
+  check("A server that sends no release leaves only Talk to the Developers", !!foot && foot.textContent === "Talk to the Developers" && !notes(foot),
     foot && foot.outerHTML);
 
   console.log(`\n${passed} passed, ${failed} failed`);
