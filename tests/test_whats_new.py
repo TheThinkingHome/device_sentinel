@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_whats_new.py, Version: 0.30.19 (2026-12-02)
+# File: tests/test_whats_new.py, Version: 0.30.20 (2026-12-03)
 
 """The What's New tab (rules DASH-21, REL-18).
 
@@ -126,7 +126,7 @@ async def test_the_page_shows_each_release_since_newest_first(hass: HomeAssistan
 
 async def test_a_jump_across_the_whole_line_shows_every_release(hass: HomeAssistant):
     coord = await setup_coordinator(hass)
-    coord.version = "0.30.19"
+    coord.version = json.loads(MANIFEST.read_text(encoding="utf-8"))["version"]
     coord.data[DATA_WHATS_NEW] = {WHATS_NEW_FROM: "0.29.8"}
     lines = load_whats_new()
     view = coord.whats_new_view(lines)
@@ -260,19 +260,50 @@ def _form(name: str) -> dict:
     return yaml.safe_load((TEMPLATES / name).read_text(encoding="utf-8"))
 
 
+# GitHub fills only text boxes from an address, never a dropdown or a
+# tick box, so the page leaves those to GitHub (rule DASH-21).
+FILLED_BY_GITHUB_ONLY = {"dropdown"}
+
+
+def _items(template: str) -> list[dict]:
+    return [item for item in _form(template)["body"] if "id" in item]
+
+
 def test_the_page_has_every_field_of_each_form_in_its_order():
     """A field the form adds later, or one renamed, fails here rather than
-    leaving the person with a GitHub box the page never asked about."""
+    leaving the person with a GitHub box the page never asked about. A
+    dropdown is asked only on GitHub, since an address cannot fill it."""
     forms = _page_forms()
     for kind, template in (("problem", "bug_report.yml"), ("feature", "feature_request.yml"), ("contribute", "contribution.yml")):
         page = forms[kind]
         assert page["template"] == template
-        ids = [item["id"] for item in _form(template)["body"] if "id" in item]
+        ids = [item["id"] for item in _items(template) if item["type"] not in FILLED_BY_GITHUB_ONLY]
         shown = [field["id"] for field in page["fields"] if field["kind"] != "title"]
         assert shown == ids, (kind, shown, ids)
-        required = {item["id"] for item in _form(template)["body"] if (item.get("validations") or {}).get("required")}
+        required = {item["id"] for item in _items(template)
+                    if (item.get("validations") or {}).get("required") and item["type"] not in FILLED_BY_GITHUB_ONLY}
         marked = {field["id"] for field in page["fields"] if field.get("required") and field["kind"] != "title"}
         assert marked == required, (kind, marked, required)
+
+
+def test_the_page_never_fills_a_dropdown_or_tick_box():
+    """A choice made on the page came out as "None" on GitHub, since an
+    address fills only text boxes. The page asks only what it can fill."""
+    forms = _page_forms()
+    for kind, template in (("problem", "bug_report.yml"), ("feature", "feature_request.yml"), ("contribute", "contribution.yml")):
+        types = {item["id"]: item["type"] for item in _items(template)}
+        for field in forms[kind]["fields"]:
+            assert field["kind"] != "choice", (kind, field)
+            if field["kind"] in ("title", "line", "text", "versions"):
+                assert types.get(field["id"], "input") in ("input", "textarea"), (kind, field["id"], types.get(field["id"]))
+    panel = PANEL.read_text(encoding="utf-8")
+    assert '"choice"' not in panel
+
+
+def test_the_contribution_forms_dropdown_stays_on_github():
+    kind = next(item for item in _form("contribution.yml")["body"] if item.get("id") == "kind")
+    assert kind["type"] == "dropdown"
+    assert all(field["id"] != "kind" for field in _page_forms()["contribute"]["fields"])
 
 
 def test_a_form_without_a_set_title_asks_for_one():
@@ -281,12 +312,6 @@ def test_a_form_without_a_set_title_asks_for_one():
         assert not _form(template).get("title")
         assert forms[kind]["fields"][0]["kind"] == "title"
     assert _form("contribution.yml")["title"] == forms["contribute"]["title_prefix"]
-
-
-def test_the_page_offers_the_contribution_forms_own_choices():
-    kind = next(item for item in _form("contribution.yml")["body"] if item.get("id") == "kind")
-    page = next(field for field in _page_forms()["contribute"]["fields"] if field["id"] == "kind")
-    assert page["options"] == kind["attributes"]["options"]
 
 
 def test_the_page_downloads_only_files_the_server_may_give():

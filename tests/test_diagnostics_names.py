@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_diagnostics_names.py, Version: 0.30.14 (2026-11-29)
+# File: tests/test_diagnostics_names.py, Version: 0.30.20 (2026-12-04)
 
 """The diagnostics download names nothing of the house (rule STOR-21).
 
@@ -459,3 +459,28 @@ async def test_a_long_name_is_hidden_where_a_sentence_cuts_it(hass: HomeAssistan
     download = await _download(hass, entry)
     assert download["todo_items"][0]["summary"] == f"{download['devices'][device.id]['name']}: unavailable"
     assert "Hallway motion" not in _text(download)
+
+
+# Home Assistant sets no limit on a device's name, so the hiding takes a
+# name of any length. A name of 5,000 characters once stopped the whole
+# download (rule STOR-21).
+async def test_a_very_long_name_is_hidden_and_the_download_still_comes(hass: HomeAssistant):
+    long_name = "Kitchen " + "A" * 5000
+    device, _ = register_device(hass, "long", long_name)
+    entry = await setup_entry(hass)
+    coord = entry.runtime_data
+    coord._rebuild_registry_view()
+    coord.data[DATA_TODO_ITEMS] = [
+        {"uid": "u", "device_id": device.id, "summary": f"{long_name}: battery 9%", "sort_name": long_name},
+    ]
+    data = await _download(hass, entry)
+    assert data["devices"][device.id]["name"] == "Device 1"
+    assert "A" * 100 not in json.dumps(data, default=str)
+
+
+def test_names_nested_past_what_the_compiler_can_nest_still_match():
+    from custom_components.device_sentinel.diagnostics_names import _names_regex
+
+    names = ["A" * n for n in range(1, 1200)]
+    found = _names_regex(names, r"(?<!\w)(?:{})(?!\w)").search("x " + "A" * 700 + " y")
+    assert found is not None and found.group(0) == "A" * 700

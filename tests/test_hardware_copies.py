@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_hardware_copies.py, Version: 0.27.10 (2026-10-27)
+# File: tests/test_hardware_copies.py, Version: 0.30.20 (2026-12-04)
 
 """One piece of hardware shown as several devices (rule WATCH-06).
 
@@ -648,3 +648,38 @@ async def test_r16_3_connection_only_proxy_and_its_adapter_are_one_box(hass: Hom
     coord = (await setup_entry(hass)).runtime_data
     both = proxy.id in coord._watched and adapter.id in coord._watched
     assert not both, ("one box watched twice", coord._copy_of)
+
+
+# A router's entry for a client is set aside as a router client after the
+# copy is chosen, so it is never the one kept: kept, the hardware would be
+# watched through nothing (rule WATCH-06).
+@needs_split
+async def test_a_routers_client_entry_is_never_the_copy_kept(hass: HomeAssistant, monkeypatch):
+    """The device has a tracker of its own and a slower reach than the
+    router's entry, so on rank alone the router's entry would be kept."""
+    kettle = _device(hass, "tuyacloud", "t7", "Kettle", entities=(("switch", None), ("device_tracker", None)),
+                     connections={(dr.CONNECTION_NETWORK_MAC, MAC)})
+    client = _device(hass, "nmap_tracker", "c7", "kettle-wifi", entities=(("device_tracker", None),),
+                     connections={(dr.CONNECTION_NETWORK_MAC, MAC)})
+    coord = (await setup_entry(hass, {CONF_EXCLUDED_INTEGRATIONS: []})).runtime_data
+    assert kettle.id in coord._watched, ("the hardware is watched through nothing", coord._set_aside.get(kettle.id))
+    assert coord._copy_of == {client.id: kettle.id}
+    assert client.id not in coord._watched
+
+
+# The pairs on a real house: a router integration lists each Wi-Fi client
+# as its own device beside the device's own integration.
+@needs_split
+@pytest.mark.parametrize(("domain", "entity"), [
+    ("motion_blinds", "cover"), ("reolink", "camera"), ("esphome", "sensor"),
+    ("mqtt", "sensor"), ("brother", "sensor"), ("tasmota", "switch"),
+])
+async def test_a_routers_client_entry_beside_the_device_it_tracks(hass: HomeAssistant, monkeypatch, domain, entity):
+    monkeypatch.setitem(IOT, domain, "local_push")
+    device = _device(hass, domain, f"{domain}1", "Device", entities=((entity, None),),
+                     connections={(dr.CONNECTION_NETWORK_MAC, MAC)})
+    client = _device(hass, "nmap_tracker", f"{domain}c", "device-wifi", entities=(("device_tracker", None),),
+                     connections={(dr.CONNECTION_NETWORK_MAC, MAC)})
+    coord = (await setup_entry(hass, {CONF_EXCLUDED_INTEGRATIONS: []})).runtime_data
+    assert device.id in coord._watched
+    assert client.id not in coord._watched

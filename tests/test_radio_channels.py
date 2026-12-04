@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_radio_channels.py, Version: 0.30.3 (2026-11-23)
+# File: tests/test_radio_channels.py, Version: 0.30.20 (2026-12-04)
 
 """Radio channels (rules SIG-19, SIG-20, REC-13, DASH-19).
 
@@ -496,7 +496,7 @@ async def test_a_ticked_channel_card_stays_faded_and_leaves_the_count(hass: Home
     coord.network_keys = lambda *a: [WIFI_KEY, STACK_Z2M]
     [row] = [r for r in coord.network_recommendations() if r["key"] == WIFI_KEY]
     [card] = row["cards"]
-    assert card["ack_key"] == "net:wifi:channel:to:6:crowded" and card["acknowledged"] is False
+    assert card["ack_key"] == "net:wifi:channel:crowded" and card["acknowledged"] is False
     coord.set_recommendation_ack(True, line=card["ack_key"])
     [row] = [r for r in coord.network_recommendations() if r["key"] == WIFI_KEY]
     assert row["cards"][0]["acknowledged"] is True, "still listed, ticked"
@@ -565,9 +565,12 @@ async def test_a_tick_needs_a_card_that_is_shown(hass: HomeAssistant, supervisor
             coord.set_recommendation_ack(True, line=line)
 
 
-async def test_midnight_keeps_a_shown_cards_tick_and_forgets_a_gone_one(
+async def test_midnight_keeps_a_crowd_tick_while_the_house_wifi_is_heard(
     hass: HomeAssistant, supervisor: FakeSupervisor, freezer
 ):
+    """A neighbour who fades for days no longer costs the tick: it is kept
+    while the house's own Wi-Fi is heard, and goes once it is not (rule
+    REC-07)."""
     coord = await setup_coordinator(hass)
     _zigbee(coord, hass)
     await _scanned(hass, coord)
@@ -577,12 +580,17 @@ async def test_midnight_keeps_a_shown_cards_tick_and_forgets_a_gone_one(
     coord.prune_recommendation_acks()
     assert coord._acks()["lines"].get(key) is True
     # The neighbour goes quiet: the card is held a day (rule REC-13),
-    # then gone, and two days on, no tick.
+    # then gone, and two days on the tick is still kept.
     coord._air = [r for r in coord._air if r["mhz"] != 2412]
     coord.prune_recommendation_acks()
     assert coord._acks()["lines"].get(key) is True, "held for a day"
-    freezer.tick(86400 + 60)
-    coord.network_recommendations()
+    freezer.tick(2 * 86400 + 60)
+    assert not [r for r in coord.network_recommendations() if r["key"] == WIFI_KEY], "the card is gone"
+    coord._net_ack_seen = {}
+    coord.prune_recommendation_acks()
+    assert coord._acks()["lines"].get(key) is True, "kept while the house's Wi-Fi is heard"
+    # The house's own Wi-Fi leaves the scan: the tick goes.
+    coord._air = [r for r in coord._air if not r["ssid"].startswith("Home")]
     coord._net_ack_seen = {}
     coord.prune_recommendation_acks()
     assert key not in coord._acks()["lines"]

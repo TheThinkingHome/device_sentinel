@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_coin_cell_voltage_falling.py, Version: 0.30.16 (2026-12-01)
+# File: tests/test_coin_cell_voltage_falling.py, Version: 0.30.20 (2026-12-04)
 
 """A coin cell whose voltage is falling is a state of its own (rule BAT-03).
 
@@ -177,7 +177,7 @@ async def test_low_wins_and_says_its_voltage(hass: HomeAssistant):
         "Thermometer", problems[device.id]["kinds"], problems[device.id]["level"],
         problems[device.id]["left"], device.id,
     )
-    assert re.fullmatch(r"Thermometer: battery 9%, 2\.4 V" + r", crossed the threshold on [A-Z][a-z]{2} \d{1,2}, replace or recharge it", summary), summary
+    assert re.fullmatch(r"Thermometer: battery 9%, 2\.4 V" + r", crossed the threshold on [A-Z][a-z]{2} \d{1,2}, replace or recharge", summary), summary
 
 
 async def test_a_new_battery_clears_the_mark(hass: HomeAssistant):
