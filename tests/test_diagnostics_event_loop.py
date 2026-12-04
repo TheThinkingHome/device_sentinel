@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_diagnostics_event_loop.py, Version: 0.30.20 (2026-12-04)
+# File: tests/test_diagnostics_event_loop.py, Version: 0.30.21 (2026-12-04)
 
 """The diagnostics download and Home Assistant's event loop (rule STOR-21).
 
@@ -61,16 +61,19 @@ async def test_the_loop_moves_while_a_large_download_is_cleaned(hass: HomeAssist
     entry = await setup_entry(hass)
     loop = asyncio.get_running_loop()
     worst = [0.0]
-    done = [False]
+    pending: list[asyncio.TimerHandle] = []
 
     def tick(at: float) -> None:
         worst[0] = max(worst[0], time.perf_counter() - at)
-        if not done[0]:
-            loop.call_later(0.01, tick, time.perf_counter() + 0.01)
+        pending[:] = [loop.call_later(0.01, tick, time.perf_counter() + 0.01)]
 
-    loop.call_later(0.01, tick, time.perf_counter() + 0.01)
-    await async_get_config_entry_diagnostics(hass, entry)
-    done[0] = True
+    pending.append(loop.call_later(0.01, tick, time.perf_counter() + 0.01))
+    try:
+        await async_get_config_entry_diagnostics(hass, entry)
+    finally:
+        # The probe leaves no timer behind for the next test.
+        for handle in pending:
+            handle.cancel()
     assert worst[0] < 0.2, f"the loop was held for {worst[0]:.2f} s"
 
 
