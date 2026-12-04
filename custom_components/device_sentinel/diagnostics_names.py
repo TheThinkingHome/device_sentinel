@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: diagnostics_names.py, Version: 0.29.5 (2026-11-17)
+# File: diagnostics_names.py, Version: 0.30.20 (2026-12-04)
 
 """The house's names taken out of the diagnostics download (rule STOR-21).
 
@@ -30,7 +30,6 @@ from typing import Any, cast
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import area_registry as ar
-from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import label_registry as lr
 from homeassistant.util import slugify
@@ -80,7 +79,9 @@ _PAGE_ACTS = (
 
 def _trie_pattern(words: list[str]) -> str:
     """One pattern for many names, branching on each character, so a long
-    list costs little more to search than a short one."""
+    list costs little more to search than a short one. Built without
+    recursion, so a name of any length is safe: Home Assistant sets no
+    limit on a device's name."""
     trie: dict[str, Any] = {}
     for word in words:
         node = trie
@@ -88,16 +89,39 @@ def _trie_pattern(words: list[str]) -> str:
             node = node.setdefault(ch, {})
         node[""] = True
 
-    def build(node: dict[str, Any]) -> str:
-        ends = "" in node
-        branches = [re.escape(ch) + build(child) for ch, child in sorted(node.items()) if ch]
+    # Each node's pattern once its children's are known: a node is
+    # visited twice, first to queue its children, then to build.
+    built: dict[int, str] = {}
+    stack: list[tuple[dict[str, Any], bool]] = [(trie, False)]
+    while stack:
+        node, ready = stack.pop()
+        children = [(ch, child) for ch, child in sorted(node.items()) if ch]
+        if not ready:
+            stack.append((node, True))
+            stack.extend((child, False) for _ch, child in children)
+            continue
+        branches = [re.escape(ch) + built[id(child)] for ch, child in children]
         if not branches:
-            return ""
+            built[id(node)] = ""
+            continue
         body = branches[0] if len(branches) == 1 else "(?:" + "|".join(branches) + ")"
         # Longest first: a branch that goes on is tried before stopping here.
-        return f"(?:{body})?" if ends else body
+        built[id(node)] = f"(?:{body})?" if "" in node else body
+    return built[id(trie)]
 
-    return build(trie)
+
+def _names_regex(words: list[str], wrap: str) -> re.Pattern[str]:
+    """`wrap` around the names' pattern, compiled. Thousands of names
+    nested inside one another can pass what the regular expression
+    compiler can nest; then a plain list, longest first, does the same
+    work more slowly, so the download is never lost to a name."""
+    if not words:
+        return re.compile(wrap.replace("{}", r"(?!x)x"))
+    try:
+        return re.compile(wrap.replace("{}", _trie_pattern(words)))
+    except (RecursionError, re.error):
+        flat = "|".join(re.escape(word) for word in sorted(words, key=len, reverse=True))
+        return re.compile(wrap.replace("{}", flat))
 
 
 def _said_in_sentences(name: str) -> bool:
@@ -107,15 +131,77 @@ def _said_in_sentences(name: str) -> bool:
     return len(name) >= 3 and any(ch.isalpha() for ch in name)
 
 
+class _Registry:
+    """A copy of one registry, taken on the event loop, that a worker
+    thread can read: the containers are copied, and every entry Home
+    Assistant keeps is immutable, so nothing the loop does after the copy
+    reaches it (rule STOR-21)."""
+
+    def __init__(self, items: dict[str, Any]) -> None:
+        self._items = items
+
+    def async_get(self, key: str | None) -> Any:
+        return self._items.get(key) if key else None
+
+
+class _Areas:
+    def __init__(self, areas: list[Any]) -> None:
+        self._areas = areas
+        self._by_id = {area.id: area for area in areas}
+        # Home Assistant's own matching by name: case and spaces aside.
+        self._by_name = {_normal(area.name): area for area in areas}
+
+    def async_list_areas(self) -> list[Any]:
+        return list(self._areas)
+
+    def async_get_area(self, area_id: str) -> Any:
+        return self._by_id.get(area_id)
+
+    def async_get_area_by_name(self, name: str) -> Any:
+        return self._by_name.get(_normal(name))
+
+
+class _Labels:
+    def __init__(self, labels: list[Any]) -> None:
+        self._labels = labels
+        self._by_id = {label.label_id: label for label in labels}
+
+    def async_list_labels(self) -> list[Any]:
+        return list(self._labels)
+
+    def async_get_label(self, label_id: str) -> Any:
+        return self._by_id.get(label_id)
+
+
+def _normal(name: str) -> str:
+    return name.casefold().replace(" ", "")
+
+
+class Registries:
+    """What the name hiding reads of Home Assistant, copied on the loop."""
+
+    def __init__(self, hass: HomeAssistant, all_devices: list[Any]) -> None:
+        self.all_devices = list(all_devices)
+        self.devices = _Registry({device.id: device for device in self.all_devices})
+        self.entities = _Registry(dict(er.async_get(hass).entities.items()))
+        self.areas = _Areas(list(ar.async_get(hass).async_list_areas()))
+        self.labels = _Labels(list(lr.async_get(hass).async_list_labels()))
+        self.integrations = {
+            integration_label(entry.domain).casefold()
+            for entry in hass.config_entries.async_entries()
+        }
+
+
 class NameHider:
     """Builds the names to hide from the registries, then walks the payload."""
 
-    def __init__(self, hass: HomeAssistant, book: StandInBook, all_devices: list[Any]) -> None:
+    def __init__(self, registries: Registries, book: StandInBook) -> None:
         self.book = book
-        self.devices = dr.async_get(hass)
-        self.entities = er.async_get(hass)
-        self.areas = ar.async_get(hass)
-        self.labels = lr.async_get(hass)
+        self.devices = registries.devices
+        self.entities = registries.entities
+        self.areas = registries.areas
+        self.labels = registries.labels
+        all_devices = registries.all_devices
         # Text to what it names: (kind, key, name for the key).
         self.names: dict[str, list[tuple[str, str, str]]] = {}
         self.entity_words: dict[str, str] = {}
@@ -133,10 +219,7 @@ class NameHider:
         # An integration's own name, as Device Sentinel's sentences say
         # it ("Tado stopped updating"), is never taken for a device of
         # that name inside a sentence.
-        self._integrations = {
-            integration_label(entry.domain).casefold()
-            for entry in hass.config_entries.async_entries()
-        }
+        self._integrations = registries.integrations
         self._eligible: set[str] | None = None
 
     def _add(self, text: Any, kind: str, key: str, shown: Any) -> None:
@@ -221,9 +304,7 @@ class NameHider:
         name of the house: an area, a label, another device."""
         if self._leak is None:
             slugs = sorted(self._slugs, key=len, reverse=True)
-            self._leak = re.compile(
-                r"(?:^|_)(?:" + _trie_pattern(slugs) + r")(?:_|$)" if slugs else r"(?!x)x"
-            )
+            self._leak = _names_regex(slugs, r"(?:^|_)(?:{})(?:_|$)") if slugs else re.compile(r"(?!x)x")
         return bool(self._leak.search(rest))
 
     # ------------------------------------------------------------ text
@@ -245,8 +326,7 @@ class NameHider:
     def _sentence_pattern(self) -> re.Pattern[str]:
         if self._pattern is None:
             said = self._sentence_names()
-            body = _trie_pattern(sorted(said)) if said else r"(?!x)x"
-            self._pattern = re.compile(rf"(?<!\w)(?:{body})(?!\w)")
+            self._pattern = _names_regex(sorted(said), r"(?<!\w)(?:{})(?!\w)")
         return self._pattern
 
     def text(self, value: str, own: str | None = None) -> str:
@@ -347,11 +427,11 @@ class NameHider:
 
 
 def hide_names(
-    hass: HomeAssistant, payload: Any, book: StandInBook, all_devices: list[Any]
+    registries: Registries, payload: Any, book: StandInBook
 ) -> tuple[Any, dict[str, str]]:
     """The payload with the house's names replaced; the entity ids hidden.
-    `all_devices` is every device in the registry, each once."""
-    hider = NameHider(hass, book, all_devices)
+    Reads only `registries`, so it runs off the event loop."""
+    hider = NameHider(registries, book)
     hider.collect(payload)
     # The devices the download is about take their numbers first, in order.
     devices = payload.get("devices") if isinstance(payload, dict) else None

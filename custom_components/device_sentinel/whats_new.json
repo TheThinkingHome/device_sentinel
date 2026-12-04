@@ -1,6 +1,6 @@
 {
   "_about": "What's New, shipped with each release and never fetched (rule DASH-21). One line per release, written and settled at each release (rule REL-18).",
-  "welcome": "Welcome to Device Sentinel. This page will show you what changed after you install an update. It highlights breaking changes so that you are not caught off guard. And it is a way for you to reach the developer with a problem you may be having, or if you wish to contribute to the project. Nobody working on Device Sentinel runs every integration or owns every sensor or device, so sharing your data with the team is a way for you to improve the project for all users.\n\nDevice Sentinel is learning your house: in about a week it will have learned each of your devices' [freeze rhythms](https://github.com/TheThinkingHome/device_sentinel/wiki/Freeze-Detection), in about a month it will be able to predict when your [batteries](https://github.com/TheThinkingHome/device_sentinel/wiki/Low-Battery) will reach your low threshold, and in about three weeks it will know enough about your devices' [signal strengths](https://github.com/TheThinkingHome/device_sentinel/wiki/Signal-Strength) to give you advice on how to improve their performance.\n\nYour job in the first week is to remove the integrations and devices that are not physical hardware in your home by [excluding and muting](https://github.com/TheThinkingHome/device_sentinel/wiki/Exclusions-and-Muting) them.",
+  "welcome": "Welcome to Device Sentinel. This page will show you what changed after you install an update. It highlights breaking changes so that you are not caught off guard. And it is a way for you to reach the developers with a problem you may be having, or if you wish to contribute to the project. Nobody working on Device Sentinel runs every integration or owns every sensor or device, so sharing your data with the team is a way for you to improve the project for all users.\n\nDevice Sentinel is learning your house: in about a week it will have learned each of your devices' [freeze rhythms](https://github.com/TheThinkingHome/device_sentinel/wiki/Freeze-Detection), in about a month it will be able to predict when your [batteries](https://github.com/TheThinkingHome/device_sentinel/wiki/Low-Battery) will reach your low threshold, and in about three weeks it will know enough about your devices' [signal strengths](https://github.com/TheThinkingHome/device_sentinel/wiki/Signal-Strength) to give you advice on how to improve their performance.\n\nYour job in the first week is to remove the integrations and devices that are not physical hardware in your home by [excluding and muting](https://github.com/TheThinkingHome/device_sentinel/wiki/Exclusions-and-Muting) them.",
   "looking_for": [
     "**Lutron Caséta:** can the bridge tell when a light has lost power?",
     "**Z-Wave:** how your controller marks a device dead, and alive again.",
@@ -9,8 +9,13 @@
   "discussion": null,
   "releases": [
     {
+      "version": "0.30.20",
+      "line": "**Latest Candidate**: Final improvements to the \"What's New\" Dashboard. Final testing before 0.30.x becomes Latest.",
+      "breaking": []
+    },
+    {
       "version": "0.30.19",
-      "line": "**What's New**, this page, with a way to reach the developer from your dashboard.",
+      "line": "**What's New**, this page, with a way to reach the developers from your dashboard.",
       "breaking": []
     },
     {

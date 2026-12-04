@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: diagnostics.py, Version: 0.30.15 (2026-11-30)
+# File: diagnostics.py, Version: 0.30.20 (2026-12-04)
 
 """Diagnostics support for the Device Sentinel integration.
 
@@ -117,7 +117,7 @@ from .study_stacks import (
     zwave_study,
 )
 from .device_fields import area_name_of, device_field
-from .diagnostics_names import hide_names
+from .diagnostics_names import Registries, hide_names
 from .stand_ins import (
     KEY_FILE,
     StandInBook,
@@ -694,10 +694,15 @@ async def async_get_config_entry_diagnostics(
     coordinator = entry.runtime_data
     async with book_lock(hass):
         book = await async_load_book(hass)
-        payload = await _learned_state(hass, entry, book)
-        payload = _redact_addresses(payload, _network_names(coordinator), book)
-        hidden, entity_words = hide_names(
-            hass, copy.deepcopy(payload), book, coordinator._registry_devices(dr.async_get(hass))
+        # Gathered on the event loop: the live data, copied whole so the
+        # loop can go on changing it, and what the name hiding reads of
+        # the registries. The addresses and the names are then taken out
+        # in a worker thread, so a download never holds Home Assistant up
+        # (rule STOR-21). The book is this download's alone, under the lock.
+        payload = copy.deepcopy(await _learned_state(hass, entry, book))
+        registries = Registries(hass, coordinator._registry_devices(dr.async_get(hass)))
+        payload, hidden, entity_words = await hass.async_add_executor_job(
+            _take_out, payload, _network_names(coordinator), book, registries
         )
         try:
             await async_save_book(hass, book)
@@ -710,6 +715,16 @@ async def async_get_config_entry_diagnostics(
         except OSError as err:
             LOGGER.warning("Device Sentinel could not write %s: %s", path, err)
     return payload if names_shared(entry) else hidden
+
+
+def _take_out(
+    payload: Any, networks: list[str], book: StandInBook, registries: Registries
+) -> tuple[Any, Any, dict[str, str]]:
+    """The addresses out, then the names: run in a worker thread, on a
+    payload nothing else holds (rule STOR-21)."""
+    payload = _redact_addresses(payload, networks, book)
+    hidden, entity_words = hide_names(registries, copy.deepcopy(payload), book)
+    return payload, hidden, entity_words
 
 
 def _write_key(coordinator: Any, path: str, text: str) -> None:

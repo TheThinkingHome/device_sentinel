@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: problem_list.py, Version: 0.30.18 (2026-12-02)
+# File: problem_list.py, Version: 0.30.20 (2026-12-04)
 
 """The problem list: the single memory every channel renders.
 
@@ -808,7 +808,7 @@ class ProblemListMixin:
             words[index] = words[index].removeprefix("battery ")
         # What to do comes last, after where the cell is heading.
         summary = f"{name}: " + ", ".join(words) + (
-            ", replace or recharge it" if TODO_KIND_LOW_BATTERY in order else ""
+            ", replace or recharge" if TODO_KIND_LOW_BATTERY in order else ""
         )
         lines = []
         for kind, word in zip(order, words, strict=True):

@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: radio_channels.py, Version: 0.30.13 (2026-11-28)
+# File: radio_channels.py, Version: 0.30.20 (2026-12-04)
 
 """Which radio channel each network and device uses (rules SIG-19, SIG-20).
 
@@ -32,6 +32,8 @@ import binascii
 from typing import Any
 
 from homeassistant.util import dt as dt_util
+
+from . import clock
 
 from .const import (
     DATA_DEVICES,
@@ -102,6 +104,15 @@ def zigbee_mhz(channel: int) -> int:
     """A Zigbee or Thread channel's centre (IEEE 802.15.4, 2.4 GHz)."""
     return 2405 + 5 * (channel - 11)
 
+
+
+def _when(epoch: float, now: float) -> str:
+    """When a held neighbour was last heard: "at 06:44" today, "on Dec 3"
+    before (rule REC-13)."""
+    moment = dt_util.as_local(dt_util.utc_from_timestamp(epoch))
+    if moment.date() == dt_util.as_local(dt_util.utc_from_timestamp(now)).date():
+        return f"at {clock.time_text(moment)}"
+    return f"on {clock.day_text(moment)}"
 
 def covers(mhz: int, channel: int) -> bool:
     """Whether a 2.4 GHz Wi-Fi network at `mhz` covers a Zigbee or
@@ -678,10 +689,19 @@ class RadioChannelsMixin:
         since, loudest = held[advice]
         if now - since < HOLD_SECONDS:
             # A day under the line before the card goes, told with the
-            # neighbour as last heard over it.
-            return [loudest]
+            # neighbour as last heard over it, and when: the chart shows
+            # only the newest scan, which may not hear it.
+            return [{**loudest, "heard_at": since}]
         held.pop(advice, None)
         return []
+
+    def wifi_crowd_tick_kept(self) -> bool:
+        """Whether a ticked Wi-Fi card for a crowd keeps its tick at
+        midnight: while the house's own 2.4 GHz Wi-Fi is heard, or before
+        the first scan (rule REC-07)."""
+        if self._air is None:
+            return True
+        return any(r["own"] and r["band"] == "2.4 GHz" for r in self._air_rows())
 
     def _wifi_channel_cards(self) -> list[dict[str, Any]]:
         rows = self._air_rows()
@@ -721,7 +741,10 @@ class RadioChannelsMixin:
                 why.append(f"covers your Zigbee or Thread channel {', '.join(str(c) for c in covered)}")
             if strong:
                 top = max(strong, key=lambda r: r["signal"] or 0)
-                why.append(f"overlaps a neighbour's network on channel {top['channel']}, heard at {top['signal']}%")
+                heard = f"heard at {top['signal']}%"
+                if top.get("heard_at"):
+                    heard = f"last heard at {top['signal']}% {_when(top['heard_at'], now)}"
+                why.append(f"overlaps a neighbour's network on channel {top['channel']}, {heard}")
             clear = score(wifi_mhz(best))
             sentence = (
                 f"Your Wi-Fi on channel {channel} {' and '.join(why)}. If your router lets you choose, "

@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: coordinator.py, Version: 0.30.19 (2026-12-02)
+# File: coordinator.py, Version: 0.30.20 (2026-12-04)
 
 """Coordinator for the Device Sentinel integration.
 
@@ -453,6 +453,15 @@ def _forget_hold_verdicts(record: dict[str, Any]) -> None:
 # run, so a later setup in the same run is known as a reload.
 SETUP_MARK = "device_sentinel_set_up"
 
+
+
+def _router_client(device: Any, own_domains: set[str]) -> bool:
+    """A router's entry for a client it tracks: nothing of its own but
+    trackers, and the client's network address (rule WATCH-03)."""
+    return device is not None and own_domains == {"device_tracker"} and any(
+        kind == dr.CONNECTION_NETWORK_MAC
+        for kind, _value in device_field(device, "connections", set()) or set()
+    )
 
 class DeviceSentinelCoordinator(
     RestartValuesMixin,
@@ -2747,6 +2756,16 @@ class DeviceSentinelCoordinator(
                 if device_id not in watched:
                     continue
                 domain = watched[device_id]
+                # A router's entry for a client is set aside after this
+                # choice, so it ranks below every other copy and is never
+                # the one kept: kept, the hardware would be watched
+                # through nothing (rule WATCH-06).
+                if _router_client(by_id.get(device_id), {
+                    e.domain for e in er.async_entries_for_device(ent_reg, device_id, include_disabled_entities=True)
+                    if e.platform == domain
+                }):
+                    ranks[device_id] = (1, -1, -1, -1, -1, -1)
+                    continue
                 # Enabled entities only: UniFi registers a client speed
                 # sensor disabled, and counting it would rank a tracker
                 # over the device (rule WATCH-06).
@@ -3150,11 +3169,7 @@ class DeviceSentinelCoordinator(
         # watched through its own integration where it has one. Its
         # tracker still ties that device to the Wi-Fi (rule WATCH-03).
         for device_id in [d for d in watched if own_domains.get(d) == {"device_tracker"}]:
-            device = dev_reg.async_get(device_id)
-            if device is None or not any(
-                kind == dr.CONNECTION_NETWORK_MAC
-                for kind, _value in device_field(device, "connections", set()) or set()
-            ):
+            if not _router_client(dev_reg.async_get(device_id), own_domains.get(device_id) or set()):
                 continue
             set_aside[device_id] = (
                 device_names.get(device_id, device_id),

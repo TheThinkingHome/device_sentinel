@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: network_extras.py, Version: 0.30.18 (2026-12-02)
+# File: network_extras.py, Version: 0.30.20 (2026-12-04)
 
 """More on each network's page (rules DASH-17, DASH-18).
 
@@ -162,6 +162,9 @@ def _stamp(iso: Any) -> float | None:
 # a card about something else is a new card.
 NET_ACK_PREFIX = "net:"
 NET_ACK_KINDS = ("pattern", "longer", "noise", "channel")
+# The house's Wi-Fi card for a crowd, whichever channel it names
+# (rule REC-07).
+WIFI_CROWD_ABOUT = "crowded"
 # A card only the dashboard sees, such as radio noise, keeps its tick at
 # midnight while it was shown within this long.
 NET_ACK_SEEN_SECONDS = 2 * 86400.0
@@ -178,7 +181,13 @@ def network_ack_key(key: str, card: dict[str, Any]) -> str:
         # bring the card back each morning with the same advice (rule
         # REC-07).
         reason = str(card.get("reason") or "")
-        about = f"to:{card.get('channel')}:{reason.rsplit(':', 1)[-1]}"
+        why = reason.rsplit(":", 1)[-1]
+        # A crowd is one card whatever channel it names: the person
+        # ticked that their router picks its own channel, and which
+        # channel the scan finds quietest moves with what the server
+        # hears (rule REC-07). Covering a Zigbee or Thread
+        # channel stays a card of its own.
+        about = WIFI_CROWD_ABOUT if why == "crowded" else f"to:{card.get('channel')}:{why}"
     elif kind == "channel":
         about = card.get("reason")
     elif kind == "noise":
@@ -204,7 +213,24 @@ def network_ack_ticked(kept: dict[str, bool], key: str, card: dict[str, Any]) ->
     if ack in kept:
         return bool(kept[ack])
     legacy = legacy_ack_key(key, card)
-    return bool(kept.get(legacy, False)) if legacy else False
+    if legacy and legacy in kept:
+        return bool(kept[legacy])
+    # A crowd's tick given when the card was kept by the channel it
+    # named still holds, for any channel it names now.
+    if ack == wifi_crowd_key(key):
+        return any(on for k, on in kept.items() if _old_crowd_key(k))
+    return False
+
+
+def wifi_crowd_key(key: str = WIFI_KEY) -> str:
+    """The tick key of the house's Wi-Fi card for a crowd."""
+    return f"{NET_ACK_PREFIX}{key}:channel:{WIFI_CROWD_ABOUT}"
+
+
+def _old_crowd_key(ack: str) -> bool:
+    """A crowd tick kept under the channel the card named, as earlier releases kept it."""
+    head = f"{NET_ACK_PREFIX}{WIFI_KEY}:channel:to:"
+    return ack.startswith(head) and ack.endswith(":crowded")
 
 class NetworkExtrasMixin:
     """The parts of a network's page beyond its counts and outages."""
@@ -939,7 +965,19 @@ class NetworkExtrasMixin:
         present = {card["ack_key"] for row in self.network_recommendations() for card in row["cards"]}
         now = dt_util.utcnow().timestamp()
         seen = getattr(self, "_net_ack_seen", None) or {}
-        return present | {k for k, at in seen.items() if now - at <= NET_ACK_SEEN_SECONDS}
+        present |= {k for k, at in seen.items() if now - at <= NET_ACK_SEEN_SECONDS}
+        # A crowd's tick is kept while the house's own Wi-Fi is heard, not
+        # only while the card shows: a neighbour who fades for a few days
+        # would otherwise lose it at midnight, and the card would come back
+        # unticked (rule REC-07). An older tick
+        # moves onto the one key.
+        if self.wifi_crowd_tick_kept():  # type: ignore[attr-defined]
+            kept: dict[str, bool] = self._acks().get("lines") or {}  # type: ignore[attr-defined]
+            crowd = wifi_crowd_key()
+            if crowd not in kept and any(on for k, on in kept.items() if _old_crowd_key(k)):
+                kept[crowd] = True
+            present.add(crowd)
+        return present
 
     def network_recommendations(self) -> list[dict[str, Any]]:
         """Each network with a recommendation of its own: its outage
