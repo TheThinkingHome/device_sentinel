@@ -1,6 +1,6 @@
 # Device Sentinel Rulebook: Daily Brief (BRIEF)
 
-*Version: rulebook, 30 November 2026, on Device Sentinel 0.30.15. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
+*Version: rulebook, 4 December 2026, on Device Sentinel 0.30.20. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
 
 The Daily Brief: what it says and in what order, how In Short tells a day, the tables, how causes are named, when and where it is sent, the links in it, and the maintainer files written beside it in `/config/device_sentinel/`. The brief's battery lines (Batteries falling faster each week, Batteries to Watch) are under [BAT](Rulebook__09_BAT_Battery.md), and its Recommendations section is under [REC](Rulebook__15_REC_Recommendations.md). Phone pushes and the Problem List are under [NOTE](Rulebook__12_NOTE_Notifications.md) and LIST. What a mute covers is under [MUTE](Rulebook__03_MUTE_Muting_and_Exclusion.md).
 
@@ -94,11 +94,12 @@ The Daily Brief: what it says and in what order, how In Short tells a day, the t
 **Repeat Offenders lists devices that failed in one way, with nothing to explain it, as often in the last seven days as Repeat Offender Threshold asks (two by default; see [CFG](Rulebook__17_CFG_Settings.md)).**
 - **Where:** a table under its own heading below Now, with DEVICE, WHAT HAPPENED, TIMES, WHEN, TYPICAL and WITH.
 - **Left off:** a device whose whole pattern is today, and already told in In Short.
+- **A hub's outage explains it (since 0.30.20):** a device that went down with its hub, or came back within 30 minutes of its hub's return, is not counted for that time ([STACK-22](Rulebook__08_STACK_Stacks.md#stack-22-a-hubs-outage-and-the-devices-marked-down-around-it)). Before, a tester's valves that went down with their bridge were listed as failing on their own.
 - **WITH:** it names a device that failed in the same second more than once, since one shared second is not a pattern. Where the device has only one failure, a partner in that one is named. It says "every time" only when the partner matched each time.
 - **Beneath it:** the paragraph states the seven days the code reads. On the dashboard it reads in the small help style, after "How to read this table.", as Battery Trends' does (since 0.30.13); the emailed brief prints it as it always has.
 - **Empty:** the section is left out.
 
-*Proof:* [`test_brief_wording.py`](../tests/test_brief_wording.py), [`test_attribution.py`](../tests/test_attribution.py), [`tools/panel_checks/check_repeat_offenders.js`](../tools/panel_checks/check_repeat_offenders.js).
+*Proof:* [`test_brief_wording.py`](../tests/test_brief_wording.py), [`test_attribution.py`](../tests/test_attribution.py), [`test_hub_outage_window.py`](../tests/test_hub_outage_window.py), [`tools/panel_checks/check_repeat_offenders.js`](../tools/panel_checks/check_repeat_offenders.js).
 
 ### BRIEF-10 The Window
 
