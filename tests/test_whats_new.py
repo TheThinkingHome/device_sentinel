@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_whats_new.py, Version: 0.30.21 (2026-12-04)
+# File: tests/test_whats_new.py, Version: 0.30.21 (2026-12-05)
 
 """The What's New tab (rules DASH-21, REL-18).
 
@@ -398,11 +398,32 @@ def test_every_link_in_the_shipped_lines_opens_a_published_wiki_page():
     from tests.test_hardening import PUBLISHED_PAGES, _page_of  # noqa: PLC0415
 
     lines = load_whats_new(WHATS_NEW_FILE)
-    texts = [lines["welcome"], *lines["looking_for"]]
+    texts = [lines["welcome"], lines.get("help_intro") or "", *lines["looking_for"]]
     for row in lines["releases"]:
         texts += [row["line"], *(row.get("breaking") or [])]
     links = [url for text in texts for url in re.findall(r"\]\((https://[^)\s]+)\)", text)]
     assert links, "the welcome links the wiki"
+    # The help card may also link the repository itself and the review
+    # it thanks, each written out here so a slip in either is caught.
+    outside = {
+        "https://github.com/TheThinkingHome/device_sentinel",
+        "https://github.com/TheThinkingHome/device_sentinel/discussions/55",
+        "https://www.youtube.com/watch?v=kxAn1-Um4Dk",
+    }
     for url in links:
+        if url in outside:
+            continue
         assert url.startswith("https://github.com/TheThinkingHome/device_sentinel/wiki/"), url
         assert _page_of(url) in PUBLISHED_PAGES, url
+
+
+def test_the_help_card_ships_its_title_sentence_and_four_items():
+    """The help card's words live in the shipped file, so they can change
+    with a release without touching the page (rule DASH-21)."""
+    lines = load_whats_new(WHATS_NEW_FILE)
+    assert lines["help_title"] == "From the Developers"
+    assert lines["help_intro"].startswith("Help make Device Sentinel better.")
+    assert len(lines["looking_for"]) == 4
+    assert "four easy things" in lines["help_intro"]
+    assert all(text.startswith("**") for text in lines["looking_for"])
+    assert lines["discussion"] == "https://github.com/TheThinkingHome/device_sentinel/discussions/55"
