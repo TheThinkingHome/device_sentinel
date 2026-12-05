@@ -2,7 +2,7 @@
 // Licensed under GPL-3.0-or-later. See the LICENSE file in this repository.
 // Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 //   Repository: https://github.com/TheThinkingHome/device_sentinel
-// File: panel.js, Version: 0.30.21 (2026-12-04)
+// File: panel.js, Version: 0.30.21 (2026-12-05)
 //
 // The Device Sentinel dashboard. One plain custom element: no framework,
 // no build step. Data comes from the integration's WebSocket commands
@@ -924,7 +924,6 @@ const STYLE = `
   .wnhidetick input { width: 16px; height: 16px; margin: 0; accent-color: var(--primary-color); }
   .wninfo { display: inline-block; width: 16px; height: 16px; border-radius: 50%; border: 1px solid var(--secondary-text-color);
     color: var(--secondary-text-color); font-size: 11px; line-height: 15px; text-align: center; cursor: help; }
-  .wnnote { margin: 10px 2px 0; font-size: 12px; color: var(--secondary-text-color); }
   .wngrid { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 20px; align-items: stretch; }
   .wncol { display: flex; flex-direction: column; gap: 20px; min-height: 0; min-width: 0; }
   .wncard { display: flex; flex-direction: column; flex: 0 1 auto; min-height: 0; min-width: 0; margin: 0; padding: 12px 18px;
@@ -936,9 +935,11 @@ const STYLE = `
     border: 1px solid var(--success-color, #43a047); color: var(--success-color, #43a047); }
   .wnchip.wnbad { border-color: var(--primary-color); color: var(--primary-color); }
   .wnhow { margin-left: auto; font-size: 13px; font-weight: 400; }
-  .wnbody { overflow: auto; min-height: 0; line-height: 1.5; }
+  .wnbody { overflow: auto; min-height: 0; line-height: 1.5; scrollbar-width: thin; scrollbar-color: var(--secondary-text-color, #888) transparent; }
+  .wnbody::-webkit-scrollbar { width: 8px; }
+  .wnbody::-webkit-scrollbar-thumb { background: var(--secondary-text-color, #888); border-radius: 4px; }
   .wncol > .wnlook { flex: none; }
-  .wnlook .wnbody { max-height: calc(3 * (1.5em + 6px) + 4px); }
+  .wnlook .wnbody { max-height: none; }
   .wnbreakin { border-left: 4px solid var(--primary-color); background: rgba(255, 152, 0, 0.08); padding: 8px 12px; margin: 0 0 12px; border-radius: 6px; }
   .wnbreakin h4 { margin: 0 0 4px; font-size: 14px; font-weight: 600; color: var(--primary-color); }
   .wnbreakin ul { margin: 0; padding-left: 20px; }
@@ -994,7 +995,7 @@ const STYLE = `
   @media (max-width: 900px) {
     .wngrid { grid-template-columns: minmax(0, 1fr); }
     .wnbody { max-height: 60vh; }
-    .wnlook .wnbody { max-height: calc(3 * (1.5em + 6px) + 4px); }
+    .wnlook .wnbody { max-height: none; }
   }
   .release a { color: inherit; }
   /* A tab older than the dashboard served (rule DASH-14). */
@@ -2329,11 +2330,13 @@ class DeviceSentinelPanel extends HTMLElement {
         el("p", { class: "wnfoot" }, "Every change in full: ",
           el("a", { href: `${wn.repository}/releases`, target: "_blank", rel: "noopener noreferrer" }, "Release notes on GitHub")));
     }
-    const look = card("Where You Can Help Right Now",
+    // The shipped help card: its title, a sentence and numbered items.
+    const look = card(wn.help_title || "Where You Can Help Right Now",
       [el("a", { class: "wnhow", href: wn.discussion || `${wn.repository}/blob/main/CONTRIBUTING.md`, target: "_blank", rel: "noopener noreferrer" },
         "How to help")],
       "wnlook",
-      wn.looking_for.length ? el("ul", { class: "wnlist" }, ...wn.looking_for.map((text) => el("li", {}, ...rich(text)))) : null);
+      wn.help_intro ? el("p", { class: "wnpara" }, ...rich(wn.help_intro)) : null,
+      wn.looking_for.length ? el("ol", { class: "wnlist" }, ...wn.looking_for.map((text) => el("li", {}, ...rich(text)))) : null);
     const talk = card("Talk to the Developers", null, "wntalk wnfill", ...this._wnTalk(wn));
     talk.id = "wn-talk";
     // The button stays in sight under the form; the form scrolls above it.
@@ -2342,7 +2345,7 @@ class DeviceSentinelPanel extends HTMLElement {
     const grid = el("div", { class: "wngrid" },
       el("div", { class: "wncol" }, news, look), el("div", { class: "wncol" }, talk));
     this._pane.classList.add("wnpane");
-    this._pane.replaceChildren(head, grid, el("p", { class: "wnnote" }, off));
+    this._pane.replaceChildren(head, grid);
     this._wnFit();
     if (!this._wnResize) {
       this._wnResize = () => { if (this._tab === "What's New") this._wnFit(); };
@@ -2363,10 +2366,9 @@ class DeviceSentinelPanel extends HTMLElement {
     const grid = this._pane && this._pane.querySelector(".wngrid");
     if (!grid) return;
     const wide = window.matchMedia ? !window.matchMedia("(max-width: 900px)").matches : true;
-    const note = this._pane.querySelector(".wnnote");
-    const below = note ? note.getBoundingClientRect().height + 14 : 0;
-    const room = Math.max(320, Math.floor(window.innerHeight - grid.getBoundingClientRect().top - 16 - below));
+    const room = Math.max(320, Math.floor(window.innerHeight - grid.getBoundingClientRect().top - 16));
     for (const col of grid.querySelectorAll(".wncol")) col.style.height = wide ? `${room}px` : "";
+    this._wnSplit(grid, wide ? room : 0);
     for (const body of grid.querySelectorAll(".wnbody")) {
       let more = body.querySelector(":scope > .wnmore");
       if (!more) {
@@ -2377,6 +2379,33 @@ class DeviceSentinelPanel extends HTMLElement {
       }
       more.hidden = body.scrollTop + body.clientHeight >= body.scrollHeight - 4;
     }
+  }
+
+  // The left column on a wide screen (rule DASH-21): when What's New and
+  // the help card both fit, each shows in full and What's New fills the
+  // rest. When they don't, What's New gets 60% and the help card 40%,
+  // each scrolling, and a box that needs less than its share gives the
+  // rest to the other.
+  _wnSplit(grid, room) {
+    const news = grid.querySelector(".wncol > .wnnew, .wncol > .wnwelcome");
+    const look = grid.querySelector(".wncol > .wnlook");
+    for (const card of [news, look]) if (card) { card.style.flex = ""; card.style.boxSizing = ""; }
+    if (!room || !news || !look) return;
+    const natural = (card) => {
+      const body = card.querySelector(".wnbody");
+      return card.offsetHeight - (body ? body.clientHeight - body.scrollHeight : 0);
+    };
+    const gap = parseFloat(getComputedStyle(news.parentNode).rowGap) || 0;
+    const space = room - gap;
+    const want = [natural(news), natural(look)];
+    if (want[0] + want[1] <= space) return;
+    let first = Math.floor(space * 0.6);
+    if (want[1] < space - first) first = space - want[1];
+    else if (want[0] < first) first = want[0];
+    // The share counts the card's border and padding, as its height does.
+    news.style.boxSizing = look.style.boxSizing = "border-box";
+    news.style.flex = `0 0 ${first}px`;
+    look.style.flex = `0 0 ${space - first}px`;
   }
 
   // Talk to the Developers (rule DASH-21): the chosen GitHub form, box for
