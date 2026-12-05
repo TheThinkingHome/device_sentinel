@@ -1,4 +1,4 @@
-// File: tools/panel_checks/check_whats_new.js, Version: 0.30.21 (2026-12-04)
+// File: tools/panel_checks/check_whats_new.js, Version: 0.30.21 (2026-12-05)
 // Panel checks: the What's New tab (rule DASH-21). Its place on the tab
 // row after an update, the hide tick and its note, the boxes, the
 // welcome on a new install, the four ways to talk to the developers, the
@@ -31,7 +31,9 @@ const VIEW = {
     { version: "0.30.19", line: "**What's New.** This page." },
   ],
   breaking: [{ version: "0.30.18", text: "Automations that look for `hub_down`." }],
-  looking_for: ["**Lutron.** Houses with a Caséta hub."],
+  help_title: "From the Developers",
+  help_intro: "Help make Device Sentinel better.",
+  looking_for: ["**Lutron.** Houses with a Caséta hub.", "**Join in.** [The thread](https://github.com/TheThinkingHome/device_sentinel/discussions/55)."],
   discussion: null,
   study: [{ label: "Tado", on: false }, { label: "Problem Sensors and Polling", on: true }],
   share_names: true, entry_id: "entry1", ha_version: "2026.10.3", repository: REPO,
@@ -122,12 +124,11 @@ const press = async (node) => { node.click(); await settle(); await settle(); };
     check("the heading names the running version", all.includes("What's New in Device Sentinel 0.30.19"), all.slice(0, 200));
     check("the heading says since which version, on the same line", root.querySelector(".wnh2 .wnsince") && root.querySelector(".wnh2 .wnsince").textContent === "since 0.30.16");
     check("the hide tick is on the heading's line", root.querySelector(".wnhead #wn-hide") && all.includes("Hide until the next update"));
-    const note = root.querySelector(".wnnote");
-    check("the note at the foot says permanently, in Settings, the page's name in quotes", note && note.parentNode === root.querySelector(".pane")
-      && note.textContent === "Hidden pages come back after the next update. You can turn \"What's New\" off permanently in Settings, Advanced.", note && note.textContent);
-    check("the tick's ⓘ says the same", root.querySelector(".wninfo") && root.querySelector(".wninfo").title === note.textContent);
+    check("no note at the foot of the page", !root.querySelector(".wnnote") && !all.includes("Hidden pages come back"));
+    check("the tick's ⓘ says permanently, in Settings, the page's name in quotes", root.querySelector(".wninfo")
+      && root.querySelector(".wninfo").title === "Hidden pages come back after the next update. You can turn \"What's New\" off permanently in Settings, Advanced.");
     const titles = [...root.querySelectorAll(".wntitle")].map((h) => h.childNodes[0].textContent);
-    check("the boxes in order", JSON.stringify(titles) === JSON.stringify(["What's New", "Where You Can Help Right Now", "Talk to the Developers"]), titles);
+    check("the boxes in order", JSON.stringify(titles) === JSON.stringify(["What's New", "From the Developers", "Talk to the Developers"]), titles);
     const cols = [...root.querySelectorAll(".wncol")].map((c) => [...c.children].map((n) => n.className));
     check("What's New and the help box on the left, Talk to the Developers on the right", cols.length === 2
       && cols[0][0].includes("wnnew") && cols[0][1].includes("wnlook") && cols[1][0].includes("wntalk"), cols);
@@ -143,6 +144,18 @@ const press = async (node) => { node.click(); await settle(); await settle(); };
     const how = root.querySelector(".wnlook .wnhow");
     check("How to help links CONTRIBUTING.md until a discussion is set", how && how.href === `${REPO}/blob/main/CONTRIBUTING.md`);
     check("each box scrolls on its own", root.querySelectorAll(".wnbody").length === 3);
+    const intro = root.querySelector(".wnlook .wnbody > p.wnpara");
+    check("the help card opens with its sentence", intro && intro.textContent === "Help make Device Sentinel better.", intro && intro.textContent);
+    const items = [...root.querySelectorAll(".wnlook .wnbody > ol.wnlist > li")];
+    check("the help card's items are numbered, bold leads bold", items.length === 2 && items[0].querySelector("strong").textContent === "Lutron.");
+    const thread = items[1] && items[1].querySelector("a");
+    check("an item's link opens in a new tab", thread && thread.href === `${REPO}/discussions/55` && thread.target === "_blank");
+  }
+  {
+    const { root } = await open({ view: { ...VIEW, help_title: null, help_intro: null } });
+    const title = root.querySelector(".wnlook .wntitle").childNodes[0].textContent;
+    check("a file without a help title keeps the old title and no sentence", title === "Where You Can Help Right Now"
+      && !root.querySelector(".wnlook .wnbody > p.wnpara"), title);
   }
   {
     const { root } = await open({ view: { ...VIEW, breaking: [] } });

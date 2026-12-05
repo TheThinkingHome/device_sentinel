@@ -1,4 +1,4 @@
-<!-- File: tools/panel_checks/README.md, Version: 0.30.21 (2026-12-04) -->
+<!-- File: tools/panel_checks/README.md, Version: 0.30.21 (2026-12-05) -->
 # Panel Checks
 
 The dashboard is JavaScript, which pytest cannot run. These checks load
@@ -77,7 +77,7 @@ written rather than what it proves).
 | Signal | `check_signal_chart.js` | 10 | the Signal chart on a device's page: RSSI named, the railed-day rings in the legend, and "recording began" inside the chart, above the plot area and clear of every line |
 | What's New | `check_whats_new.js` | 66 | the What's New tab: on the row after an update with its version, hidden by the tick or the setting and still opened by its address, in Simple too; the heading with its since and the tick on one line, the note at the foot, the boxes in their columns, one line per release, the breaking changes inside the What's New box and counted in its title, or the chip saying none, How to help, the welcome on a new install with its paragraphs and wiki links, the four ways to talk to the developers, each showing every text field of its GitHub form in order and filling it, no dropdown on the page, the title asked for, the attachments and their downloads, the folded study switches and Share Names, two-line text boxes, the More at each box's foot, the download, a long message shortened, and the footer's link opening the page hidden or not |
 
-1823 checks in 69 files, as of 4 December 2026 (0.30.21).
+1827 checks in 69 files, as of 5 December 2026 (0.30.21).
 
 ## Running Them
 
