@@ -14,7 +14,7 @@ Device Sentinel's own page in Home Assistant, under Settings > Devices and Servi
 
 ### Integration Settings Main.png
 
-The configuration menu. Each entry opens one screen: Notifications and Daily Brief, Exclusions and Muting, Low Battery, Signal Strength, Freeze and Unavailable Detection, WiFi, Advanced and Extended Diagnostics.
+The configuration menu. Each entry opens one screen: Notifications and Daily Brief, Exclusions and Muting, Low Battery, Signal Strength, Freeze and Unavailable Detection, Wi-Fi, Advanced and Extended Diagnostics.
 
 ![Integration Settings Main](./Integration%20Settings%20Main.png)
 
