@@ -28,10 +28,10 @@ Home Assistant can't tell a quiet device from a dead one: a door sensor with a d
 | **Unavailable** | A device Home Assistant has marked unavailable. |
 | **Short drop-outs** | A device that becomes unavailable for a few minutes and recovers, again and again. |
 | **Never reported** | A device that has never sent a reading. |
-| **Low or falling battery** | A battery under your threshold, or draining fast enough to reach it soon. |
+| **Low or falling battery** | A battery under the threshold for its type, a 3 V lithium cell whose voltage is falling, or a battery draining fast enough to reach its threshold soon. |
 | **Weak or stuck signal** | A radio link weaker than normal, or a reading stuck at one value. |
 
-When a Zigbee coordinator, the MQTT broker or your Wi-Fi network goes down, Device Sentinel reports that one failure, not each of its devices individually.
+When a Zigbee coordinator, the MQTT broker, your Wi-Fi network, or a Tado or Lightwave hub goes down, Device Sentinel reports that one failure, not each of its devices individually.
 
 The story behind Device Sentinel, with more pictures, is in the [overview](docs/OVERVIEW.md).
 
@@ -99,7 +99,7 @@ The hardware that has already run on real houses is listed in [TESTED_HARDWARE.m
 |---|---|---|
 | **Dashboard** | Working | Simple shows what is broken and what to do about it; Advanced adds the trends, charts and setup. Administrators only. |
 | **Freeze Detection** | Stable | Frozen and unavailable devices, and short drop-outs, each judged against its own rhythm. |
-| **Battery** | Stable | Low batteries, and batteries falling or speeding up, predicting their time left. |
+| **Battery** | Stable | A threshold for each battery type, and batteries falling or speeding up, predicting their time left. |
 | **Signal** | Experimental | Weak links shown on the dashboard; stuck readings alert. |
 | **Storage** | Hardened | Survives power cuts and restores itself from a backup. |
 | **Zigbee2MQTT** | Working | A bridge outage is one alert, and your re-pairs are never mistaken for faults. Each bridge is watched on its own, whatever its base topic. |
@@ -107,7 +107,8 @@ The hardware that has already run on real houses is listed in [TESTED_HARDWARE.m
 | **ZHA** | Working | A coordinator outage is one alert, and your re-pairs are recognized. |
 | **Wi-Fi** | Working | A Wi-Fi outage is one alert. Needs a wireless adapter on your server or a supported router. |
 | **Z-Wave** | Working | A node Z-Wave JS reports dead makes its device unavailable. |
-| **Matter** | Working | A light, plug or button that reports only when used is not reported frozen because it is quiet. |
+| **Matter** | Working | A device paired straight to Home Assistant is judged by checking in, so a quiet button or sensor is not reported frozen. Thread roles are shown on the Networks tab. |
+| **Tado and Lightwave** | Working | A hub that goes down is one alert, and its devices get 30 minutes to reconnect when it comes back. |
 | **Lutron Caséta** | Experimental | Devices are judged by their hub: a hub that goes down is one alert. |
 
 Each Latest release is listed in the [changelog](CHANGELOG.md) and on the [releases page](https://github.com/TheThinkingHome/device_sentinel/releases).
