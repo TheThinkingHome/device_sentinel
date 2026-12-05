@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: whats_new.py, Version: 0.30.21 (2026-12-04)
+# File: whats_new.py, Version: 0.30.21 (2026-12-05)
 
 """The What's New tab (rule DASH-21).
 
@@ -195,6 +195,8 @@ class WhatsNewMixin:
             "releases": releases,
             "breaking": breaking,
             "latest": latest,
+            "help_title": lines.get("help_title") if isinstance(lines.get("help_title"), str) else None,
+            "help_intro": lines.get("help_intro") if isinstance(lines.get("help_intro"), str) else None,
             "looking_for": [text for text in lines.get("looking_for") or [] if isinstance(text, str)],
             "discussion": lines.get("discussion") if isinstance(lines.get("discussion"), str) else None,
             "study": [{"label": label, "on": label in chosen} for label in offered],
