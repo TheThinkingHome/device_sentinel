@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: radio_channels.py, Version: 0.30.20 (2026-12-04)
+# File: radio_channels.py, Version: 0.30.23 (2026-12-06)
 
 """Which radio channel each network and device uses (rules SIG-19, SIG-20).
 
@@ -49,7 +49,7 @@ from .const import (
 from .network_extras import network_ack_ticked
 from .records import restart_signal
 from .study_stacks import _matter_attributes, _plain, _read, live_entries, node_devices
-from .wifi import SUPERVISOR, pick_adapter, read_interfaces, scan_networks
+from .wifi import has_supervisor, pick_adapter, read_interfaces, scan_networks
 
 # Where no Wi-Fi network is chosen, the scan made for the channels alone.
 AIR_SCAN_SECONDS = 3600.0
@@ -217,7 +217,7 @@ class RadioChannelsMixin:
             self._air_next = now + AIR_RETRY_SECONDS
             return
         if interfaces is None:
-            if self.hass.data.get(SUPERVISOR) is None:  # type: ignore[attr-defined]
+            if not has_supervisor(self.hass):  # type: ignore[attr-defined]
                 self._air_why = "no_supervisor"
             else:
                 # The Supervisor did not answer: asked again in five minutes.

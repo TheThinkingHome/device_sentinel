@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: wifi.py, Version: 0.30.0 (2026-11-21)
+# File: wifi.py, Version: 0.30.23 (2026-12-06)
 
 """Is the WiFi network up? Asked of the host's own radio.
 
@@ -43,6 +43,7 @@ from __future__ import annotations
 from typing import Any
 
 from homeassistant.core import callback
+from homeassistant.helpers.hassio import is_hassio
 from homeassistant.util import dt as dt_util
 
 from .const import (
@@ -52,11 +53,6 @@ from .const import (
     LOGGER,
 )
 
-SUPERVISOR = "hassio"
-NETWORK_INFO = "/network/info"
-OS_INFO = "/os/info"
-
-
 def said(err: BaseException) -> str:
     """An error as the log can read it: its kind, and its words when it
     has any. A request cut off as Home Assistant stops carries no words,
@@ -65,22 +61,52 @@ def said(err: BaseException) -> str:
     return f"{type(err).__name__}: {text}" if text else type(err).__name__
 
 
+def has_supervisor(hass) -> bool:
+    """Whether Home Assistant runs with the Supervisor, as Home Assistant
+    OS and Supervised installs do, and a Container or Core install does
+    not (rule UP-12)."""
+    return is_hassio(hass)
+
+
+def supervisor_client(hass) -> Any | None:
+    """Home Assistant's own client for the Supervisor, or None where
+    there is no Supervisor (rule CODE-20).
+
+    Asked through what Home Assistant offers integrations, never an
+    internal slot: the slot once read here is left empty after a
+    restart until a settings page that talks to the Supervisor is
+    opened. The import waits for the Supervisor, since its library is
+    installed only where the Supervisor runs."""
+    if not has_supervisor(hass):
+        return None
+    from homeassistant.components.hassio import get_supervisor_client
+
+    return get_supervisor_client(hass)
+
+
+def plain(record: Any) -> Any:
+    """A record from the Supervisor client as the dictionary the rest of
+    Device Sentinel reads, with the same keys the Supervisor uses. A row
+    the client could not turn into a record is passed on as it came, and
+    the reader skips what it cannot use (rule CODE-20)."""
+    to_dict = getattr(record, "to_dict", None)
+    return to_dict() if callable(to_dict) else record
+
+
 async def read_interfaces_why(hass) -> tuple[list[dict[str, Any]] | None, str]:
     """The host's network interfaces, or None, with why none came back:
     "no_supervisor" where Home Assistant runs without the Supervisor, as
     a Container or Core install does, or the kind of error the
     Supervisor gave. Read-only: nothing here writes to the host
     (rule UP-12)."""
-    handler = hass.data.get(SUPERVISOR)
-    if handler is None:
+    if not has_supervisor(hass):
         return None, "no_supervisor"
     try:
-        info = await handler.send_command(NETWORK_INFO, method="get")
+        info = await supervisor_client(hass).network.info()
     except Exception as err:  # noqa: BLE001 - absent is not broken
         LOGGER.debug("device_sentinel: supervisor network read failed: %s", said(err))
         return None, f"supervisor_error: {type(err).__name__}"
-    payload = info.get("data") if isinstance(info, dict) else None
-    rows = (payload or info or {}).get("interfaces") or []
+    rows = [plain(row) for row in getattr(info, "interfaces", None) or []]
     return [row for row in rows if isinstance(row, dict)], "ok"
 
 
@@ -136,37 +162,31 @@ def adapter_rows(wireless: list[dict[str, Any]], used: str | None) -> list[dict[
 async def read_board(hass) -> str | None:
     """The hardware Home Assistant OS reports, such as "rpi4-64", "green"
     or "generic-x86-64", or None where it cannot be asked."""
-    handler = hass.data.get(SUPERVISOR)
-    if handler is None:
+    if not has_supervisor(hass):
         return None
     try:
-        info = await handler.send_command(OS_INFO, method="get")
+        info = await supervisor_client(hass).os.info()
     except Exception as err:  # noqa: BLE001 - absent is not broken
         LOGGER.debug("device_sentinel: supervisor os read failed: %s", said(err))
         return None
-    payload = info.get("data") if isinstance(info, dict) else None
-    board = (payload or info or {}).get("board")
+    board = getattr(info, "board", None)
     return board if isinstance(board, str) and board else None
 
 
-async def scan_networks(hass, interface: str) -> list[dict[str, Any]] | None:
+async def scan_networks(hass, interface: str) -> list[Any] | None:
     """Return every access point the radio can hear, or None.
 
     Each carries its own hardware address, so two satellites of one
     mesh broadcasting the same name are two entries rather than one.
     """
-    handler = hass.data.get(SUPERVISOR)
-    if handler is None:
+    if not has_supervisor(hass):
         return None
     try:
-        result = await handler.send_command(
-            f"/network/interface/{interface}/accesspoints", method="get"
-        )
+        points = await supervisor_client(hass).network.access_points(interface)
     except Exception as err:  # noqa: BLE001 - absent is not broken
         LOGGER.debug("device_sentinel: wifi scan failed: %s", said(err))
         return None
-    payload = result.get("data") if isinstance(result, dict) else None
-    return (payload or result or {}).get("accesspoints") or []
+    return [plain(point) for point in points or []]
 
 
 class WifiScanMixin:

@@ -3,6 +3,7 @@
   "name": "Device Sentinel",
   "after_dependencies": [
     "esphome",
+    "hassio",
     "lutron_caseta",
     "mqtt",
     "recorder",
@@ -23,5 +24,5 @@
   "iot_class": "calculated",
   "issue_tracker": "https://github.com/TheThinkingHome/device_sentinel/issues",
   "single_config_entry": true,
-  "version": "0.30.22"
+  "version": "0.30.23"
 }
