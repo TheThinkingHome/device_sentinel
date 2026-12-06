@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: test_wifi_channel_card_hold.py, Version: 0.30.20 (2026-12-04)
+# File: test_wifi_channel_card_hold.py, Version: 0.30.23 (2026-12-06)
 
 """The Wi-Fi channel card's two lines (rules SIG-20, REC-13).
 
@@ -22,6 +22,7 @@ from homeassistant.core import HomeAssistant
 from custom_components.device_sentinel.const import WIFI_KEY
 from tests.helpers import setup_coordinator
 from tests.test_radio_channels import FakeSupervisor, _scanned, _zigbee  # noqa: F401
+from tests.supervisor_helpers import use_supervisor
 
 DAY = 86400.0
 
@@ -46,7 +47,7 @@ def _router_to(coord, channel, mhz):
 
 
 async def _house(hass):
-    hass.data["hassio"] = FakeSupervisor()
+    use_supervisor(hass, FakeSupervisor())
     coord = await setup_coordinator(hass)
     _zigbee(coord, hass)
     await _scanned(hass, coord)

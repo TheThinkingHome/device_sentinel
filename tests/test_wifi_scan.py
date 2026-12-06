@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_wifi_scan.py, Version: 0.29.8 (2026-11-19)
+# File: tests/test_wifi_scan.py, Version: 0.30.23 (2026-12-06)
 
 """WiFi detection read from the host's own radio (rule UP-12).
 
@@ -34,6 +34,7 @@ from custom_components.device_sentinel.const import (
 )
 
 from tests.helpers import setup_coordinator
+from tests.supervisor_helpers import use_supervisor
 
 IOT = "Harbor-IoT"
 HOUSE = "Harbor"
@@ -86,7 +87,7 @@ class FakeSupervisor:
 @pytest.fixture(name="supervisor")
 def supervisor_fixture(hass: HomeAssistant) -> FakeSupervisor:
     fake = FakeSupervisor()
-    hass.data["hassio"] = fake
+    use_supervisor(hass, fake)
     return fake
 
 

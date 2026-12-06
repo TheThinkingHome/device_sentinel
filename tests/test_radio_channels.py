@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_radio_channels.py, Version: 0.30.20 (2026-12-04)
+# File: tests/test_radio_channels.py, Version: 0.30.23 (2026-12-06)
 
 """Radio channels (rules SIG-19, SIG-20, REC-13, DASH-19).
 
@@ -34,6 +34,7 @@ from custom_components.device_sentinel.radio_channels import (
     zigbee_mhz,
 )
 from tests.helpers import setup_coordinator
+from tests.supervisor_helpers import use_supervisor
 
 HOME, IOT, GUEST = "Home", "Home-IoT", "Home-Guest"
 SCAN: list[dict[str, Any]] = [
@@ -73,7 +74,7 @@ class FakeSupervisor:
 @pytest.fixture(name="supervisor")
 def supervisor_fixture(hass: HomeAssistant) -> FakeSupervisor:
     fake = FakeSupervisor()
-    hass.data["hassio"] = fake
+    use_supervisor(hass, fake)
     return fake
 
 
@@ -139,7 +140,7 @@ async def test_no_extra_scan_where_a_network_is_chosen(hass: HomeAssistant, supe
 
 async def test_no_adapter_no_scan(hass: HomeAssistant):
     fake = FakeSupervisor(wireless=False)
-    hass.data["hassio"] = fake
+    use_supervisor(hass, fake)
     coord = await setup_coordinator(hass)
     await _scanned(hass, coord)
     assert fake.scans == 0
@@ -168,7 +169,7 @@ async def test_own_networks_include_the_same_radio(hass: HomeAssistant, supervis
 
 async def test_a_bad_scan_row_is_skipped(hass: HomeAssistant):
     fake = FakeSupervisor(points=[{"ssid": "x"}, "junk", {"ssid": 5, "frequency": 2412, "signal": "high"}])
-    hass.data["hassio"] = fake
+    use_supervisor(hass, fake)
     coord = await setup_coordinator(hass)
     await _scanned(hass, coord)
     rows = coord.air_view()["wifi"]
@@ -262,7 +263,7 @@ async def test_wifi_card_never_covers_own_zigbee(hass: HomeAssistant):
         {"ssid": HOME, "frequency": 2412, "signal": 80, "mac": "02:00:00:00:00:01"},
         {"ssid": "Far", "frequency": 2462, "signal": 20, "mac": "02:00:00:00:00:09"},
     ]
-    hass.data["hassio"] = FakeSupervisor(points=points)
+    use_supervisor(hass, FakeSupervisor(points=points))
     coord = await setup_coordinator(hass, {CONF_WIFI_NETWORKS: [HOME]})
     _zigbee(coord, hass, z2m=11, zha=None)
     await coord.async_sweep_wifi()
@@ -278,7 +279,7 @@ async def test_wifi_card_never_covers_own_zigbee(hass: HomeAssistant):
 async def test_no_wifi_card_on_a_clear_channel(hass: HomeAssistant):
     points = [{"ssid": HOME, "frequency": 2437, "signal": 80, "mac": "02:00:00:00:00:01"},
               {"ssid": "Far", "frequency": 2412, "signal": 30, "mac": "02:00:00:00:00:09"}]
-    hass.data["hassio"] = FakeSupervisor(points=points)
+    use_supervisor(hass, FakeSupervisor(points=points))
     coord = await setup_coordinator(hass, {CONF_WIFI_NETWORKS: [HOME]})
     _zigbee(coord, hass, z2m=11, zha=None)
     await coord.async_sweep_wifi()
@@ -348,7 +349,7 @@ async def test_download_hides_every_name_and_address(hass: HomeAssistant, monkey
         {"ssid": names[5], "frequency": 2462, "signal": 99, "mac": "70:80:90:A0:B0:C0"},
     ]
     fake = FakeSupervisor(points=points)
-    hass.data["hassio"] = fake
+    use_supervisor(hass, fake)
 
     async def joined(path, method="get"):
         if path == "/network/info":
@@ -388,7 +389,7 @@ async def test_a_supervisor_that_fails_is_asked_again_in_five_minutes(hass: Home
         return await real(path, method)
 
     fake.send_command = flaky
-    hass.data["hassio"] = fake
+    use_supervisor(hass, fake)
     coord = await setup_coordinator(hass)
     await _scanned(hass, coord)
     assert coord.air_view()["scan"] == "not_yet"
@@ -450,7 +451,7 @@ async def test_an_adapter_turned_off_is_not_scanned(hass: HomeAssistant):
         return answer
 
     fake.send_command = off
-    hass.data["hassio"] = fake
+    use_supervisor(hass, fake)
     coord = await setup_coordinator(hass)
     await _scanned(hass, coord)
     assert fake.scans == 0
@@ -477,7 +478,7 @@ async def test_a_mesh_on_two_channels_gets_one_wifi_card(hass: HomeAssistant):
         {"ssid": HOME, "frequency": 2427, "signal": 70, "mac": "02:00:00:00:00:11"},
         {"ssid": "Next", "frequency": 2417, "signal": 90, "mac": "0A:00:00:00:00:09"},
     ]
-    hass.data["hassio"] = FakeSupervisor(points=points)
+    use_supervisor(hass, FakeSupervisor(points=points))
     coord = await setup_coordinator(hass, {CONF_WIFI_NETWORKS: [HOME]})
     _zigbee(coord, hass, z2m=11, zha=None)
     await coord.async_sweep_wifi()
@@ -618,7 +619,7 @@ async def test_the_device_warning_follows_its_card(hass: HomeAssistant, supervis
 async def test_the_own_wifi_warning_follows_the_wifi_card(hass: HomeAssistant):
     points = [{"ssid": HOME, "frequency": 2412, "signal": 80, "mac": "02:00:00:00:00:01"},
               {"ssid": "Far", "frequency": 2462, "signal": 20, "mac": "02:00:00:00:00:09"}]
-    hass.data["hassio"] = FakeSupervisor(points=points)
+    use_supervisor(hass, FakeSupervisor(points=points))
     coord = await setup_coordinator(hass, {CONF_WIFI_NETWORKS: [HOME]})
     _zigbee(coord, hass, z2m=11, zha=None)
     await coord.async_sweep_wifi()

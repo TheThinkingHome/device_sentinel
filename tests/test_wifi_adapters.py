@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: test_wifi_adapters.py, Version: 0.30.0 (2026-11-21)
+# File: test_wifi_adapters.py, Version: 0.30.23 (2026-12-06)
 
 """Which Wi-Fi adapter is used, and why there is none (rule UP-12).
 
@@ -24,6 +24,7 @@ from custom_components.device_sentinel.const import CONF_WIFI_NETWORKS
 from custom_components.device_sentinel.wifi import pick_adapter
 
 from tests.helpers import setup_coordinator
+from tests.supervisor_helpers import use_supervisor, no_supervisor
 
 IOT = "Harbor-IoT"
 POINT = {"mac": "02:A1:B2:11:C3:D4", "ssid": IOT, "signal": 77,
@@ -69,7 +70,7 @@ def test_pick_connected_then_on_then_first():
 async def test_the_usb_adapter_is_scanned_when_the_built_in_is_off(hass: HomeAssistant):
     """Built-in listed first and off, USB connected: the scan uses the USB one."""
     fake = FakeSupervisor([ETHERNET, BUILT_IN_OFF, USB_CONNECTED])
-    hass.data["hassio"] = fake
+    use_supervisor(hass, fake)
     coord = await setup_coordinator(hass, {CONF_WIFI_NETWORKS: [IOT]})
     await coord.async_sweep_wifi()
     assert fake.scanned and set(fake.scanned) == {"wlx00c0ca123456"}
@@ -79,7 +80,7 @@ async def test_the_usb_adapter_is_scanned_when_the_built_in_is_off(hass: HomeAss
 
 async def test_download_lists_every_adapter_and_marks_the_one_used(hass: HomeAssistant):
     fake = FakeSupervisor([ETHERNET, BUILT_IN_OFF, USB_CONNECTED])
-    hass.data["hassio"] = fake
+    use_supervisor(hass, fake)
     coord = await setup_coordinator(hass, {CONF_WIFI_NETWORKS: [IOT]})
     found = await coord.async_adapter_diagnostics()
     assert found["why"] == "ok"
@@ -94,12 +95,12 @@ async def test_download_lists_every_adapter_and_marks_the_one_used(hass: HomeAss
 async def test_why_no_adapter(hass: HomeAssistant):
     """No Supervisor, the Supervisor failing, and no wireless adapter at all."""
     coord = await setup_coordinator(hass)
-    hass.data.pop("hassio", None)
+    no_supervisor(hass)
     found = await coord.async_adapter_diagnostics()
     assert found == {"why": "no_supervisor", "adapters": [], "board": None}
 
     fake = FakeSupervisor([ETHERNET], board="rpi4-64")
-    hass.data["hassio"] = fake
+    use_supervisor(hass, fake)
     found = await coord.async_adapter_diagnostics()
     assert found["why"] == "no_adapter"
     assert found["board"] == "rpi4-64"
@@ -112,7 +113,7 @@ async def test_why_no_adapter(hass: HomeAssistant):
 
 async def test_unused_adapter_names_the_connected_one(hass: HomeAssistant):
     """With no network chosen, the Daily Brief's adapter line names the USB one."""
-    hass.data["hassio"] = FakeSupervisor([BUILT_IN_OFF, USB_CONNECTED])
+    use_supervisor(hass, FakeSupervisor([BUILT_IN_OFF, USB_CONNECTED]))
     coord = await setup_coordinator(hass)
     await coord.async_check_unused_adapter()
     assert coord._wifi_adapter_unused == "wlx00c0ca123456"

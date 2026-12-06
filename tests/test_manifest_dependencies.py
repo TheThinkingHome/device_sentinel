@@ -3,11 +3,11 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_manifest_dependencies.py, Version: 0.28.11 (2026-11-10)
+# File: tests/test_manifest_dependencies.py, Version: 0.30.23 (2026-12-06)
 
 """The manifest depends on frontend, http, panel_custom and websocket_api,
-loads after esphome, lutron_caseta, mqtt, recorder and zha, and names
-nothing else (rules STACK-03, STACK-08, DASH-01, DASH-18).
+loads after esphome, hassio, lutron_caseta, mqtt, recorder and zha, and
+names nothing else (rules STACK-03, STACK-08, DASH-01, DASH-18, UP-12).
 
 Extended Diagnostics may read another integration's private state, and
 nothing goes in the manifest for it, so a reader of the manifest never
@@ -32,6 +32,10 @@ ALLOWED = {"button", "diagnostics", "frontend", "http", "panel_custom", "repairs
            # controller's radio noise, and named in after_dependencies
            # (rule DASH-18).
            "recorder",
+           # The Supervisor's own client, which Home Assistant offers
+           # integrations, for the Wi-Fi adapters, the scan and the
+           # hardware, and named in after_dependencies (rule UP-12).
+           "hassio",
            # Home Assistant's core: its settings for what Assist and the
            # voice assistants see, to hide the Problem List from them
            # (rule LIST-14). It is not an integration a manifest names;
@@ -54,9 +58,13 @@ def test_the_manifest_declares_nothing_new():
     # recorder: Home Assistant's long-term statistics, read for a Z-Wave
     # controller's typical radio noise; Device Sentinel starts without
     # it (rule DASH-18).
+    # hassio: the Supervisor's client, for the Wi-Fi adapters, the scan
+    # and the hardware, loaded first so it is ready at the first scan.
+    # after_dependencies only, so a house without the Supervisor starts
+    # as before (rule UP-12).
     # frontend and panel_custom: the dashboard is registered through
     # panel_custom, so both are set up first (rule DASH-01).
-    assert manifest.get("after_dependencies") == ["esphome", "lutron_caseta", "mqtt", "recorder", "zha"]
+    assert manifest.get("after_dependencies") == ["esphome", "hassio", "lutron_caseta", "mqtt", "recorder", "zha"]
     assert manifest.get("dependencies") == ["frontend", "http", "panel_custom", "websocket_api"]
     assert "requirements" not in manifest
 
