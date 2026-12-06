@@ -1,6 +1,6 @@
 # Device Sentinel Rulebook: Recommendations (REC)
 
-*Version: rulebook, 4 December 2026, on Device Sentinel 0.30.20.*
+*Version: rulebook, 6 December 2026, on Device Sentinel 0.30.22.*
 
 This section covers what Device Sentinel suggests a person change about their own setup: the Recommendations tab and its cards, the ticks and counts, and the lines the emailed Daily Brief carries for them. The rest of the brief is under [BRIEF](Rulebook__13_BRIEF_Daily_Brief.md). The dashboard around the tab, and Simple and Advanced in general, are under [DASH](Rulebook__14_DASH_Dashboard.md). What each card's answer does to a device (power, type, a battery replacement) is under [DEV](Rulebook__04_DEV_Device_Identity.md) and BAT.
 
@@ -155,8 +155,9 @@ This section covers what Device Sentinel suggests a person change about their ow
 ### REC-14 Each Card Drawn on Its Own
 
 **Since 0.30.7 (James, 26 November 2026, 07:43), the tab draws each card and written line on its own.** A card that cannot be drawn reads "Device Sentinel could not draw this card." in its place, and the rest of the tab draws. Before, one bad field in any card stopped the whole tab. A Confirm Battery Replacement row with no day reads "an unknown day".
+- **Built on its own too (since 0.30.22):** Home Assistant builds each kind of card on its own, and the written lines, the network cards and the device cards apart. A kind that cannot be built arrives marked as failed, with its title and no rows, and the page shows the same note under that title; it is not counted. Before, one device that could not be read stopped every card before the page saw any (issue #56). A card's failure is logged by name ([CODE-20](Rulebook__20_CODE_Code_and_Tests.md#code-20-each-read-from-outside-is-checked)).
 
-*Proof:* [`tools/panel_checks/check_recommendation_order.js`](../tools/panel_checks/check_recommendation_order.js), [`test_recommendation_severity.py`](../tests/test_recommendation_severity.py).
+*Proof:* [`tools/panel_checks/check_recommendation_order.js`](../tools/panel_checks/check_recommendation_order.js), [`test_recommendation_severity.py`](../tests/test_recommendation_severity.py), [`test_one_bad_device.py`](../tests/test_one_bad_device.py).
 
 ### REC-15 Devices That Have Never Reported
 

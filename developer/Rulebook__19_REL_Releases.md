@@ -1,6 +1,6 @@
 # Device Sentinel Rulebook: Releases (REL)
 
-*Version: rulebook, 4 December 2026, on Device Sentinel 0.30.21. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
+*Version: rulebook, 6 December 2026, on Device Sentinel 0.30.22. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
 
 This section covers how a release reaches a house, how much proof it gets before it is tagged, when it counts as stable, and what is written about it: release notes, the README and the wiki. It also covers the Battery Notes library refresh that rides with each Latest. How the code and the tests are written is under [CODE](Rulebook__20_CODE_Code_and_Tests.md). The battery library's use on the device page is under [DEV](Rulebook__04_DEV_Device_Identity.md).
 
@@ -148,6 +148,7 @@ This section covers how a release reaches a house, how much proof it gets before
 
 **Since 0.30.19, each release adds its entry to `whats_new.json` in the integration: one line with a bold lead, and any breaking change, each saying what changes for the reader and what to do. The line is a highlight of the release note, settled with James before the release is finalised, and says nothing the note does not (REL-12). The "looking for" list and the welcome live in the same file.**
 - **A Latest also writes its summary (since 0.30.21, James, 4 December 2026):** besides its line, a Latest's entry is marked `latest` and carries its own summary lines, one per section of its release note, each saying what the reader gets, and its breaking changes, worded as simply as possible. Anyone updating to it sees those, whatever version they came from (DASH-21). Most people update from one Latest to the next, and many pre-releases fix the same thing in steps, so the summary says once what the whole line brings.
+- **A fix release that goes Latest (since 0.30.22, James, 6 December 2026):** it is first a pre-release, tested by the person who found the fault, then promoted with no rebuild, so its entry is marked `latest` from the start. It carries the summary of the Latest it fixes word for word, its fix line last, and that Latest's breaking changes; its own line is the fix line.
 - **A shipped line changes only on James's word:** 0.30.20 changed 0.30.19's line and the welcome to say "developers", plural, with the page's new name (James, 3 December 2026).
 
-*Proof:* [`test_whats_new.py`](../tests/test_whats_new.py) (the running release has its line; every line is one line with a bold lead; a Latest's summary shows from any version).
+*Proof:* [`test_whats_new.py`](../tests/test_whats_new.py) (the running release has its line; every line is one line with a bold lead; a Latest's summary shows from any version; a fix release carries the summary before it unchanged).

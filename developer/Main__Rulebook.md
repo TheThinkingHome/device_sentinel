@@ -1,6 +1,6 @@
 # Device Sentinel Rulebook
 
-*Version: rulebook, 4 December 2026, on Device Sentinel 0.30.21*
+*Version: rulebook, 6 December 2026, on Device Sentinel 0.30.22*
 
 **What this is.** Each rule Device Sentinel follows, in plain words, grouped by subject into twenty sections, one file each. A rule says what holds today. Under it, a Proof line names the tests that check it. The rulebook is the contract the code is written to: code comments and docstrings give the reason in plain words, then cite the rule by its ID, written "(rule [BAT-13](Rulebook__09_BAT_Battery.md#bat-13-how-long-a-battery-has-left))".
 
@@ -38,4 +38,4 @@
 | CFG | Settings | 10 | [`Rulebook__17_CFG_Settings.md`](Rulebook__17_CFG_Settings.md) |
 | STOR | Storage | 26 | [`Rulebook__18_STOR_Storage.md`](Rulebook__18_STOR_Storage.md) |
 | REL | Releases | 18 | [`Rulebook__19_REL_Releases.md`](Rulebook__19_REL_Releases.md) |
-| CODE | Code and Tests | 19 | [`Rulebook__20_CODE_Code_and_Tests.md`](Rulebook__20_CODE_Code_and_Tests.md) |
+| CODE | Code and Tests | 20 | [`Rulebook__20_CODE_Code_and_Tests.md`](Rulebook__20_CODE_Code_and_Tests.md) |

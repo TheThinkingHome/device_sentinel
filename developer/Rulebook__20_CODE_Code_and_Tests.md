@@ -1,6 +1,6 @@
 # Device Sentinel Rulebook: Code and Tests (CODE)
 
-*Version: rulebook, 30 November 2026, on Device Sentinel 0.30.15. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
+*Version: rulebook, 6 December 2026, on Device Sentinel 0.30.22. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
 
 This section covers how Device Sentinel's code is written and checked: the code standard, comments and the rule IDs they cite, the header on each file, the linters and the type checker, and how tests are written, pinned and fed. How a release is proven and shipped is under [REL](Rulebook__19_REL_Releases.md); how stored files are checked is under [STOR](Rulebook__18_STOR_Storage.md).
 
@@ -142,3 +142,13 @@ This section covers how Device Sentinel's code is written and checked: the code 
 **When a detection is cut back or an idea is dropped, the record keeps each attempt, why it failed, and the design that would work, so the ground is not walked again blind.**
 
 *Proof:* procedure, not code.
+
+### CODE-20 Each Read From Outside Is Checked
+
+**Anything Device Sentinel reads from another integration or from Home Assistant's registries is checked before it is used: its shape, its type and whether it is there at all. A device's identifiers are read only through `identifier_values`, which takes any number of parts, and not taken apart as pairs. A read that fails costs only what it was for: one device's line, one card or one device's section of the diagnostics, not a whole page, the diagnostics download, a report or setup.**
+
+- **Shapes seen in real houses:** an identifier with three parts (the hOn integration, issues #16 and #56); a reading that is text, a number, "unknown" or missing.
+- **Connections:** Home Assistant takes each connection apart as a pair when a device is registered, so it can only store pairs. Connections may be read as pairs.
+- **Since 0.30.22:** the three ZHA readings that took identifiers apart as pairs read them through `identifier_values`; the Recommendations tab builds each card on its own, and the diagnostics download builds each device's section on its own.
+
+*Proof:* [`test_odd_identifiers.py`](../tests/test_odd_identifiers.py), [`test_one_bad_device.py`](../tests/test_one_bad_device.py).
