@@ -12,6 +12,24 @@
   "discussion": "https://github.com/TheThinkingHome/device_sentinel/discussions/55",
   "releases": [
     {
+      "version": "0.30.22",
+      "latest": true,
+      "line": "**Fixed: Recommendations that would not load.** On some ZHA houses, one unusual device stopped the Recommendations tab and the diagnostics download.",
+      "lines": [
+        "**A new \"What's New\" tab...this page,** explains what each update brings so nothing catches you by surprise, and gives you a direct way to contact the developers should you have trouble or a suggestion.",
+        "**Catch failing batteries before they fail**, with separate thresholds by battery type, voltage checks for 3 V lithium cells, and warnings that stay until replaced.",
+        "**Get a clear alert when a hub goes down**, with reconnect grace periods, reliable Tado monitoring, and fewer false alarms on cloud integrations.",
+        "**Fewer false alarms on quiet Matter devices**, keeping directly paired devices off the Problem List and showing your Thread network at a glance.",
+        "**Read and manage your dashboard more easily**, with larger text, scrolling tables, faster Recommendations cleanup, clearer signal charts, and a cleaner Daily Brief.",
+        "**Fixed: Recommendations that would not load.** On some ZHA houses, one unusual device stopped the Recommendations tab and the diagnostics download."
+      ],
+      "breaking": [
+        "**Battery thresholds:** the one low-battery threshold became three, one per battery type. An automation that read `low_threshold` needs to be updated to read `low_thresholds` instead.",
+        "**A falling 3 V lithium cell** shows as \"Battery: falling\", not \"Battery: low\" as its event.",
+        "**When you see a \"Recovered\" alert, it really means it came back:** a device that is removed from the Problem List because its hub went down or its usual wait grew at midnight sends `device_sentinel_withdrawn` instead of `device_sentinel_recovered`. A low battery only counts as recovered when you replace or recharge it."
+      ]
+    },
+    {
       "version": "0.30.21",
       "latest": true,
       "line": "**0.30.x becomes Latest**, gathering every 0.30 release into one.",

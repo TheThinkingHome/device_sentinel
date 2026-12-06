@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: dashboard_api.py, Version: 0.30.19 (2026-12-02)
+# File: dashboard_api.py, Version: 0.30.22 (2026-12-06)
 
 """The WebSocket commands behind the dashboard, admins only.
 
@@ -400,10 +400,22 @@ async def ws_recommendations(
     if coordinator is None:
         _not_loaded(connection, msg["id"])
         return
-    await coordinator.async_check_unused_adapter()
+    # Each part is read on its own: one that fails leaves the rest of
+    # the tab to show (rules REC-14, CODE-20).
+    def part(name: str, read: Any, empty: Any) -> Any:
+        try:
+            return read()
+        except Exception as err:  # noqa: BLE001 - one part never stops the tab
+            LOGGER.warning("Device Sentinel could not read the recommendations' %s: %s", name, err)
+            return empty
+
+    try:
+        await coordinator.async_check_unused_adapter()
+    except Exception as err:  # noqa: BLE001 - the tab still shows without it
+        LOGGER.warning("Device Sentinel could not check the wireless adapter: %s", err)
     # Each network's outage patterns and, for Z-Wave, its radio noise,
     # the cards its own page shows (rule DASH-18).
-    networks = coordinator.network_recommendations()
+    networks = part("network cards", coordinator.network_recommendations, [])
     if STACK_ZWAVE in coordinator.network_keys():
         try:
             noise = await coordinator.async_network_noise()
@@ -425,11 +437,11 @@ async def ws_recommendations(
             "network_rank": NETWORK_RANK,
             # Each written line with its key, whether Simple shows it,
             # and whether it is acknowledged (rules REC-09, REC-07).
-            "lines": coordinator.recommendation_lines(),
+            "lines": part("written lines", coordinator.recommendation_lines, []),
             "closing": RECOMMENDATIONS_CLOSING,
             # Recommendations about single devices, each with its list,
             # and the Power choices to set them from the list.
-            "devices": coordinator.device_recommendations(),
+            "devices": part("device cards", coordinator.device_recommendations, []),
             "power": power_choices(),
             # The Type choices, to set a type from the list.
             "types": {"choices": list(TYPE_CHOICES), "other": TYPE_OTHER},

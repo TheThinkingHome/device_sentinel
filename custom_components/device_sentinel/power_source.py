@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: custom_components/device_sentinel/power_source.py, Version: 0.30.17 (2026-12-01)
+# File: custom_components/device_sentinel/power_source.py, Version: 0.30.22 (2026-12-06)
 
 """What powers each device (rule DEV-06).
 
@@ -54,7 +54,7 @@ from .const import (
     STACK_Z2M,
     STACK_ZHA,
 )
-from .device_fields import device_field
+from .device_fields import device_field, identifier_values
 from .matter_mesh import matter_client, node_of
 from .matter_power import reported_battery
 from .stack_zha import mains_by_ieee
@@ -835,8 +835,10 @@ class PowerMixin:
             registry = dr.async_get(self.hass)  # type: ignore[attr-defined]
             for device_id in list(getattr(self, "_watched", {}) or {}):
                 device = registry.async_get(device_id)
-                for domain, ident in getattr(device, "identifiers", None) or ():
-                    if domain == STACK_ZHA and zha.get(str(ident).lower()) is True:
+                # Any number of parts: hOn's three once stopped this read
+                # and every page that asks what powers a device (rule CODE-20).
+                for domain, parts in identifier_values(device):
+                    if domain == STACK_ZHA and parts and zha.get(str(parts[0]).lower()) is True:
                         found[device_id] = "ZHA"
         return found
 

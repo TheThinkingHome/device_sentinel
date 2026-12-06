@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: diagnostics.py, Version: 0.30.20 (2026-12-04)
+# File: diagnostics.py, Version: 0.30.22 (2026-12-06)
 
 """Diagnostics support for the Device Sentinel integration.
 
@@ -745,123 +745,130 @@ async def _learned_state(
     devices: dict[str, Any] = {}
     for device_id, record in coordinator.data[DATA_DEVICES].items():
         device = device_registry.async_get(device_id)
-        # The judgment window, so the indices returned line up with
-        # what a reader sees rather than with the whole series.
-        # Days removed by hand read REMOVED in place (rule FRZ-25).
-        daily_maximum_gaps = counted_gaps(record)[-DAILY_MAX_KEEP:]
-        window_basis, set_aside_indices = coordinator._trimmed_maximum(
-            daily_maximum_gaps
-        )
-        devices[device_id] = {
-            # A removed device whose record is held keeps the name it
-            # had (rule WATCH-07).
-            "name": (
-                (device.name_by_user or device.name)
-                if device
-                else record.get("removed_name")
-            ),
-            # Read live from the registry, stored nowhere. Two
-            # questions a report cannot answer without it: which
-            # coordinator or router somebody runs when their stack
-            # misbehaves, and whether a battery library would match
-            # their fleet at all (rule DEV-16).
-            # A child device carries none of these, and reads
-            # None through device_field rather than a deprecation line.
-            # Its area, as a stand-in, so devices that share one show it
-            # (rule STOR-21).
-            # A child device with none of its own is in its parent's
-            # (rule DEV-18).
-            "area": area_name_of(hass, device) if device is not None else None,
-            "manufacturer": device_field(device, "manufacturer"),
-            "model": device_field(device, "model"),
-            # Finer than the display name where a device gives it, and
-            # what a model group is keyed on (rule DEV-14).
-            "model_id": device_field(device, "model_id"),
-            "sw_version": device_field(device, "sw_version"),
-            "hw_version": device_field(device, "hw_version"),
-            # A set-aside device's integration comes from why it was set
-            # aside, and reads None where none was recorded.
-            "integration": coordinator._watched.get(device_id)
-            or (coordinator._set_aside.get(device_id) or (None, None, None))[1],
-            # Entities other integrations added to this device, by
-            # integration, counted over the whole registry rather than
-            # only the entities read above. None of them counts as the
-            # device reporting (rule WATCH-02).
-            "foreign_entities": dict(
-                coordinator._foreign_by_device.get(device_id) or {}
-            ),
-            "clock_source": (
-                "last_seen"
-                if device_id in coordinator._last_seen_entity
-                else "recorded"
-            ),
-            "muted": coordinator._muted_devices.get(device_id),
-            # Every diagnostic entity this device offers, enabled or
-            # not, with its live state. This is what separates a
-            # device that is switched off from one whose entities are
-            # disabled from one the integration is deaf to: all three
-            # read event_count 0 in the record, and cannot be told
-            # apart without it.
-            "entities": _diagnostic_entities(
-                hass, coordinator, device_id
-            ),
-            # Every entity of the device, for working out what it is
-            # (rule DEV-10).
-            "all_entities": _all_entities(hass, device_id),
-            # The record, less the values held while a verdict stands:
-            # they are the device's own states, a lock or a presence
-            # among them, and the download carries no states.
-            # Only how many it holds (rule WATCH-12).
-            "statistics": {k: v for k, v in record.items() if k != DEV_HELD_VALUES},
-            "held_value_count": len(record.get(DEV_HELD_VALUES) or {}),
-            # Whether the person wrote a note, never its words: a note can
-            # hold anything (rules DEV-19, STOR-21).
-            "has_note": coordinator.device_note(device_id) is not None,
-            # Weekly averages and the trend read from them (rule BAT-18).
-            "battery_trend": coordinator.battery_trend_summary(record, device_id),
-            # What powers it and where that came from (rule DEV-06).
-            "power": coordinator.power_diagnostics(device_id),
-            # What it is and where that came from (rule DEV-10).
-            "type": coordinator.type_diagnostics(device_id),
-            # Its addresses, each as a short fingerprint so no address
-            # leaves the house, and the device it hangs from: what
-            # ties one piece of hardware's copies together (rule WATCH-06).
-            "addresses": _addresses(device, address_key),
-            "via_device": device_field(device, "via_device_id"),
-            "copy_of": (getattr(coordinator, "_copy_of", None) or {}).get(device_id),
-            # Its integration's iot_class.
-            "connects": coordinator.iot_class_of(
-                coordinator._watched.get(device_id)
-                or (coordinator._set_aside.get(device_id) or (None, None, None))[1]
-            ),
-            "window_basis": window_basis,
-            "set_aside_indices": sorted(set_aside_indices),
-            "signal_muted": coordinator._signal_muted(device_id),
-            # A rail is a reading stuck at the protocol's fill value
-            # (LQI 255, RSSI -128), which is a dead reading rather
-            # than a perfect link. It is confirmed only when the
-            # device spoke for three consecutive days and said
-            # nothing but the fill value: a zero reading count
-            # beside a rail count above zero (rule SIG-07).
-            "signal_railed": coordinator.signal_railed(record),
-            # The discharge soak: the daily battery level series and
-            # the deltas derived from it (a positive delta is a drop).
-            # A coin cell is flat for most of its life and then falls
-            # away, so a level threshold can fire too late; this
-            # series is what the falling and time-left judgments read
-            # (rule BAT-05).
-            "battery_daily_value": list(
-                (record.get("battery_daily_value") or [])[-DIAGNOSTIC_SERIES_CAP:]
-            ),
-            "battery_daily_delta": [
-                round(a - b, 2)
-                for a, b in zip(
-                    ((record.get("battery_daily_value") or [])[-DIAGNOSTIC_SERIES_CAP:])[:-1],
-                    ((record.get("battery_daily_value") or [])[-DIAGNOSTIC_SERIES_CAP:])[1:],
-                    strict=False,
-                )
-            ],
-        }
+        # One device whose section cannot be read costs only that
+        # section; the download still completes (rule CODE-20).
+        try:
+            # The judgment window, so the indices returned line up with
+            # what a reader sees rather than with the whole series.
+            # Days removed by hand read REMOVED in place (rule FRZ-25).
+            daily_maximum_gaps = counted_gaps(record)[-DAILY_MAX_KEEP:]
+            window_basis, set_aside_indices = coordinator._trimmed_maximum(
+                daily_maximum_gaps
+            )
+            devices[device_id] = {
+                # A removed device whose record is held keeps the name it
+                # had (rule WATCH-07).
+                "name": (
+                    (device.name_by_user or device.name)
+                    if device
+                    else record.get("removed_name")
+                ),
+                # Read live from the registry, stored nowhere. Two
+                # questions a report cannot answer without it: which
+                # coordinator or router somebody runs when their stack
+                # misbehaves, and whether a battery library would match
+                # their fleet at all (rule DEV-16).
+                # A child device carries none of these, and reads
+                # None through device_field rather than a deprecation line.
+                # Its area, as a stand-in, so devices that share one show it
+                # (rule STOR-21).
+                # A child device with none of its own is in its parent's
+                # (rule DEV-18).
+                "area": area_name_of(hass, device) if device is not None else None,
+                "manufacturer": device_field(device, "manufacturer"),
+                "model": device_field(device, "model"),
+                # Finer than the display name where a device gives it, and
+                # what a model group is keyed on (rule DEV-14).
+                "model_id": device_field(device, "model_id"),
+                "sw_version": device_field(device, "sw_version"),
+                "hw_version": device_field(device, "hw_version"),
+                # A set-aside device's integration comes from why it was set
+                # aside, and reads None where none was recorded.
+                "integration": coordinator._watched.get(device_id)
+                or (coordinator._set_aside.get(device_id) or (None, None, None))[1],
+                # Entities other integrations added to this device, by
+                # integration, counted over the whole registry rather than
+                # only the entities read above. None of them counts as the
+                # device reporting (rule WATCH-02).
+                "foreign_entities": dict(
+                    coordinator._foreign_by_device.get(device_id) or {}
+                ),
+                "clock_source": (
+                    "last_seen"
+                    if device_id in coordinator._last_seen_entity
+                    else "recorded"
+                ),
+                "muted": coordinator._muted_devices.get(device_id),
+                # Every diagnostic entity this device offers, enabled or
+                # not, with its live state. This is what separates a
+                # device that is switched off from one whose entities are
+                # disabled from one the integration is deaf to: all three
+                # read event_count 0 in the record, and cannot be told
+                # apart without it.
+                "entities": _diagnostic_entities(
+                    hass, coordinator, device_id
+                ),
+                # Every entity of the device, for working out what it is
+                # (rule DEV-10).
+                "all_entities": _all_entities(hass, device_id),
+                # The record, less the values held while a verdict stands:
+                # they are the device's own states, a lock or a presence
+                # among them, and the download carries no states.
+                # Only how many it holds (rule WATCH-12).
+                "statistics": {k: v for k, v in record.items() if k != DEV_HELD_VALUES},
+                "held_value_count": len(record.get(DEV_HELD_VALUES) or {}),
+                # Whether the person wrote a note, never its words: a note can
+                # hold anything (rules DEV-19, STOR-21).
+                "has_note": coordinator.device_note(device_id) is not None,
+                # Weekly averages and the trend read from them (rule BAT-18).
+                "battery_trend": coordinator.battery_trend_summary(record, device_id),
+                # What powers it and where that came from (rule DEV-06).
+                "power": coordinator.power_diagnostics(device_id),
+                # What it is and where that came from (rule DEV-10).
+                "type": coordinator.type_diagnostics(device_id),
+                # Its addresses, each as a short fingerprint so no address
+                # leaves the house, and the device it hangs from: what
+                # ties one piece of hardware's copies together (rule WATCH-06).
+                "addresses": _addresses(device, address_key),
+                "via_device": device_field(device, "via_device_id"),
+                "copy_of": (getattr(coordinator, "_copy_of", None) or {}).get(device_id),
+                # Its integration's iot_class.
+                "connects": coordinator.iot_class_of(
+                    coordinator._watched.get(device_id)
+                    or (coordinator._set_aside.get(device_id) or (None, None, None))[1]
+                ),
+                "window_basis": window_basis,
+                "set_aside_indices": sorted(set_aside_indices),
+                "signal_muted": coordinator._signal_muted(device_id),
+                # A rail is a reading stuck at the protocol's fill value
+                # (LQI 255, RSSI -128), which is a dead reading rather
+                # than a perfect link. It is confirmed only when the
+                # device spoke for three consecutive days and said
+                # nothing but the fill value: a zero reading count
+                # beside a rail count above zero (rule SIG-07).
+                "signal_railed": coordinator.signal_railed(record),
+                # The discharge soak: the daily battery level series and
+                # the deltas derived from it (a positive delta is a drop).
+                # A coin cell is flat for most of its life and then falls
+                # away, so a level threshold can fire too late; this
+                # series is what the falling and time-left judgments read
+                # (rule BAT-05).
+                "battery_daily_value": list(
+                    (record.get("battery_daily_value") or [])[-DIAGNOSTIC_SERIES_CAP:]
+                ),
+                "battery_daily_delta": [
+                    round(a - b, 2)
+                    for a, b in zip(
+                        ((record.get("battery_daily_value") or [])[-DIAGNOSTIC_SERIES_CAP:])[:-1],
+                        ((record.get("battery_daily_value") or [])[-DIAGNOSTIC_SERIES_CAP:])[1:],
+                        strict=False,
+                    )
+                ],
+            }
+        except Exception as err:  # noqa: BLE001 - one device never stops the download
+            LOGGER.warning("Device Sentinel could not read %s for the diagnostics: %s", device_id, err)
+            # The kind of error only: its words could name the device.
+            devices[device_id] = {"unreadable": type(err).__name__}
 
     hot = await coordinator._clock_store.async_load()
     cold_at = coordinator.data.get(DATA_SAVED_AT)

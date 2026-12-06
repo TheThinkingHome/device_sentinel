@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: custom_components/device_sentinel/device_recommendations.py, Version: 0.30.15 (2026-11-30)
+# File: custom_components/device_sentinel/device_recommendations.py, Version: 0.30.22 (2026-12-06)
 
 """Recommendations about single devices, for the Recommendations tab.
 
@@ -43,6 +43,7 @@ from homeassistant.util import dt as dt_util
 from . import clock
 from .const import (
     DATA_DEVICES,
+    LOGGER,
     DEV_FROZEN_CATEGORY,
     FREEZE_CATEGORY_FROZEN,
     LIBRARY_COPIES,
@@ -256,349 +257,397 @@ class DeviceRecommendationsMixin:
             return len({row["model_key"] for row in listed if row["model_key"]})
 
         cards: list[dict[str, Any]] = []
-        # A detected battery replacement waits for a person, so it comes
-        # first, because it is a question, and in Simple as well
-        # (rule REC-04).
-        confirm = [row for row in self.battery_confirm_rows() if row["device_id"] in watched]  # type: ignore[attr-defined]
-        if confirm:
-            by_id = {row["device_id"]: row for row in confirm}
-            listed = rows(list(by_id))
-            for row in listed:
-                row["day"] = by_id[row["device_id"]]["day"]
-                row["words"] = by_id[row["device_id"]]["words"]
-            charged = all(row["words"]["done"] == "charged" for row in listed)
-            cards.append({
-                "kind": KIND_BATTERY_CONFIRM,
-                "title": "Confirm Battery Charge" if charged else "Confirm Battery Replacement",
-                "body": (
-                    f"Device Sentinel detected a new or charged battery in "
-                    f"{_count(len(listed), 'device', 'devices')}. Confirm each one, change the day "
-                    "if it is wrong, or cancel it if the battery was not changed. The days left "
-                    "and the battery charts follow your answer."
-                ),
-                "devices": listed,
-                "brief_words": lambda n, listed=listed: (
-                    "Battery " + ", ".join(
-                        f"{row['words']['done']} on {row['name']}, detected {_short_day(row['day'])}"
-                        for row in listed
-                    ) + ". Confirm "
-                    + ("it" if len(listed) == 1 else "them")
-                    + " on the Recommendations tab."
-                ),
+        # Each kind is built on its own (rule REC-14): one that cannot be
+        # built is sent as a card that says so, and the rest still arrive.
+        builders: list[tuple[str, str, Any]] = []
+
+        def build_confirm() -> None:
+            # A detected battery replacement waits for a person, so it comes
+            # first, because it is a question, and in Simple as well
+            # (rule REC-04).
+            confirm = [row for row in self.battery_confirm_rows() if row["device_id"] in watched]  # type: ignore[attr-defined]
+            if confirm:
+                by_id = {row["device_id"]: row for row in confirm}
+                listed = rows(list(by_id))
+                for row in listed:
+                    row["day"] = by_id[row["device_id"]]["day"]
+                    row["words"] = by_id[row["device_id"]]["words"]
+                charged = all(row["words"]["done"] == "charged" for row in listed)
+                cards.append({
+                    "kind": KIND_BATTERY_CONFIRM,
+                    "title": "Confirm Battery Charge" if charged else "Confirm Battery Replacement",
+                    "body": (
+                        f"Device Sentinel detected a new or charged battery in "
+                        f"{_count(len(listed), 'device', 'devices')}. Confirm each one, change the day "
+                        "if it is wrong, or cancel it if the battery was not changed. The days left "
+                        "and the battery charts follow your answer."
+                    ),
+                    "devices": listed,
+                    "brief_words": lambda n, listed=listed: (
+                        "Battery " + ", ".join(
+                            f"{row['words']['done']} on {row['name']}, detected {_short_day(row['day'])}"
+                            for row in listed
+                        ) + ". Confirm "
+                        + ("it" if len(listed) == 1 else "them")
+                        + " on the Recommendations tab."
+                    ),
+                })
+        builders.append((KIND_BATTERY_CONFIRM, "Confirm Battery Replacement", build_confirm))
+
+        def build_other_power() -> None:
+            # Words typed under Other and saved as a battery before Other
+            # asked battery or wired, naming no battery Device Sentinel knows
+            # (rules DEV-08, REC-04). In Simple too: until answered, a wired
+            # device sits in the battery lists.
+            typed = {d: self.power_other_unasked(d) for d in watched}  # type: ignore[attr-defined]
+            other_ids = [d for d, words in typed.items() if words]
+            if other_ids:
+                listed = rows(other_ids)
+                for row in listed:
+                    row["detail"] = typed[row["device_id"]]
+                    # Kept when answered battery, so the count stays as given.
+                    row["quantity"] = (self._power_entry(row["device_id"])[0] or {}).get("quantity")  # type: ignore[attr-defined]
+                cards.append({
+                    "kind": KIND_OTHER_POWER,
+                    "title": "Check Power Typed Under Other",
+                    "body": (
+                        f"{_count(len(other_ids), 'device has', 'devices have')} power typed under Other, "
+                        "saved before Device Sentinel asked whether it is a battery or wired. Until it "
+                        "is answered, each is treated as a battery device. Answer each one here."
+                    ),
+                    "devices": listed,
+                    "brief_words": lambda n: (
+                        f"{_count(n, 'device has', 'devices have')} power typed under Other that is treated "
+                        "as a battery. Answer battery or wired on the Recommendations tab."
+                    ),
+                })
+        builders.append((KIND_OTHER_POWER, "Check Power Typed Under Other", build_other_power))
+
+        def build_power() -> None:
+            power = [d for d in watched if self.power_of(d) is None]  # type: ignore[attr-defined]
+            if power:
+                listed = with_models(rows(power))
+                cards.append({
+                    "kind": KIND_POWER,
+                    "title": "Power Not Set",
+                    # One row per model: one answer sets each device of that
+                    # model (rules DEV-06, REC-04).
+                    "grouped": True,
+                    "body": (
+                        f"{_count(len(power), 'device has', 'devices have')} no battery or power "
+                        f"source set{_in_models(models_in(listed))}. One answer sets each device "
+                        "of that model, and a low battery warning names the battery to buy."
+                    ),
+                    "devices": listed,
+                    "brief_words": lambda n: (
+                        f"{_count(n, 'device has', 'devices have')} no battery or power "
+                        "source set. Set them from the Recommendations tab, and a low battery "
+                        "warning names the battery to buy."
+                    ),
+                })
+        builders.append((KIND_POWER, "Power Not Set", build_power))
+
+        def build_switched_off() -> None:
+            # The switched-off cards: a device is listed when none of its
+            # own entities of the kind is on (rule REC-05).
+            off = {
+                kind: self.switched_off_devices(sensor)  # type: ignore[attr-defined]
+                for kind, sensor in SWITCHED_OFF_CARDS.items()
+                if kind != KIND_VOLTAGE_OFF
+            }
+            off[KIND_VOLTAGE_OFF] = self.switched_off_voltage()
+            switched_off_words = (
+                (KIND_LAST_SEEN, "Last Seen Sensor Switched Off", "a Last Seen sensor",
+                 "With it on, Device Sentinel notices the device going quiet sooner."),
+                (KIND_BATTERY_OFF, "Battery Sensor Switched Off", "a battery sensor",
+                 "With it on, Device Sentinel warns you when the battery runs low."),
+                (KIND_HUB_LINK_OFF, "Connection Sensor Switched Off", "a connection sensor",
+                 "With it on, Device Sentinel tells you when the device loses its connection. "
+                 "For a hub, that is one problem for the hub and the devices it controls."),
+                (KIND_NODE_STATUS_OFF, "Z-Wave Status Switched Off", "a Z-Wave status sensor",
+                 "It is the only place Home Assistant shows that Z-Wave can no longer reach "
+                 "a device, so with it on, Device Sentinel reports the device unavailable."),
+                (KIND_SIGNAL_OFF, "Signal Sensor Switched Off", "a signal sensor",
+                 "With it on, Device Sentinel charts the device's signal and tells you when "
+                 "a signal reading is stuck."),
+                # The card's own words (rule REC-05).
+                (KIND_VOLTAGE_OFF, "Battery Voltage Switched Off", "a battery voltage sensor",
+                 lambda n: (
+                    "This device has a battery voltage entity" if n == 1
+                    else "These devices have battery voltage entities"
+                 ) + " which can be used for more accurate battery reporting and forecasting."),
+            )
+            for kind, title, sensor_words, gain_words in switched_off_words:
+                ids = [d for d in watched if d in off[kind]]
+                if not ids:
+                    continue
+                # A sentence, or one that follows the count.
+                gain = gain_words(len(ids)) if callable(gain_words) else gain_words
+                listed = rows(ids)
+                for row in listed:
+                    row["by_user"] = off[kind][row["device_id"]] == "user"
+                cards.append({
+                    "kind": kind,
+                    "title": title,
+                    "body": (
+                        f"{_count(len(ids), 'device has', 'devices have')} {sensor_words} "
+                        f"that is switched off. {gain} Turn each one on here."
+                    ),
+                    "devices": listed,
+                    "brief_words": (
+                        lambda n, sensor_words=sensor_words, gain_words=gain_words: (
+                            f"{_count(n, 'device has', 'devices have')} {sensor_words} that "
+                            f"is switched off. {gain_words(n) if callable(gain_words) else gain_words} "
+                            "Turn them on from the Recommendations tab."
+                        )
+                    ),
+                })
+        builders.append(("switched_off", "Sensors Switched Off", build_switched_off))
+
+        def build_no_area() -> None:
+            no_area = [d for d in watched if area_of(d) is None]
+            if no_area:
+                cards.append({
+                    "kind": KIND_AREA,
+                    "title": "No Area Assigned",
+                    "body": (
+                        f"{_count(len(no_area), 'device has', 'devices have')} no area. The "
+                        "Daily Brief and the Problem List name each device with its room, "
+                        "so these appear without one. Choose each one's area here."
+                    ),
+                    "devices": rows(no_area),
+                    "brief_words": lambda n: (
+                        f"{_count(n, 'device has', 'devices have')} no area, so the "
+                        "Daily Brief and the Problem List show them without a room. Assign "
+                        "them from the Recommendations tab."
+                    ),
+                })
+        builders.append((KIND_AREA, "No Area Assigned", build_no_area))
+
+        def build_shared_address() -> None:
+            # Devices holding one network address at once, each row naming the
+            # address it shares (rule UP-19).
+            shared_ips = self.shared_addresses()  # type: ignore[attr-defined]
+            if shared_ips:
+                listed = []
+                for ip, ids in sorted(shared_ips.items()):
+                    for row in rows([d for d in ids if d in watched] or list(ids)):
+                        row["detail"] = ip
+                        listed.append(row)
+                cards.append({
+                    "kind": KIND_SHARED_ADDRESS,
+                    "title": "Devices Sharing a Network Address",
+                    "body": (
+                        "These devices hold the same network address at the same time, so "
+                        "either one can look like it has stopped working. Reserve an address "
+                        "for each device in your router's DHCP settings, so the router gives "
+                        "each one its own."
+                    ),
+                    "devices": listed,
+                    "brief_words": lambda n: (
+                        f"{_count(n, 'device shares', 'devices share')} a network address "
+                        "with another device. Reserve an address for each one in your "
+                        "router's DHCP settings."
+                    ),
+                })
+        builders.append((KIND_SHARED_ADDRESS, "Devices Sharing a Network Address", build_shared_address))
+
+        def build_shared_name() -> None:
+            # Devices of one name are told apart by their areas, as Home
+            # Assistant names them: only a device sharing its name and its
+            # area with another, or one with no area, is listed (rule REC-04).
+            shared = devices_sharing_a_name({
+                d: (str(self._device_name(d) or ""), area_of(d))  # type: ignore[attr-defined]
+                for d in watched
             })
-        # Words typed under Other and saved as a battery before Other
-        # asked battery or wired, naming no battery Device Sentinel knows
-        # (rules DEV-08, REC-04). In Simple too: until answered, a wired
-        # device sits in the battery lists.
-        typed = {d: self.power_other_unasked(d) for d in watched}  # type: ignore[attr-defined]
-        other_ids = [d for d, words in typed.items() if words]
-        if other_ids:
-            listed = rows(other_ids)
-            for row in listed:
-                row["detail"] = typed[row["device_id"]]
-                # Kept when answered battery, so the count stays as given.
-                row["quantity"] = (self._power_entry(row["device_id"])[0] or {}).get("quantity")  # type: ignore[attr-defined]
-            cards.append({
-                "kind": KIND_OTHER_POWER,
-                "title": "Check Power Typed Under Other",
-                "body": (
-                    f"{_count(len(other_ids), 'device has', 'devices have')} power typed under Other, "
-                    "saved before Device Sentinel asked whether it is a battery or wired. Until it "
-                    "is answered, each is treated as a battery device. Answer each one here."
-                ),
-                "devices": listed,
-                "brief_words": lambda n: (
-                    f"{_count(n, 'device has', 'devices have')} power typed under Other that is treated "
-                    "as a battery. Answer battery or wired on the Recommendations tab."
-                ),
-            })
-        power = [d for d in watched if self.power_of(d) is None]  # type: ignore[attr-defined]
-        if power:
-            listed = with_models(rows(power))
-            cards.append({
-                "kind": KIND_POWER,
-                "title": "Power Not Set",
-                # One row per model: one answer sets each device of that
-                # model (rules DEV-06, REC-04).
-                "grouped": True,
-                "body": (
-                    f"{_count(len(power), 'device has', 'devices have')} no battery or power "
-                    f"source set{_in_models(models_in(listed))}. One answer sets each device "
-                    "of that model, and a low battery warning names the battery to buy."
-                ),
-                "devices": listed,
-                "brief_words": lambda n: (
-                    f"{_count(n, 'device has', 'devices have')} no battery or power "
-                    "source set. Set them from the Recommendations tab, and a low battery "
-                    "warning names the battery to buy."
-                ),
-            })
-        # The switched-off cards: a device is listed when none of its
-        # own entities of the kind is on (rule REC-05).
-        off = {
-            kind: self.switched_off_devices(sensor)  # type: ignore[attr-defined]
-            for kind, sensor in SWITCHED_OFF_CARDS.items()
-            if kind != KIND_VOLTAGE_OFF
-        }
-        off[KIND_VOLTAGE_OFF] = self.switched_off_voltage()
-        switched_off_words = (
-            (KIND_LAST_SEEN, "Last Seen Sensor Switched Off", "a Last Seen sensor",
-             "With it on, Device Sentinel notices the device going quiet sooner."),
-            (KIND_BATTERY_OFF, "Battery Sensor Switched Off", "a battery sensor",
-             "With it on, Device Sentinel warns you when the battery runs low."),
-            (KIND_HUB_LINK_OFF, "Connection Sensor Switched Off", "a connection sensor",
-             "With it on, Device Sentinel tells you when the device loses its connection. "
-             "For a hub, that is one problem for the hub and the devices it controls."),
-            (KIND_NODE_STATUS_OFF, "Z-Wave Status Switched Off", "a Z-Wave status sensor",
-             "It is the only place Home Assistant shows that Z-Wave can no longer reach "
-             "a device, so with it on, Device Sentinel reports the device unavailable."),
-            (KIND_SIGNAL_OFF, "Signal Sensor Switched Off", "a signal sensor",
-             "With it on, Device Sentinel charts the device's signal and tells you when "
-             "a signal reading is stuck."),
-            # The card's own words (rule REC-05).
-            (KIND_VOLTAGE_OFF, "Battery Voltage Switched Off", "a battery voltage sensor",
-             lambda n: (
-                "This device has a battery voltage entity" if n == 1
-                else "These devices have battery voltage entities"
-             ) + " which can be used for more accurate battery reporting and forecasting."),
-        )
-        for kind, title, sensor_words, gain_words in switched_off_words:
-            ids = [d for d in watched if d in off[kind]]
-            if not ids:
-                continue
-            # A sentence, or one that follows the count.
-            gain = gain_words(len(ids)) if callable(gain_words) else gain_words
-            listed = rows(ids)
-            for row in listed:
-                row["by_user"] = off[kind][row["device_id"]] == "user"
-            cards.append({
-                "kind": kind,
-                "title": title,
-                "body": (
-                    f"{_count(len(ids), 'device has', 'devices have')} {sensor_words} "
-                    f"that is switched off. {gain} Turn each one on here."
-                ),
-                "devices": listed,
-                "brief_words": (
-                    lambda n, sensor_words=sensor_words, gain_words=gain_words: (
-                        f"{_count(n, 'device has', 'devices have')} {sensor_words} that "
-                        f"is switched off. {gain_words(n) if callable(gain_words) else gain_words} "
-                        "Turn them on from the Recommendations tab."
-                    )
-                ),
-            })
-        no_area = [d for d in watched if area_of(d) is None]
-        if no_area:
-            cards.append({
-                "kind": KIND_AREA,
-                "title": "No Area Assigned",
-                "body": (
-                    f"{_count(len(no_area), 'device has', 'devices have')} no area. The "
-                    "Daily Brief and the Problem List name each device with its room, "
-                    "so these appear without one. Choose each one's area here."
-                ),
-                "devices": rows(no_area),
-                "brief_words": lambda n: (
-                    f"{_count(n, 'device has', 'devices have')} no area, so the "
-                    "Daily Brief and the Problem List show them without a room. Assign "
-                    "them from the Recommendations tab."
-                ),
-            })
-        # Devices holding one network address at once, each row naming the
-        # address it shares (rule UP-19).
-        shared_ips = self.shared_addresses()  # type: ignore[attr-defined]
-        if shared_ips:
-            listed = []
-            for ip, ids in sorted(shared_ips.items()):
-                for row in rows([d for d in ids if d in watched] or list(ids)):
-                    row["detail"] = ip
-                    listed.append(row)
-            cards.append({
-                "kind": KIND_SHARED_ADDRESS,
-                "title": "Devices Sharing a Network Address",
-                "body": (
-                    "These devices hold the same network address at the same time, so "
-                    "either one can look like it has stopped working. Reserve an address "
-                    "for each device in your router's DHCP settings, so the router gives "
-                    "each one its own."
-                ),
-                "devices": listed,
-                "brief_words": lambda n: (
-                    f"{_count(n, 'device shares', 'devices share')} a network address "
-                    "with another device. Reserve an address for each one in your "
-                    "router's DHCP settings."
-                ),
-            })
-        # Devices of one name are told apart by their areas, as Home
-        # Assistant names them: only a device sharing its name and its
-        # area with another, or one with no area, is listed (rule REC-04).
-        shared = devices_sharing_a_name({
-            d: (str(self._device_name(d) or ""), area_of(d))  # type: ignore[attr-defined]
-            for d in watched
-        })
-        if shared:
-            cards.append({
-                "kind": KIND_NAMES,
-                "title": "Devices Sharing A Name",
-                "body": (
-                    f"{_count(len(shared), 'device has', 'devices have')} the same name as "
-                    "another device in the same area, or no area to tell "
-                    f"{'it' if len(shared) == 1 else 'them'} apart. In notifications and "
-                    "the Daily Brief they cannot be told apart. Give each its own name "
-                    "here, or set the area where it reads Not Set."
-                ),
-                "devices": rows(shared),
-                "brief_words": lambda n: (
-                    f"{_count(n, 'device has', 'devices have')} the same name as another "
-                    "device in the same area, or no area, so they cannot be told apart in "
-                    "this brief or in notifications. Rename them, or set their areas, from "
-                    "the Recommendations tab."
-                ),
-            })
-        # A device listed as never reported for two weeks or more: it may
-        # be paired but dead, or something that will never speak, such
-        # as a remote nobody uses. It stays on the Problem List; the card
-        # asks a person to check it or exclude it (rule REC-15).
-        records = self.data.get(DATA_DEVICES) or {}  # type: ignore[attr-defined]
-        since_days = dt_util.utcnow().timestamp() - NEVER_REPORTED_CARD_DAYS * 86400
-        silent = []
-        for device_id in watched:
-            record = records.get(device_id) or {}
-            if record.get(DEV_FROZEN_CATEGORY) != FREEZE_CATEGORY_NEVER_REPORTED:
-                continue
-            # Watched again later counts from then (rule WATCH-08).
-            first = record.get(DEV_WATCHED_FROM) or record.get(DEV_FIRST_OBSERVED)
-            first_ts: float | None = None
-            if isinstance(first, (int, float)) and not isinstance(first, bool):
-                first_ts = float(first)
-            elif isinstance(first, str):
-                parsed = dt_util.parse_datetime(first)
-                first_ts = parsed.timestamp() if parsed is not None else None
-            if first_ts is not None and first_ts <= since_days:
-                silent.append(device_id)
-        if silent:
-            cards.append({
-                "kind": KIND_NEVER_REPORTED,
-                "title": "Devices That Have Never Reported",
-                "body": (
-                    f"These devices have not sent a single report in {NEVER_REPORTED_CARD_DAYS} days or more. "
-                    "Check each one: it may need a new battery or pairing again. A device that "
-                    "will never report, such as a remote nobody uses, can be excluded here. It "
-                    "stays on the Problem List until it reports or is excluded."
-                ),
-                "devices": rows(silent),
-            })
-        # A device slow to judge for freeze: its wait in use is over
-        # SLOW_REPORTER_SECONDS, it reports on a person's habits rather
-        # than a rhythm, and a freeze verdict for it comes late and is
-        # often noise. The card offers a freeze mute and changes nothing
-        # itself. A device already muted for freeze or for everything,
-        # and one the freeze rules never judge frozen, such as an awake
-        # ESPHome device, an available Matter button, light, plug or
-        # switch, or a device its link sensor reads connected for, are
-        # left off (rule REC-06). Not in the emailed brief, because a
-        # slow device is not a fault (rule REC-10).
-        slow = [d for d in watched if self._slow_reporter(d)]  # type: ignore[attr-defined]
-        if slow:
-            cards.append({
-                "kind": KIND_SLOW,
-                "title": "Slow Reporting Devices",
-                "body": (
-                    "These devices go quiet for long periods. They are often devices that "
-                    "sleep until a person triggers or interacts with them. Because these "
-                    "devices do not report on a rhythm, Device Sentinel has trouble "
-                    "accurately reporting a frozen verdict. Often a freeze verdict for "
-                    "this device is noise and the best practice is to mute it. Device "
-                    "Sentinel will still report when it becomes unavailable or its "
-                    "battery runs low."
-                ),
-                "devices": rows(slow),
-            })
-        # A model whose devices were marked back by a person, or were
-        # reported back at a restart and then listed frozen unchanged,
-        # often enough to offer its setting (rule WATCH-12). One row a
-        # model, set from the row.
-        found = self.restart_recommendations()  # type: ignore[attr-defined]
-        for kind, mode, title in (
-            (KIND_RESTART_LIVE, "live", "Models That May Report Live"),
-            (KIND_RESTART_CACHED, "cached", "Models That May Report Cached Values"),
-        ):
-            listed = [
-                {
-                    "device_id": row["device_id"], "name": row["model"], "area": None,
-                    "text": row["text"], "button": row["button"], "under": row["under"],
-                    "mode": mode,
-                }
-                for row in found if row["card"] == mode
+            if shared:
+                cards.append({
+                    "kind": KIND_NAMES,
+                    "title": "Devices Sharing A Name",
+                    "body": (
+                        f"{_count(len(shared), 'device has', 'devices have')} the same name as "
+                        "another device in the same area, or no area to tell "
+                        f"{'it' if len(shared) == 1 else 'them'} apart. In notifications and "
+                        "the Daily Brief they cannot be told apart. Give each its own name "
+                        "here, or set the area where it reads Not Set."
+                    ),
+                    "devices": rows(shared),
+                    "brief_words": lambda n: (
+                        f"{_count(n, 'device has', 'devices have')} the same name as another "
+                        "device in the same area, or no area, so they cannot be told apart in "
+                        "this brief or in notifications. Rename them, or set their areas, from "
+                        "the Recommendations tab."
+                    ),
+                })
+        builders.append((KIND_NAMES, "Devices Sharing A Name", build_shared_name))
+
+        def build_never_reported() -> None:
+            # A device listed as never reported for two weeks or more: it may
+            # be paired but dead, or something that will never speak, such
+            # as a remote nobody uses. It stays on the Problem List; the card
+            # asks a person to check it or exclude it (rule REC-15).
+            records = self.data.get(DATA_DEVICES) or {}  # type: ignore[attr-defined]
+            since_days = dt_util.utcnow().timestamp() - NEVER_REPORTED_CARD_DAYS * 86400
+            silent = []
+            for device_id in watched:
+                record = records.get(device_id) or {}
+                if record.get(DEV_FROZEN_CATEGORY) != FREEZE_CATEGORY_NEVER_REPORTED:
+                    continue
+                # Watched again later counts from then (rule WATCH-08).
+                first = record.get(DEV_WATCHED_FROM) or record.get(DEV_FIRST_OBSERVED)
+                first_ts: float | None = None
+                if isinstance(first, (int, float)) and not isinstance(first, bool):
+                    first_ts = float(first)
+                elif isinstance(first, str):
+                    parsed = dt_util.parse_datetime(first)
+                    first_ts = parsed.timestamp() if parsed is not None else None
+                if first_ts is not None and first_ts <= since_days:
+                    silent.append(device_id)
+            if silent:
+                cards.append({
+                    "kind": KIND_NEVER_REPORTED,
+                    "title": "Devices That Have Never Reported",
+                    "body": (
+                        f"These devices have not sent a single report in {NEVER_REPORTED_CARD_DAYS} days or more. "
+                        "Check each one: it may need a new battery or pairing again. A device that "
+                        "will never report, such as a remote nobody uses, can be excluded here. It "
+                        "stays on the Problem List until it reports or is excluded."
+                    ),
+                    "devices": rows(silent),
+                })
+        builders.append((KIND_NEVER_REPORTED, "Devices That Have Never Reported", build_never_reported))
+
+        def build_slow() -> None:
+            # A device slow to judge for freeze: its wait in use is over
+            # SLOW_REPORTER_SECONDS, it reports on a person's habits rather
+            # than a rhythm, and a freeze verdict for it comes late and is
+            # often noise. The card offers a freeze mute and changes nothing
+            # itself. A device already muted for freeze or for everything,
+            # and one the freeze rules never judge frozen, such as an awake
+            # ESPHome device, an available Matter button, light, plug or
+            # switch, or a device its link sensor reads connected for, are
+            # left off (rule REC-06). Not in the emailed brief, because a
+            # slow device is not a fault (rule REC-10).
+            slow = [d for d in watched if self._slow_reporter(d)]  # type: ignore[attr-defined]
+            if slow:
+                cards.append({
+                    "kind": KIND_SLOW,
+                    "title": "Slow Reporting Devices",
+                    "body": (
+                        "These devices go quiet for long periods. They are often devices that "
+                        "sleep until a person triggers or interacts with them. Because these "
+                        "devices do not report on a rhythm, Device Sentinel has trouble "
+                        "accurately reporting a frozen verdict. Often a freeze verdict for "
+                        "this device is noise and the best practice is to mute it. Device "
+                        "Sentinel will still report when it becomes unavailable or its "
+                        "battery runs low."
+                    ),
+                    "devices": rows(slow),
+                })
+        builders.append((KIND_SLOW, "Slow Reporting Devices", build_slow))
+
+        def build_restart() -> None:
+            # A model whose devices were marked back by a person, or were
+            # reported back at a restart and then listed frozen unchanged,
+            # often enough to offer its setting (rule WATCH-12). One row a
+            # model, set from the row.
+            found = self.restart_recommendations()  # type: ignore[attr-defined]
+            for kind, mode, title in (
+                (KIND_RESTART_LIVE, "live", "Models That May Report Live"),
+                (KIND_RESTART_CACHED, "cached", "Models That May Report Cached Values"),
+            ):
+                listed = [
+                    {
+                        "device_id": row["device_id"], "name": row["model"], "area": None,
+                        "text": row["text"], "button": row["button"], "under": row["under"],
+                        "mode": mode,
+                    }
+                    for row in found if row["card"] == mode
+                ]
+                if listed:
+                    listed.sort(key=lambda row: (str(row["name"]).casefold(), row["device_id"]))
+                    cards.append({"kind": kind, "title": title, "body": "", "devices": listed})
+        builders.append(("restart", "Models That May Report Live or Cached Values", build_restart))
+
+        def build_firmware() -> None:
+            # Models with devices behind on firmware, one row a model, opened
+            # to the devices that are behind (rule REC-12). In the brief,
+            # because a device behind is something to put right.
+            firmware = self.firmware_rows()  # type: ignore[attr-defined]
+            if firmware:
+                cards.append({
+                    "kind": KIND_FIRMWARE,
+                    "title": "Firmware Updates",
+                    "body": "",
+                    "devices": [
+                        {**row, "area": None} for row in firmware
+                    ],
+                    "brief_words": lambda n: (
+                        f"{_count(n, 'model has', 'models have')} devices that need a firmware "
+                        "update. See them on the Recommendations tab."
+                    ),
+                })
+        builders.append((KIND_FIRMWARE, "Firmware Updates", build_firmware))
+
+        def build_types() -> None:
+            # Last: a missing or mixed type. The type decides a Matter
+            # device's freeze rule (rule STACK-06); for any other it changes
+            # no judgment.
+            kinds = {d: self.type_words(d) for d in watched}  # type: ignore[attr-defined]
+            untyped = [d for d in watched if not kinds[d]]
+            if untyped:
+                listed = with_models(rows(untyped))
+                cards.append({
+                    "kind": KIND_TYPE,
+                    "title": "Type Not Set",
+                    "grouped": True,
+                    "body": (
+                        f"{_count(len(untyped), 'device has', 'devices have')} no "
+                        f"type{_in_models(models_in(listed))}. One answer sets each device of that "
+                        "model, and it joins the others of its kind on the Devices and Battery "
+                        "Trends tabs."
+                    ),
+                    "devices": listed,
+                })
+            # Models whose devices disagree: a device given its own type
+            # apart from the rest of its model, by an owner or by its
+            # entities. Devices with no type are the card above's.
+            by_model: dict[str, list[str]] = {}
+            for device_id in watched:
+                key = self._power_key(device_id)  # type: ignore[attr-defined]
+                if key is not None and kinds[device_id]:
+                    by_model.setdefault(key, []).append(device_id)
+            mixed = [
+                ids for ids in by_model.values()
+                if len({kinds[d] for d in ids}) > 1 and not _parent_and_child(devices, ids, kinds)
             ]
-            if listed:
-                listed.sort(key=lambda row: (str(row["name"]).casefold(), row["device_id"]))
-                cards.append({"kind": kind, "title": title, "body": "", "devices": listed})
-        # Models with devices behind on firmware, one row a model, opened
-        # to the devices that are behind (rule REC-12). In the brief,
-        # because a device behind is something to put right.
-        firmware = self.firmware_rows()  # type: ignore[attr-defined]
-        if firmware:
-            cards.append({
-                "kind": KIND_FIRMWARE,
-                "title": "Firmware Updates",
-                "body": "",
-                "devices": [
-                    {**row, "area": None} for row in firmware
-                ],
-                "brief_words": lambda n: (
-                    f"{_count(n, 'model has', 'models have')} devices that need a firmware "
-                    "update. See them on the Recommendations tab."
-                ),
-            })
-        # Last: a missing or mixed type. The type decides a Matter
-        # device's freeze rule (rule STACK-06); for any other it changes
-        # no judgment.
-        kinds = {d: self.type_words(d) for d in watched}  # type: ignore[attr-defined]
-        untyped = [d for d in watched if not kinds[d]]
-        if untyped:
-            listed = with_models(rows(untyped))
-            cards.append({
-                "kind": KIND_TYPE,
-                "title": "Type Not Set",
-                "grouped": True,
-                "body": (
-                    f"{_count(len(untyped), 'device has', 'devices have')} no "
-                    f"type{_in_models(models_in(listed))}. One answer sets each device of that "
-                    "model, and it joins the others of its kind on the Devices and Battery "
-                    "Trends tabs."
-                ),
-                "devices": listed,
-            })
-        # Models whose devices disagree: a device given its own type
-        # apart from the rest of its model, by an owner or by its
-        # entities. Devices with no type are the card above's.
-        by_model: dict[str, list[str]] = {}
-        for device_id in watched:
-            key = self._power_key(device_id)  # type: ignore[attr-defined]
-            if key is not None and kinds[device_id]:
-                by_model.setdefault(key, []).append(device_id)
-        mixed = [
-            ids for ids in by_model.values()
-            if len({kinds[d] for d in ids}) > 1 and not _parent_and_child(devices, ids, kinds)
-        ]
-        if mixed:
-            listed_mixed = []
-            for ids in mixed:
-                for row in with_models(rows(ids)):
-                    row["type"] = kinds[row["device_id"]]
-                    listed_mixed.append(row)
-            cards.append({
-                "kind": KIND_MIXED_TYPES,
-                "title": "Model With More Than One Type",
-                "grouped": True,
-                "body": (
-                    f"{_count(len(mixed), 'model has', 'models have')} devices of more than one "
-                    "type. Pick the type for the model here, and one answer sets each device "
-                    "of that model."
-                ),
-                "devices": listed_mixed,
-            })
+            if mixed:
+                listed_mixed = []
+                for ids in mixed:
+                    for row in with_models(rows(ids)):
+                        row["type"] = kinds[row["device_id"]]
+                        listed_mixed.append(row)
+                cards.append({
+                    "kind": KIND_MIXED_TYPES,
+                    "title": "Model With More Than One Type",
+                    "grouped": True,
+                    "body": (
+                        f"{_count(len(mixed), 'model has', 'models have')} devices of more than one "
+                        "type. Pick the type for the model here, and one answer sets each device "
+                        "of that model."
+                    ),
+                    "devices": listed_mixed,
+                })
+        builders.append((KIND_TYPE, "Type Not Set", build_types))
+
+        for kind, title, build in builders:
+            mark = len(cards)
+            try:
+                build()
+            except Exception as err:  # noqa: BLE001 - one card never stops the tab
+                del cards[mark:]
+                LOGGER.warning("Device Sentinel could not build the %s card: %s", title, err)
+                cards.append({"kind": kind, "title": title, "body": "", "devices": [], "failed": True})
         return self._acknowledged_cards(cards)
 
     # ------------------------------------------------- acknowledgement

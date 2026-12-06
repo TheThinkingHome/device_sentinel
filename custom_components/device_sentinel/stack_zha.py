@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: stack_zha.py, Version: 0.30.7 (2026-11-26)
+# File: stack_zha.py, Version: 0.30.22 (2026-12-06)
 
 """ZHA: everything Device Sentinel knows about this stack.
 
@@ -78,6 +78,7 @@ from .const import (
     ZHA_RAW_INIT,
     ZHA_REPAIR,
 )
+from .device_fields import identifier_values
 
 STACK = STACK_ZHA
 
@@ -619,11 +620,7 @@ def last_heard(hass: HomeAssistant, device: dr.DeviceEntry) -> float | None:
     the device is judged as one without a Last Seen clock.
     """
     try:
-        ieee = next(
-            str(identifier).lower()
-            for domain, identifier in device.identifiers
-            if domain == STACK_ZHA
-        )
+        ieee = _ieee_of(device)
         proxies = hass.data[STACK_ZHA].gateway_proxy.device_proxies
         seen = next(
             proxy.device.last_seen
@@ -646,13 +643,20 @@ ZHA_DEFAULT_UNAVAILABLE_BATTERY = 6 * 3600
 ZHA_DEFAULT_UNAVAILABLE_MAINS = 2 * 3600
 
 
+def _ieee_of(device: dr.DeviceEntry) -> str:
+    """The device's IEEE address from its ZHA identifier, read at any
+    number of parts (rule CODE-20). Raises StopIteration where the device
+    has no ZHA identifier, as each caller expects."""
+    return next(
+        str(parts[0]).lower()
+        for domain, parts in identifier_values(device)
+        if domain == STACK_ZHA and parts
+    )
+
+
 def _proxy(hass: HomeAssistant, device: dr.DeviceEntry) -> Any:
     """ZHA's own object for one device, found by its IEEE address."""
-    ieee = next(
-        str(identifier).lower()
-        for domain, identifier in device.identifiers
-        if domain == STACK_ZHA
-    )
+    ieee = _ieee_of(device)
     proxies = hass.data[STACK_ZHA].gateway_proxy.device_proxies
     return next(
         proxy for key, proxy in proxies.items() if str(key).lower() == ieee
