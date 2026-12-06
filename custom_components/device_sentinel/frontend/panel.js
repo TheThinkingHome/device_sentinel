@@ -2,7 +2,7 @@
 // Licensed under GPL-3.0-or-later. See the LICENSE file in this repository.
 // Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 //   Repository: https://github.com/TheThinkingHome/device_sentinel
-// File: panel.js, Version: 0.30.21 (2026-12-05)
+// File: panel.js, Version: 0.30.22 (2026-12-06)
 //
 // The Device Sentinel dashboard. One plain custom element: no framework,
 // no build step. Data comes from the integration's WebSocket commands
@@ -935,9 +935,10 @@ const STYLE = `
     border: 1px solid var(--success-color, #43a047); color: var(--success-color, #43a047); }
   .wnchip.wnbad { border-color: var(--primary-color); color: var(--primary-color); }
   .wnhow { margin-left: auto; font-size: 13px; font-weight: 400; }
-  .wnbody { overflow: auto; min-height: 0; line-height: 1.5; scrollbar-width: thin; scrollbar-color: var(--secondary-text-color, #888) transparent; }
-  .wnbody::-webkit-scrollbar { width: 8px; }
-  .wnbody::-webkit-scrollbar-thumb { background: var(--secondary-text-color, #888); border-radius: 4px; }
+  /* The box scrolls by wheel, trackpad or finger; "More" is its only
+     sign of more below, so no scroll bar shows (rule DASH-21). */
+  .wnbody { overflow: auto; min-height: 0; line-height: 1.5; scrollbar-width: none; }
+  .wnbody::-webkit-scrollbar { display: none; }
   .wncol > .wnlook { flex: none; }
   .wnlook .wnbody { max-height: none; }
   .wnbreakin { border-left: 4px solid var(--primary-color); background: rgba(255, 152, 0, 0.08); padding: 8px 12px; margin: 0 0 12px; border-radius: 6px; }
@@ -2646,7 +2647,12 @@ class DeviceSentinelPanel extends HTMLElement {
     const placed = [
       ...lines.map((line, i) => ({ rank: rankOf(line.rank), order: i, node: () => drawOne("", () => cards[i]) })),
       ...devices.map((card, i) => ({ rank: rankOf(card.rank), order: 1000 + i,
-        node: () => drawOne(card.title, () => this._recDeviceCard(card, this._openCards.has(card.kind))) })),
+        // A card Home Assistant could not build arrives marked failed and
+        // shows the same note (rules REC-14, CODE-20).
+        node: () => drawOne(card.title, () => {
+          if (card.failed) throw new Error("not built");
+          return this._recDeviceCard(card, this._openCards.has(card.kind));
+        }) })),
       ...networks.flatMap((row) => row.cards.map((card) => ({ rank: networkRank, card, row })))
         .map((item, i) => ({ rank: item.rank, order: 2000 + i,
           node: () => drawOne(item.card.title, () => this._networkCard(item.row, item.card, true)) })),
