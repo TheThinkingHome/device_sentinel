@@ -2,6 +2,12 @@
 
 Device Sentinel is under active development. These are the releases published as Latest, newest first, followed by the last release of each early version. Each version links to its full release notes, and the pre-releases from 0.28 on are on the [releases page](https://github.com/TheThinkingHome/device_sentinel/releases).
 
+## [0.30.23](https://github.com/TheThinkingHome/device_sentinel/releases/tag/0.30.23), December 6, 2026
+
+Two fixes to 0.30.21. On some ZHA houses, one unusual device stopped the Recommendations tab, the Networks tab, device pages and the diagnostics download from opening. They open again, and a device that can't be read no longer stops a whole page. A change in Home Assistant 2026.12 stopped the Wi-Fi watch, the radio chart and the Wi-Fi network picker after each restart, until the Network settings page was opened. They work from the first minute again.
+
+Co-authored with @BeardedTinker, [BeardedTinker](https://github.com/BeardedTinker), who found the first, and @EcoHeliGuy, [Walter MacVane](https://github.com/EcoHeliGuy), who found the second.
+
 ## [0.30.21](https://github.com/TheThinkingHome/device_sentinel/releases/tag/0.30.21), December 5, 2026
 
 A What's New tab shows what changed after each update, breaking changes first, and lets you report a problem or share your house's data from the dashboard. Low battery has a threshold for each battery type, a 3 V lithium cell whose voltage is falling is reported before its percentage drops, and a low battery stays on the Problem List until it is replaced. A Tado or Lightwave hub that goes down is one alert, and its devices get 30 minutes to reconnect when it comes back. Matter devices paired straight to Home Assistant are judged by checking in, not by changing readings, and the Networks tab shows your Thread network. Recommendations can be answered several at a time, the dashboard text is larger, and your settings can be kept when you remove Device Sentinel. Settings are in Polish, thanks to @manguscik.
