@@ -3,7 +3,7 @@
 // Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 //   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 //   Repository: https://github.com/TheThinkingHome/device_sentinel
-// File: tools/panel_checks/check_recommendation_order.js, Version: 0.30.8 (2026-11-26)
+// File: tools/panel_checks/check_recommendation_order.js, Version: 0.30.22 (2026-12-06)
 //
 // The Recommendations tab: most severe first (rule REC-01),
 // each card drawn on its own and a missing day read as unknown (rule
@@ -195,6 +195,25 @@ const LINES = () => [
   const turned = page.calls.filter((c) => c.type === "device_sentinel/device_turn_on");
   check("Only what Home Assistant switched off is turned on, never what the person did",
     JSON.stringify(turned.map((c) => [c.device_id, c.kind])) === JSON.stringify([["b1", "battery"], ["b3", "battery"]]), turned);
+
+  console.log("\nA card Home Assistant could not build (rules REC-14, CODE-20)");
+  const built = () => ({ lines: [], closing: "", network_rank: 16, networks: [],
+    devices: [
+      { kind: "power", title: "Power Not Set", body: "", devices: [], failed: true, active: 0, rank: 5 },
+      { kind: "area", title: "No Area Assigned", body: "", active: 1, rank: 4,
+        devices: [{ device_id: "n1", name: "Hall Sensor", area: null, acknowledged: false }] },
+    ],
+    power: { choices: ["AA"], wired: [], quantity: [1], other: "Other" },
+    types: { choices: ["Plug"], other: "Other" } });
+  const second = await open({ path: `${PREFIX}/recommendations`, answers: { recommendations: built } });
+  const shown = [...second.root.querySelectorAll(".pane article.rec")];
+  const notBuilt = shown.find((a) => ((a.querySelector("h3") || {}).textContent || "") === "Power Not Set");
+  check("It shows its own title and the note", notBuilt && notBuilt.textContent.includes("Device Sentinel could not draw this card."),
+    notBuilt && notBuilt.textContent);
+  check("The card beside it draws in full", shown.some((a) => a.dataset.kind === "area" && a.textContent.includes("Hall Sensor")),
+    shown.map((a) => a.textContent.slice(0, 60)));
+  const secondTab = [...second.root.querySelectorAll(".tab")].map((t) => t.textContent).find((t) => t.startsWith("Recommendations"));
+  check("It is not counted", secondTab === "Recommendations (1)", secondTab);
   console.log(`\n${passed} passed, ${failed} failed`);
   process.exit(failed ? 1 : 0);
 })();

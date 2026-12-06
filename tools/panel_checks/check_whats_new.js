@@ -1,4 +1,4 @@
-// File: tools/panel_checks/check_whats_new.js, Version: 0.30.21 (2026-12-05)
+// File: tools/panel_checks/check_whats_new.js, Version: 0.30.22 (2026-12-06)
 // Panel checks: the What's New tab (rule DASH-21). Its place on the tab
 // row after an update, the hide tick and its note, the boxes, the
 // welcome on a new install, the four ways to talk to the developers, the
@@ -330,6 +330,12 @@ const press = async (node) => { node.click(); await settle(); await settle(); };
       cards[0].classList.contains("wnfill") && cards[2].classList.contains("wnfill") && !cards[1].classList.contains("wnfill"));
     check("each box has a hidden More at its foot, shown when its words run past it",
       [...root.querySelectorAll(".wnbody")].every((b) => b.lastElementChild && b.lastElementChild.classList.contains("wnmore") && b.lastElementChild.hidden));
+    // "More" is the only sign of more below: the boxes scroll with no
+    // scroll bar shown (rule DASH-21).
+    const css = [...root.querySelectorAll("style")].map((st) => st.textContent).join("\n");
+    check("the boxes show no scroll bar, More is the sign",
+      /\.wnbody \{[^}]*scrollbar-width: none/.test(css) && /\.wnbody::-webkit-scrollbar \{ display: none; \}/.test(css)
+      && !/\.wnbody::-webkit-scrollbar-thumb/.test(css));
   }
 
   console.log("The footer's link");
