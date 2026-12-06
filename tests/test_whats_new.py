@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_whats_new.py, Version: 0.30.21 (2026-12-05)
+# File: tests/test_whats_new.py, Version: 0.30.22 (2026-12-06)
 
 """The What's New tab (rules DASH-21, REL-18).
 
@@ -133,13 +133,27 @@ async def test_an_update_to_a_latest_shows_its_summary_from_any_version(hass: Ho
     row = next(r for r in lines["releases"] if r["version"] == running)
     assert row.get("latest") is True
     coord.version = running
-    for came_from in ("0.27.17", "0.29.8", "0.30.4", "0.30.20"):
+    for came_from in ("0.27.17", "0.29.8", "0.30.4", "0.30.20", "0.30.21"):
         coord.data[DATA_WHATS_NEW] = {WHATS_NEW_FROM: came_from}
         view = coord.whats_new_view(lines)
         assert view["latest"] is True, came_from
         assert [r["line"] for r in view["releases"]] == row["lines"], came_from
         assert [b["text"] for b in view["breaking"]] == row["breaking"], came_from
         assert view["since"] == came_from
+
+
+def test_the_fix_release_carries_the_latest_summary_unchanged():
+    """A fix release goes Latest with the summary before it word for
+    word and its bug fix line last, so nobody reads a different story
+    (rule REL-18)."""
+    lines = load_whats_new()
+    rows = {r["version"]: r for r in lines["releases"]}
+    fix, before = rows["0.30.22"], rows["0.30.21"]
+    assert fix["latest"] is True
+    assert fix["lines"][:-1] == before["lines"]
+    assert fix["lines"][-1].startswith("**Fixed: Recommendations that would not load.**")
+    assert fix["breaking"] == before["breaking"]
+    assert fix["line"] == fix["lines"][-1]
 
 
 async def test_a_restart_on_a_latest_shows_nothing_new(hass: HomeAssistant):

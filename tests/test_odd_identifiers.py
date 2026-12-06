@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_odd_identifiers.py, Version: 0.29.5 (2026-11-17)
+# File: tests/test_odd_identifiers.py, Version: 0.30.22 (2026-12-06)
 
 """An identifier of any length never stops Device Sentinel
 (rules DEV-13, STOR-21).
@@ -20,6 +20,8 @@ included.
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 import pytest
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
@@ -32,7 +34,7 @@ from custom_components.device_sentinel.const import CONF_STUDY_HARDWARE, DOMAIN,
 from custom_components.device_sentinel.device_fields import identifier_values
 from custom_components.device_sentinel.stack_z2m import device_key
 
-from .helpers import setup_entry
+from .helpers import register_device, setup_entry
 from .test_wifi_outage import _tracker
 
 ODD = [
@@ -172,3 +174,62 @@ async def test_a_node_is_mapped_whatever_its_identifier_length(hass: HomeAssista
     )
     found = node_devices(hass, source, "zwave_js")
     assert found.get("5") == plain.id and found.get("7") == longer.id
+
+
+async def _call(client, **message):
+    await client.send_json_auto_id(message)
+    return await client.receive_json()
+
+
+async def test_a_zha_house_with_a_three_part_identifier_opens_every_page(
+    hass: HomeAssistant, hass_ws_client
+):
+    """With ZHA running, the power read takes each identifier at any
+    length (rule CODE-20). Taken as pairs, hOn's three parts failed the
+    Recommendations tab, the Networks tab, a device page and the
+    diagnostics download."""
+    plug, _ = register_device(hass, "zplug", name="ZHA Plug")
+    dr.async_get(hass).async_update_device(
+        plug.id, new_identifiers={("zha", "00:11:22:33:44:55:66:77")}
+    )
+    washer = _device(hass, "hon", ODD[0], "Haier washer", "washer")
+    hass.data["zha"] = SimpleNamespace(gateway_proxy=SimpleNamespace(device_proxies={
+        "00:11:22:33:44:55:66:77": SimpleNamespace(device=SimpleNamespace(is_mains_powered=True)),
+    }))
+    try:
+        entry = await setup_entry(hass)
+        coord = entry.runtime_data
+        coord._stack_mains_cache = None
+        assert coord.power_of(plug.id)["reported_by"] == "ZHA"
+        assert coord.power_of(washer.id) is None
+        client = await hass_ws_client(hass)
+        for message in (
+            {"type": "device_sentinel/recommendations"},
+            {"type": "device_sentinel/networks"},
+            {"type": "device_sentinel/device", "device_id": washer.id},
+            {"type": "device_sentinel/device", "device_id": plug.id},
+        ):
+            reply = await _call(client, **message)
+            assert reply["success"], (message, reply)
+        assert await diagnostics.async_get_config_entry_diagnostics(hass, entry)
+    finally:
+        hass.data.pop("zha", None)
+
+
+def test_a_zha_device_with_a_three_part_identifier_keeps_its_zha_readings(hass: HomeAssistant):
+    """A ZHA device that also carries a three-part identifier keeps its
+    last heard time and its availability line (rule CODE-20). Taken as
+    pairs, each lookup lost its reading for that device."""
+    from custom_components.device_sentinel import stack_zha
+
+    ieee = "00:11:22:33:44:55:66:99"
+    zha_device = SimpleNamespace(last_seen=1796400000.0, available=True, is_mains_powered=True)
+    hass.data["zha"] = SimpleNamespace(gateway_proxy=SimpleNamespace(
+        device_proxies={ieee.upper(): SimpleNamespace(device=zha_device)},
+    ))
+    try:
+        device = SimpleNamespace(identifiers={("zha", ieee), ("hon", "a4cf12b3c4d5", "washing_machine")})
+        assert stack_zha.last_heard(hass, device) == 1796400000.0
+        assert stack_zha.availability_view(hass, device) is not None
+    finally:
+        hass.data.pop("zha", None)
