@@ -94,13 +94,18 @@ from .const import (
     CONF_UNAVAILABLE_MUTED_DEVICES,
     CONF_UNAVAILABLE_MUTED_LABELS,
     CONF_WIFI_CONFIRM_SECONDS,
+    CONF_WIFI_CONFIRM_MODE,
+    CONF_WIFI_MIN_MISSES,
+    CONF_WIFI_MIN_UNAVAILABLE,
     CONF_WIFI_NETWORKS,
+    CONF_WIFI_SSID_DEVICES,
 )
 
 LIST = "list"
 NUMBER = "number"
 SWITCH = "switch"
 TEXT = "text"
+DEVICE_MAP = "device_map"
 
 # Every setting and the form Device Sentinel writes it in. A test holds
 # this to every setting the settings screens and the dashboard write.
@@ -148,6 +153,10 @@ SETTING_FORMS: dict[str, str] = {
     CONF_RETENTION_DAYS: NUMBER,
     CONF_SHORT_DROP_LIMIT: NUMBER,
     CONF_WIFI_CONFIRM_SECONDS: NUMBER,
+    CONF_WIFI_MIN_MISSES: NUMBER,
+    CONF_WIFI_MIN_UNAVAILABLE: NUMBER,
+    CONF_WIFI_CONFIRM_MODE: TEXT,
+    CONF_WIFI_SSID_DEVICES: DEVICE_MAP,
     CONF_KEEP_CONFIG_ON_REMOVAL: SWITCH,
     CONF_PERSISTENT_ENABLED: SWITCH,
     CONF_QUIET_ENABLED: SWITCH,
@@ -213,7 +222,18 @@ def _text(value: Any) -> tuple[Any, str | None]:
     return _REMOVE, "could not be read as text and now uses its default"
 
 
-_FORMS = {LIST: _list, NUMBER: _number, SWITCH: _switch, TEXT: _text}
+def _device_map(value: Any) -> tuple[Any, str | None]:
+    if isinstance(value, dict):
+        cleaned = {
+            name: devices for name, devices in value.items()
+            if isinstance(name, str) and name and isinstance(devices, list)
+            and all(isinstance(device, str) and device for device in devices)
+        }
+        return cleaned, None if cleaned == value else "had invalid network device picks that were removed"
+    return _REMOVE, "could not be read as network device picks and now uses its default"
+
+
+_FORMS = {LIST: _list, NUMBER: _number, SWITCH: _switch, TEXT: _text, DEVICE_MAP: _device_map}
 
 
 def heal_settings(options: Mapping[str, Any]) -> tuple[dict[str, Any], list[str]]:

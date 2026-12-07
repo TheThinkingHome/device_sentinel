@@ -21,6 +21,7 @@ defaults to sixty seconds.
 
 from __future__ import annotations
 
+from datetime import timedelta
 from typing import Any
 
 import pytest
@@ -29,11 +30,18 @@ from homeassistant.core import Event, HomeAssistant, State
 from homeassistant.util import dt as dt_util
 
 from custom_components.device_sentinel.const import (
+    CONF_WIFI_CONFIRM_MODE,
     CONF_WIFI_CONFIRM_SECONDS,
+    CONF_WIFI_MIN_MISSES,
+    CONF_WIFI_MIN_UNAVAILABLE,
     CONF_WIFI_NETWORKS,
+    CONF_WIFI_SSID_DEVICES,
+    WIFI_CONFIRM_DEVICES,
+    WIFI_CONFIRM_SSID,
+    WIFI_CONFIRM_WHEN_AVAILABLE,
 )
 
-from tests.helpers import setup_coordinator
+from tests.helpers import register_device, setup_coordinator
 from tests.supervisor_helpers import use_supervisor
 
 IOT = "Harbor-IoT"
@@ -234,6 +242,9 @@ async def test_the_outage_is_dated_from_when_it_went(
 
     freezer.tick(timedelta(seconds=65))
     await coord.async_sweep_wifi()
+    assert coord.wifi_scan_down_at is None
+    freezer.tick(timedelta(seconds=60))
+    await coord.async_sweep_wifi()
     assert coord.wifi_scan_down_at is not None
     assert abs(coord.wifi_scan_down_at - gone_at) < 1.0
 
@@ -341,8 +352,9 @@ async def test_recovery_closes_the_outage(
 
     supervisor.points = [OTHER]
     await coord.async_sweep_wifi()
-    freezer.tick(timedelta(seconds=65))
-    await coord.async_sweep_wifi()
+    for _ in range(2):
+        freezer.tick(timedelta(seconds=60))
+        await coord.async_sweep_wifi()
     assert coord.wifi_scan_down_at is not None
 
     supervisor.points = [NEAR, OTHER]
@@ -357,17 +369,16 @@ async def test_recovery_closes_the_outage(
 async def test_any_chosen_network_missing_is_an_outage(
     hass: HomeAssistant, supervisor: FakeSupervisor, freezer
 ):
-    """Any chosen network missing is an outage, because Device Sentinel
-    cannot tell which network a device is on, so it cannot tell whose
-    devices are affected; the settings screen says so."""
+    """One persistently missing SSID is enough in scan-only mode."""
     coord = await _coord(hass, networks=(IOT, HOUSE))
     await coord.async_sweep_wifi()
     from datetime import timedelta
 
     supervisor.points = [NEAR, FAR]
     await coord.async_sweep_wifi()
-    freezer.tick(timedelta(seconds=65))
-    await coord.async_sweep_wifi()
+    for _ in range(2):
+        freezer.tick(timedelta(seconds=60))
+        await coord.async_sweep_wifi()
     assert coord.wifi_scan_down_at is not None
     assert coord.wifi_missing_networks == [HOUSE]
 
@@ -443,8 +454,9 @@ async def test_the_scan_triggers_and_the_ties_stand_down(
     # The scan declares it, and the ties supply the count.
     supervisor.points = [OTHER]
     await coord.async_sweep_wifi()
-    freezer.tick(timedelta(seconds=65))
-    await coord.async_sweep_wifi()
+    for _ in range(2):
+        freezer.tick(timedelta(seconds=60))
+        await coord.async_sweep_wifi()
     assert coord._wifi_down_at is not None
     assert coord.wifi_confirmation()["tied"] == 4
     assert coord.wifi_confirmation()["away"] == WIFI_BURST_FLOOR + 1
@@ -475,3 +487,304 @@ async def test_the_ties_still_trigger_without_a_scan(
         coord._wifi_hold_since + WIFI_HOLD_SECONDS + 5
     )
     assert coord._wifi_down_at is not None
+
+
+async def _next_scan(coord, freezer, seconds=60):
+    freezer.tick(timedelta(seconds=seconds))
+    await coord.async_sweep_wifi()
+
+
+def _ssid(coord, name=IOT):
+    return coord.wifi_scan_diagnostics["ssid_states"][name]
+
+
+async def test_empty_scan_needs_confirmation(hass, supervisor, freezer):
+    coord = await _coord(hass, confirm=120)
+    await coord.async_sweep_wifi()
+    supervisor.points = []
+    await _next_scan(coord, freezer)
+    assert coord.wifi_missing_networks == []
+    assert coord.wifi_scan_diagnostics["scan_result"] == "empty_unverified"
+    assert _ssid(coord)["consecutive_misses"] == 0
+    supervisor.points = [OTHER]
+    await _next_scan(coord, freezer)
+    assert _ssid(coord)["consecutive_misses"] == 1
+    supervisor.points = [NEAR, OTHER]
+    await _next_scan(coord, freezer)
+    assert _ssid(coord)["consecutive_misses"] == 0
+    assert coord.wifi_scan_down_at is None
+
+
+async def test_repeated_empty_scans_can_confirm_real_outage(hass, supervisor, freezer):
+    coord = await _coord(hass, confirm=120)
+    await coord.async_sweep_wifi()
+    supervisor.points = []
+    await _next_scan(coord, freezer)
+    started = dt_util.utcnow().timestamp()
+    await _next_scan(coord, freezer)
+    assert coord.wifi_scan_diagnostics["scan_result"] == "empty_validated"
+    assert _ssid(coord)["consecutive_misses"] == 2
+    assert coord.wifi_scan_down_at is None
+    await _next_scan(coord, freezer)
+    assert coord.wifi_scan_down_at == started
+    assert _ssid(coord)["down_at"] == started
+
+
+async def test_scan_error_interrupts_pending_but_not_confirmed(hass, supervisor, freezer):
+    coord = await _coord(hass, confirm=120)
+    await coord.async_sweep_wifi()
+    supervisor.points = [OTHER]
+    await _next_scan(coord, freezer)
+    await _next_scan(coord, freezer)
+    supervisor.fail = True
+    await _next_scan(coord, freezer)
+    assert _ssid(coord)["first_missing"] is None
+    assert _ssid(coord)["consecutive_misses"] == 0
+    assert _ssid(coord)["reason"] == "scan_error"
+    supervisor.fail = False
+    await _next_scan(coord, freezer)
+    started = dt_util.utcnow().timestamp()
+    await _next_scan(coord, freezer)
+    assert coord.wifi_scan_down_at is None
+    await _next_scan(coord, freezer)
+    assert coord.wifi_scan_down_at == started
+    supervisor.fail = True
+    await _next_scan(coord, freezer)
+    assert _ssid(coord)["down_at"] == started
+    assert coord.wifi_scan_down_at == started
+    supervisor.fail = False
+    supervisor.points = [NEAR, OTHER]
+    await _next_scan(coord, freezer)
+    assert coord.wifi_scan_down_at is None
+
+
+async def test_alternating_missing_ssids_do_not_share_confirmation(hass, supervisor, freezer):
+    coord = await _coord(hass, networks=(IOT, HOUSE))
+    await coord.async_sweep_wifi()
+    for points in ([OTHER], [NEAR], [OTHER], [NEAR], [OTHER]):
+        supervisor.points = points
+        await _next_scan(coord, freezer)
+        assert coord.wifi_scan_down_at is None
+        assert sorted(_ssid(coord, name)["consecutive_misses"] for name in (IOT, HOUSE)) == [0, 1]
+
+
+async def test_unconfirmed_ssid_does_not_block_recovery(hass, supervisor, freezer):
+    coord = await _coord(hass, networks=(IOT, HOUSE))
+    supervisor.points = [OTHER]
+    for _ in range(3):
+        await _next_scan(coord, freezer)
+    assert _ssid(coord)["down_at"] is not None
+    supervisor.points = [NEAR]
+    await _next_scan(coord, freezer)
+    assert _ssid(coord, HOUSE)["consecutive_misses"] == 1
+    assert coord.wifi_scan_down_at is None
+
+
+async def _availability_house(hass, mode, threshold=1, **options):
+    devices = [register_device(hass, f"wifi_test_{index}") for index in range(3)]
+    coord = await setup_coordinator(hass, {
+        CONF_WIFI_NETWORKS: [IOT, HOUSE],
+        CONF_WIFI_CONFIRM_MODE: mode,
+        CONF_WIFI_MIN_UNAVAILABLE: threshold,
+        CONF_WIFI_SSID_DEVICES: {
+            IOT: [devices[0][0].id, devices[1][0].id], HOUSE: [devices[2][0].id],
+        },
+        **options,
+    })
+    for _, (entity,) in devices:
+        hass.states.async_set(entity, "1")
+    await hass.async_block_till_done()
+    return coord, devices
+
+
+@pytest.mark.parametrize("mode", [WIFI_CONFIRM_DEVICES, WIFI_CONFIRM_WHEN_AVAILABLE])
+async def test_available_devices_veto_outage_and_other_ssid_cannot_vote(hass, supervisor, freezer, mode):
+    coord, devices = await _availability_house(hass, mode)
+    await coord.async_sweep_wifi()
+    supervisor.points = [OTHER]
+    await _next_scan(coord, freezer)
+    freezer.tick(timedelta(seconds=20))
+    hass.states.async_set(devices[2][1][0], "unavailable")
+    await hass.async_block_till_done()
+    for _ in range(3):
+        await _next_scan(coord, freezer)
+    assert coord.wifi_scan_down_at is None
+    assert _ssid(coord)["reliable_devices"] == 2
+    assert _ssid(coord)["unavailable_devices"] == 0
+    assert _ssid(coord)["reason"] == "not_enough_unavailable_devices"
+
+
+async def test_strict_confirms_with_multiple_new_unavailable_devices(hass, supervisor, freezer):
+    coord, devices = await _availability_house(hass, WIFI_CONFIRM_DEVICES, threshold=2)
+    await coord.async_sweep_wifi()
+    supervisor.points = [OTHER]
+    await _next_scan(coord, freezer)
+    freezer.tick(timedelta(seconds=20))
+    hass.states.async_set(devices[0][1][0], "unavailable")
+    await hass.async_block_till_done()
+    for _ in range(2):
+        await _next_scan(coord, freezer)
+    assert _ssid(coord)["unavailable_devices"] == 1
+    assert coord.wifi_scan_down_at is None
+    freezer.tick(timedelta(seconds=10))
+    hass.states.async_set(devices[1][1][0], "unavailable")
+    await hass.async_block_till_done()
+    await _next_scan(coord, freezer)
+    assert _ssid(coord)["unavailable_devices"] == 2
+    assert _ssid(coord)["reason"] == "confirmed_by_scans_and_devices"
+    assert coord.wifi_scan_down_at is not None
+
+
+@pytest.mark.parametrize("reading", ["unavailable", "unknown", "restored", "stale", "disabled", "excluded"])
+async def test_preexisting_or_unreliable_device_cannot_vote(hass, supervisor, freezer, reading):
+    from homeassistant.helpers import device_registry as dr
+
+    coord, devices = await _availability_house(hass, WIFI_CONFIRM_DEVICES)
+    device, (entity,) = devices[0]
+    if reading == "stale":
+        freezer.tick(timedelta(hours=2))
+    await coord.async_sweep_wifi()
+    if reading in ("unavailable", "unknown"):
+        freezer.tick(timedelta(seconds=10))
+        hass.states.async_set(entity, reading)
+        await hass.async_block_till_done()
+    if reading == "disabled":
+        dr.async_get(hass).async_update_device(device.id, disabled_by=dr.DeviceEntryDisabler.USER)
+        await hass.async_block_till_done()
+    if reading == "excluded":
+        from custom_components.device_sentinel.const import CONF_EXCLUDED_DEVICES
+
+        hass.config_entries.async_update_entry(coord.entry, options={
+            **coord.entry.options, CONF_EXCLUDED_DEVICES: [device.id],
+        })
+        await hass.async_block_till_done()
+    supervisor.points = [OTHER]
+    await _next_scan(coord, freezer)
+    if reading not in ("unavailable", "unknown"):
+        freezer.tick(timedelta(seconds=10))
+        hass.states.async_set(entity, "unavailable", {"restored": True} if reading == "restored" else {})
+        await hass.async_block_till_done()
+    for _ in range(2):
+        await _next_scan(coord, freezer)
+    assert _ssid(coord)["unavailable_devices"] == 0
+    assert coord.wifi_scan_down_at is None
+
+
+@pytest.mark.parametrize(("mode", "confirmed"), [
+    (WIFI_CONFIRM_DEVICES, False), (WIFI_CONFIRM_WHEN_AVAILABLE, True),
+])
+async def test_unassociated_ssid_respects_confirmation_mode(hass, supervisor, freezer, mode, confirmed):
+    coord = await setup_coordinator(hass, {CONF_WIFI_NETWORKS: [IOT], CONF_WIFI_CONFIRM_MODE: mode})
+    supervisor.points = [OTHER]
+    for _ in range(3):
+        await _next_scan(coord, freezer)
+    assert _ssid(coord)["reliable_devices"] == 0
+    assert (coord.wifi_scan_down_at is not None) == confirmed
+
+
+async def test_sleeping_esphome_does_not_count(hass, supervisor, freezer):
+    from tests.test_esphome_connection import _esp_device, _Runtime, _source
+
+    runtime = _Runtime(deep_sleep=True)
+    device, (entity,) = _esp_device(hass, _source(hass, runtime), "sleeping_wifi", ("sensor",))
+    coord = await setup_coordinator(hass, {
+        CONF_WIFI_NETWORKS: [IOT], CONF_WIFI_CONFIRM_MODE: WIFI_CONFIRM_DEVICES,
+        CONF_WIFI_SSID_DEVICES: {IOT: [device.id]},
+    })
+    hass.states.async_set(entity, "1")
+    await hass.async_block_till_done()
+    await coord.async_sweep_wifi()
+    supervisor.points = [OTHER]
+    await _next_scan(coord, freezer)
+    freezer.tick(timedelta(seconds=10))
+    runtime.available = False
+    hass.states.async_set(entity, "unavailable")
+    await hass.async_block_till_done()
+    for _ in range(2):
+        await _next_scan(coord, freezer)
+    assert _ssid(coord)["reliable_devices"] == 0
+    assert _ssid(coord)["unavailable_devices"] == 0
+    assert coord.wifi_scan_down_at is None
+
+
+@pytest.mark.parametrize("confirmed", [False, True])
+async def test_reload_retains_only_confirmed_ssid_outages(hass, supervisor, freezer, confirmed):
+    coord = await _coord(hass, networks=(IOT, HOUSE))
+    supervisor.points = [OTHER]
+    for _ in range(3 if confirmed else 2):
+        await _next_scan(coord, freezer)
+    since = coord.wifi_scan_down_at
+    assert (since is not None) == confirmed
+    entry = coord.entry
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    coord = entry.runtime_data
+    if confirmed:
+        assert _ssid(coord)["down_at"] == since
+        supervisor.points = [NEAR]
+        await _next_scan(coord, freezer)
+        assert coord.wifi_missing_networks == [HOUSE]
+    else:
+        await _next_scan(coord, freezer)
+        assert _ssid(coord)["consecutive_misses"] == 1
+    assert coord.wifi_scan_down_at is None
+
+
+async def test_old_options_keep_delay_and_gain_defaults(hass):
+    from custom_components.device_sentinel import migrate_options
+
+    original = {CONF_WIFI_NETWORKS: [IOT], CONF_WIFI_CONFIRM_SECONDS: 120}
+    coord = await setup_coordinator(hass, migrate_options(original, 7))
+    assert coord.wifi_networks == [IOT]
+    assert coord.wifi_confirm_seconds == 120
+    assert coord.wifi_min_misses == 3
+    assert coord.wifi_min_unavailable == 1
+    assert coord.wifi_scan_diagnostics["confirmation_mode"] == WIFI_CONFIRM_SSID
+
+
+@pytest.mark.parametrize("mode", [WIFI_CONFIRM_SSID, WIFI_CONFIRM_WHEN_AVAILABLE])
+async def test_wifi_options_form_only_requests_devices_when_relevant(hass, supervisor, mode):
+    device, _ = register_device(hass, "wifi_form_device")
+    coord = await _coord(hass, networks=(IOT, HOUSE))
+    manager = hass.config_entries.options
+    flow = await manager.async_init(coord.entry.entry_id)
+    flow_id = flow["flow_id"]
+    form = await manager.async_configure(flow_id, {"next_step_id": "wifi"})
+    assert form["step_id"] == "wifi"
+    assert CONF_WIFI_MIN_UNAVAILABLE not in {str(key) for key in form["data_schema"].schema}
+    result = await manager.async_configure(flow_id, {
+        CONF_WIFI_NETWORKS: [IOT, HOUSE], CONF_WIFI_CONFIRM_SECONDS: 120,
+        CONF_WIFI_MIN_MISSES: 4, CONF_WIFI_CONFIRM_MODE: mode,
+    })
+    if mode == WIFI_CONFIRM_WHEN_AVAILABLE:
+        assert result["step_id"] == "wifi_availability"
+        result = await manager.async_configure(flow_id, {CONF_WIFI_MIN_UNAVAILABLE: 2})
+        assert result["step_id"] == "wifi_devices"
+        assert result["description_placeholders"]["ssid"] == IOT
+        result = await manager.async_configure(flow_id, {"devices": [device.id]})
+        assert result["description_placeholders"]["ssid"] == HOUSE
+        result = await manager.async_configure(flow_id, {"devices": []})
+        assert coord.entry.options[CONF_WIFI_MIN_UNAVAILABLE] == 2
+        assert coord.entry.options[CONF_WIFI_SSID_DEVICES] == {IOT: [device.id], HOUSE: []}
+    assert result["step_id"] == "init"
+    assert coord.entry.options[CONF_WIFI_CONFIRM_MODE] == mode
+    assert coord.wifi_min_misses == 4
+
+
+async def test_wifi_diagnostics_hide_ssids_and_assignments(hass, supervisor):
+    import json
+
+    from custom_components.device_sentinel.diagnostics import async_get_config_entry_diagnostics
+
+    coord = await setup_coordinator(hass, {
+        CONF_WIFI_NETWORKS: [IOT],
+        CONF_WIFI_SSID_DEVICES: {IOT: ["private-device-reference"]},
+    })
+    await coord.async_sweep_wifi()
+    payload = await async_get_config_entry_diagnostics(hass, coord.entry)
+    text = json.dumps(payload, default=str)
+    assert IOT not in text
+    assert HOUSE not in text
+    assert "private-device-reference" not in text
+    scan = payload["classification"]["wifi_scan"]
+    assert scan["ssid_states"][scan["networks"][0]]["reason"] == "heard"

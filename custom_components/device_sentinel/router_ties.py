@@ -102,6 +102,7 @@ from .const import (
     WIFI_OUTAGE_PUSHED,
     WIFI_OUTAGE_RECOVERING,
     WIFI_OUTAGE_SCAN_DOWN,
+    WIFI_OUTAGE_SCAN_SSIDS,
     UPSTREAM_SETTLE_SECONDS,
     WIFI_OUTAGE_SINCE,
     WIFI_OUTAGE_TOLD,
@@ -1113,7 +1114,7 @@ class RouterTiesMixin:
     def on_wifi_scan_restored(
         self, since: float | None, now: float
     ) -> None:
-        """The scan hears every chosen network again.
+        """The scan no longer has a confirmed SSID outage.
 
         It reports the return; it does not end the outage. Hearing
         the network is not the same as the devices on it being back,
@@ -1322,6 +1323,7 @@ class RouterTiesMixin:
             devices = held[3]
         else:
             devices = len(self._wifi_ties)
+        confirmed = self._wifi_confirmed_ssids()
         return {
             WIFI_OUTAGE_SINCE: float(since),
             WIFI_OUTAGE_DECLARED: float(self._wifi_declared_from or since),
@@ -1338,6 +1340,7 @@ class RouterTiesMixin:
                 if self._wifi_scan_down_at is not None
                 else None
             ),
+            **({WIFI_OUTAGE_SCAN_SSIDS: confirmed} if confirmed else {}),
             WIFI_OUTAGE_RECOVERING: (
                 float(self._wifi_recovering_at)
                 if self._wifi_recovering_at is not None
@@ -1420,6 +1423,7 @@ class RouterTiesMixin:
             # No adapter answered through the grace, so nothing will
             # hear the network; the trackers decide alone.
             self._wifi_scan_down_at = None
+            self._wifi_forget_confirmed_ssids()
         for tracker, fell_at in self._wifi_fallen.items():
             state = self.hass.states.get(tracker)
             if state is None:
@@ -1573,6 +1577,7 @@ class RouterTiesMixin:
         self._wifi_scan_down_at = (
             float(scan_down) if scan_down is not None else None
         )
+        self._wifi_restore_confirmed_ssids(stored.get(WIFI_OUTAGE_SCAN_SSIDS, {}))
         # A recovery under way stays under way: its row was written
         # once, and the Problem List keeps reading recovering
         # (rules UP-16, LIST-13).

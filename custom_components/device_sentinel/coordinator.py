@@ -359,7 +359,7 @@ from .study_sonos import SonosStudyMixin
 from .study_aqara import AqaraStudyMixin
 from .study_watch import WatchStudyMixin
 from .radio_channels import RadioChannelsMixin
-from .wifi import WifiScanMixin
+from .wifi import WifiScanMixin, WifiSSIDState
 from .dashboard import (
     BriefViewMixin,
     DashboardMixin,
@@ -1079,9 +1079,12 @@ class DeviceSentinelCoordinator(
         # WiFi detection from the host's own radio (rule UP-12).
         # Absent until a network is chosen and an adapter is found.
         self._wifi_scan_interface: str | None = None
-        self._wifi_scan_gone_at: float | None = None
         self._wifi_scan_down_at: float | None = None
         self._wifi_heard: set[str] = set()
+        self._wifi_ssids: dict[str, WifiSSIDState] = {}
+        self._wifi_empty_since: float | None = None
+        self._wifi_scan_settings: tuple[Any, ...] | None = None
+        self._wifi_scan_result = "not_observed"
         # Volunteered hardware study (rule STACK-11). Empty unless a toggle is
         # on, and dropped at the fold when one goes off.
         self._study_shapes: dict[str, dict[str, dict]] = {}
@@ -3957,7 +3960,7 @@ class DeviceSentinelCoordinator(
         """
         self._renamed_entities.add(new_id)
 
-    def _down_now(self, device_id: str) -> str | None:
+    def _down_now(self, device_id: str, *, raw: bool = False) -> str | None:
         """The state the device as a whole is down in now, "" if up.
 
         Down means its ESPHome connection has dropped (rule STACK-07),
@@ -3974,7 +3977,7 @@ class DeviceSentinelCoordinator(
             # Saved with the outage start, so the dead word outlives a
             # restart (rule STACK-05).
             return NODE_DEAD_STATE
-        states = self._live_entity_states(device_id)
+        states = self._live_entity_states(device_id, raw=raw)
         if not states:
             if self._connection_only(device_id) and self._awake_esphome(device_id):
                 # A device whose connection is its only report is up
@@ -3987,7 +3990,7 @@ class DeviceSentinelCoordinator(
         # counts as nothing (rule UNAV-02; _device_down_category).
         if any(state not in BAD_STATES for state in states):
             return ""
-        if self._reporting_through_others(device_id):
+        if self._reporting_through_others(device_id, raw=raw):
             # Main entities unavailable while another of its own reports:
             # alive (rule UNAV-01).
             return ""
@@ -3996,7 +3999,7 @@ class DeviceSentinelCoordinator(
             and all(state in (STATE_UNKNOWN, EVENT_RESTING) for state in states)
             and any(
                 state not in BAD_STATES
-                for state in self._states_of(self._own_entities.get(device_id, ()))
+                for state in self._states_of(self._own_entities.get(device_id, ()), raw=raw)
             )
         ):
             # Main entities saying nothing while another of its own holds
@@ -4007,7 +4010,42 @@ class DeviceSentinelCoordinator(
             return ""
         return STATE_UNAVAILABLE if STATE_UNAVAILABLE in states else STATE_UNKNOWN
 
-    def _reporting_through_others(self, device_id: str) -> bool:
+    def _wifi_device_availability(self, device_id: str, now: float) -> tuple[bool | None, float | None]:
+        """Use live device readings, not upstream claims or per-device verdicts.
+
+        Only an explicit unavailable state with an observed onset can vote.
+        An available value must still be backed by recent contact in this run.
+        """
+        domain = self._watched.get(device_id)
+        if not domain or device_id in self._muted_devices or self._unavailable_muted(device_id):
+            return None, None
+        device = dr.async_get(self.hass).async_get(device_id)
+        owner_id = self._entry_of_device.get(device_id)
+        owner = self.hass.config_entries.async_get_entry(owner_id) if owner_id else None
+        if (
+            device is None or device.disabled_by is not None
+            or owner is None or owner.state is not ConfigEntryState.LOADED
+        ):
+            return None, None
+        if domain == "esphome" and self._esphome_deep_sleep(device_id) is not False:
+            return None, None
+        record = self.data[DATA_DEVICES].get(device_id)
+        if not isinstance(record, dict):
+            return None, None
+        down = self._down_now(device_id, raw=True)
+        if down == STATE_UNAVAILABLE:
+            saved = self._saved_down_since(record)
+            if saved is not None and saved[1] == STATE_UNAVAILABLE and saved[0] <= now:
+                return False, saved[0]
+        if down == "":
+            # The clock for fresh, actual reports, not a held HA value.
+            last = self._reported_at.get(device_id)
+            window = self._freeze_window(record) or ACTIVE_REPORT_SECONDS
+            if last is not None and 0 <= now - last <= window:
+                return True, None
+        return None, None
+
+    def _reporting_through_others(self, device_id: str, *, raw: bool = False) -> bool:
         """Whether the device has reported since its main entities went
         unavailable: a device whose main entity
         is unavailable is still alive while any entity of its own is
@@ -4034,7 +4072,7 @@ class DeviceSentinelCoordinator(
         # every entity has since gone unavailable is not reporting,
         # whatever it said before (rule UNAV-01).
         others = [e for e in self._own_entities.get(device_id, ()) if e not in main]
-        if not any(state not in BAD_STATES for state in self._states_of(others)):
+        if not any(state not in BAD_STATES for state in self._states_of(others, raw=raw)):
             return False
         gone_at = None
         for entity_id in main:
@@ -5325,7 +5363,7 @@ class DeviceSentinelCoordinator(
         "_broker_down_at",
         "_wifi_down_at",
         "_wifi_recovering_at",
-        "_wifi_scan_gone_at",
+        "_wifi_empty_since",
         "_wifi_scan_down_at",
     )
     _MOMENT_MAPS = (
@@ -5366,6 +5404,11 @@ class DeviceSentinelCoordinator(
         for name in self._MOMENTS:
             if hasattr(self, name):
                 setattr(self, name, moved(getattr(self, name)))
+        for state in self._wifi_ssids.values():
+            state.first_missing = moved(state.first_missing)
+            state.last_seen = moved(state.last_seen)
+            state.down_at = moved(state.down_at)
+            state.available_before = {device: moved(when) for device, when in state.available_before.items()}
         for name in self._MOMENT_MAPS:
             held = getattr(self, name, None)
             if isinstance(held, dict):
@@ -6337,7 +6380,7 @@ class DeviceSentinelCoordinator(
             for entity_id, (owner, _) in self._entity_map.items()
         )
 
-    def _live_entity_states(self, device_id: str) -> list[str]:
+    def _live_entity_states(self, device_id: str, *, raw: bool = False) -> list[str]:
         """Return the current states of the entities that decide whether
         a device is down. A missing state object means the entity is not
         live and is skipped, so the judgment reads only what a person
@@ -6358,7 +6401,7 @@ class DeviceSentinelCoordinator(
         main = self._main_entities.get(device_id)
         if main:
             ordered = [e for e in self._own_entities.get(device_id, ()) if e in main]
-            states = self._states_of(ordered)
+            states = self._states_of(ordered, raw=raw)
             # A button or an event at rest says nothing either: only a
             # value read decides (rule UNAV-04).
             if any(state not in (STATE_UNKNOWN, EVENT_RESTING) for state in states):
@@ -6369,17 +6412,18 @@ class DeviceSentinelCoordinator(
                 # alive: a battery or signal value the stack still holds
                 # cannot end an outage. So they are read only when every
                 # one that says anything says unavailable (rule UNAV-04).
-                others = self._states_of(self._own_entities.get(device_id, ()))
+                others = self._states_of(self._own_entities.get(device_id, ()), raw=raw)
                 said = [s for s in others if s not in (STATE_UNKNOWN, EVENT_RESTING)]
                 if said and all(s in BAD_STATES for s in said):
                     return others
                 return states
-        return self._states_of(self._own_entities.get(device_id, ()))
+        return self._states_of(self._own_entities.get(device_id, ()), raw=raw)
 
-    def _states_of(self, entity_ids: Any) -> list[str]:
+    def _states_of(self, entity_ids: Any, *, raw: bool = False) -> list[str]:
         """The states of these entities, as _live_entity_states reads them."""
         states: list[str] = []
         resting = False
+        registry = er.async_get(self.hass) if raw else None
         for entity_id in entity_ids:
             if entity_id in self._node_status_ids:
                 # The stack's word on the node, not a reading: alive while
@@ -6396,7 +6440,13 @@ class DeviceSentinelCoordinator(
                 continue
             # A value handed back to a device judged unavailable reads as
             # not known yet (rule WATCH-12).
-            value = self._held_reading(entity_id, state) if self._on_watch else state.state
+            if registry is not None:
+                registered = registry.async_get(entity_id)
+                if registered is None or registered.disabled_by is not None or state.attributes.get("restored") is True:
+                    continue
+                value = state.state
+            else:
+                value = self._held_reading(entity_id, state) if self._on_watch else state.state
             if value is None:
                 continue
             if _resting(entity_id, value):

@@ -62,7 +62,7 @@ from custom_components.device_sentinel.const import (
 )
 from custom_components.device_sentinel.coordinator import _new_device_record
 from tests.conftest import fleet_data, fleet_path
-from tests.helpers import register_device, setup_coordinator
+from tests.helpers import register_device, setup_coordinator, setup_entry
 
 DOMAIN = "device_sentinel"
 
@@ -480,20 +480,22 @@ async def test_freeze_exclude_suppresses_every_verdict(hass: HomeAssistant):
     assert coord._device_down_category(device.id, record, now) is None
 
 
-def test_every_menu_step_has_a_label():
+async def test_every_menu_step_has_a_label(hass: HomeAssistant):
     """Every step in the options menu has a label in both string
     files, so no screen renders blank, as a step with no menu label
     would (rule CODE-14)."""
+    entry = await setup_entry(hass)
+    menu = await hass.config_entries.options.async_init(entry.entry_id)
+    steps = set(menu["menu_options"])
     base = pathlib.Path("custom_components/device_sentinel")
     for fn in ("strings.json", "translations/en.json"):
         data = json.loads((base / fn).read_text())
         init = data["options"]["step"]["init"]
         labels = init["menu_options"]
-        # Every step that appears as a menu option (minus init itself)
-        # must have a non-empty label.
-        steps = set(data["options"]["step"]) - {"init"}
+        # Follow-up forms are not menu entries and don't need menu labels.
+        assert set(labels) == steps, fn
         for step in steps:
-            assert step in labels, f"{fn}: {step} has no menu label"
+            assert step in data["options"]["step"], f"{fn}: {step} has no form text"
             assert labels[step].strip(), f"{fn}: {step} label is blank"
 
 
