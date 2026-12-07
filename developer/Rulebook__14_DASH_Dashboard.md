@@ -1,6 +1,6 @@
 # Device Sentinel Rulebook: Dashboard (DASH)
 
-*Version: rulebook, 6 December 2026, on Device Sentinel 0.30.22. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
+*Version: rulebook, 7 December 2026, on Device Sentinel 0.31.0. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
 
 This section covers the Device Sentinel dashboard: how it is registered, its top band and tabs, Simple and Advanced, the device page's rows and actions, the Devices tab's filters, the update banner and the footer. The Battery chart and Battery Trends are under [BAT](Rulebook__09_BAT_Battery.md), the rhythm chart and the wait rules under [FRZ](Rulebook__05_FRZ_Freeze.md), and the signal chart under [SIG](Rulebook__10_SIG_Signal.md). The Recommendations tab and its cards are under [REC](Rulebook__15_REC_Recommendations.md), including the cards staying open. What a mute does is under [MUTE](Rulebook__03_MUTE_Muting_and_Exclusion.md). The answers in the Powered by, Type and Battery last replaced rows are under [DEV](Rulebook__04_DEV_Device_Identity.md) and BAT.
 
@@ -26,7 +26,9 @@ This section covers the Device Sentinel dashboard: how it is registered, its top
 
 **A setting on the Advanced settings screen, "Dashboard: Simple or Advanced", decides how the dashboard opens.**
 - **The default:** Simple on a new install, Advanced on an install that upgraded to 0.26.7.
-- **The switch:** the switch in the top band changes the view while the person stays on the dashboard, including while its browser tab is hidden.
+- **The switch:** the switch in the top band changes the view at once, including while its browser tab is hidden.
+- **Kept (since 0.31.0; Walter, Tim):** for an admin, a press also saves the view as the setting, so the next visit opens the way the last one left off. It is one setting for the whole house. For someone who is not an admin the switch lasts the visit. Before 0.31.0 every visit went back to the setting, and people missed what Advanced shows.
+- **Nothing judged:** a change of view, from the switch or from Settings, re-judges nothing and writes no row in the brief.
 - **Starting again:** leaving for another page of Home Assistant, closing the window or reloading starts again from the setting. Nothing is kept in the browser.
 
 *Proof:* [`test_dashboard_mode.py`](../tests/test_dashboard_mode.py), [`tools/panel_checks/check_simple_dashboard.js`](../tools/panel_checks/check_simple_dashboard.js).
@@ -210,7 +212,7 @@ This section covers the Device Sentinel dashboard: how it is registered, its top
 
 ### DASH-19 The Radio Chart
 
-**Since 0.29.6, Advanced's Networks tab opens with a chart of the 2.4 GHz band as the server last heard it, above the networks, since it is about all the networks at once.**
+**Since 0.29.6, the Networks tab opens with a chart of the 2.4 GHz band as the server last heard it, above the networks, since it is about all the networks at once. Since 0.31.0 Simple shows it too (Walter): the rest of Simple's Networks tab is unchanged.**
 - **The chart:** "What the Server Hears", with the time of the last scan, drawn at its own size (at most 940 pixels wide) so its lines and lettering stay the size of the page's. Each 2.4 GHz Wi-Fi network is a shape as wide as its channel and as tall as its signal, the house's own in the theme's colour, a neighbour's in grey, and red where the overlap is bad ([SIG-20](Rulebook__10_SIG_Signal.md#sig-20-an-overlap-judged-bad)). Networks on one channel, of one owner, within four points of each other are one shape, at the strongest: a router's main, guest, IoT and hidden networks on one radio, so a two-unit mesh reads as two shapes. Over each channel's networks of one owner, one name: the shortest, with the rest counted ("IKS_Rotarran +3", "EDIFICIO +1"), a long one shortened, "(hidden)" where none has a name. Zigbee channels 11 to 26 along the top, the ones in use in colour, with the networks named above ("Zigbee2MQTT on 11 · ZHA on 25"), each name in its own bar's colour, so Thread on 25 reads in Thread's colour, not Zigbee's (since 0.30.16); each in use is a bar. A dashed line at 50%. Wi-Fi channels 1 to 13 along the bottom. Hovering a shape names its networks, whose they are, the channel and the signal; a hidden network reads "(hidden network)".
 - **No Wi-Fi heard:** a server with no Wi-Fi adapter, with its adapter turned off, or not on Home Assistant OS or Supervised, shows the bars alone and says why: "Device Sentinel hears Wi-Fi only on Home Assistant OS or Supervised when enabled, so only the Zigbee and Thread channels are shown." The red key shows only when something is red. With no bar and no Wi-Fi there is no chart.
 - **The key and the words (since 0.30.16; James, 1 December 2026):** the key shows only what the chart draws: the Wi-Fi colours only when Wi-Fi is heard, Zigbee only with a Zigbee channel, Thread only with a Thread channel. Under it: "Zigbee, Thread and 2.4 GHz Wi-Fi share one band. A Wi-Fi network over a Zigbee or Thread channel can drown it out.", and, when Wi-Fi is heard, "This is what the server hears. A coordinator in another room can hear something else." The chart no longer asks the person to point at a shape, and the names along the top start far enough in that none is cut off.

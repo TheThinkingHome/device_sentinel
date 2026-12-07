@@ -1,6 +1,6 @@
 # Device Sentinel Rulebook: Recommendations (REC)
 
-*Version: rulebook, 6 December 2026, on Device Sentinel 0.30.22.*
+*Version: rulebook, 7 December 2026, on Device Sentinel 0.31.0.*
 
 This section covers what Device Sentinel suggests a person change about their own setup: the Recommendations tab and its cards, the ticks and counts, and the lines the emailed Daily Brief carries for them. The rest of the brief is under [BRIEF](Rulebook__13_BRIEF_Daily_Brief.md). The dashboard around the tab, and Simple and Advanced in general, are under [DASH](Rulebook__14_DASH_Dashboard.md). What each card's answer does to a device (power, type, a battery replacement) is under [DEV](Rulebook__04_DEV_Device_Identity.md) and BAT.
 
@@ -30,7 +30,7 @@ This section covers what Device Sentinel suggests a person change about their ow
 
 **Device Sentinel carries, as data, the one list of integrations whose devices come and go for reasons that are not faults ([MUTE-02](Rulebook__03_MUTE_Muting_and_Exclusion.md#mute-02-excluded-integrations)).**
 - **Which get a card:** each one with a watched device, neither excluded nor muted for everything, has its own card.
-- **The card:** "Google Cast Is Usually Excluded: Device Sentinel found the Google Cast integration, with 2 devices. It is usually excluded because its devices go unavailable whenever they are switched off. Exclude it here, or tick the box to keep watching it.", its devices listed by name, an Exclude button and the tick.
+- **The card:** "Google Cast Is Usually Excluded: Device Sentinel found the Google Cast integration, with 2 devices. It is usually excluded because its devices go unavailable whenever they are switched off. Excluding changes nothing in Home Assistant itself: Device Sentinel stops watching these devices and deletes their history at midnight. Pressing Exclude again on the Integrations tab undoes it, and before midnight keeps the history too. Exclude it here, or tick the box to keep watching it.", its devices listed by name, an Exclude button and the tick. The two sentences on what excluding does came in 0.31.0 (Walter).
 - **Silencing it:** only the tick silences a card. One excluded and taken back comes back.
 - **On the Integrations tab:** the same recommendation shows under the integration's name. It stops when the card is ticked or the integration is muted for everything.
 - **Older ticks:** a tick given to one of the three lines that once named several of these integrations together answers the card of each integration it named.
