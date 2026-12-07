@@ -1,4 +1,4 @@
-<!-- File: tools/panel_checks/README.md, Version: 0.31.0 (2026-12-07) -->
+<!-- File: tools/panel_checks/README.md, Version: 0.31.1 (2026-12-07) -->
 # Panel Checks
 
 The dashboard is JavaScript, which pytest cannot run. These checks load
@@ -18,7 +18,8 @@ written rather than what it proves).
 | Every tab | `check_more_menu.js` | 26 | the ⋮ menu at the top right, in place of the gear: Send Brief, Regenerate Reports and Settings, Send Brief greyed with its reason when no target can take the brief, the note saying what happened, and the menu closing on a press elsewhere or Escape |
 | Networks | `check_watch_wifi.js` | 24 | the closed "Watch your Wi-Fi" section under the networks: shown for an unused adapter or no adapter, with the steps or the adapter advice inside, and never on a Container or Core install, before the first scan, or once Wi-Fi is watched |
 | Every tab | `check_clock.js` | 26 | times and dates follow the viewer's Home Assistant profile as Home Assistant stores it, never the browser: 12 or 24 hours, the order of day and month, "use system locale" following the language, Home Assistant's own time zone and day whatever the profile or browser says, Home Assistant's language when nothing is saved, the profile read again when it changes, English words, and a device page on 24 hours |
-| Every tab | `check_tables_hold_columns.js` | 14 | every table pinned, so filters and sorts leave the columns still |
+| Every tab | `check_tables_hold_columns.js` | 17 | every table pinned, so filters and sorts leave the columns still, and a table on a narrow screen as wide as each of its columns needs, measured column by column |
+| Every tab | `check_words_whole.py` | 28 | in a real browser at 360 and 390 pixels, in Simple and Advanced, each word of each heading and cell in a table that scrolls sideways fits inside its column, on Integrations, Networks, Devices, Battery Trends, Signal Trends, Recommendations and a device's page |
 | Every tab | `check_stale_tab.js` | 35 | a tab left open across an update: no error from the new copy, a line offering a reload, and its glow |
 | Every tab | `check_release_line.js` | 11 | the release running at the foot, in Simple and Advanced, linked to its notes, with Talk to the Developers beside it |
 | Every tab | `check_type_filters.js` | 36 | types on Battery Trends, Devices and Recommendations (a device that names no product kept a row of its own when a type is chosen), a type in a row as a link that narrows the tab and Not Set to set one, a type set from a card saying so, and no "null" on a quiet day |
@@ -33,6 +34,7 @@ written rather than what it proves).
 | Daily Brief | `check_repeat_offenders.js` | 11 | the Repeat Offenders table, and the devices on MQTT's page that ride the broker, under Also on the Broker and Outages, Last 14 Days |
 | Every tab | `check_simple_dashboard.js` | 57 | Simple and Advanced: the setting opens the dashboard, the switch holds while the page is open and through a hidden tab, Simple's tabs, its device page with Not Set to set an unanswered Type or Power, a set value in grey, no Labels row and a label's mute pointing to Advanced, no Rename, no Trimmed Maximum button, no turn-on buttons and no Firmware row, its battery chart with the time left, and no Mute by label anywhere; Device ID kept in Simple while the Model ID and address rows are Advanced's, and no note at the foot of the page |
 | Recommendations | `check_recommendations.js` | 56 | the opening line and its count, which agrees with the tab and the button and reads Nothing to recommend right now at zero, the Slow Reporting Devices card, the switched-off cards' Turn on chips, Battery Voltage Switched Off among them, each saying it was pressed on the tab, a tick on each row, the count on the tab, the top band and each card's title, and a card that stays open after a tick, and the area, name and model type set in each card's rows, a move that would share a name held for Save anyway |
+| Recommendations | `check_recommendation_steps.js` | 30 | a new install's steps: the steps card first, headed with the step and the day and opening with what the steps are for, the five steps with the current one's words and what is left, a finished one Done, an empty one with nothing to do, a waiting one with its day; a held card neither drawn nor counted; a step's tick sending the step and a skipped one ticked; Show all recommendations and the line that takes it back, for an admin only; the steps reading the same in Simple and Advanced; a house without steps, or an older server, drawing as before |
 | Recommendations | `check_recommendation_models.js` | 11 | the cards whose answer covers a model, one row per model: the maker and model with its device count, one chooser and one tick for them all, its devices listed when opened, a device with no model on its own row, and the title counting models and devices |
 | A device's page, Recommendations | `check_after_a_restart.js` | 37 | how a device's model is read after a restart: the After a restart row with its three choices, the one in use highlighted and a device with no model unable to set it, the notes Back after a restart? and Frozen since a restart? with their counts and buttons, It's Back alone and with the model set, the row and note in Simple, and the two Recommendations cards with one row a model, the button that sets it and where it was pressed |
 | Battery Trends, Signal Trends | `check_learning_screens.js` | 21 | the tabs on a new install: the box that says when trends start, why there is a wait, what works from the first day and how far along the house is; Signal Trends' Still Learning list with each device's signal, days and start, alone before any device has its days and under the regular page after; Battery Trends' plain headline and "learning" rates; no box once trends start |
@@ -45,7 +47,7 @@ written rather than what it proves).
 | Integrations | `check_no_hardware_integrations.js` | 8 | an integration with no hardware of its own on the Integrations tab, and a summary led by the All chip's total |
 | Integrations | `check_no_hardware_pages.js` | 18 | its page, and a helper's, naming the devices it adds entities to |
 | A device's page | `check_device_page_layout.js` | 61 | the page's order and its four groups (Power, Signal, Reporting, Actions), the Notes row closing the first group and the Radio Channel row after the addresses, the Firmware row with its history or one line for one version, live values, sensor links, both rule charts, headings in Title Case, Previous and Next from every page that lists devices (staying in the table or list pressed, stepping to set-aside and excluded devices with a page here and passing by those without, grey after a reload), and the device cards, which say where each answer was given, and Last seen carrying its day when it is not today |
-| A device's page | `check_device_actions.js` | 58 | rename, area with No area asking first, a move that would share a name asking first with Move anyway, labels with the one that mutes drawn lit by its id (a comma in its name included), Last Seen and the sensors turned on from the page, saying so, mute buttons showing only the device's own mutes, a refused write, and excluding one device |
+| A device's page | `check_device_actions.js` | 66 | rename, area with No area asking first, a search box over 8 or more areas or labels that narrows the list as you type and takes the first one left on Enter, a move that would share a name asking first with Move anyway, labels with the one that mutes drawn lit by its id (a comma in its name included), Last Seen and the sensors turned on from the page, saying so, mute buttons showing only the device's own mutes, a refused write, and excluding one device |
 | A device's page | `check_device_notes.js` | 19 | the Notes row in Simple and Advanced: last in the first Identity group before Power, empty by default, the pencil, Save, Clear and Cancel, one line of up to 500 characters, and a refused note keeping the old one |
 | A device's page | `check_names_and_mutes.js` | 17 | names, the Last seen fallback and inherited mutes, on the page and the Problem List |
 | A device's page | `check_power_row.js` | 38 | the Powered by row: its words and icons, the shield naming the device an answer was set on, the pencil, an answer saying it came from the page, and the report to Battery Notes; Battery last replaced beside it |
@@ -77,7 +79,7 @@ written rather than what it proves).
 | Signal | `check_signal_chart.js` | 10 | the Signal chart on a device's page: RSSI named, the railed-day rings in the legend, and "recording began" inside the chart, above the plot area and clear of every line |
 | What's New | `check_whats_new.js` | 66 | the What's New tab: on the row after an update with its version, hidden by the tick or the setting and still opened by its address, in Simple too; the heading with its since and the tick on one line, the note at the foot, the boxes in their columns, one line per release, the breaking changes inside the What's New box and counted in its title, or the chip saying none, How to help, the welcome on a new install with its paragraphs and wiki links, the four ways to talk to the developers, each showing every text field of its GitHub form in order and filling it, no dropdown on the page, the title asked for, the attachments and their downloads, the folded study switches and Share Names, two-line text boxes, the More at each box's foot, the download, a long message shortened, and the footer's link opening the page hidden or not |
 
-1834 checks in 69 files, as of 7 December 2026 (0.31.0).
+1900 checks in 71 files, as of 7 December 2026 (0.31.1).
 
 ## Running Them
 
@@ -86,6 +88,14 @@ every check here against the tree it is gating. By hand:
 
 ```
 NODE_PATH=/home/claude/jsdom/node_modules node tools/panel_checks/check_tables_hold_columns.js
+```
+
+`check_words_whole.py` lays the page out, which jsdom cannot, so it
+runs the panel in Google Chrome or Chromium through Playwright, and says
+SKIP where neither is installed:
+
+```
+python3 tools/panel_checks/check_words_whole.py
 ```
 
 Each check reads the repository's own `panel.js` unless a path to

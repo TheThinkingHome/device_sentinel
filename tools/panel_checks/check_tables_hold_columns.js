@@ -1,4 +1,4 @@
-// File: tools/panel_checks/check_tables_hold_columns.js, Version: 0.30.16 (2026-12-01)
+// File: tools/panel_checks/check_tables_hold_columns.js, Version: 0.31.1 (2026-12-07)
 // Panel checks: every table keeps its columns still, whatever is filtered
 // or sorted, on the reference fleet's real contents.
 // Run with: LC_ALL=en_US.UTF-8 node check_tables_hold_columns.js [path/to/panel.js]
@@ -38,11 +38,15 @@ async function open(address, measured = null) {
   const { window } = dom;
   if (measured) {
     // jsdom lays nothing out: a table measured at its narrowest, with
-    // automatic layout, reads as the width given (rule DASH-04).
+    // automatic layout, reads as the width given, shared evenly among
+    // its columns, each column measured on its own (rule DASH-04).
     const plain = window.HTMLElement.prototype.getBoundingClientRect;
+    const box = (width) => ({ width, height: 100, top: 0, left: 0, right: width, bottom: 100, x: 0, y: 0 });
+    const measuring = (table) => table && table.style.tableLayout === "auto" && table.style.width === "min-content";
     window.HTMLElement.prototype.getBoundingClientRect = function () {
-      if (this.tagName === "TABLE" && this.style.tableLayout === "auto" && this.style.width === "min-content") {
-        return { width: measured, height: 100, top: 0, left: 0, right: measured, bottom: 100, x: 0, y: 0 };
+      if (this.tagName === "TABLE" && measuring(this)) return box(measured);
+      if ((this.tagName === "TH" || this.tagName === "TD") && measuring(this.closest("table"))) {
+        return box(measured / this.parentElement.cells.length);
       }
       return plain.call(this);
     };
