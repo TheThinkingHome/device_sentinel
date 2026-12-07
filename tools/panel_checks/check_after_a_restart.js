@@ -1,4 +1,4 @@
-// File: tools/panel_checks/check_after_a_restart.js, Version: 0.29.2 (2026-11-15)
+// File: tools/panel_checks/check_after_a_restart.js, Version: 0.31.0 (2026-12-07)
 // Panel checks: how a device's model is read after a restart (rule
 // WATCH-12). The After a restart row with its three choices, the two
 // notes with their counts and buttons, and the two Recommendations
@@ -188,7 +188,7 @@ const pressed = (cell) => (cell ? [...cell.querySelectorAll('button[aria-pressed
 
   console.log("\nIn Simple");
   ({ root } = await open({}, withRow({ note: BACK }), true));
-  check("this is Simple: no Exclude this device", !rowCell(root, "Excluded"), labelsOf(root));
+  check("this is Simple: no Labels row", !rowCell(root, "Labels"), labelsOf(root));
   check("the row and the note show in Simple too", Boolean(rowCell(root, "After a restart")) && Boolean(rowCell(root, "Back after a restart?")), labelsOf(root));
 
   console.log("\nThe Recommendations cards");

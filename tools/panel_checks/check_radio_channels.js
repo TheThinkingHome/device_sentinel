@@ -1,4 +1,4 @@
-// File: tools/panel_checks/check_radio_channels.js, Version: 0.30.20 (2026-12-03)
+// File: tools/panel_checks/check_radio_channels.js, Version: 0.31.0 (2026-12-07)
 // Panel checks: radio channels (rules SIG-19, DASH-19, REC-13).
 // The Networks tab's chart sits at the top, Advanced only, red where a
 // network overlaps a Zigbee or Thread channel. A device page's Radio
@@ -158,7 +158,8 @@ const chart = (root) => root.querySelector(".pane [data-chart=air]");
 
   console.log("The chart, Simple");
   ({ root } = await open("/networks", "simple"));
-  check("Simple has no chart", !chart(root));
+  check("Simple shows the chart too, above the networks", Boolean(chart(root))
+    && chart(root).compareDocumentPosition(root.querySelector(".pane table")) === 4);
 
   console.log("No Wi-Fi adapter");
   ({ root } = await open("/networks", "advanced", { networks: async () => ({ ...JSON.parse(JSON.stringify(NETWORKS)),

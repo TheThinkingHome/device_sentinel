@@ -1,7 +1,9 @@
-// File: tools/panel_checks/check_simple_dashboard.js, Version: 0.30.4 (2026-11-23)
+// File: tools/panel_checks/check_simple_dashboard.js, Version: 0.31.0 (2026-12-07)
 // Panel checks: Simple and Advanced (rules DASH-03, DASH-04, BAT-17, MUTE-09).
 // The setting opens the dashboard; the switch holds while the page is
-// open, through a hidden tab, and nothing is kept; Simple's tabs, its read-only device page
+// open, through a hidden tab, and saves the setting for an admin, with
+// nothing kept in the browser; Simple's tabs, its device page, Exclude
+// this device included
 // and its battery chart; a label mute's line, and no Mute by label.
 // Run with: LC_ALL=en_US.UTF-8 node check_simple_dashboard.js [path/to/panel.js]
 const fs = require("fs");
@@ -79,6 +81,7 @@ async function open(answers, tweak = () => {}) {
     },
     connection: { subscribeMessage: async () => () => {} },
     states: {},
+    user: { is_admin: answers.__admin !== false },
   };
   panel.hass = hass;
   await settle();
@@ -116,7 +119,7 @@ const buttons = (cell) => (cell ? [...cell.querySelectorAll("button")].map((b) =
 
 (async () => {
   console.log("The setting opens the dashboard");
-  let { root, panel, window } = await open({ __mode: "simple", __path: "" });
+  let { root, panel, window, calls } = await open({ __mode: "simple", __path: "" });
   check("Simple: Signal Trends is off the tab row, Integrations and Networks on it, and no Classification or Problem List tab",
     !tabs(root).includes("Signal Trends") && !tabs(root).includes("Classification") && !tabs(root).includes("Problem List")
     && tabs(root).includes("Integrations") && tabs(root).includes("Networks") && tabs(root).length === 6, tabs(root));
@@ -124,6 +127,8 @@ const buttons = (cell) => (cell ? [...cell.querySelectorAll("button")].map((b) =
   await click(modeButton(root, "Advanced"));
   check("the switch moves the page to Advanced", tabs(root).length === 7, tabs(root));
   check("and shows Advanced pressed", modeButton(root, "Advanced").getAttribute("aria-pressed") === "true");
+  let saved = calls.filter((m) => m.type === "device_sentinel/dashboard_mode");
+  check("the press saves Advanced as the setting, for the next visit", saved.length === 1 && saved[0].mode === "advanced", saved);
   // A tab hidden for five minutes: Home Assistant takes the dashboard
   // out of the page and puts the same one back when it is shown (rule DASH-03).
   panel.remove();
@@ -136,7 +141,13 @@ const buttons = (cell) => (cell ? [...cell.querySelectorAll("button")].map((b) =
   // Leaving for another page of Home Assistant: the dashboard opened
   // again is a new one, which starts from the setting.
   ({ root } = await open({ __mode: "simple", __path: "" }));
-  check("leaving the dashboard returns it to the setting", tabs(root).length === 6, tabs(root));
+  check("a dashboard opened again starts from the setting", tabs(root).length === 6, tabs(root));
+  // Someone who is not an admin: the switch works for the visit and
+  // saves nothing (rule DASH-03).
+  ({ root, calls } = await open({ __mode: "simple", __path: "", __admin: false }));
+  await click(modeButton(root, "Advanced"));
+  check("for someone who is not an admin, the switch moves the page", tabs(root).length === 7, tabs(root));
+  check("and saves nothing", !calls.some((m) => m.type === "device_sentinel/dashboard_mode"), calls.map((m) => m.type));
   ({ root } = await open({ __mode: "simple", __path: "/signal-trends" }));
   check("a hidden tab still opens from a link, and shows while open", tabs(root).includes("Signal Trends"), tabs(root));
   ({ root } = await open({ __mode: "advanced", __path: "" }));
@@ -166,7 +177,8 @@ const buttons = (cell) => (cell ? [...cell.querySelectorAll("button")].map((b) =
     labelLines.includes("Battery is muted by the label Quiet. Switch to Advanced to change it.")
     && labelLines.includes("Signal is muted by the label Quiet. Switch to Advanced to change it."), labelLines);
   check("and lights no button", ![...rowCell(root, "Muted").querySelectorAll("button.chip")].some((b) => b.classList.contains("on")));
-  check("no Exclude this device", !rowCell(root, "Excluded") && !anyButton(root, "Exclude this device"));
+  check("Exclude this device shows in Simple too", Boolean(rowCell(root, "Excluded")) && anyButton(root, "Exclude this device"),
+    labelsOf(root));
   check("every device mute button stays", ["Mute freeze", "Mute unavailable", "Mute everything"].every((w) => buttons(rowCell(root, "Muted")).includes(w)),
     buttons(rowCell(root, "Muted")));
   check("no Mute by label", !anyButton(root, "Mute by label"));
@@ -227,7 +239,7 @@ const buttons = (cell) => (cell ? [...cell.querySelectorAll("button")].map((b) =
 
   // Label mutes are made in settings only (rule MUTE-09).
   console.log("No Mute by label, in Advanced");
-  let calls;
+  calls = [];
   ({ root, calls } = await open({ __mode: "advanced" }));
   check("the Muted row offers no Mute by label", !buttonIn(rowCell(root, "Muted"), "Mute by label") && !anyButton(root, "Mute by label"));
 
