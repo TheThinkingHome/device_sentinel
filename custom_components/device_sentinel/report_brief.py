@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: report_brief.py, Version: 0.31.0 (2026-12-07)
+# File: report_brief.py, Version: 0.31.1 (2026-12-07)
 
 """The daily brief: the one report written for a person.
 
@@ -1602,9 +1602,14 @@ class BriefMixin:
         # the Brief (rule REC-07); the emailed Brief is the whole
         # Advanced list, each exclusion card every morning until it is
         # answered (rules REC-03, REC-10).
+        # A line or card in a step not yet open waits for its step
+        # (rule REC-16).
+        entries = self.recommendation_lines()
+        device_cards = self.device_recommendations()
+        self.mark_held(entries, device_cards)
         ranked: list[tuple[int, str]] = [
-            (entry["rank"], entry["text"]) for entry in self.recommendation_lines()
-            if not entry["acknowledged"]
+            (entry["rank"], entry["text"]) for entry in entries
+            if not entry["acknowledged"] and not entry["held"]
         ]
         # One line for each kind of device recommendation, with its
         # count, pointing to the tab that lists them. The
@@ -1613,9 +1618,9 @@ class BriefMixin:
         # Each carries a link to its list when report links are on: the
         # renderer adds it to the line it was made for, and to no other.
         self._brief_rec_links: dict[str, str] = {}
-        for card in self.device_recommendations():
-            if not card.get("brief"):
-                continue  # on the tab only, or every row ticked (rule REC-07)
+        for card in device_cards:
+            if not card.get("brief") or card["held"]:
+                continue  # on the tab only, every row ticked, or held (rules REC-07, REC-16)
             # The title counts the rows not ticked, as the card's on
             # the tab does (rule REC-08); a line here always has one.
             line = f"{card['title']} ({card['active']}): {card['brief']}"

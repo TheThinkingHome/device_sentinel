@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: const.py, Version: 0.31.0 (2026-12-07)
+# File: const.py, Version: 0.31.1 (2026-12-07)
 
 """Constants for the Device Sentinel integration."""
 
@@ -478,6 +478,8 @@ DATA_CLEAN_STOP = "clean_stop"
 # Storage field names.
 DATA_FIRST_INSTALLED = "first_installed"
 DATA_SETUP_COUNT = "setup_count"
+# A new install's recommendations in steps (rule REC-16).
+DATA_RECOMMENDATION_STEPS = "recommendation_steps"
 DATA_DEVICES = "devices"
 
 # Per-device storage field names.
