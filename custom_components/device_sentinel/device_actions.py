@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: custom_components/device_sentinel/device_actions.py, Version: 0.30.15 (2026-11-30)
+# File: custom_components/device_sentinel/device_actions.py, Version: 0.31.0 (2026-12-07)
 
 """Acting from the device page (rule DASH-09).
 
@@ -37,6 +37,8 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import label_registry as lr
 
 from .const import (
+    CONF_DASHBOARD_MODE,
+    DASHBOARD_MODES,
     CONF_UNAVAILABLE_MUTED_LABELS,
     LOGGER,
     CONF_BATTERY_MUTED_DEVICES,
@@ -641,6 +643,21 @@ class DeviceActionsMixin:
             )
             self._page_done(device_id, f"{TURN_ON_WORDS[kind]} turned on")
         return enabled
+
+    def page_set_dashboard_mode(self, mode: str) -> None:
+        """Keep the view chosen on the dashboard (rule DASH-03): the same
+        setting as "Dashboard: Simple or Advanced", so the next visit
+        opens where the last one left off. One setting for the house. It
+        changes nothing Device Sentinel judges, so it is not re-judged
+        and the brief records no row."""
+        if mode not in DASHBOARD_MODES:
+            raise ValueError(f"unknown dashboard view {mode!r}")
+        if self.entry.options.get(CONF_DASHBOARD_MODE) == mode:
+            return
+        self.hass.config_entries.async_update_entry(
+            self.entry, options={**self.entry.options, CONF_DASHBOARD_MODE: mode}
+        )
+        self._mark_changed()  # type: ignore[attr-defined]
 
     def page_set_excluded(
         self, device_id: str, on: bool, source: str = "device_page"

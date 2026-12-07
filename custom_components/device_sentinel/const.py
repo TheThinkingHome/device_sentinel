@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: const.py, Version: 0.30.20 (2026-12-04)
+# File: const.py, Version: 0.31.0 (2026-12-07)
 
 """Constants for the Device Sentinel integration."""
 
@@ -889,11 +889,12 @@ EXCLUSION_OFFER_REASONS = {
     ),
     "alexa_media": (
         "Device Sentinel sees its devices only through Amazon's cloud, "
-        "and headphones paired to an Echo are listed as devices of their own"
+        "and the integration also adds each pair of headphones connected "
+        "to an Echo as a device"
     ),
     "music_assistant": (
-        "it adds a player for each speaker it drives, a copy of hardware "
-        "watched through its own integration"
+        "it adds a player for each speaker it detects, and those speakers "
+        "are already watched through their own integrations"
     ),
     "media": "its devices go unavailable whenever they are switched off",
 }
@@ -901,13 +902,12 @@ EXCLUSION_OFFER_REASONS = {
 # Every integration Device Sentinel recommends excluding, in groups, one
 # reason each (rule MUTE-02). The Integrations tab shows the reason
 # under the name; its card on the Recommendations tab says the same.
-# A helper is in the "copies" group by its manifest as well as by name,
-# and a poller by its measured storms (rule UP-18).
+# A helper is in the "copies" group by its manifest as well as by name.
+# A poller is never offered for exclusion (rule UP-18).
 EXCLUDE_GROUP_AWAY = "away"
 EXCLUDE_GROUP_TOOLS = "tools"
 EXCLUDE_GROUP_VIRTUAL = "virtual"
 EXCLUDE_GROUP_COPIES = "copies"
-EXCLUDE_GROUP_POLLER = "poller"
 EXCLUDE_GROUPS: dict[str, tuple[str, ...]] = {
     # Phones, tablets and addresses that leave or sleep.
     EXCLUDE_GROUP_AWAY: ("mobile_app", "ping", "fully_kiosk"),
@@ -927,9 +927,8 @@ EXCLUDE_MEDIA_MORE = ("kodi", "plex")
 EXCLUDE_GROUP_REASONS = {
     EXCLUDE_GROUP_AWAY: "its devices go quiet when they leave the house, sleep or are switched off",
     EXCLUDE_GROUP_TOOLS: "it adds tools to Home Assistant rather than hardware",
-    EXCLUDE_GROUP_VIRTUAL: "it drives a virtual remote, so nothing it reports comes from hardware",
-    EXCLUDE_GROUP_COPIES: "it works out its readings from another device, which is watched itself",
-    EXCLUDE_GROUP_POLLER: "a poller that republishes its whole state on a timer, so Device Sentinel learns nothing from it",
+    EXCLUDE_GROUP_VIRTUAL: "it is a virtual remote, and not hardware",
+    EXCLUDE_GROUP_COPIES: "it gets its readings from another device, which is already being watched",
 }
 
 # The devices set aside (disabled, excluded or held after a removal) at

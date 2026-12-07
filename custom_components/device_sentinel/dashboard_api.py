@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: dashboard_api.py, Version: 0.30.22 (2026-12-06)
+# File: dashboard_api.py, Version: 0.31.0 (2026-12-07)
 
 """The WebSocket commands behind the dashboard, admins only.
 
@@ -40,6 +40,7 @@ from .power_source import power_choices
 from .report_brief import RECOMMENDATIONS_CLOSING
 from .whats_new import WHATS_NEW_FILES
 from .const import (
+    DASHBOARD_MODES,
     CONF_SHARE_NAMES,
     CONF_STUDY_HARDWARE,
     DATA_DEVICES,
@@ -142,6 +143,7 @@ def async_register_dashboard_api(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_device_confirm_back)
     websocket_api.async_register_command(hass, ws_integration_exclude)
     websocket_api.async_register_command(hass, ws_integration_mute)
+    websocket_api.async_register_command(hass, ws_dashboard_mode)
     websocket_api.async_register_command(hass, ws_device_power)
     websocket_api.async_register_command(hass, ws_device_type)
     websocket_api.async_register_command(hass, ws_brief)
@@ -1095,6 +1097,27 @@ def ws_device_exclude(
         hass, connection, msg,
         lambda c: c.page_set_excluded(msg["device_id"], msg["on"], msg["source"]),
     )
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "device_sentinel/dashboard_mode",
+        vol.Required("mode"): vol.In(list(DASHBOARD_MODES)),
+    }
+)
+@callback
+def ws_dashboard_mode(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Keep the view pressed on the dashboard, Simple or Advanced, as the
+    setting the next visit opens with (rule DASH-03)."""
+    coordinator = _coordinator(hass)
+    if coordinator is None:
+        _not_loaded(connection, msg["id"])
+        return
+    coordinator.page_set_dashboard_mode(msg["mode"])
+    connection.send_result(msg["id"], {})
 
 
 @websocket_api.require_admin

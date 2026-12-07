@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: coordinator.py, Version: 0.30.20 (2026-12-04)
+# File: coordinator.py, Version: 0.31.0 (2026-12-07)
 
 """Coordinator for the Device Sentinel integration.
 
@@ -147,6 +147,7 @@ from .removed_days import counted_gaps, prune_removed
 from .report_brief import brief_title_when
 from . import clock
 from .const import (
+    CONF_DASHBOARD_MODE,
     BROKER_RIDER_DOMAINS,
     DOMAIN,
     BROKER_SCOPE,
@@ -6968,6 +6969,12 @@ class DeviceSentinelCoordinator(
         before = self._options_seen
         after = dict(self.entry.options)
         self._options_seen = after
+        # The dashboard's view alone changes nothing judged, and the
+        # switch on the dashboard saves it on each press: no re-judging
+        # and no brief row (rule DASH-03).
+        changed = {key for key in set(before) | set(after) if before.get(key) != after.get(key)}
+        if changed and changed <= {CONF_DASHBOARD_MODE}:
+            return
         # The trim runs before anything re-judges, so the rest of
         # this method sees the house as it is after the deletion
         # rather than judging records that are about to vanish

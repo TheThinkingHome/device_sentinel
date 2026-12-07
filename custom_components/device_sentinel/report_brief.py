@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: report_brief.py, Version: 0.30.20 (2026-12-04)
+# File: report_brief.py, Version: 0.31.0 (2026-12-07)
 
 """The daily brief: the one report written for a person.
 
@@ -1475,7 +1475,11 @@ class BriefMixin:
                 f"{title} Is Usually Excluded: Device Sentinel found the "
                 f"{title} integration, with {count} device"
                 f"{'' if count == 1 else 's'}. It is usually excluded "
-                f"because {why}. Exclude it here, or tick the box to keep "
+                f"because {why}. Excluding changes nothing in Home Assistant "
+                f"itself: Device Sentinel stops watching these devices and "
+                f"deletes their history at midnight. Pressing Exclude again on "
+                f"the Integrations tab undoes it, and before midnight keeps "
+                f"the history too. Exclude it here, or tick the box to keep "
                 f"watching it.",
                 {"exclude": domain, "devices": names},
             ))
