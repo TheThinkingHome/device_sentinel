@@ -2,7 +2,7 @@
 // Licensed under GPL-3.0-or-later. See the LICENSE file in this repository.
 // Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 //   Repository: https://github.com/TheThinkingHome/device_sentinel
-// File: panel.js, Version: 0.30.22 (2026-12-06)
+// File: panel.js, Version: 0.31.0 (2026-12-07)
 //
 // The Device Sentinel dashboard. One plain custom element: no framework,
 // no build step. Data comes from the integration's WebSocket commands
@@ -2047,14 +2047,20 @@ class DeviceSentinelPanel extends HTMLElement {
         onclick: () => this._switchMode(key) }, label)));
   }
 
-  // The switch, held while the page is open (rule DASH-03); also what a
-  // Simple line that points to Advanced presses.
+  // The switch (rule DASH-03); also what a Simple line that points to
+  // Advanced presses. It changes the view at once and, for an admin,
+  // saves it as the setting, so the next visit opens the same way. For
+  // anyone else it lasts the visit.
   _switchMode(key) {
     if (this._mode() === key) return;
     this._modeChoice = key;
     this._devEdit = null;
     this._paintStatus();
     this._paintPane();
+    const user = this._hass && this._hass.user;
+    if (user && user.is_admin) {
+      this._call({ type: "device_sentinel/dashboard_mode", mode: key }).catch(() => {});
+    }
   }
 
   _paintActiveRecs() {
@@ -3896,8 +3902,9 @@ class DeviceSentinelPanel extends HTMLElement {
     const foot = el("p", { class: "muted", style: "margin:0;line-height:1.5" },
       "A network appears only where your house has it. Devices that reach Home Assistant through the MQTT broker, "
       + "such as Tasmota, are counted under the broker as well.");
-    // The radio chart first: it is about every network at once.
-    const air = simple ? null : this._airChart(this._snapshot.networks.air);
+    // The radio chart first, in Simple too: it is about every network
+    // at once (rule DASH-19).
+    const air = this._airChart(this._snapshot.networks.air);
     const watch = this._watchWifi(this._snapshot.networks.air);
     this._pane.replaceChildren(...(air ? [air] : []), intro, el("div", { class: "scroll" }, table), foot,
       ...(watch ? [watch] : []));
@@ -6635,7 +6642,6 @@ class DeviceSentinelPanel extends HTMLElement {
             ...earlier.map((r) => el("div", { class: "muted" }, line(r)))))
         : line(restarts[0]);
     };
-    const exclusion = (acts && acts.excluded) || {};
     const identity = [
       // No Rename in Simple (rule DASH-04).
       ["Name", acts && !simple ? this._nameCell(who) : who.name],
@@ -6733,10 +6739,8 @@ class DeviceSentinelPanel extends HTMLElement {
       // What is muted and why, with the toggles (rule MUTE-09), under a
       // heading of their own (rule DASH-08).
       ...(acts ? [group("Actions"), ["Muted", this._mutedCell(who, hub)]] : []),
-      // Excluded, with its button (rule MUTE-03).
-      // Simple hides Exclude this device (rule MUTE-03); an exclusion already
-      // made still shows, with its way back.
-      ...(acts && (!simple || exclusion.here || exclusion.integration) ? [["Excluded", this._excludedCell(who)]] : []),
+      // Excluded, with its button, in Simple and Advanced (rule MUTE-03).
+      ...(acts ? [["Excluded", this._excludedCell(who)]] : []),
       // How its model is read after a restart, and the note when that
       // reading may be wrong, in Simple too (rule WATCH-12).
       ...(acts && acts.restart && acts.restart.note ? [[acts.restart.note.name, this._restartNoteCell(who)]] : []),
