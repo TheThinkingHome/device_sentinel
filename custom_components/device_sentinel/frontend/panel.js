@@ -2,7 +2,7 @@
 // Licensed under GPL-3.0-or-later. See the LICENSE file in this repository.
 // Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 //   Repository: https://github.com/TheThinkingHome/device_sentinel
-// File: panel.js, Version: 0.31.0 (2026-12-07)
+// File: panel.js, Version: 0.31.1 (2026-12-07)
 //
 // The Device Sentinel dashboard. One plain custom element: no framework,
 // no build step. Data comes from the integration's WebSocket commands
@@ -626,6 +626,10 @@ const INTEGRATION_SHARE = { "INTEGRATION": 3, "EXCLUDE AND MUTE": 4.6, "SET ASID
 // The history table's own widths, the ones its printout uses.
 const HISTORY_WIDTHS = [8, 8, 11, 9, 11, 9, 44];
 
+// A list of areas or labels this long or longer gets a search box over
+// it on the device page (rule DASH-09).
+const PICK_SEARCH_FROM = 8;
+
 function pinTable(table) {
   if (table.classList.contains("pinned")) return;
   const heads = table.tHead && table.tHead.rows[0]
@@ -667,12 +671,17 @@ function pinTable(table) {
   // On a shared scale the table is only as wide as its columns.
   if (base) table.style.width = `${((total / scale) * 100).toFixed(3)}%`;
   // On a narrow screen the table scrolls sideways in its box rather than
-  // crushing its columns. Its minimum is what its own contents need, each
-  // word whole, measured once the browser has laid it out, so it holds
-  // for larger text, a zoomed page and longer words alike (rule DASH-04).
-  // Until then, and where nothing is laid out, seventy pixels a share.
+  // crushing its columns. Each column gets at least the width its own
+  // longest word needs, measured once the browser has laid the table
+  // out, so it holds for larger text, a zoomed page and longer words
+  // alike (rule DASH-04). Where the box is wide enough for every column
+  // to keep its word whole at its own share, the shares stand; where it
+  // is not, each column takes its need and the room left over is shared
+  // out by the same shares. Until it is measured, and where nothing is
+  // laid out, seventy pixels a share.
   if (table.parentElement && table.parentElement.classList.contains("scroll")) {
     table.style.minWidth = `${Math.round(total * 70)}px`;
+    const fractions = shares.map((share) => share / total);
     const fit = () => {
       if (!table.isConnected || !table.parentElement) return;
       const copy = table.cloneNode(true);
@@ -681,14 +690,44 @@ function pinTable(table) {
       copy.classList.remove("pinned");
       copy.style.cssText = "position:absolute;visibility:hidden;left:0;top:0;table-layout:auto;width:min-content;min-width:0";
       table.parentElement.append(copy);
-      const need = copy.getBoundingClientRect().width;
+      const row = (copy.tHead && copy.tHead.rows[0]) || [...copy.rows].find((one) => one.cells.length === count);
+      const needs = row && row.cells.length === count
+        ? [...row.cells].map((cell) => cell.getBoundingClientRect().width) : [];
       copy.remove();
-      // A tenth more than the narrowest it can be, so a word does not sit
-      // against its column's edge.
-      if (need > 0) table.style.minWidth = `${Math.ceil(need * 1.1)}px`;
+      if (needs.length !== count || needs.some((need) => !(need > 0))) return;
+      table._needs = needs;
+      arrange(table, group, fractions, base ? total / scale : 1);
+      if (typeof ResizeObserver === "function" && !table._watching) {
+        table._watching = new ResizeObserver(() => arrange(table, group, fractions, base ? total / scale : 1));
+        table._watching.observe(table.parentElement);
+      }
     };
     if (typeof requestAnimationFrame === "function") requestAnimationFrame(fit);
   }
+}
+
+// Sets a pinned table's column widths and its least width from what each
+// column needs to keep its words whole (rule DASH-04). A tenth more than
+// the narrowest it can be, so a word does not sit against its column's
+// edge.
+function arrange(table, group, fractions, part) {
+  const needs = table._needs;
+  if (!needs || !table.isConnected || !table.parentElement) return;
+  const room = table.parentElement.clientWidth * part;
+  const atShares = Math.ceil(Math.max(...needs.map((need, index) => (need * 1.1) / fractions[index])));
+  const cols = [...group.children];
+  if (room >= atShares) {
+    fractions.forEach((fraction, index) => { cols[index].style.width = `${(fraction * 100).toFixed(3)}%`; });
+    table.style.minWidth = `${atShares}px`;
+    return;
+  }
+  const sum = needs.reduce((all, need) => all + need, 0);
+  const width = Math.max(room, Math.ceil(sum * 1.1));
+  needs.forEach((need, index) => {
+    const own = need + (width - sum) * fractions[index];
+    cols[index].style.width = `${((own / width) * 100).toFixed(3)}%`;
+  });
+  table.style.minWidth = `${width}px`;
 }
 
 function moment(iso) {
@@ -1101,6 +1140,11 @@ const STYLE = `
   .rec { border: 1px solid var(--divider-color); border-radius: 10px; padding: 14px 16px; display: flex;
     flex-direction: column; gap: 6px; }
   .rec h3 { margin: 0; font-size: 15px; font-weight: 500; color: var(--primary-color); }
+  .steplist { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 10px; }
+  .steplist .step { display: flex; flex-direction: column; gap: 4px; padding-left: 10px; border-left: 3px solid var(--divider-color); }
+  .steplist .step.current { border-left-color: var(--primary-color); }
+  .steplist .step.current .stephead { font-weight: 500; }
+  .steplist .step.done .stephead { opacity: 0.75; }
   .rec p { margin: 0; line-height: 1.5; }
   .devstatus { border: 1px solid var(--divider-color); border-radius: 10px; padding: 14px 16px; display: flex;
     flex-direction: column; gap: 8px; }
@@ -2007,8 +2051,9 @@ class DeviceSentinelPanel extends HTMLElement {
     const recs = (this._snapshot && this._snapshot.recommendations) || {};
     const simple = this._isSimple();
     return {
-      lines: (recs.lines || []).filter((line) => !simple || line.simple),
-      cards: (recs.devices || []).filter((card) => !simple || card.simple),
+      // A line or card in a step not yet open waits for its step (rule REC-16).
+      lines: (recs.lines || []).filter((line) => (!simple || line.simple) && !line.held),
+      cards: (recs.devices || []).filter((card) => (!simple || card.simple) && !card.held),
       // Each network's own cards, shown in Simple too (rule DASH-18).
       networks: (recs.networks || []).filter((row) => row && Array.isArray(row.cards) && row.cards.length),
     };
@@ -2614,8 +2659,9 @@ class DeviceSentinelPanel extends HTMLElement {
       el("a", { class: "chip", href: this._recReport.url, target: "_blank", rel: "noopener noreferrer",
         style: "display:inline-flex;align-items:center;text-decoration:none",
         onclick: () => { this._recReport = null; } }, "Send to Battery Notes")) : null;
+    const steps = this._recSteps();
     if (!lines.length && !devices.length && !networks.length) {
-      this._pane.replaceChildren(el("p", {}, "Nothing to recommend right now."), ...(report ? [report] : []));
+      this._pane.replaceChildren(...(steps ? [steps] : []), el("p", {}, "Nothing to recommend right now."), ...(report ? [report] : []));
       return;
     }
     const cards = lines.map((line) => {
@@ -2673,11 +2719,69 @@ class DeviceSentinelPanel extends HTMLElement {
         ? `${count} ${count === 1 ? "recommendation" : "recommendations"} to help Device Sentinel run better. None of them is required.`
         // Every card left is acknowledged, shown faded below (rule REC-08).
         : `Nothing new to recommend. ${placed.length} acknowledged ${placed.length === 1 ? "card" : "cards"} below.`),
-      report, ...placed.map((item) => item.node()),
+      steps, report, ...placed.map((item) => item.node()),
       el("p", { class: "muted small", style: "margin:0;line-height:1.5" }, closing)));
     const target = scrollTo ? [...this._pane.querySelectorAll("article.rec")].find((a) => a.dataset.kind === scrollTo) : null;
     // A scroll is a nicety; a browser without one still shows the tab.
     if (target && typeof target.scrollIntoView === "function") target.scrollIntoView({ block: "start" });
+  }
+
+  // A new install's steps (rule REC-16): one card at the top of the tab
+  // listing the five steps, which are done, which is current, and the
+  // day each one waits for, the same in Simple and Advanced. Acknowledging a step skips it, and "Show all
+  // recommendations" opens every step for the house.
+  _recSteps() {
+    const steps = this._snapshot.recommendations.steps;
+    if (!steps || !Array.isArray(steps.steps)) return null;
+    const admin = !(this._hass && this._hass.user) || this._hass.user.is_admin !== false;
+    const setAll = async (on) => {
+      try {
+        await this._call({ type: "device_sentinel/recommendation_steps", all: on });
+        this._snapshot.recommendations = await this._call({ type: "device_sentinel/recommendations" });
+      } catch (err) {
+        return;
+      }
+      this._paintActiveRecs();
+      if (this._tab === "Recommendations" && !this._view) this._paintRecommendations();
+    };
+    if (!steps.shown) {
+      // The person chose to see everything; the steps can come back
+      // until the last day.
+      return steps.all && steps.day <= steps.last_day && admin
+        ? el("p", { class: "muted", style: "margin:0" }, "Showing all recommendations. ",
+          el("button", { class: "linkbtn", type: "button", onclick: () => setAll(false) }, "Show them in steps"))
+        : null;
+    }
+    const count = steps.steps.length;
+    const rows = steps.steps.map((step) => {
+      const head = `Step ${step.number} of ${count}: ${step.title}`;
+      if (!step.open) {
+        return el("li", { class: "step waiting" }, el("div", { class: "muted" }, head),
+          el("div", { class: "muted small" }, step.day >= steps.last_day ? `Opens on day ${step.day}.`
+            : `Opens on day ${step.day} or later, once the steps before it are done.`));
+      }
+      const words = step.words;
+      const state = step.skipped ? null
+        : step.finished ? (step.empty ? "Nothing to do in this step." : "Done.")
+          : `${step.left} ${step.left === 1 ? "recommendation" : "recommendations"} below.`;
+      return el("li", { class: step.current ? "step current" : (step.finished ? "step done" : "step") },
+        el("div", { class: "stephead" }, head),
+        step.current || !step.finished ? el("div", {}, words) : null,
+        el("div", { class: "actrow" },
+          state ? el("span", { class: "muted" }, state) : null,
+          // Acknowledging the step skips it: each card and line in it is
+          // acknowledged too, and unticking takes them back (rule REC-16).
+          !step.finished || step.skipped ? this._ackBox(step.skipped, { step: step.number }) : null));
+    });
+    // The heading names the step the person is on, the first not yet
+    // finished, with the day beside it, so it never reads as 14 steps.
+    const on = steps.steps.find((step) => !step.finished) || steps.steps[count - 1];
+    return el("article", { class: "rec steps", "data-kind": "steps" },
+      el("h3", {}, `Step ${on.number} of ${count} (Day ${steps.day})`),
+      el("p", { style: "margin:0" }, "Device Sentinel automatically detects as much as it can, but a few details from you will help it work more accurately in your home. To keep setup easy, we'll walk you through it one step at a time over the next two weeks."),
+      el("ol", { class: "steplist" }, ...rows),
+      admin ? el("div", { class: "actrow" },
+        el("button", { class: "chip", type: "button", onclick: () => setAll(true) }, "Show all recommendations")) : null);
   }
 
   // Redraw without moving the page (rule REC-11): every scrolled
@@ -6204,20 +6308,48 @@ class DeviceSentinelPanel extends HTMLElement {
           onclick: () => { this._devEdit = { ...e, clash: null, pending: null }; this._paintDevicePage(); } }, "Choose another area"),
         el("button", { class: "chip", type: "button",
           onclick: () => this._deviceAct({ ...e.pending, confirm: true }, "area") }, "Move anyway"))) : null;
+    // Typing narrows the list of areas, and Enter chooses the first one
+    // left (rule DASH-09).
+    const areaRows = this._choices.areas.map((a) => ({ name: a.name, node: option(a.id, a.name) }));
     return el("div", { class: "actcol" },
       clash,
+      this._pickSearch("Search areas", areaRows, (row) => row.node.querySelector("input").click()),
       el("fieldset", { style: "border:none;margin:0;padding:0" },
         el("legend", { class: "muted", style: "padding:0 0 4px" }, "Area"),
         // A child device with no area of its own is in its parent's, so
         // its "No area" keeps that, and choosing an area gives it one of
         // its own (rule DEV-18).
         option(null, acts.area_from ? `Same as ${acts.area_from}${acts.area_from_area ? ` (${acts.area_from_area})` : ""}` : "No area"), ask,
-        ...this._choices.areas.map((a) => option(a.id, a.name))),
+        ...areaRows.map((row) => row.node)),
       this._newNameRow("New area", "Create and move here",
         (name) => this._deviceAct({ type: "device_sentinel/device_new_area", device_id: who.device_id, name }, "area")),
       el("div", { class: "actrow" }, el("button", { class: "chip", type: "button",
         onclick: () => { this._devEdit = null; this._areaClearAsk = null; this._paintDevicePage(); } }, "Cancel")),
       this._actNote("area"));
+  }
+
+  // A search box over a long list of choices on the device page: typing
+  // hides the choices whose names do not hold what is typed, and Enter
+  // takes the first one left. A short list needs none. On a computer the
+  // box is ready to type in as the list opens; on a touch screen it waits
+  // for a tap, so the keyboard does not cover the list (rule DASH-09).
+  _pickSearch(label, rows, take) {
+    if (rows.length < PICK_SEARCH_FROM) return null;
+    const input = el("input", { class: "actinput", type: "search", "aria-label": label, placeholder: label });
+    const left = () => rows.filter((row) => row.node.style.display !== "none");
+    input.addEventListener("input", () => {
+      const typed = input.value.trim().toLowerCase();
+      for (const row of rows) row.node.style.display = !typed || row.name.toLowerCase().includes(typed) ? "" : "none";
+    });
+    input.addEventListener("keydown", (event) => {
+      if (event.key !== "Enter") return;
+      event.preventDefault();
+      const first = left()[0];
+      if (input.value.trim() && first) take(first);
+    });
+    const fine = typeof window.matchMedia === "function" && window.matchMedia("(pointer: fine)").matches;
+    if (fine && typeof requestAnimationFrame === "function") requestAnimationFrame(() => { if (input.isConnected) input.focus(); });
+    return el("div", { class: "actrow" }, input);
   }
 
   // A new area or label made from Device Sentinel's own picker, so a
@@ -6258,12 +6390,16 @@ class DeviceSentinelPanel extends HTMLElement {
     if (e && e.row === "labels" && this._choices) {
       const have = new Set(acts.labels.map((l) => l.id));
       const offer = this._choices.labels.filter((l) => !have.has(l.id));
+      // Typing narrows the labels on offer, and Enter adds the first one
+      // left (rule DASH-09).
+      const labelRows = offer.map((l) => ({ name: l.name, node: el("div", { class: "actrow" },
+        el("button", { class: "chip", type: "button",
+          onclick: () => this._deviceAct({ type: "device_sentinel/device_label", device_id: who.device_id,
+            label_id: l.id, add: true }, "labels") }, "Add"),
+        el("span", {}, l.name), l.meaning ? el("span", { class: "muted" }, l.meaning) : null) }));
       parts.push(el("div", { class: "actcol" },
-        ...offer.map((l) => el("div", { class: "actrow" },
-          el("button", { class: "chip", type: "button",
-            onclick: () => this._deviceAct({ type: "device_sentinel/device_label", device_id: who.device_id,
-              label_id: l.id, add: true }, "labels") }, "Add"),
-          el("span", {}, l.name), l.meaning ? el("span", { class: "muted" }, l.meaning) : null)),
+        this._pickSearch("Search labels", labelRows, (row) => row.node.querySelector("button").click()),
+        ...labelRows.map((row) => row.node),
         this._newNameRow("New label", "Create and add",
           (name) => this._deviceAct({ type: "device_sentinel/device_new_label", device_id: who.device_id, name }, "labels")),
         el("div", { class: "actrow" }, el("button", { class: "chip", type: "button",
