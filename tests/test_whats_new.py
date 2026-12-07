@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_whats_new.py, Version: 0.30.23 (2026-12-06)
+# File: tests/test_whats_new.py, Version: 0.31.0 (2026-12-07)
 
 """The What's New tab (rules DASH-21, REL-18).
 
@@ -129,9 +129,9 @@ async def test_an_update_to_a_latest_shows_its_summary_from_any_version(hass: Ho
     pre-release: the same summary, with no version on each line."""
     coord = await setup_coordinator(hass)
     lines = load_whats_new()
-    running = json.loads(MANIFEST.read_text(encoding="utf-8"))["version"]
-    row = next(r for r in lines["releases"] if r["version"] == running)
-    assert row.get("latest") is True
+    # The newest Latest, which a pre-release after it does not change.
+    row = next(r for r in lines["releases"] if r.get("latest") is True)
+    running = row["version"]
     coord.version = running
     for came_from in ("0.27.17", "0.29.8", "0.30.4", "0.30.20", "0.30.21", "0.30.22"):
         coord.data[DATA_WHATS_NEW] = {WHATS_NEW_FROM: came_from}

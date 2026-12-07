@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_integrations_tab.py, Version: 0.28.10 (2026-11-10)
+# File: tests/test_integrations_tab.py, Version: 0.31.0 (2026-12-07)
 
 """The Integrations tab excludes and mutes whole integrations (rules
 MUTE-02, MUTE-03, MUTE-04, MUTE-06, BRIEF-07, DASH-16).
@@ -246,7 +246,7 @@ async def test_each_recommended_integration_has_its_own_card(hass: HomeAssistant
     entry, coord = await _house(hass)
     card = _card(coord, "hair")
     assert card is not None and card["exclude"] == "hair" and card["devices"] == ["Pinguino"]
-    assert "because it drives a virtual remote" in card["text"]
+    assert "because it is a virtual remote, and not hardware." in card["text"]
     assert not any(line["key"].startswith("library_") for line in coord.recommendation_lines())
     row = next(r for r in coord.dashboard_integrations() if r["domain"] == "hair")
     assert row["recommended"] == EXCLUDE_GROUP_REASONS[EXCLUDE_GROUP_VIRTUAL]
@@ -284,3 +284,26 @@ def _hair(hass):
 
 def _card(coord, domain):
     return next((line for line in coord.recommendation_lines() if line["key"] == f"offer:{domain}"), None)
+
+
+async def test_the_exclusion_card_says_what_excluding_does(hass: HomeAssistant):
+    """The card says the integration keeps working, what is deleted and
+    when, and how to undo it (rule MUTE-02)."""
+    _hair(hass)
+    entry, coord = await _house(hass)
+    text = _card(coord, "hair")["text"]
+    assert ("Excluding changes nothing in Home Assistant itself: Device Sentinel stops watching these devices "
+            "and deletes their history at midnight.") in text
+    assert "Pressing Exclude again on the Integrations tab undoes it, and before midnight keeps the history too." in text
+    assert text.endswith("Exclude it here, or tick the box to keep watching it.")
+
+
+def test_each_exclusion_reason_is_shown_and_reads_after_because():
+    """Every reason belongs to a group with members or a named integration,
+    and reads as the end of "It is usually excluded because ..." (rule MUTE-02)."""
+    from custom_components.device_sentinel.const import EXCLUDE_GROUPS, EXCLUSION_OFFER_REASONS
+
+    assert set(EXCLUDE_GROUP_REASONS) == {group for group, members in EXCLUDE_GROUPS.items() if members}
+    for reason in [*EXCLUDE_GROUP_REASONS.values(), *EXCLUSION_OFFER_REASONS.values()]:
+        assert reason[0].islower() or reason.startswith("Device Sentinel"), reason
+        assert not reason.endswith("."), reason

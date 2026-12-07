@@ -3,13 +3,15 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_dashboard_mode.py, Version: 0.30.0 (2026-11-21)
+# File: tests/test_dashboard_mode.py, Version: 0.31.0 (2026-12-07)
 
 """Which dashboard a window opens in (rule DASH-03).
 
 A setting on the Advanced screen: Simple on a new install, Advanced on
 an install that upgrades from before the setting. The status reply
-carries it, and the dashboard's own switch keeps nothing.
+carries it. The dashboard's own switch saves it too, for an admin, so
+the next visit opens the same way; a view change re-judges nothing and
+writes no row in the brief.
 """
 
 from __future__ import annotations
@@ -82,3 +84,54 @@ async def test_the_advanced_screen_sets_it(hass: HomeAssistant, hass_ws_client):
 async def test_a_hand_edited_value_reads_as_simple(hass: HomeAssistant):
     entry = await setup_entry(hass, {CONF_DASHBOARD_MODE: "fancy"})
     assert entry.runtime_data.dashboard_status()["dashboard"] == "simple"
+
+
+async def _press(hass, hass_ws_client, mode, token=None):
+    client = await (hass_ws_client(hass, token) if token else hass_ws_client(hass))
+    await client.send_json({"id": 1, "type": "device_sentinel/dashboard_mode", "mode": mode})
+    return await client.receive_json()
+
+
+async def test_the_view_pressed_on_the_dashboard_is_kept(hass: HomeAssistant, hass_ws_client):
+    """Pressed once, the view is the setting, and the next visit opens in it."""
+    entry = await setup_entry(hass)
+    assert (await _status(hass, hass_ws_client))["dashboard"] == "simple"
+    reply = await _press(hass, hass_ws_client, "advanced")
+    assert reply["success"], reply
+    await hass.async_block_till_done()
+    assert entry.options[CONF_DASHBOARD_MODE] == "advanced"
+    assert (await _status(hass, hass_ws_client))["dashboard"] == "advanced"
+    reply = await _press(hass, hass_ws_client, "simple")
+    assert reply["success"], reply
+    await hass.async_block_till_done()
+    assert (await _status(hass, hass_ws_client))["dashboard"] == "simple"
+
+
+async def test_a_view_change_rejudges_nothing_and_writes_no_row(hass: HomeAssistant, hass_ws_client):
+    """The view changes nothing judged: no rebuild and no brief row."""
+    entry = await setup_entry(hass)
+    coord = entry.runtime_data
+    rebuilt, rows = [], []
+    real_rebuild, real_record = coord._rebuild_registry_view, coord._record_system_event
+    coord._rebuild_registry_view = lambda *a, **k: (rebuilt.append(1), real_rebuild(*a, **k))[1]
+    coord._record_system_event = lambda *a, **k: (rows.append(a), real_record(*a, **k))[1]
+    reply = await _press(hass, hass_ws_client, "advanced")
+    assert reply["success"], reply
+    await hass.async_block_till_done()
+    assert entry.options[CONF_DASHBOARD_MODE] == "advanced"
+    assert rebuilt == [] and rows == []
+
+
+async def test_only_an_admin_saves_the_view(hass: HomeAssistant, hass_ws_client, hass_read_only_access_token):
+    """For anyone else the switch lasts the visit; the setting is unchanged."""
+    entry = await setup_entry(hass)
+    reply = await _press(hass, hass_ws_client, "advanced", hass_read_only_access_token)
+    assert not reply["success"] and reply["error"]["code"] == "unauthorized"
+    assert entry.options.get(CONF_DASHBOARD_MODE, "simple") == "simple"
+
+
+async def test_an_unknown_view_is_refused(hass: HomeAssistant, hass_ws_client):
+    entry = await setup_entry(hass)
+    reply = await _press(hass, hass_ws_client, "fancy")
+    assert not reply["success"]
+    assert entry.options.get(CONF_DASHBOARD_MODE, "simple") == "simple"
