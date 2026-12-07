@@ -40,7 +40,7 @@ jobs:
       # Pinned to a commit, as every action here is; Dependabot raises
       # the pull request when it moves. The rules ship with the pinned
       # version, so a run needs no network call to fetch them.
-      - uses: Booyaka101/hass-breakage-radar@0fd43cd26c0981117844b616c703cebdb44a2368 # v1.22.0
+      - uses: Booyaka101/hass-breakage-radar@c5f861259e367820ae5d53f0da0a08a329cb7980 # v1.24.7
         with:
           path: .
           fail-on: imminent
