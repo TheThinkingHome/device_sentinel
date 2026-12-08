@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: study.py, Version: 0.30.17 (2026-12-01)
+# File: study.py, Version: 0.31.2 (2026-12-08)
 
 """Gather what building support for somebody's hardware requires.
 
@@ -92,6 +92,7 @@ from .const import (
     TADO_KEY,
     SONOS_KEY,
     AQARA_KEY,
+    ERRORS_KEY,
     WATCH_KEY,
     STUDY_SHAPE_CAP,
 )
@@ -533,6 +534,15 @@ class StudyMixin:
                 self._probe_failure(WATCH_KEY, err)
         else:
             self._watch_clear()  # type: ignore[attr-defined]
+        # Logged Errors counts on the same minute, into a store of its
+        # own (rule STACK-23).
+        if ERRORS_KEY in studied:
+            try:
+                self._errors_tick(now)  # type: ignore[attr-defined]
+            except Exception as err:  # noqa: BLE001 - its counts never cost the stacks theirs
+                self._probe_failure(ERRORS_KEY, err)
+        else:
+            self._errors_clear()  # type: ignore[attr-defined]
         # Tado rides on the same minute and file, read from Home
         # Assistant's own data (rule STACK-11).
         if TADO_KEY in studied:
@@ -796,6 +806,13 @@ class StudyMixin:
         the stop as a power cut.
         """
         self._zwave_unlisten()
+        # Logged Errors stops catching with the entry, so a reload never
+        # leaves a counter on the root logger (rule STACK-23).
+        try:
+            self._errors_save_at_stop()  # type: ignore[attr-defined]
+            self._errors_detach()  # type: ignore[attr-defined]
+        except Exception as err:  # noqa: BLE001 - the save after this must run
+            LOGGER.debug("device_sentinel: Logged Errors not stopped: %s", err)
         try:
             self._matter_contact_clear()  # type: ignore[attr-defined]
         except Exception as err:  # noqa: BLE001 - the save after this must run
@@ -1108,6 +1125,12 @@ class StudyMixin:
                 self._watch_fold(now)  # type: ignore[attr-defined]
             except Exception as err:  # noqa: BLE001 - its lines never cost the stacks theirs
                 self._probe_failure(WATCH_KEY, err)
+        # Logged Errors is trimmed to its days, or dropped once the
+        # choice is off (rule STACK-23).
+        try:
+            self._errors_fold(now, studied=ERRORS_KEY in studied)  # type: ignore[attr-defined]
+        except Exception as err:  # noqa: BLE001 - its counts never cost the stacks theirs
+            self._probe_failure(ERRORS_KEY, err)
         if TADO_KEY in studied:
             try:
                 self._tado_fold(now)  # type: ignore[attr-defined]
@@ -1219,6 +1242,10 @@ class StudyMixin:
                 if WATCH_KEY in self.studied else {}
             ),
             **(
+                {"logged_errors": self._errors_download()}
+                if ERRORS_KEY in self.studied else {}
+            ),
+            **(
                 {"tado": self._tado_download()}
                 if TADO_KEY in self.studied else {}
             ),
@@ -1243,6 +1270,13 @@ class StudyMixin:
         """Sonos for the download, or what stopped it (rule STACK-11)."""
         try:
             return self.sonos_diagnostics()  # type: ignore[attr-defined, no-any-return]
+        except Exception as err:  # noqa: BLE001 - the download must still arrive
+            return {"unreadable": f"{type(err).__name__}: {err}"}
+
+    def _errors_download(self) -> dict[str, Any]:
+        """Logged Errors for the download, or what stopped it (rule STACK-23)."""
+        try:
+            return self.errors_diagnostics()  # type: ignore[attr-defined, no-any-return]
         except Exception as err:  # noqa: BLE001 - the download must still arrive
             return {"unreadable": f"{type(err).__name__}: {err}"}
 

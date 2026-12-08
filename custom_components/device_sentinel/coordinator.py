@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: coordinator.py, Version: 0.31.1 (2026-12-07)
+# File: coordinator.py, Version: 0.31.2 (2026-12-08)
 
 """Coordinator for the Device Sentinel integration.
 
@@ -360,6 +360,7 @@ from .study_tado import TadoStudyMixin
 from .study_sonos import SonosStudyMixin
 from .study_aqara import AqaraStudyMixin
 from .study_watch import WatchStudyMixin
+from .study_errors import LoggedErrorsMixin
 from .radio_channels import RadioChannelsMixin
 from .wifi import WifiScanMixin
 from .dashboard import (
@@ -508,6 +509,7 @@ class DeviceSentinelCoordinator(
     RadioChannelsMixin,
     StudyMixin,
     WatchStudyMixin,
+    LoggedErrorsMixin,
     TadoStudyMixin,
     SonosStudyMixin,
     AqaraStudyMixin,
@@ -1117,6 +1119,10 @@ class DeviceSentinelCoordinator(
         self._watch_lockstep: dict[str, dict[str, Any]] | None = None
         self._watch_stops: dict[str, dict[str, Any]] = {}
         self._watch_ended: deque[dict[str, Any]] = deque(maxlen=WATCH_STOPS_KEPT)
+        # Logged Errors under Extended Diagnostics (rule STACK-23): the
+        # catching starts here, ahead of the first tick, so what Home
+        # Assistant logs while it starts is counted too.
+        self._errors_init()
         self._probe_lock = threading.Lock()
         self._init_rule_counts()
         # Whether Device Sentinel's Wi-Fi outage was open at the last
