@@ -1,6 +1,6 @@
 # Device Sentinel Rulebook: Stacks (STACK)
 
-*Version: rulebook, 6 December 2026, on Device Sentinel 0.30.23. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
+*Version: rulebook, 8 December 2026, on Device Sentinel 0.31.2. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
 
 What Device Sentinel knows about each radio stack and hub a house runs, and what it reads from each: Zigbee2MQTT, ZHA, Z-Wave, Matter and Thread, Lutron Caséta hubs, ESPHome, Lightwave and Tado. This section also covers when an integration's private state may be read, Extended Diagnostics and its probe file, and what Device Sentinel never sends to a stack. A stack going down and coming back is under [UP](Rulebook__07_UP_Upstream_Outages.md). Frozen and unavailable in general are under [FRZ](Rulebook__05_FRZ_Freeze.md) and UNAV. Mutes, including a hub's, are under [MUTE](Rulebook__03_MUTE_Muting_and_Exclusion.md).
 
@@ -130,7 +130,7 @@ What Device Sentinel knows about each radio stack and hub a house runs, and what
 - **Turning one on:** it gathers for that integration only, into the diagnostics download the person attaches to an issue. Nothing is sent anywhere.
 - **Turning it off:** gathering stops. The shapes it gathered are dropped at the next midnight fold. Lines already written to the probe file stay until they roll out ([STACK-12](#stack-12-the-stack-probe-file)).
 - **Built stacks:** a stack whose support is built may stay on the list, so its data can be gathered if trouble comes.
-- **What is offered:** the routers (UniFi, FRITZ!Box, AsusWRT, NETGEAR and MikroTik), Z-Wave, Matter, Hue, SmartThings, Tuya, Lutron Caséta, since 0.28.10 Tado, since 0.29.1 Sonos, read from what Home Assistant's Sonos integration holds for each speaker, and since 0.30.3 "Hub: Aqara", each only where the house has it, and Problem Sensors and Polling on every house ([STACK-14](#stack-14-problem-sensors-and-polling)). HomeKit Device and deCONZ are not, and Shelly needs nothing.
+- **What is offered:** the routers (UniFi, FRITZ!Box, AsusWRT, NETGEAR and MikroTik), Z-Wave, Matter, Hue, SmartThings, Tuya, Lutron Caséta, since 0.28.10 Tado, since 0.29.1 Sonos, read from what Home Assistant's Sonos integration holds for each speaker, and since 0.30.3 "Hub: Aqara", each only where the house has it, and Problem Sensors and Polling on every house ([STACK-14](#stack-14-problem-sensors-and-polling)), and since 0.31.2 Logged Errors on every house ([STACK-23](#stack-23-logged-errors)). HomeKit Device and deCONZ are not, and Shelly needs nothing.
 - **Hue and SmartThings:** read by sampling only, once a minute from memory, beside Device Sentinel's own record of each device's state changes, with no callback added to either library. A change shorter than a minute can be missed. Nothing judges from them until a house with them has sent its data.
 - **SmartThings and Tuya:** they are there for a cloud outage. Once each has recorded a real one, one rule for cloud integrations is built from them and those probes retire.
 - **Tado (since 0.28.10):** read from the data Home Assistant's own coordinator holds, never from tado, whose free accounts have 100 requests a day. A line at each change of a device's Connection State, battery or firmware; one at each refresh with the interval set, whether it worked and the requests left; each room's link sensor when it changes; and one a day per device with how often its connection timestamp moved, which tells whether that timestamp is a clock each device could be judged by. The current values are in the download.
@@ -275,3 +275,17 @@ What Device Sentinel knows about each radio stack and hub a house runs, and what
 - **Not Lutron:** a Lutron device is judged by its hub alone and never goes down on its own ([STACK-09](#stack-09-lutron-hubs)).
 
 *Proof:* [`test_hub_outage_window.py`](../tests/test_hub_outage_window.py).
+
+### STACK-23 Logged Errors
+
+**Since 0.31.2, the Extended Diagnostics choice Logged Errors counts every warning and error Home Assistant logs, by integration and hour, and by device when the record names an entity. It records and never judges (James, 8 December 2026).**
+- **Why:** a tester's Leviton switches (decora_wifi) fail to update about a dozen times a day. The integration logs "Update for light.… fails" and the switch keeps showing its last state, so nothing goes unavailable and Device Sentinel sees nothing. Of Home Assistant's 347 integrations that poll, about 46 handle a failed update this way. The log is the only place it shows.
+- **Offered on every house,** since it is not hardware a house may lack.
+- **What is kept:** for each hour, a count for each integration, level (warning, error or critical), the logger that wrote it, cut to its leading code parts, and the class of any exception it carried; and the same with the device, when the record's template or arguments name an entity id the entity registry knows, or pass an entity whole. The integration is the logger's own (homeassistant.components.X, custom_components.X, or a library logger listed in exactly one loaded integration's manifest); failing that, the named entity's.
+- **Never kept:** the message. A tester's log carried his email address inside an error. Only code's own words and the house's own ids are kept, and the device's name is a stand-in when names are not shared ([STOR-21](Rulebook__18_STOR_Storage.md#stor-21-the-diagnostics-download)).
+- **Cheap where it runs:** a record is caught in the thread that logged it, and catching only looks for entity ids and queues one small entry. The minute tick counts the queue in the event loop. The queue holds 5,000; a burst beyond it, or an hour's rows beyond 300, is counted as uncounted.
+- **Kept 14 days, across restarts.** Each row's words are stored once with a number, and each hour holds only numbers and counts: 30 kinds of message and 10 failing devices every hour for 14 days store about 140 KB. New counts are saved at most every 15 minutes, and always at a stop. Catching starts with the entry, so a start's own errors are counted. Unticking stops it at once; the counts are dropped at the next fold. An unload takes the counter off the logger.
+- **In the download:** each integration row and each device row with its total, first and last hour and count by hour; totals by day and level; and what went uncounted.
+- **Next:** what Device Sentinel reports from these counts, and where, is decided from two days of testers' downloads.
+
+*Proof:* [`test_logged_errors.py`](../tests/test_logged_errors.py).

@@ -12,6 +12,16 @@
   "discussion": "https://github.com/TheThinkingHome/device_sentinel/discussions/55",
   "releases": [
     {
+      "version": "0.31.2",
+      "line": "**A new Extended Diagnostics choice, Logged Errors.** Some integrations log a failed update and keep showing the device's last state. Logged Errors counts the warnings and errors Home Assistant logs, by integration, device and hour, never the message itself, so testers can show which devices fail this way.",
+      "breaking": []
+    },
+    {
+      "version": "0.31.1",
+      "line": "**A new install gets its recommendations in steps.** Over the first 14 days, one step at a time, or all at once with Show all recommendations. Tables on a phone keep each word whole, and a long list of areas or labels has a search box.",
+      "breaking": []
+    },
+    {
       "version": "0.31.0",
       "line": "**The dashboard keeps the view you chose.** Simple shows the radio chart and Exclude this device, and the card that recommends excluding an integration says what excluding does.",
       "breaking": []

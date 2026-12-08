@@ -1,6 +1,6 @@
 # Device Sentinel Rulebook: Recommendations (REC)
 
-*Version: rulebook, 7 December 2026, on Device Sentinel 0.31.0.*
+*Version: rulebook, 7 December 2026, on Device Sentinel 0.31.1.*
 
 This section covers what Device Sentinel suggests a person change about their own setup: the Recommendations tab and its cards, the ticks and counts, and the lines the emailed Daily Brief carries for them. The rest of the brief is under [BRIEF](Rulebook__13_BRIEF_Daily_Brief.md). The dashboard around the tab, and Simple and Advanced in general, are under [DASH](Rulebook__14_DASH_Dashboard.md). What each card's answer does to a device (power, type, a battery replacement) is under [DEV](Rulebook__04_DEV_Device_Identity.md) and BAT.
 
@@ -167,3 +167,16 @@ This section covers what Device Sentinel suggests a person change about their ow
 - **Its place:** before Slow Reporting Devices, in Simple too.
 
 *Proof:* [`test_never_reported_card.py`](../tests/test_never_reported_card.py).
+
+### REC-16 A New Install's Recommendations in Steps
+
+**Since 0.31.1 (James, 7 December 2026), a new install gets its setup recommendations a step at a time over its first 14 days, so the first visit is not a long list.** A house that ran Device Sentinel before 0.31.1 sees everything, as before. An empty start beside the files a house had is not a new install ([STOR-08](Rulebook__18_STOR_Storage.md)).
+- **The steps:** 1, day 1: the sensors Home Assistant switched off (Last Seen, Battery, Signal, Battery Voltage, Z-Wave Status and Cloud Link Switched Off) and Zigbee2MQTT availability. 2, day 1: the Wi-Fi network to watch. 3, day 3: integrations to exclude, router integrations and integrations that update all their devices at once. 4, day 7: Power Not Set and Check Power Typed Under Other. 5, day 14: Type Not Set, Model With More Than One Type, No Area Assigned and Devices Sharing A Name. The install day is day 1. The steps read the same in Simple and Advanced.
+- **Never held back:** a problem, as opposed to a part of setting up: the notification target lines, Links in Reports, a detection family muted, Models That May Report Cached or Live Values, Devices Sharing a Network Address, Confirm Battery Replacement, Firmware Updates, Devices That Have Never Reported, Slow Reporting Devices and the network cards. A card a later release adds is never held until it is given a step.
+- **Opening:** a step opens on its day once each step before it is finished or skipped. On day 14 all the steps open. A step once open stays open, so a new card in an earlier step does not close a later one.
+- **Finished and skipped:** a step is finished when none of its cards and lines is left unacknowledged. Ticking the step's Acknowledged skips it: each card and line in it is acknowledged, and shows with its tick. Unticking takes them back.
+- **The steps card:** at the top of the tab, headed with the first step not finished and the day, such as "Step 3 of 5 (Day 5)", so it never reads as 14 steps. It opens: "Device Sentinel automatically detects as much as it can, but a few details from you will help it work more accurately in your home. To keep setup easy, we'll walk you through it one step at a time over the next two weeks." It lists the five steps: the current one with its words, what is left and its tick; a finished one "Done."; one waiting "Opens on day N or later, once the steps before it are done." It shows through day 14 while a step is left.
+- **Show all recommendations:** a button on the steps card opens every step for the house and hides the card. Until day 14 a line, "Showing all recommendations. Show them in steps", takes it back. Admin only.
+- **Held means held everywhere:** a card or line in a step not yet open is not drawn, not counted ([REC-08](#rec-08-counts)) and not in the emailed Daily Brief.
+
+*Proof:* [`test_recommendation_steps.py`](../tests/test_recommendation_steps.py), [`tools/panel_checks/check_recommendation_steps.js`](../tools/panel_checks/check_recommendation_steps.js).

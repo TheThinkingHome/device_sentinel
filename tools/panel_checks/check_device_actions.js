@@ -1,6 +1,7 @@
-// File: tools/panel_checks/check_device_actions.js, Version: 0.30.4 (2026-11-23)
+// File: tools/panel_checks/check_device_actions.js, Version: 0.31.1 (2026-12-07)
 // Panel checks: the device page's actions. Rename with its
-// duplicate-name warning, the area and label pickers, the Heartbeat chip,
+// duplicate-name warning, the area and label pickers with a search box
+// over a long list, the Heartbeat chip,
 // the mute toggles and their confirmation, a refused write shown under
 // its row, Open in Home Assistant, and no helper text. The Excluded row
 // excludes one device from its page and shows only its button until
@@ -386,6 +387,40 @@ const excludedPage = (excluded) => (p) => {
   await settle();
   const madeLabel = calls.find((c) => c.type === "device_sentinel/device_new_label");
   check("Labels: Enter sends the new label", madeLabel && madeLabel.name === "Spare", madeLabel);
+
+  console.log("\nA search box over a long list of areas or labels (rule DASH-09)");
+  const NAMES = ["Attic", "Basement", "Dining Room", "Garage", "Guest Bedroom", "Hallway", "Kitchen", "Laundry", "Living Room", "Office"];
+  const MANY = { areas: NAMES.map((name) => ({ id: name.toLowerCase().replace(/ /g, "_"), name })),
+    labels: NAMES.map((name) => ({ id: `l_${name.toLowerCase().replace(/ /g, "_")}`, name, meaning: "" })) };
+  ({ root, calls } = await open({}));
+  await click(rowCell(root, "Area").querySelector('button[aria-label="Change area"]'));
+  check("Area: a short list has no search box", !rowCell(root, "Area").querySelector('input[aria-label="Search areas"]'));
+  ({ root, calls } = await open({ device_choices: () => MANY }));
+  await click(rowCell(root, "Area").querySelector('button[aria-label="Change area"]'));
+  const findArea = rowCell(root, "Area").querySelector('input[aria-label="Search areas"]');
+  check("Area: a long list has a search box", Boolean(findArea));
+  const shown = () => [...rowCell(root, "Area").querySelectorAll("label.pick")].filter((l) => l.style.display !== "none").map((l) => l.textContent);
+  const typeIn = (input, text) => { input.value = text; input.dispatchEvent(new (input.ownerDocument.defaultView.Event)("input")); };
+  typeIn(findArea, "room");
+  check("Area: typing narrows the list to the areas holding it, No area kept", shown().join("|") === "No area|Dining Room|Guest Bedroom|Living Room", shown());
+  typeIn(findArea, "");
+  check("Area: clearing the box shows every area again", shown().length === NAMES.length + 1, shown().length);
+  typeIn(findArea, "gar");
+  findArea.dispatchEvent(new (findArea.ownerDocument.defaultView.KeyboardEvent)("keydown", { key: "Enter" }));
+  await settle();
+  const chosen = calls.filter((c) => c.type === "device_sentinel/device_area").pop();
+  check("Area: Enter chooses the first area left", chosen && chosen.area_id === "garage", chosen);
+  ({ root, calls } = await open({ device_choices: () => MANY }));
+  await click(buttonIn(rowCell(root, "Labels"), "Add label"));
+  const findLabel = rowCell(root, "Labels").querySelector('input[aria-label="Search labels"]');
+  check("Labels: a long list has a search box", Boolean(findLabel));
+  typeIn(findLabel, "kit");
+  const offered = [...rowCell(root, "Labels").querySelectorAll(".actrow")].filter((r) => r.style.display !== "none" && buttonIn(r, "Add")).map((r) => r.textContent);
+  check("Labels: typing narrows the labels on offer", offered.join("|") === "AddKitchen", offered);
+  findLabel.dispatchEvent(new (findLabel.ownerDocument.defaultView.KeyboardEvent)("keydown", { key: "Enter" }));
+  await settle();
+  const added = calls.filter((c) => c.type === "device_sentinel/device_label").pop();
+  check("Labels: Enter adds the first label left", added && added.label_id === "l_kitchen" && added.add === true, added);
 
   console.log("\nThe Excluded row: one device excluded from its page");
   ({ root, calls } = await open({}, excludedPage({ here: false, integration: false })));

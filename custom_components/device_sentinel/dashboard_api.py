@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: dashboard_api.py, Version: 0.31.0 (2026-12-07)
+# File: dashboard_api.py, Version: 0.31.1 (2026-12-07)
 
 """The WebSocket commands behind the dashboard, admins only.
 
@@ -136,6 +136,7 @@ def async_register_dashboard_api(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_device_new_label)
     websocket_api.async_register_command(hass, ws_device_turn_on)
     websocket_api.async_register_command(hass, ws_recommendation_ack)
+    websocket_api.async_register_command(hass, ws_recommendation_steps)
     websocket_api.async_register_command(hass, ws_device_battery)
     websocket_api.async_register_command(hass, ws_device_mute)
     websocket_api.async_register_command(hass, ws_device_exclude)
@@ -430,20 +431,27 @@ async def ws_recommendations(
                 row = {"key": STACK_ZWAVE, "name": coordinator.network_name(STACK_ZWAVE), "cards": []}
                 networks.append(row)
             row["cards"].extend(coordinator.mark_network_cards(STACK_ZWAVE, noise["cards"]))
+    lines = part("written lines", coordinator.recommendation_lines, [])
+    devices = part("device cards", coordinator.device_recommendations, [])
+    # A new install's steps: what each holds and which are open; a line
+    # or card in a step not yet open is marked held (rule REC-16).
+    steps = part("steps", lambda: coordinator.mark_held(lines, devices), None)
+    part("steps kept", lambda: coordinator.advance_recommendation_steps(lines, devices), None)
     connection.send_result(
         msg["id"],
         {
+            "steps": steps,
             "networks": networks,
             # Where the networks' own cards sit among the rest, most
             # severe first (rule REC-01).
             "network_rank": NETWORK_RANK,
             # Each written line with its key, whether Simple shows it,
             # and whether it is acknowledged (rules REC-09, REC-07).
-            "lines": part("written lines", coordinator.recommendation_lines, []),
+            "lines": lines,
             "closing": RECOMMENDATIONS_CLOSING,
             # Recommendations about single devices, each with its list,
             # and the Power choices to set them from the list.
-            "devices": part("device cards", coordinator.device_recommendations, []),
+            "devices": devices,
             "power": power_choices(),
             # The Type choices, to set a type from the list.
             "types": {"choices": list(TYPE_CHOICES), "other": TYPE_OTHER},
@@ -505,7 +513,7 @@ def ws_networks(
     if coordinator is None:
         _not_loaded(connection, msg["id"])
         return
-    # The radio chart at the top of the tab, Advanced only (rule DASH-19).
+    # The radio chart at the top of the tab, in Simple and Advanced (rule DASH-19).
     # The Thread network's counts for the Matter row's Thread line; the
     # network itself is on Matter's page (rule STACK-18).
     connection.send_result(msg["id"], {
@@ -937,11 +945,12 @@ def ws_device_battery(
     )
 
 
-# One device on a card, a whole card, or one written line: one of the
-# three, never two (rule REC-07).
+# One device on a card, a whole card, one written line, or a whole step:
+# one of the four, never two (rules REC-07, REC-16).
 _ACK_SCHEMA: dict[Any, Any] = {
     vol.Required("type"): "device_sentinel/recommendation_ack",
     vol.Required("on"): bool,
+    vol.Exclusive("step", "which"): vol.All(int, vol.Range(min=1, max=9)),
     vol.Exclusive("line", "which"): str,
     vol.Exclusive("kind", "which"): str,
     vol.Exclusive("card", "which"): str,
@@ -955,17 +964,43 @@ _ACK_SCHEMA: dict[Any, Any] = {
 def ws_recommendation_ack(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
 ) -> None:
-    """Tick or untick one device on one card, a whole card, or one
-    written line (rule REC-07)."""
+    """Tick or untick one device on one card, a whole card, one written
+    line, or a whole step (rules REC-07, REC-16)."""
     coordinator = _coordinator(hass)
     if coordinator is None:
         _not_loaded(connection, msg["id"])
         return
     try:
+        if "step" in msg:
+            coordinator.set_recommendation_step_ack(msg["step"], msg["on"])
+            connection.send_result(msg["id"], {})
+            return
         coordinator.set_recommendation_ack(
             msg["on"], kind=msg.get("kind"), device_id=msg.get("device_id"), line=msg.get("line"),
             card=msg.get("card"),
         )
+    except ValueError as err:
+        connection.send_error(msg["id"], "not_found", str(err))
+        return
+    connection.send_result(msg["id"], {})
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {vol.Required("type"): "device_sentinel/recommendation_steps", vol.Required("all"): bool}
+)
+@callback
+def ws_recommendation_steps(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Show every recommendation at once, or go back to the steps
+    (rule REC-16)."""
+    coordinator = _coordinator(hass)
+    if coordinator is None:
+        _not_loaded(connection, msg["id"])
+        return
+    try:
+        coordinator.set_recommendation_steps_all(msg["all"])
     except ValueError as err:
         connection.send_error(msg["id"], "not_found", str(err))
         return

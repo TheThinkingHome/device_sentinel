@@ -1,0 +1,147 @@
+# File: tools/panel_checks/check_words_whole.py, Version: 0.31.1 (2026-12-07)
+"""Words stay whole in the dashboard's tables on a phone (rule DASH-04).
+
+jsdom lays nothing out, so this check runs the panel in a real browser
+(Chrome through Playwright) at phone widths, answering its calls with
+the captured test house. In every table that scrolls sideways, each
+word of each heading and cell must fit inside its column.
+
+Run with: python3 check_words_whole.py [path/to/panel.js]
+Needs Playwright and Google Chrome (or Chromium) on this machine.
+"""
+
+from __future__ import annotations
+
+import functools
+import http.server
+import json
+import pathlib
+import shutil
+import sys
+import tempfile
+import threading
+
+from playwright.sync_api import sync_playwright
+
+HERE = pathlib.Path(__file__).resolve().parent
+PANEL = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else HERE.parents[1] / "custom_components" / "device_sentinel" / "frontend" / "panel.js"
+WIDTHS = (360, 390)
+CHROME = next((p for p in ("/usr/bin/google-chrome", "/usr/bin/chromium", "/usr/bin/chromium-browser") if pathlib.Path(p).exists()), None)
+
+COUNTS = {"frozen": 0, "unavailable": 0, "never_reported": 0, "battery": 0, "signal": 0, "drops": 0}
+# Networks as a house with four of them shows them, with the longest
+# words each column can hold.
+NETWORKS = {"rows": [
+    {"key": "z2m", "name": "Zigbee2MQTT", "kind": "z2m", "status": {"state": "ok", "words": "Running", "since": None},
+     "watched": 18, "with_problem": 2, "counts": {**COUNTS, "unavailable": 1, "battery": 2},
+     "last_outage": None, "outages": 0},
+    {"key": "zwave", "name": "Z-Wave", "kind": "zwave", "status": {"state": "ok", "words": "Running", "since": None},
+     "watched": 17, "with_problem": 0, "counts": dict(COUNTS),
+     "last_outage": {"went_down": "2026-12-06T21:09:00+00:00", "what": "Z-Wave JS", "duration": 120, "devices": 17, "open": False},
+     "outages": 1},
+    {"key": "mqtt", "name": "MQTT Broker", "kind": "mqtt", "status": {"state": "ok", "words": "Running", "since": None},
+     "watched": 0, "with_problem": 0, "counts": dict(COUNTS), "last_outage": None, "outages": 0},
+    {"key": "wifi", "name": "Wi-Fi", "kind": "wifi", "status": {"state": "ok", "words": "Connected", "since": None},
+     "watched": 5, "with_problem": 0, "counts": dict(COUNTS), "last_outage": None, "outages": 0},
+]}
+
+PAGE = """<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<style>html,body{margin:0;background:#111;color:#e1e1e1;font-family:Roboto,Arial,sans-serif}
+:root{--card-background-color:#1c1c1c;--primary-text-color:#e1e1e1;--secondary-text-color:#9b9b9b;--divider-color:#3a3a3a;--primary-color:#03a9f4}</style>
+</head><body><script>customElements.define("ha-menu-button", class extends HTMLElement {});</script>
+<script src="panel.js"></script><script>
+(async () => {
+  const payloads = await (await fetch("payloads.json")).json();
+  const query = new URLSearchParams(location.search);
+  const panel = document.createElement("device-sentinel-panel");
+  document.body.append(panel);
+  panel.route = { prefix: "/device-sentinel", path: query.get("p") };
+  panel.hass = {
+    callWS: async (message) => {
+      const kind = message.type.replace("device_sentinel/", "");
+      if (kind === "status") { const s = JSON.parse(JSON.stringify(payloads.status)); s.dashboard = query.get("m"); return s; }
+      if (!(kind in payloads)) throw new Error("no payload for " + kind);
+      return JSON.parse(JSON.stringify(payloads[kind]));
+    },
+    fetchWithAuth: async () => ({ ok: true, blob: async () => new Blob(["{}"]) }),
+    connection: { subscribeMessage: async () => () => {} },
+    user: { is_admin: true }, states: {}, themes: { darkMode: true },
+  };
+})();
+</script></body></html>"""
+
+MEASURE = """() => {
+  const root = document.querySelector("device-sentinel-panel").shadowRoot;
+  const probe = document.createElement("span");
+  root.append(probe);
+  const broken = [];
+  for (const table of root.querySelectorAll(".scroll > table")) {
+    for (const cell of table.querySelectorAll("th, td")) {
+      if (cell.querySelector("table")) continue;
+      const style = getComputedStyle(cell);
+      const room = cell.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+      probe.style.cssText = `position:absolute;visibility:hidden;white-space:nowrap;font:${style.font};letter-spacing:${style.letterSpacing};text-transform:${style.textTransform}`;
+      for (const word of cell.innerText.split(/\\s+/)) {
+        if (!word || word.length > 24) continue;
+        probe.textContent = word;
+        const need = probe.getBoundingClientRect().width;
+        if (need > room + 0.5) broken.push(`${word} (${Math.round(need)} > ${Math.round(room)})`);
+      }
+    }
+  }
+  probe.remove();
+  return [root.querySelectorAll(".scroll > table").length, broken];
+}"""
+
+
+class Quiet(http.server.SimpleHTTPRequestHandler):
+    """Serves the page without a line for each request."""
+
+    def log_message(self, *args: object) -> None:
+        """Say nothing."""
+
+
+def main() -> int:
+    if CHROME is None:
+        print("  SKIP  no Chrome or Chromium on this machine")
+        return 0
+    payloads = json.loads((HERE / "payloads.json").read_text())
+    payloads["networks"] = NETWORKS
+    device = payloads["_ids"]["bravo"]
+    paths = ["/integrations", "/networks", "/devices", "/battery-trends", "/signal-trends",
+             "/recommendations", f"/device/{device}?from=devices"]
+    passed = failed = 0
+    with tempfile.TemporaryDirectory() as folder:
+        site = pathlib.Path(folder)
+        shutil.copy(PANEL, site / "panel.js")
+        (site / "payloads.json").write_text(json.dumps(payloads))
+        (site / "page.html").write_text(PAGE)
+        handler = functools.partial(Quiet, directory=folder)
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        port = server.server_address[1]
+        with sync_playwright() as play:
+            browser = play.chromium.launch(executable_path=CHROME, args=["--no-sandbox"])
+            for width in WIDTHS:
+                for mode in ("simple", "advanced"):
+                    for path in paths:
+                        page = browser.new_page(viewport={"width": width, "height": 800})
+                        page.goto(f"http://127.0.0.1:{port}/page.html?p={path}&m={mode}")
+                        page.wait_for_timeout(900)
+                        tables, broken = page.evaluate(MEASURE)
+                        page.close()
+                        label = f"{width}px {mode} {path.split('?')[0]}: {tables} tables, every word whole"
+                        if broken:
+                            failed += 1
+                            print(f"  FAIL  {label}\n        broken: {broken[:8]}")
+                        else:
+                            passed += 1
+                            print(f"  ok    {label}")
+            browser.close()
+        server.shutdown()
+    print(f"\n{passed} passed, {failed} failed")
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

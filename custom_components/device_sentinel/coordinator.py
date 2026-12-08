@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: coordinator.py, Version: 0.31.0 (2026-12-07)
+# File: coordinator.py, Version: 0.31.2 (2026-12-08)
 
 """Coordinator for the Device Sentinel integration.
 
@@ -137,6 +137,7 @@ from .power_source import PowerMixin
 from .device_type import TypeMixin
 from .answers_store import AnswersMixin
 from .device_recommendations import DeviceRecommendationsMixin
+from .recommendation_steps import RecommendationStepsMixin, new_steps_record
 from .battery_curves import BatteryCurvesMixin
 from .battery_evidence import BatteryEvidenceMixin
 from .battery_forecasts import BatteryForecastMixin
@@ -199,6 +200,7 @@ from .const import (
     CONF_SIGNAL_MUTED_DEVICES,
     DAILY_MAX_KEEP,
     DATA_BRIDGE_SEEN,
+    DATA_RECOMMENDATION_STEPS,
     DATA_ROUTERS_SEEN,
     DATA_ASIDE_SEEN,
     DATA_WIFI_MEDIUM,
@@ -358,6 +360,7 @@ from .study_tado import TadoStudyMixin
 from .study_sonos import SonosStudyMixin
 from .study_aqara import AqaraStudyMixin
 from .study_watch import WatchStudyMixin
+from .study_errors import LoggedErrorsMixin
 from .radio_channels import RadioChannelsMixin
 from .wifi import WifiScanMixin, WifiSSIDState
 from .dashboard import (
@@ -480,6 +483,7 @@ class DeviceSentinelCoordinator(
     TypeMixin,
     AnswersMixin,
     DeviceRecommendationsMixin,
+    RecommendationStepsMixin,
     BatteryReplacementMixin,
     BatteryForecastMixin,
     BatteryEvidenceMixin,
@@ -505,6 +509,7 @@ class DeviceSentinelCoordinator(
     RadioChannelsMixin,
     StudyMixin,
     WatchStudyMixin,
+    LoggedErrorsMixin,
     TadoStudyMixin,
     SonosStudyMixin,
     AqaraStudyMixin,
@@ -1117,6 +1122,10 @@ class DeviceSentinelCoordinator(
         self._watch_lockstep: dict[str, dict[str, Any]] | None = None
         self._watch_stops: dict[str, dict[str, Any]] = {}
         self._watch_ended: deque[dict[str, Any]] = deque(maxlen=WATCH_STOPS_KEPT)
+        # Logged Errors under Extended Diagnostics (rule STACK-23): the
+        # catching starts here, ahead of the first tick, so what Home
+        # Assistant logs while it starts is counted too.
+        self._errors_init()
         self._probe_lock = threading.Lock()
         self._init_rule_counts()
         # Whether Device Sentinel's Wi-Fi outage was open at the last
@@ -1440,6 +1449,11 @@ class DeviceSentinelCoordinator(
             self._fresh_beside_kept = await self.hass.async_add_executor_job(
                 kept_beside_a_fresh_start, self.hass
             )
+            # A new install gets its recommendations in steps; an empty
+            # start beside what a house had is not a new install
+            # (rules REC-16, STOR-08).
+            loaded[DATA_RECOMMENDATION_STEPS] = new_steps_record(
+                None if self._fresh_beside_kept else dt_util.utcnow())
             if self._fresh_beside_kept:
                 # Copied aside whatever led here, so the files are kept
                 # past this session: a later start reads a clean main
@@ -1545,6 +1559,8 @@ class DeviceSentinelCoordinator(
             loaded.setdefault(DATA_BRIDGE_SEEN, {})
             loaded.setdefault(DATA_BROKER_SEEN, {})
             loaded.setdefault(DATA_ROUTERS_SEEN, [])
+            # A house that ran before steps existed sees everything (rule REC-16).
+            loaded.setdefault(DATA_RECOMMENDATION_STEPS, new_steps_record(None))
             loaded.setdefault(DATA_WIFI_MEDIUM, {})
             loaded.setdefault(DATA_WIFI_MEDIUM_REJECTED, {})
             loaded.setdefault(DATA_STORMS, [])
@@ -2042,6 +2058,7 @@ class DeviceSentinelCoordinator(
                     loaded.setdefault(DATA_BRIDGE_SEEN, {})
                     loaded.setdefault(DATA_BROKER_SEEN, {})
                     loaded.setdefault(DATA_ROUTERS_SEEN, [])
+                    loaded.setdefault(DATA_RECOMMENDATION_STEPS, new_steps_record(None))
                     loaded.setdefault(DATA_WIFI_MEDIUM, {})
                     loaded.setdefault(DATA_WIFI_MEDIUM_REJECTED, {})
                     loaded.setdefault(DATA_STORMS, [])

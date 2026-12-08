@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: const.py, Version: 0.31.0 (2026-12-07)
+# File: const.py, Version: 0.31.2 (2026-12-08)
 
 """Constants for the Device Sentinel integration."""
 
@@ -478,6 +478,8 @@ DATA_CLEAN_STOP = "clean_stop"
 # Storage field names.
 DATA_FIRST_INSTALLED = "first_installed"
 DATA_SETUP_COUNT = "setup_count"
+# A new install's recommendations in steps (rule REC-16).
+DATA_RECOMMENDATION_STEPS = "recommendation_steps"
 DATA_DEVICES = "devices"
 
 # Per-device storage field names.
@@ -2641,11 +2643,24 @@ STUDIABLE = {
     # Not a stack: every problem sensor, and which integrations update
     # in lockstep, recorded on any house (rule STACK-14).
     "problem_polling": "Problem Sensors and Polling",
+    # Not a stack: every warning and error Home Assistant logs, counted
+    # by integration, device and hour, never the message (rule STACK-23).
+    "logged_errors": "Logged Errors",
 }
 # Offered on every house, since they are not hardware a house may lack
-# (rule STACK-14).
-STUDY_ALWAYS_OFFERED = {"problem_polling"}
+# (rules STACK-14, STACK-23).
+STUDY_ALWAYS_OFFERED = {"problem_polling", "logged_errors"}
 WATCH_KEY = "problem_polling"
+# The Logged Errors recording's key, and its stored counts (rule
+# STACK-23): kept this many days, across restarts. The queue between
+# the thread that logs and the minute that counts holds this many
+# records; a burst beyond it is counted as uncounted. An hour keeps at
+# most this many distinct rows in each table.
+ERRORS_KEY = "logged_errors"
+DATA_LOGGED_ERRORS = "logged_errors"
+LOGGED_ERRORS_DAYS = 14
+LOGGED_ERRORS_QUEUE_CAP = 5000
+LOGGED_ERRORS_KEYS_PER_HOUR = 300
 # The Tado recording's key (rule STACK-11).
 TADO_KEY = "tado"
 # The Sonos recording's key (rule STACK-11).

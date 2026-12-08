@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: conftest.py, Version: 0.30.14 (2026-11-29)
+# File: conftest.py, Version: 0.31.1 (2026-12-07)
 
 """Shared test fixtures: clean report folders, the fleets, and a failure
 on any deprecation Home Assistant reports (rules REL-03, CODE-16).
@@ -57,6 +57,10 @@ def pytest_configure(config):
         "markers",
         "shipped_cached_list: read the list of integrations that report cached values as it ships",
     )
+    config.addinivalue_line(
+        "markers",
+        "recommendation_steps: a new house starts with its recommendations in steps, as it ships",
+    )
 
 
 @pytest.fixture(autouse=True)
@@ -76,6 +80,27 @@ def frontend_loaded(request):
     hass = request.getfixturevalue("hass") if "hass" in request.fixturenames else None
     if hass is not None:
         hass.config.components.update({"frontend", "panel_custom"})
+    yield
+
+
+# ------------------------------- a test house sees every recommendation
+
+@pytest.fixture(autouse=True)
+def recommendations_without_steps(request, monkeypatch):
+    """Start each test house as one that ran before the steps existed, so
+    every recommendation shows (rule REC-16).
+
+    The tests of each card and line were written for a house that sees
+    them all. A test marked `recommendation_steps` starts a new house
+    with its steps, as a real new install does.
+    """
+    if request.node.get_closest_marker("recommendation_steps") is not None:
+        yield
+        return
+    from custom_components.device_sentinel import coordinator, recommendation_steps
+
+    monkeypatch.setattr(coordinator, "new_steps_record",
+                        lambda _now: recommendation_steps.new_steps_record(None))
     yield
 
 
