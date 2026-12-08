@@ -2566,16 +2566,6 @@ WIFI_SETTLE_TICKS = 2
 CONF_WIFI_NETWORKS = "wifi_networks"
 CONF_WIFI_CONFIRM_SECONDS = "wifi_confirm_seconds"
 DEFAULT_WIFI_CONFIRM_SECONDS = 60
-CONF_WIFI_MIN_MISSES = "wifi_min_misses"
-DEFAULT_WIFI_MIN_MISSES = 3
-CONF_WIFI_CONFIRM_MODE = "wifi_confirm_mode"
-WIFI_CONFIRM_SSID = "ssid_only"
-WIFI_CONFIRM_DEVICES = "require_devices"
-WIFI_CONFIRM_WHEN_AVAILABLE = "devices_when_available"
-WIFI_CONFIRM_MODES = (WIFI_CONFIRM_SSID, WIFI_CONFIRM_DEVICES, WIFI_CONFIRM_WHEN_AVAILABLE)
-CONF_WIFI_MIN_UNAVAILABLE = "wifi_min_unavailable"
-DEFAULT_WIFI_MIN_UNAVAILABLE = 1
-CONF_WIFI_SSID_DEVICES = "wifi_ssid_devices"
 
 # How often the radio is asked what it can hear. A scan is not free
 # and an outage is held for a minute anyway, so a faster sweep would

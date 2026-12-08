@@ -249,28 +249,11 @@
         "description": "Device Sentinel może obserwować dostępność Twojej sieci Wi-Fi i zgłaszać awarię Wi-Fi, która wyłącza kilka urządzeń, jako jedną zbiorczą liczbę zamiast zgłaszać każde urządzenie osobno. Aby to działało, serwer Home Assistant musi mieć adapter bezprzewodowy prawidłowo połączony z Twoją siecią. Skonfiguruj to najpierw w Ustawienia, System, Sieć, a potem wróć tutaj. [Wi-Fi na wiki]({wiki_link})",
         "data": {
           "wifi_networks": "Twoje sieci Wi-Fi dla IoT",
-          "wifi_confirm_seconds": "Opóźnienie potwierdzenia",
-          "wifi_min_misses": "Minimum kolejnych skanów bez wykrycia",
-          "wifi_confirm_mode": "Tryb potwierdzania awarii"
+          "wifi_confirm_seconds": "Opóźnienie potwierdzenia"
         },
         "data_description": {
-          "wifi_networks": "Każdy SSID jest sprawdzany oddzielnie. Potwierdzone awarie SSID są grupowane w jedną awarię Wi-Fi.",
-          "wifi_confirm_seconds": "Czas ciągłej nieobecności w sekundach od pierwszej prawidłowej obserwacji. Wymagana jest także minimalna liczba skanów.",
-          "wifi_min_misses": "Liczba kolejnych prawidłowych skanów bez wykrycia tego samego SSID. Błędy przerywają potwierdzanie."
-        }
-      },
-      "wifi_availability": {
-        "title": "Dostępność urządzeń",
-        "description": "Wybierz, ile przypisanych urządzeń musi stać się niedostępnych.",
-        "data": {
-          "wifi_min_unavailable": "Minimum niedostępnych urządzeń"
-        }
-      },
-      "wifi_devices": {
-        "title": "Urządzenia w tej sieci Wi-Fi",
-        "description": "Wybierz stale włączone urządzenia Wi-Fi, które używają {ssid} i wiarygodnie zgłaszają dostępność.",
-        "data": {
-          "devices": "Urządzenia w tej sieci Wi-Fi"
+          "wifi_networks": "Sieci, których Twoje urządzenia i czujniki używają do komunikacji z Home Assistant. Device Sentinel nie jest w stanie stwierdzić, której sieci używa dane urządzenie. Jeśli wybierzesz więcej niż jedną, gdy któraś z nich przestanie działać, integracja zgłosi, że Wi-Fi jest niedostępne. Dla najlepszej wydajności zalecane jest używanie jednej sieci dla wszystkich urządzeń.",
+          "wifi_confirm_seconds": "Liczba sekund, przez które sieć jest niedostępna, zanim zostanie zgłoszona awaria. Router restartujący się w nocy znika na około trzydzieści sekund."
         }
       },
       "extended": {
@@ -296,13 +279,6 @@
     }
   },
   "selector": {
-    "wifi_confirm_mode": {
-      "options": {
-        "ssid_only": "Tylko SSID",
-        "require_devices": "SSID + dostępność urządzeń",
-        "devices_when_available": "SSID + dostępność urządzeń (jeśli są dane)"
-      }
-    },
     "reminder_mode": {
       "options": {
         "daily": "Codziennie, z informacją o braku problemów, gdy nic nie wymaga uwagi",

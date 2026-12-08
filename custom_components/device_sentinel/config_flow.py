@@ -61,10 +61,7 @@ from . import migrate_options
 from .kept_config import async_load_kept_options
 from .naming import display_name
 from .notifier import notify_platform
-from .wifi import (
-    pick_adapter, scan_networks, wifi_confirm_mode, wifi_minimum, wifi_ssid_devices,
-    wireless_interfaces,
-)
+from .wifi import pick_adapter, scan_networks, wireless_interfaces
 
 from .study_aqara import aqara_present
 from .const import (
@@ -87,17 +84,9 @@ from .const import (
     STUDIABLE,
     STUDY_ALWAYS_OFFERED,
     AQARA_KEY,
-    CONF_WIFI_CONFIRM_MODE,
     CONF_WIFI_CONFIRM_SECONDS,
-    CONF_WIFI_MIN_MISSES,
-    CONF_WIFI_MIN_UNAVAILABLE,
     CONF_WIFI_NETWORKS,
-    CONF_WIFI_SSID_DEVICES,
     DEFAULT_WIFI_CONFIRM_SECONDS,
-    DEFAULT_WIFI_MIN_MISSES,
-    DEFAULT_WIFI_MIN_UNAVAILABLE,
-    WIFI_CONFIRM_MODES,
-    WIFI_CONFIRM_SSID,
     WIKI_LINK_EXTENDED,
     WIKI_LINK_WIFI,
     OPTIONS_MINOR_VERSION,
@@ -2150,16 +2139,7 @@ class DeviceSentinelOptionsFlow(OptionsFlow):
         status sensor names it instead.
         """
         if user_input is not None:
-            pending = dict(user_input)
-            names = list(dict.fromkeys(pending.get(CONF_WIFI_NETWORKS, ())))
-            pending[CONF_WIFI_NETWORKS] = names
-            previous = wifi_ssid_devices(self.config_entry.options)
-            pending[CONF_WIFI_SSID_DEVICES] = {name: previous[name] for name in names if name in previous}
-            if not names or wifi_confirm_mode(pending) == WIFI_CONFIRM_SSID:
-                return await self._save_and_return(pending)
-            self._wifi_pending = pending
-            self._wifi_names_pending = iter(names)
-            return await self.async_step_wifi_availability()
+            return await self._save_and_return(dict(user_input))
 
         options = self.config_entry.options
         chosen = list(options.get(CONF_WIFI_NETWORKS) or [])
@@ -2173,7 +2153,7 @@ class DeviceSentinelOptionsFlow(OptionsFlow):
                 {
                     point.get("ssid")
                     for point in (points or [])
-                    if isinstance(point, dict) and isinstance(point.get("ssid"), str)
+                    if isinstance(point.get("ssid"), str)
                     and point.get("ssid")
                 }
             )
@@ -2212,60 +2192,8 @@ class DeviceSentinelOptionsFlow(OptionsFlow):
                             unit_of_measurement="seconds",
                         )
                     ),
-                    vol.Required(
-                        CONF_WIFI_MIN_MISSES,
-                        default=wifi_minimum(options.get(CONF_WIFI_MIN_MISSES), DEFAULT_WIFI_MIN_MISSES),
-                    ): selector.NumberSelector(selector.NumberSelectorConfig(
-                        min=1, max=100, step=1, mode=selector.NumberSelectorMode.BOX,
-                    )),
-                    vol.Required(
-                        CONF_WIFI_CONFIRM_MODE, default=wifi_confirm_mode(options),
-                    ): selector.SelectSelector(selector.SelectSelectorConfig(
-                        options=list(WIFI_CONFIRM_MODES), translation_key=CONF_WIFI_CONFIRM_MODE,
-                        mode=selector.SelectSelectorMode.DROPDOWN,
-                    )),
                 }
             ),
-        )
-
-    async def async_step_wifi_availability(
-        self, user_input: dict[str, Any] | None = None
-    ) -> ConfigFlowResult:
-        """Ask for a device threshold only in a corroboration mode."""
-        if user_input is not None:
-            self._wifi_pending.update(user_input)
-            self._wifi_name_pending = next(self._wifi_names_pending, None)
-            return await self.async_step_wifi_devices()
-        return self.async_show_form(
-            step_id="wifi_availability",
-            data_schema=vol.Schema({
-                vol.Required(CONF_WIFI_MIN_UNAVAILABLE, default=wifi_minimum(
-                    self.config_entry.options.get(CONF_WIFI_MIN_UNAVAILABLE),
-                    DEFAULT_WIFI_MIN_UNAVAILABLE,
-                )): selector.NumberSelector(selector.NumberSelectorConfig(
-                    min=1, max=100, step=1, mode=selector.NumberSelectorMode.BOX,
-                )),
-            }),
-        )
-
-    async def async_step_wifi_devices(
-        self, user_input: dict[str, Any] | None = None
-    ) -> ConfigFlowResult:
-        """Pick Home Assistant devices for one SSID at a time."""
-        name = self._wifi_name_pending
-        devices = self._wifi_pending[CONF_WIFI_SSID_DEVICES]
-        if user_input is not None:
-            devices[name] = list(dict.fromkeys(user_input.get("devices", ())))
-            self._wifi_name_pending = name = next(self._wifi_names_pending, None)
-        if name is None:
-            return await self._save_and_return(self._wifi_pending)
-        return self.async_show_form(
-            step_id="wifi_devices",
-            description_placeholders={"ssid": name},
-            data_schema=vol.Schema({
-                vol.Optional("devices", default=devices.get(name, [])):
-                    selector.DeviceSelector(selector.DeviceSelectorConfig(multiple=True)),
-            }),
         )
 
     async def async_step_extended(

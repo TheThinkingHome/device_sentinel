@@ -2,11 +2,6 @@
 
 Device Sentinel is under active development. These are the releases published as Latest, newest first, followed by the last release of each early version. Each version links to its full release notes, and the pre-releases from 0.28 on are on the [releases page](https://github.com/TheThinkingHome/device_sentinel/releases).
 
-## Unreleased
-
-- Wi-Fi outages now require both the existing Confirmation Delay and consecutive valid misses of the same SSID (three scans by default). A lone empty scan no longer counts; a technical scan error resets pending confirmation but does not restore an already confirmed outage.
-- Optionally confirm a missing SSID with devices explicitly assigned to that network. Existing Wi-Fi events and router-based device attribution are unchanged. Diagnostics show per-SSID confirmation decisions without sharing SSIDs or device assignments.
-
 ## [0.30.23](https://github.com/TheThinkingHome/device_sentinel/releases/tag/0.30.23), December 6, 2026
 
 Two fixes to 0.30.21. On some ZHA houses, one unusual device stopped the Recommendations tab, the Networks tab, device pages and the diagnostics download from opening. They open again, and a device that can't be read no longer stops a whole page. A change in Home Assistant 2026.12 stopped the Wi-Fi watch, the radio chart and the Wi-Fi network picker after each restart, until the Network settings page was opened. They work from the first minute again.

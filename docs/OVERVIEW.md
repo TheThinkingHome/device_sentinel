@@ -129,30 +129,9 @@ Device Sentinel's settings are designed to be set once and forgotten. For comple
 | **[Low Battery](https://github.com/TheThinkingHome/device_sentinel/wiki/Low-Battery)** | Set the low threshold for each battery type (alkaline, lithium and other, rechargeable), and your "Days Till Low Warning" horizon. |
 | **[Signal Strength](https://github.com/TheThinkingHome/device_sentinel/wiki/Signal-Strength)** | Define what constitutes a "bad signal day" by adjusting how far a signal must drop below its own normal baseline. |
 | **[Freeze and Unavailable Detection](https://github.com/TheThinkingHome/device_sentinel/wiki/Freeze-Detection)** | Set how much grace a device gets beyond its own rhythm before Device Sentinel reports it frozen, and which devices are muted for freeze or for unavailable. |
-| **[Wi-Fi](#wi-fi-outage-confirmation)** | Watch your server's wireless adapter and optionally confirm an outage with device availability. |
+| **[Wi-Fi](https://github.com/TheThinkingHome/device_sentinel/wiki/WiFi)** | Configure the integration to watch your server's wireless adapter to detect home-wide Wi-Fi outages. |
 | **[Advanced](https://github.com/TheThinkingHome/device_sentinel/wiki/Advanced)** | Storage, history and maintenance-window settings, whether the dashboard opens in Simple or Advanced, whether What's New appears after an update, Keep Settings After Removal, and the Data Trim tool. |
 | **[Extended Diagnostics](https://github.com/TheThinkingHome/device_sentinel/wiki/Extended-Diagnostics)** | Whether names are shared in your diagnostics download, and hardware data you volunteer to help build support for new routers and coordinators. |
-
-## Wi-Fi outage confirmation
-
-Open Device Sentinel's configuration and select **Wi-Fi**. Choose the SSIDs to watch. Any access point broadcasting the chosen SSID is enough for that network to be considered visible, regardless of signal strength. The host still scans once a minute; the settings below do not change the scan rate.
-
-| Setting | Default | What it does |
-|---|---|---|
-| **Confirmation Delay** | 60 seconds | Minimum time since the first valid observation of continuous absence. Existing values (30 to 120 seconds) are kept. |
-| **Minimum Consecutive Missed Scans** | 3 | Number of valid scans missing the same SSID. Both this and the delay must be met. At a minute per scan, three observations span about two minutes after the first miss. |
-| **Outage Confirmation Mode** | SSID only | Choose whether the radio observations need device evidence as well. |
-| **Minimum Unavailable Devices** | 1 | In a device confirmation mode, the number of associated devices that must newly become unavailable. |
-
-- **SSID only**: use the radio observations alone. This is the default for existing installations as well.
-- **SSID + device availability**: wait for the required number of associated devices to become unavailable. An SSID without enough usable associated devices cannot declare a radio outage in this mode.
-- **SSID + device availability (when available)**: apply the same check if enough devices provide reliable evidence; otherwise use the radio observations alone. For example, with a threshold of two and two reliably available devices, no outage is declared while either stays available. If fewer than two devices provide usable evidence, the mode falls back to scans alone.
-
-The two device modes open a device threshold form and then one device picker per SSID. Pick always-on Wi-Fi devices that reliably report availability to Home Assistant and that you know are on that network. Device Sentinel doesn't infer SSID membership from router trackers. A device must have been observed available with a recent report and must have a new, explicit unavailable state during the absence. Muted or excluded devices, disabled devices, known sleeping ESPHome devices, and unknown, restored, or stale readings do not confirm a failure. Integrations that do not expose sleep reliably cannot be detected automatically; do not select sleeping or roaming devices as evidence.
-
-One empty scan is provisional. A second consecutive empty scan validates the pair, so an actual loss of all access points can still be detected. A malformed response or a technical error breaks pending confirmation, not a confirmed outage. Several SSIDs can be confirmed independently but still share the existing Wi-Fi events and notifications. The radio considers the outage over when the confirmed SSIDs return; the existing router-tracker recovery and device counts remain separate, so a radio outage can still report zero attributable devices. Router-only detection is unchanged when the host radio watch is not configured.
-
-Enable DEBUG logging for `custom_components.device_sentinel` to see scan quality, observed SSIDs and the reason for each decision. DEBUG logs can contain local and neighboring SSID names; review them before sharing. The integration's diagnostics download replaces SSIDs with placeholders and redacts device assignments.
 
 ## AI Disclosure
 

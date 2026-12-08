@@ -245,28 +245,11 @@
         "description": "Device Sentinel peut surveiller la disponibilité de votre réseau Wi-Fi et signaler une panne Wi-Fi en un seul décompte des appareils touchés, au lieu de signaler chaque appareil séparément. Pour cela, votre serveur Home Assistant doit disposer d'un adaptateur sans fil correctement connecté à votre réseau. Configurez-le d'abord dans Paramètres, Système, Réseau, puis revenez ici. [Wi-Fi sur le wiki]({wiki_link})",
         "data": {
           "wifi_networks": "Vos réseaux Wi-Fi IoT",
-          "wifi_confirm_seconds": "Délai de confirmation",
-          "wifi_min_misses": "Nombre minimal de scans consécutifs sans détection",
-          "wifi_confirm_mode": "Mode de confirmation des pannes"
+          "wifi_confirm_seconds": "Délai de confirmation"
         },
         "data_description": {
-          "wifi_networks": "Chaque SSID est vérifié indépendamment. Les pannes de SSID confirmées sont regroupées dans une seule panne Wi-Fi.",
-          "wifi_confirm_seconds": "Durée en secondes depuis la première observation valide de l’absence continue. Le nombre minimal de scans doit aussi être atteint.",
-          "wifi_min_misses": "Nombre de scans valides consécutifs dans lesquels le même SSID doit être absent. Une erreur de scan interrompt la confirmation."
-        }
-      },
-      "wifi_availability": {
-        "title": "Disponibilité des appareils",
-        "description": "Indiquez combien d’appareils associés doivent devenir indisponibles.",
-        "data": {
-          "wifi_min_unavailable": "Nombre minimal d’appareils indisponibles"
-        }
-      },
-      "wifi_devices": {
-        "title": "Appareils de ce réseau Wi-Fi",
-        "description": "Sélectionnez des appareils Wi-Fi toujours allumés qui utilisent {ssid} et signalent leur disponibilité de manière fiable.",
-        "data": {
-          "devices": "Appareils de ce réseau Wi-Fi"
+          "wifi_networks": "Les réseaux que vos appareils et capteurs utilisent pour communiquer avec Home Assistant. Device Sentinel ne peut pas savoir quel réseau utilise chacun de vos appareils. Si vous en choisissez plusieurs, dès que l'un d'eux tombe, l'intégration signalera que le Wi-Fi est indisponible. Pour de meilleures performances, il est recommandé d'utiliser un seul réseau pour tous vos appareils.",
+          "wifi_confirm_seconds": "Nombre de secondes d'indisponibilité d'un réseau avant qu'une panne soit signalée. Un routeur qui redémarre la nuit disparaît environ trente secondes."
         }
       },
       "extended": {
@@ -292,13 +275,6 @@
     }
   },
   "selector": {
-    "wifi_confirm_mode": {
-      "options": {
-        "ssid_only": "SSID uniquement",
-        "require_devices": "SSID + disponibilité des appareils",
-        "devices_when_available": "SSID + disponibilité des appareils (si les données le permettent)"
-      }
-    },
     "reminder_mode": {
       "options": {
         "daily": "Chaque jour, avec « tout va bien » si rien à signaler",

@@ -249,28 +249,11 @@
         "description": "Device Sentinel puede vigilar la disponibilidad de tu red Wi-Fi e informar de una caída del Wi-Fi como un solo recuento de los dispositivos afectados, en lugar de informar de cada dispositivo por separado. Para que funcione, tu servidor de Home Assistant debe tener un adaptador inalámbrico bien conectado a tu red. Configúralo primero en Ajustes, Sistema, Red, y luego vuelve aquí. [Wi-Fi en la wiki]({wiki_link})",
         "data": {
           "wifi_networks": "Tus redes Wi-Fi de IoT",
-          "wifi_confirm_seconds": "Retardo de confirmación",
-          "wifi_min_misses": "Mínimo de escaneos consecutivos sin detección",
-          "wifi_confirm_mode": "Modo de confirmación de caídas"
+          "wifi_confirm_seconds": "Retardo de confirmación"
         },
         "data_description": {
-          "wifi_networks": "Cada SSID se comprueba por separado. Las caídas de SSID confirmadas se agrupan en una sola caída de Wi-Fi.",
-          "wifi_confirm_seconds": "Segundos de ausencia continua desde la primera observación válida. También se debe alcanzar el número mínimo de escaneos.",
-          "wifi_min_misses": "Número de escaneos válidos consecutivos en los que debe faltar el mismo SSID. Los errores interrumpen la confirmación."
-        }
-      },
-      "wifi_availability": {
-        "title": "Disponibilidad de dispositivos",
-        "description": "Indica cuántos dispositivos asociados deben pasar a no estar disponibles.",
-        "data": {
-          "wifi_min_unavailable": "Mínimo de dispositivos no disponibles"
-        }
-      },
-      "wifi_devices": {
-        "title": "Dispositivos de esta red Wi-Fi",
-        "description": "Selecciona los dispositivos Wi-Fi siempre encendidos que usan {ssid} e informan de su disponibilidad de forma fiable.",
-        "data": {
-          "devices": "Dispositivos de esta red Wi-Fi"
+          "wifi_networks": "Las redes que usan tus dispositivos y sensores para comunicarse con Home Assistant. Device Sentinel no puede saber qué red usa cada uno de tus dispositivos. Si eliges más de una, cuando cualquiera de ellas caiga, la integración informará de que el Wi-Fi no está disponible. Para un mejor funcionamiento se recomienda usar una sola red para todos tus dispositivos.",
+          "wifi_confirm_seconds": "Los segundos que una red debe estar no disponible antes de informar de una caída. Un router que se reinicia por la noche desaparece unos treinta segundos."
         }
       },
       "extended": {
@@ -296,13 +279,6 @@
     }
   },
   "selector": {
-    "wifi_confirm_mode": {
-      "options": {
-        "ssid_only": "Solo SSID",
-        "require_devices": "SSID + disponibilidad de dispositivos",
-        "devices_when_available": "SSID + disponibilidad de dispositivos (si hay datos)"
-      }
-    },
     "reminder_mode": {
       "options": {
         "daily": "Cada día, con un «todo bien» cuando no hay nada que atender",

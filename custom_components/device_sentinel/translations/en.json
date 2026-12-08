@@ -251,28 +251,11 @@
         "description": "Device Sentinel can watch for your Wi-Fi network availability and report a Wi-Fi outage bringing down a single count of devices instead of reporting each device individually. To work, your Home Assistant server must be equipped with a wireless adapter that is properly joined to your network. Set that up first in Settings, System, Network, then come back here. [Wi-Fi on the wiki]({wiki_link})",
         "data": {
           "wifi_networks": "Your IoT Wi-Fi Networks",
-          "wifi_confirm_seconds": "Confirmation Delay",
-          "wifi_min_misses": "Minimum Consecutive Missed Scans",
-          "wifi_confirm_mode": "Outage Confirmation Mode"
+          "wifi_confirm_seconds": "Confirmation Delay"
         },
         "data_description": {
-          "wifi_networks": "Each SSID is checked independently. Any confirmed SSID outage is reported as part of one Wi-Fi outage.",
-          "wifi_confirm_seconds": "Seconds continuously absent since the first valid observation. The minimum number of scans must also be reached.",
-          "wifi_min_misses": "Number of consecutive valid scans in which the same SSID must be absent. Technical errors interrupt confirmation."
-        }
-      },
-      "wifi_availability": {
-        "title": "Device Availability",
-        "description": "Choose how many associated devices must newly become unavailable.",
-        "data": {
-          "wifi_min_unavailable": "Minimum Unavailable Devices"
-        }
-      },
-      "wifi_devices": {
-        "title": "Devices for This Wi-Fi Network",
-        "description": "Select always-on Wi-Fi devices that use {ssid} and reliably report their availability.",
-        "data": {
-          "devices": "Devices for This Wi-Fi Network"
+          "wifi_networks": "The networks your devices and sensors use to communicate with Home Assistant. Device Sentinel cannot tell which network any of your devices use. If you pick more than one, when any one of them goes down, the integration will report that Wi-Fi is unavailable. Using a single network for every one of your devices is recommended for optimum performance.",
+          "wifi_confirm_seconds": "The number of seconds a network becomes unavailable before an outage is reported. A router rebooting overnight goes missing for about thirty seconds."
         }
       },
       "extended": {
@@ -298,13 +281,6 @@
     }
   },
   "selector": {
-    "wifi_confirm_mode": {
-      "options": {
-        "ssid_only": "SSID only",
-        "require_devices": "SSID + device availability",
-        "devices_when_available": "SSID + device availability (when available)"
-      }
-    },
     "reminder_mode": {
       "options": {
         "daily": "Every Day, with an All-Clear When Nothing Needs Attention",

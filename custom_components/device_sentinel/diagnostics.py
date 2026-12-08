@@ -72,7 +72,6 @@ from .const import (
     BATTERY_CLEAR_MARGIN,
     CONF_BRIEF_TARGETS,
     CONF_WIFI_NETWORKS,
-    CONF_WIFI_SSID_DEVICES,
     WIFI_OUTAGE_SCAN_SSIDS,
     CONF_HIGH_PRIORITY_TARGETS,
     CONF_NORMAL_PRIORITY_TARGETS,
@@ -141,7 +140,8 @@ TO_REDACT = {
     # A house's Wi-Fi names, which public maps of networks can place
     # (rule STOR-21).
     CONF_WIFI_NETWORKS,
-    CONF_WIFI_SSID_DEVICES,
+    # Also hide device assignments left by the unreleased Wi-Fi draft.
+    "wifi_ssid_devices",
     WIFI_OUTAGE_SCAN_SSIDS,
 }
 

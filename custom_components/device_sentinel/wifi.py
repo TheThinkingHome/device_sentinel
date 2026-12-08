@@ -41,8 +41,7 @@ system `router_ties.py` keeps its own trigger (rule UP-12).
 
 from __future__ import annotations
 
-from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any
 
 from homeassistant.core import callback
@@ -50,45 +49,13 @@ from homeassistant.helpers.hassio import is_hassio
 from homeassistant.util import dt as dt_util
 
 from .const import (
-    CONF_WIFI_CONFIRM_MODE,
     CONF_WIFI_CONFIRM_SECONDS,
-    CONF_WIFI_MIN_MISSES,
-    CONF_WIFI_MIN_UNAVAILABLE,
     CONF_WIFI_NETWORKS,
-    CONF_WIFI_SSID_DEVICES,
     DEFAULT_WIFI_CONFIRM_SECONDS,
-    DEFAULT_WIFI_MIN_MISSES,
-    DEFAULT_WIFI_MIN_UNAVAILABLE,
     LOGGER,
-    WIFI_CONFIRM_MODES,
-    WIFI_CONFIRM_SSID,
-    WIFI_CONFIRM_WHEN_AVAILABLE,
-    WIFI_SCAN_SECONDS,
 )
 
-
-def wifi_ssid_devices(options: Mapping[str, Any]) -> dict[str, list[str]]:
-    """Explicit, per-network device picks. Never infer membership from a router."""
-    selected = options.get(CONF_WIFI_SSID_DEVICES)
-    if not isinstance(selected, dict):
-        return {}
-    return {
-        name: list(dict.fromkeys(device for device in devices if isinstance(device, str) and device))
-        for name, devices in selected.items()
-        if isinstance(name, str) and name and isinstance(devices, list)
-    }
-
-
-def wifi_confirm_mode(options: Mapping[str, Any]) -> str:
-    mode = options.get(CONF_WIFI_CONFIRM_MODE)
-    return mode if mode in WIFI_CONFIRM_MODES else WIFI_CONFIRM_SSID
-
-
-def wifi_minimum(value: Any, default: int) -> int:
-    """Use the default for invalid values found in imported options."""
-    if type(value) in (int, float) and 1 <= value <= 100 and value == int(value):
-        return int(value)
-    return default
+_NEIGHBOUR_LOOKBACK = 24 * 60 * 60
 
 
 @dataclass(slots=True)
@@ -96,13 +63,7 @@ class WifiSSIDState:
     """Radio evidence for one name, never shared with another name."""
 
     first_missing: float | None = None
-    misses: int = 0
-    last_seen: float | None = None
     down_at: float | None = None
-    available_before: dict[str, float] = field(default_factory=dict)
-    reliable_devices: int = 0
-    unavailable_devices: int = 0
-    reason: str = "not_observed"
 
 
 def said(err: BaseException) -> str:
@@ -263,16 +224,6 @@ class WifiScanMixin:
         )
 
     @property
-    def wifi_min_misses(self) -> int:
-        return wifi_minimum(self.entry.options.get(CONF_WIFI_MIN_MISSES), DEFAULT_WIFI_MIN_MISSES)
-
-    @property
-    def wifi_min_unavailable(self) -> int:
-        return wifi_minimum(
-            self.entry.options.get(CONF_WIFI_MIN_UNAVAILABLE), DEFAULT_WIFI_MIN_UNAVAILABLE
-        )
-
-    @property
     def wifi_scan_configured(self) -> bool:
         """Whether this house can detect an outage from its own radio.
 
@@ -321,72 +272,68 @@ class WifiScanMixin:
 
     # ---------------------------------------------------------- sweep
 
-    def _wifi_reset_candidate(self, name: str, state: WifiSSIDState, reason: str) -> None:
-        if state.down_at is not None:
-            return
-        if state.misses:
-            LOGGER.debug("device_sentinel: Wi-Fi %r reset %d misses: %s", name, state.misses, reason)
-        state.first_missing = None
-        state.misses = state.reliable_devices = state.unavailable_devices = 0
-        state.reason = reason
-
-    def _wifi_interrupt_candidates(self, reason: str) -> None:
-        self._wifi_empty_since = None
-        for name, state in self._wifi_ssids.items():
-            self._wifi_reset_candidate(name, state, reason)
-            # Keep only presence baselines, not readings from the interrupted run.
-            state.available_before = {
-                device: stamp for device, stamp in state.available_before.items()
-                if stamp == state.last_seen
-            }
-
     def _wifi_confirmed_ssids(self) -> dict[str, float]:
-        return {name: state.down_at for name, state in self._wifi_ssids.items()
-                if state.down_at is not None}
+        return {
+            name: state.down_at for name, state in self._wifi_ssids.items()
+            if state.down_at is not None
+        }
 
     def _wifi_restore_confirmed_ssids(self, confirmed: dict[str, float]) -> None:
         for name, since in confirmed.items():
-            self._wifi_ssids[name] = WifiSSIDState(down_at=since, reason="resumed")
+            self._wifi_ssids[name] = WifiSSIDState(down_at=since)
 
     def _wifi_forget_confirmed_ssids(self) -> None:
         for name in self._wifi_confirmed_ssids():
             del self._wifi_ssids[name]
 
-    async def async_sweep_wifi(self, _now=None) -> None:
-        """Ask the radio what it can hear, and judge it.
+    def _wifi_no_answer(self, reason: str) -> None:
+        """Leave pending and confirmed outages alone without radio evidence."""
+        self._wifi_scan_result = reason
+        self._wifi_last_no_answer = dt_util.utcnow().timestamp()
+        self._wifi_last_no_answer_reason = reason
+        LOGGER.debug("device_sentinel: Wi-Fi sweep gave no evidence: %s", reason)
 
-        One sweep per WIFI_SCAN_SECONDS. Where nothing is configured
-        this returns on its first line, so a house without a wireless
-        adapter pays a dictionary lookup a minute.
-        """
-        chosen = self.wifi_networks
-        mode = wifi_confirm_mode(self.entry.options)
-        associations = wifi_ssid_devices(self.entry.options) if mode != WIFI_CONFIRM_SSID else {}
-        settings = (set(chosen), mode, self.wifi_confirm_seconds, self.wifi_min_misses,
-                    self.wifi_min_unavailable, associations)
-        legacy_down = self._wifi_scan_down_at is not None and not self._wifi_confirmed_ssids()
+    async def async_sweep_wifi(self, _now=None) -> None:
+        """Ask the radio what it can hear once per WIFI_SCAN_SECONDS."""
+        chosen = frozenset(self.wifi_networks)
+        delay = self.wifi_confirm_seconds
+        settings = (chosen, delay)
+        before = self._wifi_confirmed_ssids()
+        legacy_down = self._wifi_scan_down_at is not None and not before
         if settings != self._wifi_scan_settings:
-            self._wifi_interrupt_candidates("settings_changed")
-            for name in set(self._wifi_ssids) - set(chosen):
+            if self._wifi_scan_settings is None or chosen != self._wifi_scan_settings[0]:
+                self._wifi_last_chosen_heard = self._wifi_last_other_heard = None
+            for name in self._wifi_ssids.keys() - chosen:
                 del self._wifi_ssids[name]
             for state in self._wifi_ssids.values():
-                state.available_before.clear()
+                state.first_missing = None
             self._wifi_scan_settings = settings
-            if self._wifi_scan_down_at is not None and not self._wifi_confirmed_ssids() and (
-                not legacy_down or not chosen
+            if self._wifi_scan_down_at is not None and (
+                not chosen or (before and not self._wifi_confirmed_ssids())
             ):
                 self._wifi_scan_restore(dt_util.utcnow().timestamp(), "confirmed SSIDs no longer watched")
+                legacy_down = False
         if not chosen:
             self._wifi_scan_result = "not_configured"
             return
+
+        rows = await read_interfaces(self.hass)
+        if rows is None:
+            self._wifi_no_answer("interface_read_failed")
+            return
+        wireless = [row for row in rows if row.get("type") == "wireless"]
         if self._wifi_scan_interface is None:
-            adapter = pick_adapter(await wireless_interfaces(self.hass))
-            if adapter is None:
-                self._wifi_scan_result = "no_adapter"
-                return
-            self._wifi_scan_interface = adapter.get("interface")
-            if self._wifi_scan_interface is None:
-                return
+            adapter = pick_adapter(wireless)
+            if adapter is not None:
+                self._wifi_scan_interface = adapter.get("interface")
+        else:
+            adapter = next((row for row in wireless if row.get("interface") == self._wifi_scan_interface), None)
+        if adapter is None or self._wifi_scan_interface is None:
+            self._wifi_no_answer("no_adapter")
+            return
+        if adapter.get("enabled") is False:
+            self._wifi_no_answer("adapter_disabled")
+            return
 
         points = await scan_networks(self.hass, self._wifi_scan_interface)
         now = dt_util.utcnow().timestamp()
@@ -394,111 +341,56 @@ class WifiScanMixin:
             not isinstance(point, dict) or not isinstance(point.get("ssid"), str)
             for point in points
         ):
-            self._wifi_scan_result = "error"
-            self._wifi_interrupt_candidates("scan_error")
-            LOGGER.debug("device_sentinel: Wi-Fi scan invalid; absence runs interrupted")
+            self._wifi_no_answer("scan_error")
             return
-        first, observations = now, 1
-        if not points:
-            if self._wifi_empty_since is None:
-                self._wifi_empty_since = now
-                self._wifi_scan_result = "empty_unverified"
-                LOGGER.debug("device_sentinel: Wi-Fi scan empty, waiting for another empty scan")
-                return
-            if self._wifi_scan_result == "empty_unverified":
-                # The pair validates the first empty scan retroactively.
-                first, observations = self._wifi_empty_since, 2
-            self._wifi_scan_result = "empty_validated"
-        else:
-            if self._wifi_scan_result == "empty_unverified":
-                self._wifi_interrupt_candidates("isolated_empty_scan")
-            self._wifi_empty_since = None
+        heard = {point["ssid"] for point in points if point["ssid"]}
+        if points:
+            if heard & chosen:
+                self._wifi_last_chosen_heard = now
+            # An unnamed access point also proves that something besides
+            # the chosen networks can be heard.
+            if any(point["ssid"] not in chosen for point in points):
+                self._wifi_last_other_heard = now
             self._wifi_scan_result = "valid"
+        elif self._wifi_heard_recently(self._wifi_last_other_heard, now):
+            self._wifi_no_answer("empty_with_other_networks")
+            return
+        elif not self._wifi_heard_recently(self._wifi_last_chosen_heard, now):
+            self._wifi_no_answer("empty_without_baseline")
+            return
+        else:
+            self._wifi_scan_result = "empty_chosen_only"
 
-        # Share the validated result with the radio chart (rule SIG-19).
-        note_air = getattr(self, "_note_air", None)
-        if callable(note_air):
-            note_air(points, now)
-        heard = self._wifi_heard = {point["ssid"] for point in points if point["ssid"]}
-        missing = set(chosen) - heard
-        LOGGER.debug("device_sentinel: Wi-Fi scan %s; heard=%r missing=%r",
-                     self._wifi_scan_result, sorted(heard), sorted(missing))
-
-        readings = {
-            device: self._wifi_device_availability(device, now)
-            for device in {device for name in chosen for device in associations.get(name, ())}
-        }
-        for name in dict.fromkeys(chosen):
+        self._note_air(points, now)
+        self._wifi_heard = heard
+        missing = chosen - heard
+        for name in sorted(chosen):
             state = self._wifi_ssids.setdefault(name, WifiSSIDState())
-            devices = associations.get(name, ())
             if name in heard:
-                if state.down_at is not None:
-                    LOGGER.debug("device_sentinel: Wi-Fi %r restored: SSID heard again", name)
-                elif state.first_missing is not None:
+                if state.first_missing is not None:
                     LOGGER.debug("device_sentinel: %s heard again after %ds, no outage",
                                  name, int(max(0, now - state.first_missing)))
-                state.down_at = None
-                self._wifi_reset_candidate(name, state, "heard")
-                state.last_seen = now
-                state.available_before = {
-                    device: now for device in devices if readings[device][0] is True
-                }
+                state.first_missing = state.down_at = None
             elif state.down_at is None and not legacy_down:
-                self._wifi_judge_ssid(name, state, first, now, observations, mode, devices, readings)
+                if state.first_missing is None:
+                    state.first_missing = now
+                    LOGGER.debug("device_sentinel: %s not heard, holding %ds before reporting",
+                                 name, int(delay))
+                elif now - state.first_missing >= delay:
+                    state.down_at = state.first_missing
+                    state.first_missing = None
 
         confirmed = self._wifi_confirmed_ssids()
         if self._wifi_scan_down_at is None and confirmed:
             self._wifi_scan_declare(min(confirmed.values()), sorted(confirmed))
         elif self._wifi_scan_down_at is not None and not confirmed and (not legacy_down or not missing):
-            self._wifi_scan_restore(now, "every confirmed SSID heard again" if not legacy_down
-                                    else "all chosen SSIDs heard again (legacy outage)")
+            self._wifi_scan_restore(now)
+        elif confirmed != before:
+            self._remember_wifi_outage()
 
-    def _wifi_judge_ssid(self, name, state, first, now, observations, mode, devices, readings) -> None:
-        if state.first_missing is None:
-            state.first_missing = first
-            state.available_before = {
-                device: stamp for device, stamp in state.available_before.items()
-                if 0 <= first - stamp <= 2 * WIFI_SCAN_SECONDS
-            }
-            LOGGER.debug("device_sentinel: %s not heard, holding %ds before reporting",
-                         name, int(self.wifi_confirm_seconds))
-        state.misses += observations
-        elapsed = max(0, now - state.first_missing)
-
-        reliable = unavailable = 0
-        for device in devices:
-            available, down_since = readings[device]
-            if available is True:
-                state.available_before[device] = now
-                reliable += 1
-            elif available is False and device in state.available_before and (
-                down_since is not None and down_since >= state.first_missing
-                and down_since > state.available_before[device]
-            ):
-                reliable += 1
-                unavailable += 1
-            else:
-                state.available_before.pop(device, None)
-        state.reliable_devices, state.unavailable_devices = reliable, unavailable
-        if elapsed < self.wifi_confirm_seconds or state.misses < self.wifi_min_misses:
-            state.reason = "waiting_for_scans_and_delay"
-        elif mode == WIFI_CONFIRM_SSID:
-            state.reason = "confirmed_by_scans"
-        elif unavailable >= self.wifi_min_unavailable:
-            state.reason = "confirmed_by_scans_and_devices"
-        elif reliable < self.wifi_min_unavailable:
-            state.reason = ("confirmed_by_scans_insufficient_device_data"
-                            if mode == WIFI_CONFIRM_WHEN_AVAILABLE else "insufficient_device_data")
-        else:
-            state.reason = "not_enough_unavailable_devices"
-        if state.reason.startswith("confirmed_"):
-            state.down_at = state.first_missing
-        LOGGER.debug(
-            "device_sentinel: Wi-Fi %r: %d/%d misses, %.0f/%.0fs, "
-            "%d unavailable/%d reliable device(s), need %d: %s",
-            name, state.misses, self.wifi_min_misses, elapsed, self.wifi_confirm_seconds,
-            unavailable, reliable, self.wifi_min_unavailable, state.reason,
-        )
+    @staticmethod
+    def _wifi_heard_recently(stamp: float | None, now: float) -> bool:
+        return stamp is not None and 0 <= now - stamp <= _NEIGHBOUR_LOOKBACK
 
     # ----------------------------------------------------- the verdict
 
@@ -567,19 +459,12 @@ class WifiScanMixin:
             "gone_at": min((state.first_missing for state in self._wifi_ssids.values()
                             if state.first_missing is not None), default=None),
             "scan_result": self._wifi_scan_result,
-            "minimum_consecutive_misses": self.wifi_min_misses,
-            "confirmation_mode": wifi_confirm_mode(self.entry.options),
-            "minimum_unavailable_devices": self.wifi_min_unavailable,
+            "last_no_answer": self._wifi_last_no_answer,
+            "last_no_answer_reason": self._wifi_last_no_answer_reason,
+            "last_chosen_heard": self._wifi_last_chosen_heard,
+            "last_other_heard": self._wifi_last_other_heard,
             "ssid_states": {
-                name: {
-                    "first_missing": state.first_missing,
-                    "consecutive_misses": state.misses,
-                    "last_seen": state.last_seen,
-                    "down_at": state.down_at,
-                    "reliable_devices": state.reliable_devices,
-                    "unavailable_devices": state.unavailable_devices,
-                    "reason": state.reason,
-                }
+                name: {"first_missing": state.first_missing, "down_at": state.down_at}
                 for name, state in self._wifi_ssids.items()
             },
             "down_since": (
