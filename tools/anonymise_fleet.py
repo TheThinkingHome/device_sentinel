@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tools/anonymise_fleet.py, Version: 0.30.14 (2026-11-29)
+# File: tools/anonymise_fleet.py, Version: 0.31.2 (2026-12-09)
 
 """Build the committed fleet set from real houses' files.
 
@@ -42,6 +42,8 @@ What is replaced, with the same stand-in everywhere it occurs:
   often named after an email address.
 - each Wi-Fi device's network address and the access point it joined,
   in the table of address changes.
+- an automation's or a script's name in the source of a Logged Errors
+  row, cut back to the logger that names the kind.
 
 A missing name stays missing, since the suite tests nameless devices.
 Timestamps, domains, counts and every learned number stay as they are:
@@ -98,6 +100,16 @@ SENTENCE_FIELDS = {"summary", "detail", "description", "held_faults"}
 # The names a diagnostics download carries when its owner turned name
 # sharing off.
 PLACEHOLDER = re.compile(r"(?:Device|Area|Label) \d+")
+# The Logged Errors recording (STACK-23) keeps each logger's name as its
+# source, and an automation's or a script's logger carries the name its
+# owner gave it ("...automation.window_master_city_blinds_disable").
+# The source is cut back to the logger that names the kind, and rows
+# that become the same are merged with their counts added.
+ERRORS_KEY = "logged_errors"
+ERRORS_SEP = "\t"
+NAMED_LOGGERS = re.compile(
+    r"^(homeassistant\.(?:helpers\.script|components\.script|components\.automation))\..*$"
+)
 
 STORAGE_NAMES = (
     ("device_sentinel.storage", "device_sentinel.clocks"),
@@ -255,6 +267,51 @@ def _walk(value: Any, house: House, names: list[str], field: str = "") -> Any:
     return value
 
 
+def _logged_errors(storage: Any) -> Any:
+    """Cut automation and script names out of the stored Logged Errors
+    rows, and merge the rows that then match (STACK-23)."""
+    data = storage.get("data") if isinstance(storage, dict) else None
+    record = data.get(ERRORS_KEY) if isinstance(data, dict) else None
+    if not isinstance(record, dict) or not isinstance(record.get("keys"), dict):
+        return storage
+    for table, rows in record["keys"].items():
+        if not isinstance(rows, dict):
+            continue
+        source_at = 3 if table == "devices" else 2
+        kept: dict[str, str] = {}
+        first: dict[str, str] = {}
+        renumber: dict[str, str] = {}
+        for number, row in rows.items():
+            if not isinstance(row, str):
+                kept[number] = row
+                continue
+            parts = row.split(ERRORS_SEP)
+            if len(parts) > source_at:
+                parts[source_at] = NAMED_LOGGERS.sub(r"\1", parts[source_at])
+            row = ERRORS_SEP.join(parts)
+            if row in first:
+                renumber[number] = first[row]
+                continue
+            first[row] = number
+            kept[number] = row
+        record["keys"][table] = kept
+        counts = record.get(table)
+        if not renumber or not isinstance(counts, dict):
+            continue
+        for hour, by_number in counts.items():
+            if not isinstance(by_number, dict):
+                continue
+            merged: dict[str, Any] = {}
+            for number, count in by_number.items():
+                number = renumber.get(number, number)
+                if isinstance(count, (int, float)) and isinstance(merged.get(number), (int, float)):
+                    merged[number] += count
+                else:
+                    merged[number] = count
+            counts[hour] = merged
+    return storage
+
+
 def _model_keys(part: Any, house: House) -> None:
     """Replace every model key in one part of the pencil's answers, the
     models table's keys and a device copy's `model` field."""
@@ -410,6 +467,8 @@ def anonymise_house(raw: Path, out: Path, house: House) -> list[Path]:
             data = _power_models(data, house)
         elif name == answers_name:
             data = _answers_models(data, house)
+        elif name in (storage_name, history_name):
+            data = _logged_errors(data)
         target = out / name
         target.write_text(
             json.dumps(_walk(data, house, names), indent=1, ensure_ascii=False)
