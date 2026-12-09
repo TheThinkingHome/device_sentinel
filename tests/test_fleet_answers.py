@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_fleet_answers.py, Version: 0.30.14 (2026-11-29)
+# File: tests/test_fleet_answers.py, Version: 0.31.2 (2026-12-09)
 
 """Real houses' answers files through the Power and Type rows
 (rules DEV-06, STOR-20).
@@ -47,6 +47,7 @@ HOUSES = [
     fleet_param("second", "device_sentinel_answers.json", id="second"),
     fleet_param("fifth", "device_sentinel.answers", id="fifth"),
     fleet_param("sixth", "device_sentinel.answers", id="sixth"),
+    fleet_param("eighth", "device_sentinel.answers", id="eighth"),
 ]
 # The seventh is left out: captured hours after its install, it holds
 # no answers yet.

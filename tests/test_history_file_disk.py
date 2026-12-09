@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_history_file_disk.py, Version: 0.30.14 (2026-11-29)
+# File: tests/test_history_file_disk.py, Version: 0.31.2 (2026-12-09)
 
 """The history file on disk: the four steps, a stop between any two,
 the restores, the evidence, the backups and the uninstall
@@ -292,6 +292,7 @@ async def test_backup_copies_go_after_thirty_days_except_the_newest(
         fleet_param("fifth", "device_sentinel.storage", id="fifth"),
         fleet_param("sixth", "device_sentinel.storage", id="sixth"),
         fleet_param("seventh", "device_sentinel.storage", id="seventh"),
+        fleet_param("eighth", "device_sentinel.storage", id="eighth"),
         fleet_param("upgrade", "reference", "device_sentinel.storage", id="upgrade_reference"),
         fleet_param("upgrade", "second", "device_sentinel_storage.json", id="upgrade_second"),
     ],

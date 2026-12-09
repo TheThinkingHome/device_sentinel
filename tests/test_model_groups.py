@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_model_groups.py, Version: 0.30.14 (2026-11-29)
+# File: tests/test_model_groups.py, Version: 0.31.2 (2026-12-09)
 
 """Model groups, the backbone (rules DEV-14, DEV-15).
 
@@ -358,6 +358,7 @@ def _fleet_inputs(path):
         fleet_param("fifth", "device_sentinel.storage", id="fifth"),
         fleet_param("sixth", "device_sentinel.storage", id="sixth"),
         fleet_param("seventh", "device_sentinel.storage", id="seventh"),
+        fleet_param("eighth", "device_sentinel.storage", id="eighth"),
     ],
 )
 def test_the_section_on_each_house(path):

@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_fleet_invariants.py, Version: 0.30.14 (2026-11-29)
+# File: tests/test_fleet_invariants.py, Version: 0.31.2 (2026-12-09)
 
 """The retire path, the verdict lifecycle, the grace rules and the
 incident log stay consistent, and every report still renders (rules
@@ -94,6 +94,7 @@ FOURTH_LIVE = fleet_path("fourth", "device_sentinel_storage.json")
 FIFTH_LIVE = fleet_path("fifth", "device_sentinel.storage")
 SIXTH_LIVE = fleet_path("sixth", "device_sentinel.storage")
 SEVENTH_LIVE = fleet_path("seventh", "device_sentinel.storage")
+EIGHTH_LIVE = fleet_path("eighth", "device_sentinel.storage")
 CLOCKS_FOR = {
     "device_sentinel.storage": "device_sentinel.clocks",
     "device_sentinel_storage.json": "device_sentinel_clocks.json",
@@ -460,6 +461,18 @@ async def test_the_seventh_fleet_renders_every_page(
     after its install and built from a download made with name sharing
     off."""
     carried, pages = await _render_fleet(hass, SEVENTH_LIVE)
+    assert carried > 100, carried
+    _check_pages(pages)
+
+
+@pytest.mark.skipif(not EIGHTH_LIVE.exists(), reason=FLEET_ABSENT)
+async def test_the_eighth_fleet_renders_every_page(
+    hass: HomeAssistant,
+):
+    """The same, on a house with a Matter bridge whose devices report
+    together, TP-Link plugs, an Omada network that lists each Wi-Fi
+    client and Lutron Caseta, built from its diagnostics download."""
+    carried, pages = await _render_fleet(hass, EIGHTH_LIVE)
     assert carried > 100, carried
     _check_pages(pages)
 

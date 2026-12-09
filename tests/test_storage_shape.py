@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_storage_shape.py, Version: 0.30.14 (2026-11-29)
+# File: tests/test_storage_shape.py, Version: 0.31.2 (2026-12-09)
 
 """The shape check names what does not fit, and last-good follows it
 (rules STOR-04, STOR-05, STOR-06, STOR-07, STOR-09, STOR-12).
@@ -504,6 +504,10 @@ FLEETS = [
     fleet_param(
         "seventh", "device_sentinel.storage", id="seventh",
         clocks=("seventh", "device_sentinel.clocks"),
+    ),
+    fleet_param(
+        "eighth", "device_sentinel.storage", id="eighth",
+        clocks=("eighth", "device_sentinel.clocks"),
     ),
 ]
 
