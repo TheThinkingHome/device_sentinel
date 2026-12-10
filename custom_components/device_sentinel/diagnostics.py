@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: diagnostics.py, Version: 0.30.22 (2026-12-06)
+# File: diagnostics.py, Version: 0.31.3 (2026-12-10)
 
 """Diagnostics support for the Device Sentinel integration.
 
@@ -820,6 +820,8 @@ async def _learned_state(
                 # Whether the person wrote a note, never its words: a note can
                 # hold anything (rules DEV-19, STOR-21).
                 "has_note": coordinator.device_note(device_id) is not None,
+                # The device's own low battery line, or None (rule BAT-03).
+                "low_at": coordinator.device_low_at(device_id),
                 # Weekly averages and the trend read from them (rule BAT-18).
                 "battery_trend": coordinator.battery_trend_summary(record, device_id),
                 # What powers it and where that came from (rule DEV-06).
@@ -1072,6 +1074,16 @@ async def _learned_state(
                 if kind == "voltage"
                 else coordinator.switched_off_devices(kind),
             )
+        },
+        # Devices set aside with nothing that reports, each with the one
+        # switched-off sensor Switch On to Watch names, and whether a
+        # person switched it off (rules WATCH-04, REC-05).
+        "switch_on_to_watch": {
+            device_id: {
+                "entity_id": ent.entity_id,
+                "by_user": ent.disabled_by is er.RegistryEntryDisabler.USER,
+            }
+            for device_id, ent in coordinator.watch_candidates().items()
         },
         # The answers owners set on device pages (rule STOR-20): how many the
         # answers file holds, and the ones held for devices Device

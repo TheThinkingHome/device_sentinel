@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: networks.py, Version: 0.30.18 (2026-12-02)
+# File: networks.py, Version: 0.31.3 (2026-12-10)
 
 """The Networks tab and each network's page (rule DASH-17).
 
@@ -466,6 +466,9 @@ class NetworksMixin:
                     "what": outage["what"],
                     "duration": outage["duration"],
                     "devices": outage["devices"],
+                    # The most that were down at once, beside every device
+                    # behind it, so the table reads "0 of 17" (rule DASH-17).
+                    "worst": outage.get("worst"),
                     "open": outage["open"],
                     # A broker outage on Zigbee2MQTT's page is the
                     # broker's own: only the broker's expected times

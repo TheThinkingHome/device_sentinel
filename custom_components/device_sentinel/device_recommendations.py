@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: custom_components/device_sentinel/device_recommendations.py, Version: 0.30.22 (2026-12-06)
+# File: custom_components/device_sentinel/device_recommendations.py, Version: 0.31.3 (2026-12-10)
 
 """Recommendations about single devices, for the Recommendations tab.
 
@@ -13,7 +13,8 @@ device with no power set, the switched-off sensor cards, one with no
 area, devices sharing a name, a device slow to judge for freeze,
 offered a freeze mute (rule REC-06), and two about types: a device
 with no type, and a model whose devices have more than one. Watched
-devices only. A device leaves its card when its condition is gone,
+devices only, but for Switch On to Watch, which lists devices set aside
+because nothing they have switched on reports (rules WATCH-04, REC-05). A device leaves its card when its condition is gone,
 as the other recommendations do.
 
 The switched-off cards are read from a device's own entities only
@@ -73,6 +74,10 @@ KIND_NODE_STATUS_OFF = "node_status_off"
 # A battery device's own voltage sensor, all switched off, listed only
 # for a device with a battery reading.
 KIND_VOLTAGE_OFF = "voltage_off"
+# A device set aside with nothing switched on that reports, and a sensor
+# switched off that would let Device Sentinel watch it (rules WATCH-04,
+# REC-05).
+KIND_SWITCH_ON_TO_WATCH = "switch_on_to_watch"
 # Models with devices behind on firmware, one row a model (rule REC-12).
 KIND_FIRMWARE = "firmware"
 # A Lightwave or Tado connection sensor switched off, a hub's or a
@@ -118,7 +123,8 @@ KIND_OTHER_POWER = "other_power"
 # "network". Each item's place is its position here.
 SEVERITY_ORDER: tuple[str, ...] = (
     "line:target:", "line:no_target", "line:muted:",
-    f"card:{KIND_NODE_STATUS_OFF}", f"card:{KIND_LAST_SEEN}", f"card:{KIND_BATTERY_OFF}", f"card:{KIND_HUB_LINK_OFF}",
+    f"card:{KIND_NODE_STATUS_OFF}", f"card:{KIND_LAST_SEEN}", f"card:{KIND_SWITCH_ON_TO_WATCH}",
+    f"card:{KIND_BATTERY_OFF}", f"card:{KIND_HUB_LINK_OFF}",
     "line:z2m_availability", "line:wifi_network",
     f"card:{KIND_RESTART_CACHED}", f"card:{KIND_RESTART_LIVE}",
     f"card:{KIND_SHARED_ADDRESS}", f"card:{KIND_BATTERY_CONFIRM}", f"card:{KIND_OTHER_POWER}", "line:links",
@@ -154,7 +160,8 @@ NETWORK_RANK = SEVERITY_ORDER.index("network")
 # changes how the device works (rule REC-09).
 SIMPLE_CARDS = frozenset({
     KIND_OTHER_POWER,
-    KIND_LAST_SEEN, KIND_BATTERY_OFF, KIND_NODE_STATUS_OFF, KIND_NAMES, KIND_SLOW, KIND_NEVER_REPORTED,
+    KIND_LAST_SEEN, KIND_SWITCH_ON_TO_WATCH, KIND_BATTERY_OFF, KIND_NODE_STATUS_OFF, KIND_NAMES, KIND_SLOW,
+    KIND_NEVER_REPORTED,
     KIND_BATTERY_CONFIRM, KIND_SIGNAL_OFF, KIND_VOLTAGE_OFF, KIND_SHARED_ADDRESS,
     KIND_RESTART_LIVE, KIND_RESTART_CACHED, KIND_FIRMWARE, KIND_HUB_LINK_OFF,
 })
@@ -403,6 +410,46 @@ class DeviceRecommendationsMixin:
                     ),
                 })
         builders.append(("switched_off", "Sensors Switched Off", build_switched_off))
+
+        def build_switch_on_to_watch() -> None:
+            # Devices set aside with nothing switched on that reports, each
+            # with the one sensor that would let Device Sentinel watch it
+            # (rules WATCH-04, REC-05). Not watched devices: until the
+            # sensor is on, the device cannot be watched at all.
+            from homeassistant.helpers import entity_registry as er
+
+            chosen = {
+                d: ent for d, ent in self.watch_candidates().items()  # type: ignore[attr-defined]
+                if devices.async_get(d) is not None
+            }
+            if not chosen:
+                return
+            listed = rows(list(chosen))
+            for row in listed:
+                ent = chosen[row["device_id"]]
+                row["detail"] = self.watch_entity_words(ent)  # type: ignore[attr-defined]
+                row["entity_id"] = ent.entity_id
+                row["by_user"] = ent.disabled_by is er.RegistryEntryDisabler.USER
+            n = len(listed)
+            cards.append({
+                "kind": KIND_SWITCH_ON_TO_WATCH,
+                "title": "Switch On to Watch",
+                "body": (
+                    f"{_count(n, 'device has', 'devices have')} nothing switched on that reports, so "
+                    f"Device Sentinel cannot tell you when {'it stops' if n == 1 else 'they stop'} working. "
+                    f"{'It has' if n == 1 else 'Each has'} a sensor switched off that would let Device "
+                    "Sentinel watch it. "
+                    f"{'Turn it on here.' if n == 1 else 'Turn each one on here.'}"
+                ),
+                "devices": listed,
+                "brief_words": lambda n: (
+                    f"{_count(n, 'device has', 'devices have')} nothing switched on that reports, so "
+                    "Device Sentinel cannot tell you when "
+                    f"{'it stops' if n == 1 else 'they stop'} working. Turn on the sensor named for "
+                    f"{'it' if n == 1 else 'each'} on the Recommendations tab."
+                ),
+            })
+        builders.append((KIND_SWITCH_ON_TO_WATCH, "Switch On to Watch", build_switch_on_to_watch))
 
         def build_no_area() -> None:
             no_area = [d for d in watched if area_of(d) is None]

@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: study_errors.py, Version: 0.31.2 (2026-12-08)
+# File: study_errors.py, Version: 0.31.3 (2026-12-10)
 
 """Logged errors, counted and never judged (rule STACK-23).
 
@@ -129,8 +129,24 @@ def _candidates(record: logging.LogRecord) -> tuple[str, ...]:
     return tuple(found)
 
 
+# An automation's or a script's logger carries the name its owner gave it
+# after these parts, as automation's own logger followed by "who_is_here",
+# which is the owner's own words and never a code part (rule STACK-23).
+# Written as parts, as the integration is read from a logger's name.
+_NAMED_BY_OWNER = (
+    ("homeassistant", "helpers", "script"),
+    ("homeassistant", "components", "script"),
+    ("homeassistant", "components", "automation"),
+)
+
+
 def source_of(logger_name: str) -> str:
-    """The logger's name, kept to its leading code parts."""
+    """The logger's name, kept to its leading code parts, and cut where
+    an automation's or a script's own name would follow."""
+    parts = tuple(logger_name.split("."))
+    for owned in _NAMED_BY_OWNER:
+        if parts[: len(owned)] == owned:
+            return ".".join(owned)
     kept: list[str] = []
     for part in logger_name.split(".")[:_SOURCE_PARTS]:
         if not _SOURCE_PART.fullmatch(part):
@@ -319,6 +335,20 @@ class LoggedErrorsMixin:
         logging.root.removeHandler(held)
         held.queue.clear()
         LOGGER.debug("device_sentinel: Logged Errors counting stopped")
+
+    @callback
+    def errors_follow_setting(self, now: float) -> None:
+        """The choice changed: catch from this moment, not from the next
+        minute, so a download straight after ticking it reads counting,
+        and stop at once when it is unticked (rule STACK-23)."""
+        if not self._errors_wanted():
+            self._errors_clear()
+            return
+        self._errors_attach()
+        record = self._errors_record()
+        if record["since"] is None:
+            record["since"] = dt_util.utc_from_timestamp(now).isoformat()
+            self._errors_mark(now)
 
     @callback
     def _errors_clear(self) -> None:

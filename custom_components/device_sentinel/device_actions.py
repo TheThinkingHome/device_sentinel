@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: custom_components/device_sentinel/device_actions.py, Version: 0.31.0 (2026-12-07)
+# File: custom_components/device_sentinel/device_actions.py, Version: 0.31.3 (2026-12-10)
 
 """Acting from the device page (rule DASH-09).
 
@@ -68,6 +68,9 @@ from .naming import cannot_be_told_apart, composed_name, display_name, with_pare
 # What a "Turn it on" switches on, as the brief's row names it
 # (rule DASH-09). Last Seen and the Z-Wave status are apart, each with
 # its own card (rule REC-05).
+# The kind Switch On to Watch turns on: the one sensor its card names
+# (rules WATCH-04, REC-05).
+TURN_ON_WATCH = "watch"
 TURN_ON_WORDS = {
     "last_seen": "Last seen",
     "node_status": "Z-Wave status",
@@ -627,9 +630,21 @@ class DeviceActionsMixin:
         from homeassistant.helpers import entity_registry as er
 
         self._device(device_id)
+        registry = er.async_get(self.hass)
+        if kind == TURN_ON_WATCH:
+            # The one sensor Switch On to Watch names for a device set
+            # aside with nothing that reports (rules WATCH-04, REC-05).
+            chosen = self.watch_candidate(device_id)  # type: ignore[attr-defined]
+            if chosen is None:
+                return 0
+            registry.async_update_entity(chosen.entity_id, disabled_by=None)
+            self._page_done(
+                device_id,
+                f"{self.watch_entity_words(chosen)} turned on, so Device Sentinel can watch it",  # type: ignore[attr-defined]
+            )
+            return 1
         if kind not in TURN_ON_WORDS:
             raise ValueError("Device Sentinel cannot switch that on")
-        registry = er.async_get(self.hass)
         enabled = 0
         for ent in self._own_entities_of(device_id, kind):
             if ent.disabled_by is None:

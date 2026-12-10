@@ -12,6 +12,11 @@
   "discussion": "https://github.com/TheThinkingHome/device_sentinel/discussions/55",
   "releases": [
     {
+      "version": "0.31.3",
+      "line": "**Switch On to Watch, and a low battery line for one device.** A device with nothing switched on that reports, such as a Matter hub with only its Identify button on, gets a card naming the one sensor to turn on so Device Sentinel can watch it. A device page's Low at row, under Battery level, sets that device's own low battery line. A frozen device that comes back while pairing is open is credited to the pairing, the outage table reads \"0 of 17\" when none of a network's devices went down, and label chips no longer split a word on a phone.",
+      "breaking": []
+    },
+    {
       "version": "0.31.2",
       "line": "**A new Extended Diagnostics choice, Logged Errors.** Some integrations log a failed update and keep showing the device's last state. Logged Errors counts the warnings and errors Home Assistant logs, by integration, device and hour, never the message itself, so testers can show which devices fail this way.",
       "breaking": []
