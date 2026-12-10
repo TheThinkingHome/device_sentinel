@@ -140,8 +140,6 @@ TO_REDACT = {
     # A house's Wi-Fi names, which public maps of networks can place
     # (rule STOR-21).
     CONF_WIFI_NETWORKS,
-    # Also hide device assignments left by the unreleased Wi-Fi draft.
-    "wifi_ssid_devices",
     WIFI_OUTAGE_SCAN_SSIDS,
 }
 
