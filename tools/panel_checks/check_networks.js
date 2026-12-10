@@ -1,4 +1,4 @@
-// File: tools/panel_checks/check_networks.js, Version: 0.30.18 (2026-12-02)
+// File: tools/panel_checks/check_networks.js, Version: 0.31.3 (2026-12-10)
 // Panel checks: the Networks tab and a network's page (rule DASH-17).
 // Simple shows the tab, each network's state, its devices and anything to
 // turn on; Advanced adds the last outage, the coordinator, the outages,
@@ -165,6 +165,22 @@ const noStrays = (root) => !/\b(null|undefined|NaN)\b|\[object/.test(text(root))
   check("a sensor partly off reads its count", text(root).includes("1 of 2 on"));
   check("the coordinator", text(root).includes("The Coordinator") && text(root).includes("EmberZNet"));
   check("outages over 30 days", text(root).includes("Outages in the Last 30 Days") && text(root).includes("3m"), text(root));
+  // DEVICES DOWN is how many went down, of the devices behind it: Walter's
+  // Wi-Fi outages read 17 where none went down (rule DASH-17).
+  const { root: counted } = await open("/network/z2m?from=networks", "advanced",
+    { network: () => ({ ...JSON.parse(JSON.stringify(PAGE)), outages: [
+      { went_down: "2026-12-06T21:09:00+00:00", what: "Wi-Fi", duration: 120, devices: 17, worst: 0, open: false },
+      { went_down: "2026-11-03T13:11:00+00:00", what: "Bridge: Zigbee2MQTT", duration: 180, devices: 74, worst: 74, open: false },
+      { went_down: "2026-10-03T13:11:00+00:00", what: "Bridge: Zigbee2MQTT", duration: 180, devices: 70, open: false }] }) });
+  const rows = [...counted.querySelectorAll(".pane tbody tr")].map((tr) => [...tr.querySelectorAll("td")].map((td) => td.textContent)).filter((r) => r.length === 4);
+  check("DEVICES DOWN reads went down of those behind it", rows.some((r) => r[2] === "0 of 17") && rows.some((r) => r[2] === "74 of 74"), rows);
+  check("an outage recorded without the count keeps the devices alone", rows.some((r) => r[2] === "70"), rows);
+  const { root: listed } = await open("/networks", "advanced", { networks: () => {
+    const page = JSON.parse(JSON.stringify(NETWORKS));
+    page.rows[0].last_outage = { went_down: "2026-12-06T21:09:00+00:00", what: "Wi-Fi", duration: 120, devices: 17, worst: 0, open: false };
+    return page;
+  } });
+  check("the Networks tab's last outage says how many went down", text(listed).includes("0 of 17 devices down"), text(listed));
   check("signal health this week", text(root).includes("Signal Health This Week") && text(root).includes("5, on 2 devices"));
   // A network none of whose devices reports a signal, as Tado's, has no
   // Signal Health section (rule DASH-17).
