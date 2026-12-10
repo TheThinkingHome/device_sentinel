@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_brief_stitching.py, Version: 0.30.14 (2026-11-29)
+# File: tests/test_brief_stitching.py, Version: 0.31.3 (2026-12-10)
 
 """A silence the restarts segmented is told as one silence (rule BRIEF-06).
 
@@ -50,6 +50,8 @@ from custom_components.device_sentinel.const import (
 )
 
 from tests.helpers import register_device, setup_coordinator
+
+from .helpers import write_reports
 
 # In Short's words, with In Short in the brief (rule BRIEF-02).
 pytestmark = pytest.mark.usefixtures("brief_in_short")
@@ -278,7 +280,7 @@ async def test_the_table_drops_the_bookkeeping_rows(
         })
     coord.data[DATA_INCIDENTS] = rows
 
-    await hass.async_add_executor_job(coord._write_reports, "manual")
+    await write_reports(hass, coord, "manual")
     text = coord._last_brief_text
 
     assert text is not None
@@ -331,7 +333,7 @@ async def test_one_silence_split_across_kinds_is_one_sentence(
     record[DEV_FROZEN_CATEGORY] = "frozen"
     record[DEV_FROZEN_SINCE] = 1790458526.49
 
-    await hass.async_add_executor_job(coord._write_reports, "manual")
+    await write_reports(hass, coord, "manual")
     text = coord._last_brief_text
     short = text.split("## In Short")[1].split("## Now")[0]
 

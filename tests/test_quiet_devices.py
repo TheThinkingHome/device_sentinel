@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_quiet_devices.py, Version: 0.30.13 (2026-11-28)
+# File: tests/test_quiet_devices.py, Version: 0.31.3 (2026-12-10)
 
 """What the surfaces say about a device that is not speaking
 (rules FRZ-08, WATCH-12).
@@ -48,6 +48,7 @@ from custom_components.device_sentinel.const import (
 )
 
 from .helpers import register_device, setup_coordinator
+from .helpers import write_reports
 
 
 def _z2m_device(hass: HomeAssistant, uid: str, name: str):
@@ -135,7 +136,7 @@ async def test_a_truncated_silence_still_running_says_so(hass: HomeAssistant):
         EP_ENDED: "intervention (reboot)", EP_AT: now - 3600 * 9,
         EP_LAG: None, "learned": None, "taint_seconds": None, "signal": None,
     }]
-    await hass.async_add_executor_job(coord._write_reports, "test")
+    await write_reports(hass, coord, "test")
     text = open(
         hass.config.path("device_sentinel", "silence_episodes.md"),
         encoding="utf-8",

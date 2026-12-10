@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_naming.py, Version: 0.27.10 (2026-10-27)
+# File: tests/test_naming.py, Version: 0.31.3 (2026-12-10)
 
 """A device with no registry name is never shown as its id
 (rules DEV-01, DEV-03).
@@ -17,6 +17,8 @@ from dataclasses import dataclass, field
 from homeassistant.helpers import device_registry as dr
 
 from custom_components.device_sentinel.naming import display_name
+
+from .helpers import write_reports
 
 HEX32 = re.compile(r"^[0-9a-f]{32}$")
 DEVICE_ID = "deca7fbaee8d0f62f473fbc7ad5675f9"
@@ -120,7 +122,7 @@ async def test_a_long_registry_name_reaches_no_report_whole(hass):
     entry = await setup_entry(hass)
     coord = entry.runtime_data
     assert len(coord._device_name(device.id)) == 60
-    await hass.async_add_executor_job(coord._write_reports)
+    await write_reports(hass, coord)
     with open(hass.config.path("device_sentinel/device_telemetry.md")) as fh:
         longest = max(len(line) for line in fh)
     assert longest < 1000, longest

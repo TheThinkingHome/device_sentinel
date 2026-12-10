@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_registry_bursts.py, Version: 0.26.7 (2026-10-19)
+# File: tests/test_registry_bursts.py, Version: 0.31.3 (2026-12-10)
 
 """A burst of registry changes rebuilds Device Sentinel's view once, not once per change.
 
@@ -33,6 +33,7 @@ from pytest_homeassistant_custom_component.common import async_fire_time_changed
 from custom_components.device_sentinel.const import CONF_MUTED_LABELS
 
 from .helpers import register_device, setup_entry
+from .helpers import write_reports
 
 
 def _count(coord):
@@ -184,7 +185,7 @@ async def _everything_runs(hass, entry, coord, device_id):
 
     await coord._on_render_tick(None)
     coord._sync_problem_list()
-    await hass.async_add_executor_job(coord._write_reports)
+    await write_reports(hass, coord)
     coord.dashboard_devices()
     coord.dashboard_device(device_id)
     await diagnostics.async_get_config_entry_diagnostics(hass, entry)

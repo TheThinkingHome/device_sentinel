@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_battery_wording.py, Version: 0.30.16 (2026-12-01)
+# File: tests/test_battery_wording.py, Version: 0.31.3 (2026-12-10)
 
 """What the brief says when a battery level jumps (rule BAT-06).
 
@@ -39,6 +39,8 @@ from custom_components.device_sentinel.const import (
     TODO_KIND_LOW_BATTERY,
 )
 from tests.helpers import register_device, setup_coordinator
+
+from .helpers import write_reports
 
 
 def _row(device_id: str) -> dict:
@@ -76,7 +78,7 @@ async def test_the_written_brief_never_claims_a_replacement(hass: HomeAssistant)
     device, _ = register_device(hass, "curtain", name="Living Room Curtain")
     coord = await setup_coordinator(hass)
     coord.data[DATA_SYSTEM_EVENTS] = [_row(device.id)]
-    await hass.async_add_executor_job(coord._write_reports, "manual")
+    await write_reports(hass, coord, "manual")
     path = hass.config.path("device_sentinel", "daily_brief.html")
     text = await hass.async_add_executor_job(
         lambda: open(path, encoding="utf-8").read()
@@ -102,7 +104,7 @@ async def test_the_change_is_told_on_the_devices_own_line(hass: HomeAssistant):
     day = coord.dashboard_brief(dt_util.now().date())
     told = [(r["who"], r["what"]) for r in day["events"] if "battery" in str(r["what"])]
     assert told == [("Living Room Curtain", "battery replaced or recharged (54% to 86%)")]
-    await hass.async_add_executor_job(coord._write_reports, "manual")
+    await write_reports(hass, coord, "manual")
     path = hass.config.path("device_sentinel", "daily_brief.html")
     text = await hass.async_add_executor_job(lambda: open(path, encoding="utf-8").read())
     cells = re.sub(r"<[^>]+>", "|", text)

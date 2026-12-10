@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: test_exclusions.py, Version: 0.27.11 (2026-10-28)
+# File: test_exclusions.py, Version: 0.31.3 (2026-12-10)
 
 """Excluding and muting, and the ladder that settles them
 (rules MUTE-01, MUTE-03, MUTE-04, MUTE-07, WATCH-08).
@@ -87,6 +87,7 @@ from tests.helpers import (
     register_device,
     setup_coordinator,
     setup_entry,
+    write_reports,
 )
 
 DOMAIN = "device_sentinel"
@@ -222,7 +223,7 @@ async def test_classification_shows_excluded(hass: HomeAssistant):
     coord = await setup_coordinator(
         hass, {CONF_MUTED_DEVICES: [device.id]}
     )
-    await hass.async_add_executor_job(coord._write_reports)
+    await write_reports(hass, coord)
     text = open(
         hass.config.path("device_sentinel/classification.md")
     ).read()
@@ -384,7 +385,7 @@ async def test_report_has_status_column(hass: HomeAssistant):
     coord.data["devices"][device.id] = _new_device_record(
         "2026-07-08T00:00:00+00:00", None
     )
-    await hass.async_add_executor_job(coord._write_reports, "test")
+    await write_reports(hass, coord, "test")
     text = open(
         hass.config.path("device_sentinel/device_telemetry.md")
     ).read()

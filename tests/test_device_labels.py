@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_device_labels.py, Version: 0.29.4 (2026-11-16)
+# File: tests/test_device_labels.py, Version: 0.31.3 (2026-12-10)
 
 """A device's name in an HTML report: its area, and a link to it
 (rules BRIEF-13, CODE-10).
@@ -35,6 +35,8 @@ from custom_components.device_sentinel.const import (
     REPORT_LINKS_INTERNAL,
 )
 from tests.helpers import register_device, setup_coordinator
+
+from .helpers import write_reports
 
 
 async def _linking(hass, coord, choice):
@@ -206,7 +208,7 @@ async def test_the_brief_tables_carry_the_area_and_the_link(
     record[DEV_FROZEN_SINCE] = dt_util.utcnow().timestamp() - 600
     coord._sync_problem_list()
     await hass.async_block_till_done()
-    await hass.async_add_executor_job(coord._write_reports, "manual")
+    await write_reports(hass, coord, "manual")
 
     page = coord.hass.config.path("device_sentinel/daily_brief.html")
     with open(page, encoding="utf-8") as handle:
@@ -330,7 +332,7 @@ async def test_two_devices_of_one_name_keep_their_links_in_the_sorted_table(
             SYS_DETAIL: f"{second.id} battery replaced or recharged (17% to 100%)",
         }
     ]
-    await hass.async_add_executor_job(coord._write_reports, "manual")
+    await write_reports(hass, coord, "manual")
     page = coord.hass.config.path("device_sentinel/daily_brief.html")
     with open(page, encoding="utf-8") as handle:
         html = handle.read()
@@ -371,7 +373,7 @@ async def test_a_removed_device_s_system_row_links_nowhere(
             SYS_DETAIL: f"{gone.id} battery replaced or recharged (17% to 100%)",
         }
     ]
-    await hass.async_add_executor_job(coord._write_reports, "manual")
+    await write_reports(hass, coord, "manual")
     page = coord.hass.config.path("device_sentinel/daily_brief.html")
     with open(page, encoding="utf-8") as handle:
         html = handle.read()

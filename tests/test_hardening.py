@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: test_hardening.py, Version: 0.30.0 (2026-11-21)
+# File: test_hardening.py, Version: 0.31.3 (2026-12-10)
 
 """Report edges, old-field cleanup, and the per-screen wiki links hold
 (rules CODE-06, CODE-07, CODE-10, CODE-14, STOR-19, CFG-03).
@@ -61,6 +61,8 @@ from custom_components.device_sentinel.const import (
 from custom_components.device_sentinel import const as _const
 from tests.helpers import register_device, setup_coordinator, setup_entry
 
+from .helpers import write_reports
+
 DOMAIN = "device_sentinel"
 
 
@@ -99,7 +101,7 @@ async def test_pipe_in_name_stays_in_one_cell(hass: HomeAssistant):
     hass.states.async_set(eid, "21.5")
     _freeze(coord, device.id)
     coord._sync_problem_list()
-    await hass.async_add_executor_job(coord._write_reports, "test")
+    await write_reports(hass, coord, "test")
 
     telemetry = open(
         hass.config.path("device_sentinel", "device_telemetry.md"),
@@ -136,7 +138,7 @@ async def test_pipe_in_name_keeps_its_row_in_the_brief_page(
     hass.states.async_set(eid, "21.5")
     _freeze(coord, device.id, since=dt_util.utcnow().timestamp() - 4 * 3600)
     coord._sync_problem_list()
-    await hass.async_add_executor_job(coord._write_reports, "test")
+    await write_reports(hass, coord, "test")
 
     page = open(
         hass.config.path("device_sentinel", "daily_brief.html"),
@@ -170,7 +172,7 @@ async def test_markup_in_a_name_is_inert_in_the_markdown_reports(
     hass.states.async_set(eid, "21.5")
     _freeze(coord, device.id, since=dt_util.utcnow().timestamp() - 4 * 3600)
     coord._sync_problem_list()
-    await hass.async_add_executor_job(coord._write_reports, "test")
+    await write_reports(hass, coord, "test")
 
     for report in ("device_telemetry.md", "classification.md"):
         text = open(

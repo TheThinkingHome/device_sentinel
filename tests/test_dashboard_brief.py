@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_dashboard_brief.py, Version: 0.28.8 (2026-11-09)
+# File: tests/test_dashboard_brief.py, Version: 0.31.3 (2026-12-10)
 
 """The Daily Brief tab, and stepping back through the days
 (rules BRIEF-07, BRIEF-10).
@@ -45,6 +45,8 @@ from custom_components.device_sentinel.const import (
     TODO_KIND_UNAVAILABLE,
 )
 from tests.helpers import register_device, setup_coordinator
+
+from .helpers import write_reports
 
 
 async def _call(client, **message):
@@ -268,7 +270,7 @@ async def test_the_file_keeps_its_table(hass: HomeAssistant):
     now = dt_util.utcnow().timestamp()
     coordinator.data[DATA_INCIDENTS] = _twice_unavailable(device.id, "Closet Switch", now)
     coordinator.data[DATA_SYSTEM_EVENTS] = []
-    await hass.async_add_executor_job(coordinator._write_reports, "test")
+    await write_reports(hass, coordinator, "test")
     assert "| DEVICE | WHAT HAPPENED | TIMES | WHEN | TYPICAL | WITH |" in (
         coordinator._last_brief_text
     )

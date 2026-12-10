@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_telemetry_signal_columns.py, Version: 0.27.10 (2026-10-27)
+# File: tests/test_telemetry_signal_columns.py, Version: 0.31.3 (2026-12-10)
 
 """device_telemetry.md reads signal the way the judge does
 (rules SIG-06, SIG-13).
@@ -26,6 +26,8 @@ from custom_components.device_sentinel.const import (
 
 from tests.helpers import register_device, setup_coordinator
 
+from .helpers import write_reports
+
 # Twenty-four steady days, one deep dip, five steady days after it.
 SERIES = [120.0 + (n % 3) for n in range(24)] + [40.0] + [121.0] * 5
 
@@ -43,7 +45,7 @@ async def _written(hass: HomeAssistant):
     device, _ = register_device(hass, "sig1", "Dip Sensor")
     coord = await setup_coordinator(hass)
     coord.data[DATA_DEVICES][device.id][DEV_SIGNAL_DAILY_P5] = list(SERIES)
-    await hass.async_add_executor_job(coord._write_reports, "manual")
+    await write_reports(hass, coord, "manual")
     text = _text(hass)
     header = next(line for line in text.splitlines() if line.startswith("| DEVICE (INTEGRATION)"))
     row = next(line for line in text.splitlines() if line.startswith("| Dip Sensor"))

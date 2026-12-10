@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_fleet_invariants.py, Version: 0.31.2 (2026-12-09)
+# File: tests/test_fleet_invariants.py, Version: 0.31.3 (2026-12-10)
 
 """The retire path, the verdict lifecycle, the grace rules and the
 incident log stay consistent, and every report still renders (rules
@@ -82,6 +82,8 @@ from custom_components.device_sentinel.const import (
 )
 from tests.conftest import FLEET_ABSENT, fleet_data, fleet_path
 from tests.helpers import devices_of_entry, register_device, setup_coordinator
+
+from .helpers import write_reports
 
 JAMES = fleet_path("reference", "device_sentinel.storage")
 # A second captured house, so the checks run on two.
@@ -366,7 +368,7 @@ async def _render_fleet(hass, path):
         coord.data[key] = data.get(key) or []
     coord._rebuild_registry_view()
 
-    await hass.async_add_executor_job(coord._write_reports, "manual")
+    await write_reports(hass, coord, "manual")
     # Every report sits in the reports folder, the brief included; nothing
     # is written under www (rule BRIEF-14).
     pages = {}
@@ -567,7 +569,7 @@ async def test_the_worst_night_a_fleet_could_have(hass: HomeAssistant):
         )
     coord._sync_problem_list()
 
-    await hass.async_add_executor_job(coord._write_reports, "manual")
+    await write_reports(hass, coord, "manual")
     directory = hass.config.path(REPORT_DIR)
     pages = {}
     for name in os.listdir(directory):

@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_www_retired.py, Version: 0.27.10 (2026-10-27)
+# File: tests/test_www_retired.py, Version: 0.31.3 (2026-12-10)
 
 """The www folder retired (rules BRIEF-13, BRIEF-14).
 
@@ -34,6 +34,7 @@ from custom_components.device_sentinel.const import (
 )
 
 from .helpers import register_device, setup_coordinator, setup_entry
+from .helpers import write_reports
 
 OLD_BRIEF = "<html>the brief from 0.23.4</html>"
 
@@ -101,7 +102,7 @@ async def test_the_first_start_retires_the_folder(hass: HomeAssistant):
     afterwards, the brief included."""
     folder = _plant(hass)
     coord = await setup_coordinator(hass)
-    await hass.async_add_executor_job(coord._write_reports, "manual")
+    await write_reports(hass, coord, "manual")
 
     assert not os.path.exists(folder)
     assert os.path.isfile(_moved(hass))

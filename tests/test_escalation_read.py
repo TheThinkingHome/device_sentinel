@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_escalation_read.py, Version: 0.30.14 (2026-11-29)
+# File: tests/test_escalation_read.py, Version: 0.31.3 (2026-12-10)
 
 """A problem replaced by a worse one is told as the change it is
 (rules LIST-06, LIST-07).
@@ -53,6 +53,7 @@ from custom_components.device_sentinel.normalise import (
 )
 
 from .helpers import settle_parked, register_device, setup_coordinator
+from .helpers import write_reports
 
 # In Short's words, with In Short in the brief (rule BRIEF-02).
 pytestmark = pytest.mark.usefixtures("brief_in_short")
@@ -96,7 +97,7 @@ async def _escalate(hass: HomeAssistant, name: str = "Watering Kit"):
 
 
 async def _brief(hass: HomeAssistant, coordinator) -> str:
-    await hass.async_add_executor_job(coordinator._write_reports, "test")
+    await write_reports(hass, coordinator, "test")
     return coordinator._last_brief_text
 
 

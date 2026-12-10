@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: test_freeze_and_unavailable_mutes.py, Version: 0.28.1 (2026-11-03)
+# File: test_freeze_and_unavailable_mutes.py, Version: 0.31.3 (2026-12-10)
 
 """The freeze mute and the unavailable mute, each its own kind (rules
 MUTE-06, MUTE-07, MUTE-08).
@@ -64,6 +64,7 @@ from custom_components.device_sentinel.const import (
 from custom_components.device_sentinel.config_flow import settle_options
 
 from .helpers import record_events, setup_coordinator
+from .helpers import write_reports
 from .outage_helpers import past_grace, restart, walk
 from .test_exclusions import _register
 from .test_freeze_unavailable_split import _mine, _ready
@@ -539,7 +540,7 @@ async def test_the_status_legend_explains_the_unavailable_tag(hass: HomeAssistan
     coord.data["devices"][device.id] = _new_device_record(
         "2026-07-08T00:00:00+00:00", None
     )
-    await hass.async_add_executor_job(coord._write_reports, "test")
+    await write_reports(hass, coord, "test")
     with open(hass.config.path("device_sentinel/device_telemetry.md"), encoding="utf-8") as handle:
         text = handle.read()
     assert "FRZ freeze" in text, "precondition: the legend is there"

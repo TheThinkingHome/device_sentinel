@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: test_signal_stats.py, Version: 0.30.14 (2026-11-29)
+# File: test_signal_stats.py, Version: 0.31.3 (2026-12-10)
 
 """The good-state statistics, what each signal day keeps, and the
 signal sensors (rules SIG-05, SIG-07, SIG-09, SIG-10, SIG-11).
@@ -67,6 +67,7 @@ from custom_components.device_sentinel.const import (
 )
 
 from .helpers import registry_settled, register_device, setup_coordinator, setup_entry
+from .helpers import write_reports
 
 # A real moment for the fixtures' stamps: the storage check refuses
 # a time before 2020 as impossible (rule STOR-07).
@@ -328,7 +329,7 @@ async def test_the_brief_carries_no_signal_anomaly_line(
         160.0, 162.0, 158.0, 161.0, 160.0, 159.0, 100.0,
     ]
 
-    await hass.async_add_executor_job(coord._write_reports, "manual")
+    await write_reports(hass, coord, "manual")
     brief = _brief_text(hass)
     assert "Signal dwell anomalies" not in brief
     assert "Signal fell sharply" not in brief
@@ -354,7 +355,7 @@ async def test_the_brief_is_a_page_in_the_reports_folder(
     # forecast (rule BAT-09), and this test needs one in the brief.
     record["battery_daily_value"] = [52.0, 50.0, 48.0, 46.0, 44.0, 42.0, 40.0]
 
-    await hass.async_add_executor_job(coord._write_reports, "manual")
+    await write_reports(hass, coord, "manual")
     page = _brief_text(hass)
 
     assert "<h1>Device Sentinel Daily Brief</h1>" in page
@@ -369,7 +370,7 @@ async def test_the_brief_is_one_file(hass: HomeAssistant):
     import glob as _glob
 
     coord = await setup_coordinator(hass)
-    await hass.async_add_executor_job(coord._write_reports, "manual")
+    await write_reports(hass, coord, "manual")
 
     assert not _glob.glob(hass.config.path("device_sentinel", "daily_brief_*"))
     assert os.path.isfile(_brief_path(hass))
@@ -389,7 +390,7 @@ async def test_the_diagnostics_live_one_level_up(hass: HomeAssistant):
             handle.write("old")
 
     coord = await setup_coordinator(hass)
-    await hass.async_add_executor_job(coord._write_reports, "manual")
+    await write_reports(hass, coord, "manual")
 
     assert os.path.isfile(
         hass.config.path("device_sentinel", "device_telemetry.md")
@@ -412,9 +413,7 @@ async def test_the_email_body_is_the_page(hass: HomeAssistant):
     the writer wrote before it opened the new day.
     """
     coord = await setup_coordinator(hass)
-    text = await hass.async_add_executor_job(
-        coord._write_reports, BRIEF_TRIGGER
-    )
+    text = await write_reports(hass, coord, BRIEF_TRIGGER)
     assert text is not None
 
     payload = coord._brief_payload("notify.mail", text)
@@ -799,7 +798,7 @@ async def test_a_rail_day_does_not_crash_the_readers(
     # Every reader at once: the whole report pipeline renders over
     # the null day, so a reader anywhere in the render path that
     # cannot read a rail-only row fails here rather than on a house.
-    await hass.async_add_executor_job(coord._write_reports)
+    await write_reports(hass, coord)
     telemetry = open(
         hass.config.path("device_sentinel/device_telemetry.md")
     ).read()

@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: test_brief_wording.py, Version: 0.30.14 (2026-11-29)
+# File: test_brief_wording.py, Version: 0.31.3 (2026-12-10)
 
 """How the brief says things: prose, device lines, pairing
 (rules BRIEF-02, BRIEF-03, BRIEF-04, BRIEF-06, BRIEF-09, DEV-02).
@@ -68,6 +68,8 @@ from custom_components.device_sentinel.const import (
 )
 
 from tests.helpers import settle_parked, register_device, setup_coordinator
+
+from .helpers import write_reports
 
 # In Short's words, with In Short in the brief (rule BRIEF-02).
 pytestmark = pytest.mark.usefixtures("brief_in_short")
@@ -287,7 +289,7 @@ async def test_brief_has_both_sections_in_plain_language(
     hass.states.async_set(entity_id, "21.5")
     _freeze(coord, device.id)
     coord._sync_problem_list()
-    await hass.async_add_executor_job(coord._write_reports, "test")
+    await write_reports(hass, coord, "test")
 
     text = _brief_text(hass)
     assert "# Device Sentinel Daily Brief" in text
@@ -302,7 +304,7 @@ async def test_regenerated_brief_says_it_is_incomplete(
     hass: HomeAssistant,
 ):
     coord = await setup_coordinator(hass)
-    await hass.async_add_executor_job(coord._write_reports, "manual")
+    await write_reports(hass, coord, "manual")
     text = _brief_text(hass)
     assert "(in progress)" in text
     assert "Nothing needs attention." in text
@@ -320,7 +322,7 @@ async def test_muted_devices_never_reach_the_brief(
     coord._record_incident(
         device.id, "Hidden Sensor", "frozen", INCIDENT_OPENED
     )
-    await hass.async_add_executor_job(coord._write_reports, "test")
+    await write_reports(hass, coord, "test")
     text = _brief_text(hass)
     assert "Hidden Sensor" not in text
 
@@ -334,7 +336,7 @@ async def test_brief_opens_with_prose(hass: HomeAssistant):
     record[DEV_FROZEN_CATEGORY] = FREEZE_CATEGORY_FROZEN
     record[DEV_FROZEN_SINCE] = dt_util.utcnow().timestamp() - 3600
     coord._sync_problem_list()
-    await hass.async_add_executor_job(coord._write_reports, "test")
+    await write_reports(hass, coord, "test")
     text = _brief_text(hass)
 
     assert text.index("## In Short") < text.index("## Now")
@@ -345,7 +347,7 @@ async def test_brief_opens_with_prose(hass: HomeAssistant):
 
 async def test_quiet_day_says_so_plainly(hass: HomeAssistant):
     coord = await setup_coordinator(hass)
-    await hass.async_add_executor_job(coord._write_reports, "test")
+    await write_reports(hass, coord, "test")
     text = _brief_text(hass)
     assert "No device problems started or ended in this window." in text
     assert "Nothing needs attention right now." in text
@@ -365,7 +367,7 @@ async def test_a_standing_problem_is_never_called_nothing(
     record[DEV_FROZEN_CATEGORY] = FREEZE_CATEGORY_FROZEN
     record[DEV_FROZEN_SINCE] = dt_util.utcnow().timestamp() - 3600
     coord._sync_problem_list()
-    await hass.async_add_executor_job(coord._write_reports, "test")
+    await write_reports(hass, coord, "test")
     text = _brief_text(hass)
     assert "Right now: Standing Sensor" in text
     assert "Nothing needs attention right now." not in text
@@ -388,7 +390,7 @@ async def test_settings_with_commas_in_their_names_stay_countable(
             SYS_DEVICES: None,
         }
     ]
-    await hass.async_add_executor_job(coord._write_reports, "test")
+    await write_reports(hass, coord, "test")
     short = read_brief(hass)
     assert "Bad Day Drop, LQI; Bad Day Drop, RSSI" in short
 
@@ -409,7 +411,7 @@ async def test_history_reads_oldest_first(hass: HomeAssistant):
         record[DEV_FROZEN_SINCE] = now - ago
         coord._sync_problem_list()
 
-    await hass.async_add_executor_job(coord._write_reports, "test")
+    await write_reports(hass, coord, "test")
     text = _brief_text(hass)
     prose = text[text.index("## In Short"): text.index("## Now")]
     assert prose.index("Early Sensor") < prose.index("Later Sensor")
@@ -431,7 +433,7 @@ async def test_acknowledged_devices_are_absent_from_the_prose(
     coord._sync_problem_list()
     uid = coord.todo_items[0]["uid"]
     await coord.async_todo_update(uid=uid, status="completed")
-    await hass.async_add_executor_job(coord._write_reports, "test")
+    await write_reports(hass, coord, "test")
     text = _brief_text(hass)
     assert "Acked Sensor" not in text
     assert "acknowledged" not in text
@@ -449,7 +451,7 @@ async def test_battery_level_agrees_everywhere(hass: HomeAssistant):
     record[DEV_BATTERY_VALUE] = 0.0
     record[DEV_BATTERY_SINCE] = "2026-07-22T20:07:00+00:00"
     coord._sync_problem_list()
-    await hass.async_add_executor_job(coord._write_reports, "test")
+    await write_reports(hass, coord, "test")
     text = _brief_text(hass)
     assert "Its current level is 0%" in text      # history, prose and table (rule BAT-03)
     assert "battery fell low" not in text
@@ -493,7 +495,7 @@ async def test_acknowledged_device_leaves_the_whole_brief(
     coord._sync_problem_list()          # opens an incident
     uid = coord.todo_items[0]["uid"]
     await coord.async_todo_update(uid=uid, status="completed")
-    await hass.async_add_executor_job(coord._write_reports, "test")
+    await write_reports(hass, coord, "test")
 
     text = read_brief(hass)
     assert "Quiet Please" not in text
@@ -519,7 +521,7 @@ async def test_an_ordinary_restart_is_not_worth_a_sentence(
     """
     _register(hass, "h1", "Untroubled")
     coord = await setup_coordinator(hass)
-    await hass.async_add_executor_job(coord._write_reports, "test")
+    await write_reports(hass, coord, "test")
 
     text = read_brief(hass)
     short = text.split("## Last 24 Hours")[0]
@@ -537,7 +539,7 @@ async def test_a_fresh_install_does_not_claim_a_statistics_reset(
     an event that reset nothing would be a fiction on day one."""
     _register(hass, "h2", "Brand New")
     coord = await setup_coordinator(hass)
-    await hass.async_add_executor_job(coord._write_reports, "test")
+    await write_reports(hass, coord, "test")
 
     assert "statistics" not in read_brief(hass).lower()
 
@@ -560,7 +562,7 @@ async def test_recovery_of_an_acknowledged_device_is_news(
     record[DEV_FROZEN_SINCE] = None
     coord._sync_problem_list()
     await settle_parked(hass, coord)    # deletes the item, a minute on
-    await hass.async_add_executor_job(coord._write_reports, "test")
+    await write_reports(hass, coord, "test")
 
     text = read_brief(hass)
     assert "Came Back" in text
@@ -616,7 +618,7 @@ async def test_a_stop_and_its_recovery_are_one_sentence(
         ("d1", "Presence Guest", INCIDENT_RESOLVED,
          {INC_DURATION: 4.1 * 3600, INC_CAUSE: "reboot"}),
     ])
-    await hass.async_add_executor_job(coord._write_reports, "test")
+    await write_reports(hass, coord, "test")
     text = read_brief(hass)
     prose = text[text.index("## In Short"): text.index("## Now")]
     assert (
@@ -640,7 +642,7 @@ async def test_the_recovery_clock_time_is_dropped_from_a_pair(
         ("d1", "Paired Sensor", INCIDENT_RESOLVED,
          {INC_KIND: TODO_KIND_UNAVAILABLE, INC_DURATION: 3600.0}),
     ])
-    await hass.async_add_executor_job(coord._write_reports, "test")
+    await write_reports(hass, coord, "test")
     prose = read_brief(hass)
     prose = prose[prose.index("## In Short"): prose.index("## Now")]
     assert "and recovered 1h later." in prose
@@ -660,7 +662,7 @@ async def test_a_pair_holds_together_across_other_devices(
         ("d2", "Second Device", INCIDENT_RESOLVED,
          {INC_DURATION: 4 * 3600.0}),
     ])
-    await hass.async_add_executor_job(coord._write_reports, "test")
+    await write_reports(hass, coord, "test")
     text = read_brief(hass)
     prose = text[text.index("## In Short"): text.index("## Now")]
     sentences = [
@@ -689,7 +691,7 @@ async def test_two_breaks_in_one_window_give_two_episodes(
         ("d1", "Twice Sensor", INCIDENT_RESOLVED,
          {INC_DURATION: 2 * 3600.0}),
     ])
-    await hass.async_add_executor_job(coord._write_reports, "test")
+    await write_reports(hass, coord, "test")
     text = read_brief(hass)
     prose = text[text.index("## In Short"): text.index("## Now")]
     # The prose says it once, with the count and the total, because a
@@ -715,7 +717,7 @@ async def test_a_recovery_older_than_the_window_stands_alone(
         ("d1", "Door Master", INCIDENT_RESOLVED,
          {INC_DURATION: 4.3 * 3600, INC_CAUSE: RECOVERY_CAUSE_UNOBSERVED}),
     ])
-    await hass.async_add_executor_job(coord._write_reports, "test")
+    await write_reports(hass, coord, "test")
     text = read_brief(hass)
     prose = text[text.index("## In Short"): text.index("## Now")]
     assert "Door Master recovered at" in prose
@@ -735,7 +737,7 @@ async def test_a_never_reported_device_is_never_paired(
         ("d1", "Ghost Device", INCIDENT_RESOLVED,
          {INC_KIND: TODO_KIND_NEVER_REPORTED, INC_DURATION: 3600.0}),
     ])
-    await hass.async_add_executor_job(coord._write_reports, "test")
+    await write_reports(hass, coord, "test")
     text = read_brief(hass)
     prose = text[text.index("## In Short"): text.index("## Now")]
     assert "has never reported since it was discovered." in prose
@@ -749,7 +751,7 @@ async def test_every_generated_heading_is_title_case(
     than none (rule GEN-06)."""
     _register(hass, "t1", "Title Sensor")
     coord = await setup_coordinator(hass)
-    await hass.async_add_executor_job(coord._write_reports, "test")
+    await write_reports(hass, coord, "test")
     brief = read_brief(hass)
     assert "# Device Sentinel Daily Brief" in brief
     assert "## In Short" in brief
@@ -818,7 +820,7 @@ async def test_a_noisy_day_reads_as_two_sentences(
             SYS_DEVICES: None,
         })
 
-    await hass.async_add_executor_job(coord._write_reports, "test")
+    await write_reports(hass, coord, "test")
     text = read_brief(hass)
     short = text[text.index("## In Short"): text.index("## Now")]
 
@@ -850,7 +852,7 @@ async def test_one_long_outage_is_the_only_thing_said(
         {SYS_WHEN: now - 900.0, SYS_KIND: SYS_BRIDGE_UP, SYS_SCOPE: "z2m",
          SYS_DURATION: 1020.0, SYS_DETAIL: None, SYS_DEVICES: None},
     ]
-    await hass.async_add_executor_job(coord._write_reports, "test")
+    await write_reports(hass, coord, "test")
     short = read_brief(hass)
     short = short[short.index("## In Short"): short.index("## Now")]
 
@@ -1477,7 +1479,7 @@ async def test_the_brief_prints_the_current_name(hass: HomeAssistant):
     )
     coord._rebuild_registry_view()
 
-    await hass.async_add_executor_job(coord._write_reports, "test")
+    await write_reports(hass, coord, "test")
     text = _brief_text(hass)
     assert "New Name" in text
     assert "Old Name" not in text
@@ -1537,7 +1539,7 @@ async def test_repeat_offenders_are_a_table_below_now(
     coord.data[DATA_INCIDENTS] = incidents
     coord.data[DATA_SYSTEM_EVENTS] = []
 
-    await hass.async_add_executor_job(coord._write_reports, "test")
+    await write_reports(hass, coord, "test")
     text = _brief_text(hass)
     assert "## Repeat Offenders" in text
     assert text.index("## Now") < text.index("## Repeat Offenders")
@@ -1698,7 +1700,7 @@ async def test_a_storm_inside_a_restart_is_the_restart(
         1 for row in kept if row.get(SYS_KIND) == "storm_open"
     ) == 1
 
-    await hass.async_add_executor_job(coord._write_reports, "test")
+    await write_reports(hass, coord, "test")
     text = _brief_text(hass)
     assert "mqtt updated" not in text
     assert "ZHA updated" in text
@@ -1717,7 +1719,7 @@ async def test_a_clean_stop_is_named_clean(hass: HomeAssistant):
             SYS_DURATION: 960.0,
         }
     ]
-    await hass.async_add_executor_job(coord._write_reports, "test")
+    await write_reports(hass, coord, "test")
     text = _brief_text(hass)
     assert (
         "The system was shut down cleanly and was unwatched for "
@@ -1753,7 +1755,7 @@ async def test_an_unclean_stop_says_what_it_cost(
             SYS_DETAIL: "96 devices reset",
         },
     ]
-    await hass.async_add_executor_job(coord._write_reports, "test")
+    await write_reports(hass, coord, "test")
     text = _brief_text(hass)
     assert "Home Assistant did not shut down cleanly at " in text
     assert (
@@ -1772,7 +1774,7 @@ async def test_no_repeat_offenders_prints_no_section(
     coord = await setup_coordinator(hass)
     coord.data[DATA_INCIDENTS] = []
     coord.data[DATA_SYSTEM_EVENTS] = []
-    await hass.async_add_executor_job(coord._write_reports, "test")
+    await write_reports(hass, coord, "test")
     text = _brief_text(hass)
     assert "Repeat Offenders" not in text
     assert "This table lists repeat offenders" not in text
@@ -1849,7 +1851,7 @@ async def test_a_device_that_will_not_settle_is_one_row(
     coord.data[DATA_INCIDENTS] = incidents
     coord.data[DATA_SYSTEM_EVENTS] = []
 
-    await hass.async_add_executor_job(coord._write_reports, "test")
+    await write_reports(hass, coord, "test")
     text = _brief_text(hass)
 
     assert "Repeat Offenders" in text
@@ -1929,7 +1931,7 @@ async def test_a_flood_with_a_cause_is_one_sentence(
         )
     coord.data[DATA_INCIDENTS] = incidents
 
-    await hass.async_add_executor_job(coord._write_reports, "test")
+    await write_reports(hass, coord, "test")
     text = _brief_text(hass)
 
     short = text[text.index("In Short"):text.index("Now")]
@@ -1980,7 +1982,7 @@ async def test_a_storm_run_inside_one_minute_names_its_minute_once(hass: HomeAss
         events.append({SYS_WHEN: now - offset + 5.0, SYS_KIND: "storm_closed", SYS_SCOPE: "mqtt", SYS_DEVICES: 9})
     coord.data[DATA_SYSTEM_EVENTS] = sorted(events, key=lambda row: row[SYS_WHEN])
 
-    await hass.async_add_executor_job(coord._write_reports, "test")
+    await write_reports(hass, coord, "test")
     text = _brief_text(hass)
     sentences = [part.strip() + "." for part in text.replace("\n", " ").split(". ")]
     zha = next(part for part in sentences if "ZHA updated" in part)
@@ -2001,7 +2003,7 @@ async def test_a_run_crossing_a_minute_keeps_between(hass: HomeAssistant, freeze
         events.append({SYS_WHEN: base + offset, SYS_KIND: "storm_open", SYS_SCOPE: "zha"})
         events.append({SYS_WHEN: base + offset + 2.0, SYS_KIND: "storm_closed", SYS_SCOPE: "zha", SYS_DEVICES: 7})
     coord.data[DATA_SYSTEM_EVENTS] = events
-    await hass.async_add_executor_job(coord._write_reports, "test")
+    await write_reports(hass, coord, "test")
     text = _brief_text(hass).replace("\n", " ")
     zha = next(part for part in text.split(". ") if "ZHA updated" in part)
     assert "between" in zha, zha

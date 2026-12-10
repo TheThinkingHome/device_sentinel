@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_storage_shape.py, Version: 0.31.2 (2026-12-09)
+# File: tests/test_storage_shape.py, Version: 0.31.3 (2026-12-10)
 
 """The shape check names what does not fit, and last-good follows it
 (rules STOR-04, STOR-05, STOR-06, STOR-07, STOR-09, STOR-12).
@@ -82,6 +82,7 @@ from tests.conftest import FLEET_ABSENT, fleet_data, fleet_param, fleet_path
 from tests.helpers import setup_coordinator
 
 from .helpers import register_device, setup_entry
+from .helpers import write_reports
 
 # A real moment for the fixtures' stamps: the storage check refuses
 # a time before 2020 as impossible (rule STOR-07).
@@ -1788,6 +1789,9 @@ async def test_an_impossible_stored_value_never_stops_a_start(hass, hass_storage
         STORAGE_KEY,
     )
 
+    # A fixed noon, so the minute it moves on never crosses the brief time
+    # or midnight, whatever time the run starts.
+    freezer.move_to("2026-12-10 12:00:00-08:00")
     device, (entity_id,) = register_device(hass, "fz", name="Fuzz Probe")
     entry = await setup_entry(hass)
     coord = entry.runtime_data
@@ -1826,7 +1830,7 @@ async def test_an_impossible_stored_value_never_stops_a_start(hass, hass_storage
     freezer.tick(60)
     await coord._on_render_tick(None)
     await coord._on_midnight(None)
-    await hass.async_add_executor_job(coord._write_reports)
+    await write_reports(hass, coord)
     await hass.async_block_till_done(wait_background_tasks=True)
     json.dumps(coord.dashboard_device(device.id), default=str)
     json.dumps(coord.dashboard_status(), default=str)

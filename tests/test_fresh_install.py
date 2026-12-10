@@ -1,7 +1,7 @@
 """What a stranger gets: an empty install, driven end to end (rule CFG-07).
 
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
-# File: test_fresh_install.py, Version: 0.27.10 (2026-10-27)
+# File: test_fresh_install.py, Version: 0.31.3 (2026-12-10)
 # Copyright (C) 2026 James Lander
 # SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -24,6 +24,7 @@ from custom_components.device_sentinel.const import (
 )
 
 from .helpers import register_device, setup_coordinator
+from .helpers import write_reports
 
 
 async def test_a_fresh_install_writes_its_reports_at_once(
@@ -36,7 +37,7 @@ async def test_a_fresh_install_writes_its_reports_at_once(
     register_device(hass, "fi1", "First Device")
     coord = await setup_coordinator(hass)
 
-    await hass.async_add_executor_job(coord._write_reports, "setup")
+    await write_reports(hass, coord, "setup")
 
     reports = hass.config.path(REPORT_DIR)
     for name in ("device_telemetry.md", "classification.md", "daily_brief.html"):
@@ -128,7 +129,7 @@ async def test_an_empty_house_is_not_an_error(hass: HomeAssistant):
 
     assert coord.watched_count == 0
     assert coord.recording_depth["freeze"]["device_days"] == 0
-    await hass.async_add_executor_job(coord._write_reports, "setup")
+    await write_reports(hass, coord, "setup")
     text = open(
         os.path.join(hass.config.path(REPORT_DIR), "classification.md")
     ).read()

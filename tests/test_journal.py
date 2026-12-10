@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: test_journal.py, Version: 0.29.8 (2026-11-19)
+# File: test_journal.py, Version: 0.31.3 (2026-12-10)
 
 """The record of incidents, episodes and system events, and what the
 brief says from it (rules LIST-09, LIST-11, BRIEF-16, STOR-18).
@@ -80,6 +80,8 @@ from custom_components.device_sentinel.const import (
 )
 
 from tests.helpers import settle_parked, setup_coordinator, share_names_off
+
+from .helpers import write_reports
 
 DOMAIN = "device_sentinel"
 
@@ -195,7 +197,7 @@ async def test_the_unclean_restart_reads_as_english(
             SYS_DURATION: 2640.0,
         }
     ]
-    await hass.async_add_executor_job(coord._write_reports, "manual")
+    await write_reports(hass, coord, "manual")
     text = _brief_text(hass)
 
     assert SYS_UNCLEAN_RESTART not in text

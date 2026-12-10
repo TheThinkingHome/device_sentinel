@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: test_brief_email.py, Version: 0.30.14 (2026-11-29)
+# File: test_brief_email.py, Version: 0.31.3 (2026-12-10)
 
 """Sending the brief, and the page a mail client renders
 (rules BRIEF-11, BRIEF-12).
@@ -43,6 +43,8 @@ from custom_components.device_sentinel.const import (
 )
 
 from tests.helpers import setup_coordinator
+
+from .helpers import write_reports
 
 DOMAIN = "device_sentinel"
 
@@ -132,7 +134,7 @@ async def test_an_in_progress_brief_is_never_sent(hass: HomeAssistant):
             CONF_BRIEF_TARGETS: ["notify.brief_mail"],
         },
     )
-    text = await hass.async_add_executor_job(coord._write_reports, "test")
+    text = await write_reports(hass, coord, "test")
     assert text is None
 
     payloads = []
@@ -225,9 +227,7 @@ async def test_one_dead_target_does_not_silence_the_others(
             CONF_BRIEF_TARGETS: ["notify.dead_mail", "notify.good_mail"],
         },
     )
-    text = await hass.async_add_executor_job(
-        coord._write_reports, BRIEF_TRIGGER
-    )
+    text = await write_reports(hass, coord, BRIEF_TRIGGER)
     assert await coord.async_send_brief(text) == 1
     assert len(good) == 1
 
@@ -305,7 +305,7 @@ async def test_a_device_name_cannot_inject_markup_into_the_brief(
             },
         }
     ]
-    await hass.async_add_executor_job(coord._write_reports, "manual")
+    await write_reports(hass, coord, "manual")
 
     page = _text(
         hass.config.path("device_sentinel", "daily_brief.html")
@@ -394,9 +394,7 @@ async def test_a_page_from_another_document_is_never_sent(
             CONF_BRIEF_TARGETS: ["notify.brief_mail"],
         },
     )
-    text = await hass.async_add_executor_job(
-        coord._write_reports, BRIEF_TRIGGER
-    )
+    text = await write_reports(hass, coord, BRIEF_TRIGGER)
     coord._last_brief_pair = ("some other brief", "<p>WRONG DAY</p>")
     await coord.async_send_brief(text)
     await hass.async_block_till_done()

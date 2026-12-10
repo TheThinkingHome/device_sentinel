@@ -1,7 +1,7 @@
 """What the reports say about set-aside devices (rule WATCH-03).
 
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
-# File: test_report_columns.py, Version: 0.27.10 (2026-10-27)
+# File: test_report_columns.py, Version: 0.31.3 (2026-12-10)
 # Copyright (C) 2026 James Lander
 # SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -23,6 +23,7 @@ from custom_components.device_sentinel.const import (
 )
 
 from .helpers import setup_coordinator
+from .helpers import write_reports
 
 
 def _classification(hass) -> str:
@@ -66,7 +67,7 @@ async def test_each_reason_is_named_in_the_classification(
     coord._grace_until = 0.0
     coord._rebuild_registry_view()
 
-    await hass.async_add_executor_job(coord._write_reports, "manual")
+    await write_reports(hass, coord, "manual")
     text = _classification(hass)
 
     rows = {
@@ -84,7 +85,7 @@ async def test_the_header_names_every_cause(hass: HomeAssistant):
     service devices."""
     coord = await setup_coordinator(hass)
 
-    await hass.async_add_executor_job(coord._write_reports, "manual")
+    await write_reports(hass, coord, "manual")
     text = _classification(hass)
 
     # All six reasons, duplicate coordinators included (rule WATCH-03).

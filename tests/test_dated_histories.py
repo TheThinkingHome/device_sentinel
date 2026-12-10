@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_dated_histories.py, Version: 0.30.0 (2026-11-21)
+# File: tests/test_dated_histories.py, Version: 0.31.3 (2026-12-10)
 
 """The daily histories keep their calendar (rules FRZ-02, STOR-16).
 
@@ -49,6 +49,7 @@ from custom_components.device_sentinel.daily_dates import (
 from custom_components.device_sentinel.report_battery import battery_calendar
 
 from .helpers import register_device, setup_coordinator
+from .helpers import write_reports
 
 H = 3600.0
 
@@ -208,7 +209,7 @@ async def test_the_retired_rhythm_shadow_file_is_removed(hass: HomeAssistant):
     stale = os.path.join(folder, "rhythm_shadow.md")
     with open(stale, "w", encoding="utf-8") as handle:
         handle.write("# Device Sentinel v0.23.18 Rhythm Shadow\n")
-    await hass.async_add_executor_job(coord._write_reports)
+    await write_reports(hass, coord)
     assert not os.path.exists(stale), "rhythm_shadow.md survived the report write"
 
 

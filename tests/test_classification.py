@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: test_classification.py, Version: 0.27.10 (2026-10-27)
+# File: test_classification.py, Version: 0.31.3 (2026-12-10)
 
 """How devices are counted and attributed to integrations
 (rules WATCH-03, WATCH-05).
@@ -43,6 +43,7 @@ from tests.helpers import (
     devices_of_entry,
     setup_coordinator,
     setup_entry,
+    write_reports,
 )
 
 DOMAIN = "device_sentinel"
@@ -122,7 +123,7 @@ async def test_one_table_three_states(hass: HomeAssistant):
         hass, {CONF_MUTED_DEVICES: [excluded.id]}
     )
     coord._muted_devices[excluded.id] = "integration"
-    await hass.async_add_executor_job(coord._write_reports, "manual")
+    await write_reports(hass, coord, "manual")
     rows = _class_rows(hass)
     text = "\n".join(rows)
 
@@ -152,7 +153,7 @@ async def test_global_reason_wording(hass: HomeAssistant):
     d = _class_device(hass, "x", "Label Excluded")
     coord = await setup_coordinator(hass)
     coord._muted_devices[d.id] = "label"
-    await hass.async_add_executor_job(coord._write_reports, "manual")
+    await write_reports(hass, coord, "manual")
     row = next(r for r in _class_rows(hass) if "Label Excluded" in r)
     assert "Global (label)" in row
 
@@ -350,7 +351,7 @@ async def test_the_classification_row_keeps_its_columns(
         entry_type=dr.DeviceEntryType.SERVICE,
     )
     coord._rebuild_registry_view()
-    await hass.async_add_executor_job(coord._write_reports)
+    await write_reports(hass, coord)
     text = open(
         hass.config.path("device_sentinel/classification.md")
     ).read()

@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_battery_level_text.py, Version: 0.30.20 (2026-12-04)
+# File: tests/test_battery_level_text.py, Version: 0.31.3 (2026-12-10)
 
 """One battery level, said the same way everywhere (rule BAT-03).
 
@@ -29,6 +29,7 @@ from custom_components.device_sentinel.const import (
 )
 
 from .helpers import setup_coordinator, thresholds
+from .helpers import write_reports
 from .test_falling_surfaces import _battery_device
 
 
@@ -59,7 +60,7 @@ async def test_every_surface_says_15_5(hass: HomeAssistant):
     assert "Door 2nd Bedroom 15.5%" in summary and "15%" not in summary.replace("15.5%", "")
 
     # The Daily Brief.
-    await hass.async_add_executor_job(coord._write_reports, "manual")
+    await write_reports(hass, coord, "manual")
     with open(os.path.join(hass.config.path(REPORT_DIR), REPORT_BRIEF_HTML), encoding="utf-8") as handle:
         brief = handle.read()
     assert "battery 15.5%" in brief

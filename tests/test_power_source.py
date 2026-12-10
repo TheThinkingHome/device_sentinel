@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_power_source.py, Version: 0.27.14 (2026-10-29)
+# File: tests/test_power_source.py, Version: 0.31.3 (2026-12-10)
 
 """What powers each device (rules DEV-06, DEV-07, DEV-08, DEV-09).
 
@@ -50,6 +50,7 @@ from custom_components.device_sentinel.power_source import (
 )
 
 from .helpers import register_device, registry_settled, setup_coordinator, setup_entry
+from .helpers import write_reports
 
 _ids = iter(range(1, 10_000))
 
@@ -562,7 +563,7 @@ async def test_a_device_saved_with_a_numeric_maker_keeps_its_page_and_the_brief(
     assert coord.power_view(device.id)["words"] == "Not known"
     assert coord.dashboard_device(device.id)["identity"]["power"]["words"] == "Not known"
     coord.device_recommendations()
-    await hass.async_add_executor_job(coord._write_reports, "manual")
+    await write_reports(hass, coord, "manual")
     brief = hass.config.path("device_sentinel", "daily_brief.html")
     assert "</html>" in await hass.async_add_executor_job(
         lambda: open(brief, encoding="utf-8").read()

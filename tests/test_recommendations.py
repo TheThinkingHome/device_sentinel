@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_recommendations.py, Version: 0.30.13 (2026-11-28)
+# File: tests/test_recommendations.py, Version: 0.31.3 (2026-12-10)
 
 """The brief's Recommendations section and the device cards (rules
 REC-02, REC-04, REC-10).
@@ -47,6 +47,8 @@ from custom_components.device_sentinel.const import (
 )
 
 from tests.helpers import register_device, setup_coordinator, setup_entry
+
+from .helpers import write_reports
 
 
 def _noisy(domains: list[str]) -> list[dict]:
@@ -191,7 +193,7 @@ async def test_the_written_brief_carries_the_section(hass: HomeAssistant):
     coord = await setup_coordinator(
         hass, {CONF_HIGH_PRIORITY_TARGETS: ["notify.old_phone"]}
     )
-    await hass.async_add_executor_job(coord._write_reports, "manual")
+    await write_reports(hass, coord, "manual")
     path = hass.config.path("device_sentinel", "daily_brief.html")
     page = await hass.async_add_executor_job(
         lambda: open(path, encoding="utf-8").read()

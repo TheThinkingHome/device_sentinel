@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: helpers.py, Version: 0.30.15 (2026-11-29)
+# File: helpers.py, Version: 0.31.3 (2026-12-10)
 
 """Shared test helpers, one version of each.
 
@@ -117,6 +117,18 @@ async def setup_coordinator(
     """
     entry = await setup_entry(hass, options)
     return entry.runtime_data
+
+
+async def write_reports(hass: HomeAssistant, coordinator, *args):
+    """Write the reports as Device Sentinel does, behind its report lock.
+
+    Every write Device Sentinel makes waits its turn on that lock (rule
+    BRIEF-14). A test that wrote outside it raced the brief the clock
+    started in the same minute, when its clock crossed the brief time:
+    both moved the same temporary file. Returns what the writer returns.
+    """
+    async with coordinator._report_lock:
+        return await hass.async_add_executor_job(coordinator._write_reports, *args)
 
 
 def register_device(
