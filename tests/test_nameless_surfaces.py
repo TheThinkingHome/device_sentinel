@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_nameless_surfaces.py, Version: 0.27.10 (2026-10-27)
+# File: tests/test_nameless_surfaces.py, Version: 0.31.3 (2026-12-10)
 
 """A nameless device is named by the ladder on every surface (rule DEV-01).
 
@@ -35,6 +35,8 @@ from custom_components.device_sentinel.const import (
     REPORT_DIR,
 )
 from tests.helpers import flat_schema, setup_coordinator, setup_entry
+
+from .helpers import write_reports
 
 DOMAIN = "client_hub"
 MAC = "68:b6:91:36:ab:13"
@@ -69,7 +71,7 @@ def _nameless(hass: HomeAssistant, entity: str | None = "sensor"):
 
 async def _report(hass: HomeAssistant, coord, name: str) -> str:
     """Write the reports and read one of the maintainer files."""
-    await hass.async_add_executor_job(coord._write_reports, "manual")
+    await write_reports(hass, coord, "manual")
     path = os.path.join(hass.config.path(REPORT_DIR), name)
     with open(path, encoding="utf-8") as handle:
         return handle.read()

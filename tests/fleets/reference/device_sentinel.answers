@@ -299,7 +299,7 @@
   "acknowledged": {
    "devices": {},
    "lines": {
-    "net:wifi:channel:to:6:crowded": true
+    "net:wifi:channel:crowded": true
    },
    "cards": {}
   },

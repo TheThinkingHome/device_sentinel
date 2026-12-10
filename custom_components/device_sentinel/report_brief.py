@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: report_brief.py, Version: 0.31.1 (2026-12-07)
+# File: report_brief.py, Version: 0.31.3 (2026-12-10)
 
 """The daily brief: the one report written for a person.
 
@@ -2012,8 +2012,9 @@ class BriefMixin:
                     self._watched.get(device_id),
                     self._device_stack(device_id),
                     # When the device went, not when it was listed
-                    # minutes later (rules BRIEF-05, UNAV-07).
-                    self._began_at(opened),
+                    # minutes later, and for a freeze from its last
+                    # report (rules BRIEF-05, UNAV-07).
+                    self._quiet_from(opened),
                     resolved[INC_WHEN] if resolved is not None else None,
                     device_id,
                 )
@@ -2039,9 +2040,10 @@ class BriefMixin:
             # Grouped only when the event explains the failure: it was
             # under way when the device went. Devices that merely came
             # back during the same event, a pairing window say, failed
-            # each on its own, so each keeps its own sentence and times
+            # each on its own, so each keeps its own sentence and times.
+            # A frozen device went at its last report, as it was matched
             # (rule BRIEF-05).
-            if not window.in_effect_at(self._began_at(opened)):
+            if not window.in_effect_at(self._quiet_from(opened)):
                 told.append(self._compose_flood(key, [(opened, resolved)], spans))
                 owners.append({device_id})
                 continue
@@ -2487,9 +2489,9 @@ class BriefMixin:
                 wins,
                 self._watched.get(device_id),
                 self._device_stack(device_id),
-                # When the device went, not when it was listed (rule
-                # BRIEF-05).
-                self._began_at(row),
+                # When the device went, not when it was listed, and for
+                # a freeze from its last report (rule BRIEF-05).
+                self._quiet_from(row),
                 closed,
                 device_id,
             )
@@ -2511,8 +2513,10 @@ class BriefMixin:
                 },
             )
             entry["n"] += 1
-            # Its day and its length from when the device went, as its
-            # attribution above (rule BRIEF-05). Its companions from when
+            # Its day and its length from when the device went, a frozen
+            # one's from its listing as the table has always dated it,
+            # while its attribution above reads its last report (rule
+            # BRIEF-05). Its companions from when
             # it was listed: devices one cause takes down go seconds
             # apart and are listed on the same check (rule BRIEF-09).
             began = self._began_at(row)

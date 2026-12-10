@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: test_signal.py, Version: 0.27.10 (2026-10-27)
+# File: test_signal.py, Version: 0.31.3 (2026-12-10)
 
 """Signal detection: the floor line and the rail (rules SIG-06, SIG-07).
 
@@ -52,6 +52,7 @@ from custom_components.device_sentinel.detect_signal import (
 from tests.helpers import setup_coordinator, setup_entry
 
 from .helpers import register_device
+from .helpers import write_reports
 
 DOMAIN = "device_sentinel"
 
@@ -137,7 +138,7 @@ async def test_line_in_report(hass: HomeAssistant):
     coord.data["devices"][device.id][DEV_SIGNAL_DAILY_P5] = [
         120.0, 118.0, None, 119.0, 121.0, 117.0,
     ]
-    await hass.async_add_executor_job(coord._write_reports)
+    await write_reports(hass, coord)
     text = open(
         hass.config.path("device_sentinel/device_telemetry.md")
     ).read()
@@ -307,7 +308,7 @@ async def test_excluded_device_still_records_but_is_not_reported(
         for row in coord.signal_problem_list
     )
     # The report marks it excl in the signal cell.
-    await hass.async_add_executor_job(coord._write_reports)
+    await write_reports(hass, coord)
     text = open(
         hass.config.path("device_sentinel/device_telemetry.md")
     ).read()

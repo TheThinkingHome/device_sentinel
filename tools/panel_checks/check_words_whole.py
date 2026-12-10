@@ -1,10 +1,13 @@
-# File: tools/panel_checks/check_words_whole.py, Version: 0.31.1 (2026-12-07)
-"""Words stay whole in the dashboard's tables on a phone (rule DASH-04).
+# File: tools/panel_checks/check_words_whole.py, Version: 0.31.3 (2026-12-10)
+"""Words stay whole in the dashboard's tables and the device page's
+label chips on a phone (rule DASH-04).
 
 jsdom lays nothing out, so this check runs the panel in a real browser
 (Chrome through Playwright) at phone widths, answering its calls with
 the captured test house. In every table that scrolls sideways, each
-word of each heading and cell must fit inside its column.
+word of each heading and cell must fit inside its column, and no word
+in a label chip may be split over two lines: Walter's "Lutron" read
+"Lutr" and "on" on his iPhone.
 
 Run with: python3 check_words_whole.py [path/to/panel.js]
 Needs Playwright and Google Chrome (or Chromium) on this machine.
@@ -44,6 +47,23 @@ NETWORKS = {"rows": [
     {"key": "wifi", "name": "Wi-Fi", "kind": "wifi", "status": {"state": "ok", "words": "Connected", "since": None},
      "watched": 5, "with_problem": 0, "counts": dict(COUNTS), "last_outage": None, "outages": 0},
 ]}
+
+# Labels on the device page, as long as a house gives them, with what
+# each one mutes.
+ACTIONS = {
+    "area_id": None, "name_by_user": None, "integration_name": None, "last_seen_off": False,
+    "labels": [
+        {"id": "lutron", "name": "Lutron Caseta Smart Bridge", "meaning": "mutes freeze and unavailable"},
+        {"id": "quiet", "name": "Quiet", "meaning": "mutes battery and signal"},
+        {"id": "seasonal", "name": "Seasonal Decorations", "meaning": "mutes everything"},
+    ],
+    "mutes": {
+        "everything": {"on": True, "source": "label: Seasonal Decorations", "here": False, "labels": ["seasonal"]},
+        "freeze": {"on": True, "source": "label: Lutron Caseta Smart Bridge", "here": False, "labels": ["lutron"]},
+        "battery": {"on": True, "source": "label: Quiet", "here": False, "labels": ["quiet"]},
+        "signal": {"on": True, "source": "label: Quiet", "here": False, "labels": ["quiet"]},
+    },
+}
 
 PAGE = """<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <style>html,body{margin:0;background:#111;color:#e1e1e1;font-family:Roboto,Arial,sans-serif}
@@ -90,6 +110,19 @@ MEASURE = """() => {
     }
   }
   probe.remove();
+  // A word in a label chip is split when its letters sit on two lines.
+  const range = document.createRange();
+  for (const chip of root.querySelectorAll(".labelchip")) {
+    const walker = document.createTreeWalker(chip, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      for (const match of node.data.matchAll(/\\S+/g)) {
+        range.setStart(node, match.index);
+        range.setEnd(node, match.index + match[0].length);
+        const tops = new Set([...range.getClientRects()].filter((r) => r.width > 0).map((r) => Math.round(r.top)));
+        if (tops.size > 1) broken.push(`chip: ${match[0]}`);
+      }
+    }
+  }
   return [root.querySelectorAll(".scroll > table").length, broken];
 }"""
 
@@ -107,6 +140,7 @@ def main() -> int:
         return 0
     payloads = json.loads((HERE / "payloads.json").read_text())
     payloads["networks"] = NETWORKS
+    payloads["device"]["identity"]["actions"] = ACTIONS
     device = payloads["_ids"]["bravo"]
     paths = ["/integrations", "/networks", "/devices", "/battery-trends", "/signal-trends",
              "/recommendations", f"/device/{device}?from=devices"]

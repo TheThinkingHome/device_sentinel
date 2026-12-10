@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_foreign_entities.py, Version: 0.28.12 (2026-11-11)
+# File: tests/test_foreign_entities.py, Version: 0.31.3 (2026-12-10)
 
 """Another integration's entity on a device is not the device speaking
 (rules GEN-03, WATCH-02, BAT-01).
@@ -55,6 +55,7 @@ from custom_components.device_sentinel.const import (
 )
 
 from .helpers import setup_coordinator
+from .helpers import write_reports
 
 PANEL = (
     Path(__file__).parents[1]
@@ -183,7 +184,7 @@ async def test_battery_notes_stands_as_no_hardware(hass: HomeAssistant):
     assert rows["battery_notes"]["adds_to"] == 1
     assert rows["zha"]["standing"] == "watched"
 
-    await hass.async_add_executor_job(coord._write_reports, "test")
+    await write_reports(hass, coord, "test")
     text = Path(hass.config.path("device_sentinel", "classification.md")).read_text()
     assert "## Integrations With No Hardware (1)" in text
     assert "| battery_notes | No hardware | 1 |" in text
@@ -277,7 +278,7 @@ async def test_a_linked_helper_stands_as_a_helper(hass: HomeAssistant):
     page = coord.dashboard_integration("derivative")
     assert page["standing"] == STANDING_HELPER
     assert page["devices"][0]["entities"] == [rate]
-    await hass.async_add_executor_job(coord._write_reports, "test")
+    await write_reports(hass, coord, "test")
     text = Path(hass.config.path("device_sentinel", "classification.md")).read_text()
     assert "## Integrations With No Hardware (2)" in text
     # By its name, as Home Assistant shows it (rule GEN-07).

@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_attribution.py, Version: 0.28.10 (2026-11-10)
+# File: tests/test_attribution.py, Version: 0.31.3 (2026-12-10)
 
 """What explains an incident, and what a flood reads as
 (rules BRIEF-05, UP-17, UP-06, BRIEF-04).
@@ -1312,3 +1312,90 @@ def test_both_outages_build_a_window() -> None:
         assert len(wins) == 1, down
         assert wins[0].in_effect_at(1_000_120.0), down
         assert wins[0].covers(scope, scope), down
+
+
+async def test_a_frozen_device_is_matched_from_its_last_report_not_its_listing(
+    hass: HomeAssistant, freezer, monkeypatch
+):
+    """A frozen device is listed when its wait runs out, hours after its
+    last report. Matched from the listing, a restart 48 seconds later
+    read as what silenced it, and the pairing window a person opened to
+    bring it back was never asked. Matched from its last report, nothing
+    was under way then, so the pairing window around its return is
+    credited, as it is for devices re-paired before it (rules BRIEF-05,
+    FRZ-16)."""
+    from datetime import datetime, timezone
+
+    from custom_components.device_sentinel.const import (
+        DATA_DEVICES,
+        DEV_LAST_ACTIVITY,
+        FREEZE_CATEGORY_FROZEN,
+        RECOVERY_CAUSE_PAIRING,
+    )
+
+    coord = await setup_coordinator(hass)
+    coord._watched["door"] = "mqtt"
+    # Behind the house's Zigbee2MQTT bridge, as Door Entryway is.
+    monkeypatch.setattr(coord, "_stack_for_device", lambda device_id: "z2m")
+    last_report = T0
+    listed = T0 + 7582.0  # 08:11:02 to 10:17:24
+    restart_end = listed + 77.0  # down 10:18:12 to 10:18:41
+    pair_open = listed + 84305.0  # 09:42:29 the next day
+    back = pair_open + 138.0  # 09:44:47
+    coord.data[DATA_DEVICES]["door"] = {DEV_LAST_ACTIVITY: last_report}
+    # The record is trimmed by the real clock, so the test runs at its day.
+    freezer.move_to(datetime.fromtimestamp(listed, timezone.utc))
+    coord.data[DATA_SYSTEM_EVENTS] = [
+        _event(SYS_RESTART, "system", restart_end, duration=29.0),
+        _event(SYS_PAIRING_OPEN, "z2m", pair_open),
+        _event(SYS_PAIRING_CLOSED, "z2m", pair_open + 254.0, duration=254.0),
+    ]
+    coord._record_incident(
+        "door", "Door Entryway", FREEZE_CATEGORY_FROZEN, INCIDENT_OPENED,
+        since=listed, at=listed,
+    )
+    freezer.move_to(datetime.fromtimestamp(back, timezone.utc))
+    assert coord._recovery_cause("door", listed) == RECOVERY_CAUSE_PAIRING
+    # The brief asks the same question of the same row and agrees.
+    opened = coord.data[DATA_INCIDENTS][-1]
+    closed = _incident("door", "Door Entryway", back, event=INCIDENT_RESOLVED)
+    closed[INC_KIND] = FREEZE_CATEGORY_FROZEN
+    spans = attribution.windows(coord.data[DATA_SYSTEM_EVENTS])
+    window = attribution.attribute(
+        spans, "mqtt", coord._stack_for_device("door"),
+        coord._quiet_from(opened), back, "door",
+    )
+    assert window is not None and window.kind == SYS_PAIRING_OPEN
+
+
+async def test_a_frozen_opening_keeps_its_last_report_only_when_it_makes_sense(
+    hass: HomeAssistant, freezer
+):
+    """The last report is kept on a frozen opening only when it is a real
+    moment before the opening; an unavailable opening, or a device with
+    no report, carries none, and a row without it is matched from when
+    it was written, as before (rule BRIEF-05)."""
+    from custom_components.device_sentinel.const import (
+        DATA_DEVICES,
+        DEV_LAST_ACTIVITY,
+        FREEZE_CATEGORY_FROZEN,
+        INC_QUIET_FROM,
+    )
+
+    from datetime import datetime, timezone
+
+    coord = await setup_coordinator(hass)
+    coord._watched["a"] = "mqtt"
+    freezer.move_to(datetime.fromtimestamp(T0, timezone.utc))
+    for last, kept in ((T0 - 600, True), (None, False), (T0 + 60, False), ("x", False)):
+        coord.data[DATA_DEVICES]["a"] = {DEV_LAST_ACTIVITY: last}
+        coord.data[DATA_INCIDENTS] = []
+        coord._record_incident(
+            "a", "A", FREEZE_CATEGORY_FROZEN, INCIDENT_OPENED, since=T0, at=T0,
+        )
+        row = coord.data[DATA_INCIDENTS][-1]
+        assert (INC_QUIET_FROM in row) is kept, (last, row)
+        assert coord._quiet_from(row) == (last if kept else T0)
+    coord.data[DATA_INCIDENTS] = []
+    coord._record_incident("a", "A", "unavailable", INCIDENT_OPENED, at=T0)
+    assert INC_QUIET_FROM not in coord.data[DATA_INCIDENTS][-1]

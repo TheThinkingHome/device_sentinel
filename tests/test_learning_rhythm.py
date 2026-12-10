@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: test_learning_rhythm.py, Version: 0.30.13 (2026-11-28)
+# File: test_learning_rhythm.py, Version: 0.31.3 (2026-12-10)
 
 """How Device Sentinel learns each device's reporting rhythm (rules
 FRZ-01, FRZ-03, FRZ-12, FRZ-14).
@@ -68,6 +68,8 @@ from custom_components.device_sentinel.const import (
 from tests.helpers import register_fleet, setup_coordinator, setup_entry
 
 from .test_bridge_hold import _house
+
+from .helpers import write_reports
 
 # --------------------------------------------------- storm exemption
 
@@ -193,7 +195,7 @@ async def test_markdown_render_marks_trim(hass: HomeAssistant):
     coord.data["devices"][device.id][DEV_DAILY_MAX] = [
         500.0, 550.0, 600.0, 520.0, 9000.0, 580.0, 560.0,
     ]
-    await hass.async_add_executor_job(coord._write_reports)
+    await write_reports(hass, coord)
 
     text = open(
         hass.config.path("device_sentinel/device_telemetry.md")

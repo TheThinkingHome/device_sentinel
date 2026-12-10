@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_integration_names.py, Version: 0.27.10 (2026-10-27)
+# File: tests/test_integration_names.py, Version: 0.31.3 (2026-12-10)
 
 """An integration is named as Home Assistant shows it, never by its id
 (rule GEN-07).
@@ -29,6 +29,8 @@ from custom_components.device_sentinel.const import (
 
 from tests.helpers import register_device, setup_coordinator
 
+from .helpers import write_reports
+
 
 def _title(self, domain):
     return "Test Hub" if domain == "test" else domain
@@ -39,7 +41,7 @@ def _row(coord, name):
 
 
 async def _md_line(hass, coord, name):
-    await hass.async_add_executor_job(coord._write_reports, "manual")
+    await write_reports(hass, coord, "manual")
     with open(hass.config.path("device_sentinel/classification.md"), encoding="utf-8") as handle:
         return next(line for line in handle.read().splitlines() if line.startswith(f"| {name} |"))
 

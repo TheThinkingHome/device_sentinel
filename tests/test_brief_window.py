@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: test_brief_window.py, Version: 0.27.17 (2026-11-01)
+# File: test_brief_window.py, Version: 0.31.3 (2026-12-10)
 
 """Which window the brief covers, and where it is written (rules
 BRIEF-10, BRIEF-14).
@@ -41,6 +41,7 @@ from custom_components.device_sentinel.const import (
 from tests.helpers import register_device, setup_coordinator
 
 from .helpers import setup_entry
+from .helpers import write_reports
 
 DOMAIN = "device_sentinel"
 
@@ -156,7 +157,7 @@ async def test_the_live_brief_covers_a_rolling_day(
         }
     ]
 
-    await hass.async_add_executor_job(coord._write_reports, "manual")
+    await write_reports(hass, coord, "manual")
     page = _text(_brief_path(hass))
     assert "Rolling Device" in page
     assert "(in progress)" in page
@@ -208,7 +209,7 @@ async def test_the_roll_emails_the_closed_day_and_opens_today(
     freezer.move_to("2026-07-26T12:00:01+00:00")  # 07:00:01 local
     coord = await setup_coordinator(hass, {CONF_REMINDER_TIME: "07:00:00"})
 
-    closed = await hass.async_add_executor_job(coord._write_reports, BRIEF_TRIGGER)
+    closed = await write_reports(hass, coord, BRIEF_TRIGGER)
 
     assert closed is not None
     assert "Covering the 24 hours since" in closed
@@ -221,13 +222,13 @@ async def test_every_write_lands_on_the_one_file(hass: HomeAssistant):
     dated copy beside it (rule BRIEF-14)."""
     coord = await setup_coordinator(hass)
     for trigger in ("test", BRIEF_TRIGGER, "manual"):
-        await hass.async_add_executor_job(coord._write_reports, trigger)
+        await write_reports(hass, coord, trigger)
     assert [os.path.basename(path) for path in _briefs(hass)] == ["daily_brief.html"]
 
 
 async def test_a_manual_write_stays_in_progress(hass: HomeAssistant):
     coord = await setup_coordinator(hass)
-    returned = await hass.async_add_executor_job(coord._write_reports, "manual")
+    returned = await write_reports(hass, coord, "manual")
     text = _text(_brief_path(hass))
     # One marker, not two, so the line does not say the same thing
     # twice.

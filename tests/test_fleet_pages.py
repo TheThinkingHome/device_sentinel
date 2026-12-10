@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_fleet_pages.py, Version: 0.30.14 (2026-11-29)
+# File: tests/test_fleet_pages.py, Version: 0.31.2 (2026-12-09)
 
 """Every device of a real house through the server's device page
 (rules FRZ-05, FRZ-22).
@@ -49,6 +49,8 @@ HOUSES = [
                 clocks=("fifth", "device_sentinel.clocks")),
     fleet_param("sixth", "device_sentinel.storage", id="sixth",
                 clocks=("sixth", "device_sentinel.clocks")),
+    fleet_param("eighth", "device_sentinel.storage", id="eighth",
+                clocks=("eighth", "device_sentinel.clocks")),
 ]
 # A house whose records carry no day dates is left out: this test seats
 # records as the page reads them, past the load that would date them.

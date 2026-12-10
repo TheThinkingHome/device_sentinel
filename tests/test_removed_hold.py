@@ -1,7 +1,7 @@
 """The 30-day hold of a removed device's record (rule WATCH-07).
 
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
-# File: test_removed_hold.py, Version: 0.30.14 (2026-11-29)
+# File: test_removed_hold.py, Version: 0.31.3 (2026-12-10)
 # Copyright (C) 2026 James Lander
 # SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -60,6 +60,7 @@ from custom_components.device_sentinel.diagnostics import (
 from custom_components.device_sentinel.normalise import check_records
 
 from .helpers import MULTI_OWNER_GONE, MULTI_OWNER_POSSIBLE, registry_settled, setup_coordinator, setup_entry
+from .helpers import write_reports
 from tests.helpers import share_names_off
 
 DAY = 86400.0
@@ -836,7 +837,7 @@ async def test_a_device_leaving_with_several_problems_is_told_once(hass: HomeAss
     record[DEV_DAILY_MAX] = [3600.0] * 40
     coord._sync_problem_list()
     await _removed(hass, hardware)
-    await hass.async_add_executor_job(coord._write_reports, "manual")
+    await write_reports(hass, coord, "manual")
     text = str(getattr(coord, "_last_brief_text", "") or "")
     assert text.count("was removed from Home Assistant") == 1, text[:1200]
     assert text.count("| removed from Home Assistant |") == 1

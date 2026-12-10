@@ -14,6 +14,7 @@ committed.
 | `fifth/` | the fifth fleet: Alarm.com, SmartThings, Tuya, Hue, ZHA, Z-Wave and ESPHome |
 | `sixth/` | the sixth fleet: a cloud-pushed lighting system, a cloud thermostat that polls, Shelly and Matter, in Docker |
 | `seventh/` | the seventh fleet: two Zigbee2MQTT bridges, a router that lists each Wi-Fi client, and ESPHome |
+| `eighth/` | the eighth fleet: a Matter bridge whose devices report together, TP-Link plugs, an Omada network that lists each Wi-Fi client, Lutron Caseta, Hue and Frigate |
 | `upgrade/reference/`, `upgrade/second/` | the first two houses as they stood on 0.25, kept for the tests that prove an upgrade from a house written before the history file |
 
 Each holds the storage file, the clocks file, the history file where the
@@ -38,17 +39,17 @@ test sees the whole house as it would before 0.26.2. A house with no
 history file, such as the upgrade houses and `fourth/`, reads as it
 stands.
 
-Last refreshed 29 November 2026: `reference/` from the owner's files of
-that morning on 0.30.14, `second/` from Tim Plas's files of 25 November
-on 0.30.5 (kept under the older file names, `device_sentinel_storage.json`
-and the rest, which the suite reads for this house), `sixth/` from a contributor's diagnostics download of 29
-November on 0.30.12 (239 devices, three weeks after its install), and
-the new `seventh/` from a contributor's download of 27 November on
-0.30.7 (167 devices, hours after its install, so no device has learned
-a window yet, and made with name sharing off, so its names were already
-placeholders). `sixth/` and `seventh/` sent only their diagnostics
+Last refreshed 9 December 2026: `reference/` from the owner's files of
+that morning on 0.31.2, `sixth/` from a contributor's diagnostics
+download of 5 December on 0.30.20, and the new `eighth/` from a
+contributor's download of 3 December on 0.30.14 (128 devices, two weeks
+after its install). `sixth/` and `eighth/` sent only their diagnostics
 download, which carries each device's whole record and every table:
 their storage, clocks and answers files were rebuilt from it, and what
 the download does not carry (the first-sighting lists, storms, the
 brief's closed day, the battery curves) starts as an established house
-would have it. `fourth/` and `fifth/` are unchanged.
+would have it. `second/` (Tim Plas's files of 25 November on 0.30.5,
+kept under the older file names, `device_sentinel_storage.json` and the
+rest, which the suite reads for this house), `fourth/`, `fifth/` and
+`seventh/` (a contributor's download of 27 November on 0.30.7, made
+hours after its install with name sharing off) are unchanged.

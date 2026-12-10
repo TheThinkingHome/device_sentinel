@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_fleet_invariants.py, Version: 0.30.14 (2026-11-29)
+# File: tests/test_fleet_invariants.py, Version: 0.31.3 (2026-12-10)
 
 """The retire path, the verdict lifecycle, the grace rules and the
 incident log stay consistent, and every report still renders (rules
@@ -83,6 +83,8 @@ from custom_components.device_sentinel.const import (
 from tests.conftest import FLEET_ABSENT, fleet_data, fleet_path
 from tests.helpers import devices_of_entry, register_device, setup_coordinator
 
+from .helpers import write_reports
+
 JAMES = fleet_path("reference", "device_sentinel.storage")
 # A second captured house, so the checks run on two.
 TIM = fleet_path("second", "device_sentinel_storage.json")
@@ -94,6 +96,7 @@ FOURTH_LIVE = fleet_path("fourth", "device_sentinel_storage.json")
 FIFTH_LIVE = fleet_path("fifth", "device_sentinel.storage")
 SIXTH_LIVE = fleet_path("sixth", "device_sentinel.storage")
 SEVENTH_LIVE = fleet_path("seventh", "device_sentinel.storage")
+EIGHTH_LIVE = fleet_path("eighth", "device_sentinel.storage")
 CLOCKS_FOR = {
     "device_sentinel.storage": "device_sentinel.clocks",
     "device_sentinel_storage.json": "device_sentinel_clocks.json",
@@ -365,7 +368,7 @@ async def _render_fleet(hass, path):
         coord.data[key] = data.get(key) or []
     coord._rebuild_registry_view()
 
-    await hass.async_add_executor_job(coord._write_reports, "manual")
+    await write_reports(hass, coord, "manual")
     # Every report sits in the reports folder, the brief included; nothing
     # is written under www (rule BRIEF-14).
     pages = {}
@@ -464,6 +467,18 @@ async def test_the_seventh_fleet_renders_every_page(
     _check_pages(pages)
 
 
+@pytest.mark.skipif(not EIGHTH_LIVE.exists(), reason=FLEET_ABSENT)
+async def test_the_eighth_fleet_renders_every_page(
+    hass: HomeAssistant,
+):
+    """The same, on a house with a Matter bridge whose devices report
+    together, TP-Link plugs, an Omada network that lists each Wi-Fi
+    client and Lutron Caseta, built from its diagnostics download."""
+    carried, pages = await _render_fleet(hass, EIGHTH_LIVE)
+    assert carried > 100, carried
+    _check_pages(pages)
+
+
 async def test_the_worst_night_a_fleet_could_have(hass: HomeAssistant):
     """Everything at once, on a house with two stacks.
 
@@ -554,7 +569,7 @@ async def test_the_worst_night_a_fleet_could_have(hass: HomeAssistant):
         )
     coord._sync_problem_list()
 
-    await hass.async_add_executor_job(coord._write_reports, "manual")
+    await write_reports(hass, coord, "manual")
     directory = hass.config.path(REPORT_DIR)
     pages = {}
     for name in os.listdir(directory):

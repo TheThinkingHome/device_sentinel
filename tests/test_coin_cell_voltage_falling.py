@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_coin_cell_voltage_falling.py, Version: 0.30.20 (2026-12-04)
+# File: tests/test_coin_cell_voltage_falling.py, Version: 0.31.3 (2026-12-10)
 
 """A coin cell whose voltage is falling is a state of its own (rule BAT-03).
 
@@ -43,6 +43,7 @@ from custom_components.device_sentinel.const import (
 )
 
 from .helpers import registry_settled, setup_coordinator
+from .helpers import write_reports
 
 WORDS = "voltage is falling, 2.6 V (new 3.0, spent 2.0)"
 
@@ -160,7 +161,7 @@ async def test_its_history_says_to_replace_it(hass: HomeAssistant):
 async def test_the_brief_names_it_on_its_own_line(hass: HomeAssistant):
     coord, device, entity = await _thermometer(hass)
     await _read(hass, coord, device, entity, 59, 2.6)
-    await hass.async_add_executor_job(coord._write_reports, "manual")
+    await write_reports(hass, coord, "manual")
     with open(os.path.join(hass.config.path(REPORT_DIR), REPORT_BRIEF_HTML), encoding="utf-8") as handle:
         brief = handle.read()
     assert "Battery voltage falling: Thermometer (2.6 V)." in brief

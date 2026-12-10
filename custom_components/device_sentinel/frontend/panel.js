@@ -2,7 +2,7 @@
 // Licensed under GPL-3.0-or-later. See the LICENSE file in this repository.
 // Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 //   Repository: https://github.com/TheThinkingHome/device_sentinel
-// File: panel.js, Version: 0.31.1 (2026-12-07)
+// File: panel.js, Version: 0.31.3 (2026-12-10)
 //
 // The Device Sentinel dashboard. One plain custom element: no framework,
 // no build step. Data comes from the integration's WebSocket commands
@@ -59,6 +59,15 @@ const CONTROLLER_STATUS_WORDS = { ready: "Running", unresponsive: "Unresponsive"
 // How a battery's readings move, in words a reader can use (rule BAT-02).
 const BATTERY_STEP_WORDS = { Smooth: "small steps", Coarse: "steps of 5% or more", "Not enough data": "not known yet",
   "Never changed": "never changed" };
+// Each battery type as the Low Battery settings name it (rule BAT-03).
+const BATTERY_GROUP_WORDS = { alkaline: "alkaline", lithium: "lithium and other", rechargeable: "rechargeable" };
+// The Low at row's words: "15%, this device's own (alkaline is 10%)", or
+// "10%, the line for alkaline" (rule BAT-03).
+function lowAtWords(view) {
+  const kind = BATTERY_GROUP_WORDS[view.group] || "its type";
+  return view.own ? `${view.percent}%, this device's own (${kind} is ${view.type_line}%)`
+    : `${view.percent}%, the line for ${kind}`;
+}
 // Whether a gap taught the device's rhythm, and if not, why (rule FRZ-12).
 const LEARNED_WORDS = {
   yes: "Yes", "yes (downtime out)": "Yes, less Device Sentinel's own stops", "yes (truncated)": "Yes, up to the intervention",
@@ -95,6 +104,9 @@ const THREAD_STRENGTH = { strong: "Strong", medium: "Medium", weak: "Weak" };
 const RECS_TURN_ON = {
   last_seen: "last_seen", battery_off: "battery", signal_off: "signal",
   node_status_off: "node_status", voltage_off: "voltage", hub_link_off: "hub_link",
+  // The one sensor named for a device set aside with nothing that reports
+  // (rules WATCH-04, REC-05).
+  switch_on_to_watch: "watch",
 };
 // What a Zigbee2MQTT row on the firmware card asks for (rule REC-12):
 // Zigbee2MQTT finds a model's update on one device at a time, so a check
@@ -1091,8 +1103,10 @@ const STYLE = `
   .linkbtn { background: none; border: 0; padding: 0; font: inherit; color: var(--primary-color); cursor: pointer; text-decoration: underline; text-align: left; }
   .powericon { display: inline-flex; align-items: center; width: 20px; height: 20px; }
   .actcol { display: flex; flex-direction: column; gap: 6px; padding: 2px 0; }
-  .labelchip { display: inline-flex; align-items: center; gap: 4px; padding-left: 10px; border-radius: 13px;
-    border: 1px solid var(--divider-color); font-size: 13px; }
+  /* A chip keeps its words whole on a phone: a long label wraps between
+     words, never inside one (rule DASH-04). */
+  .labelchip { display: inline-flex; align-items: center; flex-wrap: wrap; column-gap: 4px; padding-left: 10px; border-radius: 13px;
+    border: 1px solid var(--divider-color); font-size: 13px; overflow-wrap: normal; word-break: normal; max-width: 100%; }
   .labelchip .meaning { color: var(--warning-color, #b26a00); }
   /* The label that mutes this device, drawn lit (rule MUTE-09). */
   .labelchip.on { background: var(--primary-color); border-color: var(--primary-color); color: var(--text-primary-color, #fff); }
@@ -2926,6 +2940,8 @@ class DeviceSentinelPanel extends HTMLElement {
         voltage_off: ["voltage", "Turn on its battery voltage sensor"],
         // A Lightwave or Tado connection sensor (rules STACK-16, STACK-17).
         hub_link_off: ["hub_link", "Turn on its connection sensor"],
+        // Names the sensor it turns on (rules WATCH-04, REC-05).
+        switch_on_to_watch: ["watch", `Turn on ${row.detail || "its sensor"}`],
       };
       if (card.kind === "battery_confirm") {
         action = this._batteryAnswers(row.device_id, async (error) => {
@@ -3748,7 +3764,13 @@ class DeviceSentinelPanel extends HTMLElement {
   _outageLine(o, days) {
     if (!o) return el("span", { class: "muted" }, `None in ${days || 30} days`);
     const how = o.open ? "still down" : o.duration === null || o.duration === undefined ? "length not recorded" : span(o.duration);
-    const devices = o.devices ? `, ${o.devices} ${o.devices === 1 ? "device" : "devices"}` : "";
+    // How many went down of those behind it, as the outage table says
+    // it; the devices behind it alone while it is open or where the count
+    // was not kept (rule DASH-17).
+    const counted = typeof o.worst === "number" && !o.open;
+    const devices = !o.devices ? ""
+      : counted ? `, ${o.worst} of ${o.devices} ${o.devices === 1 ? "device" : "devices"} down`
+      : `, ${o.devices} ${o.devices === 1 ? "device" : "devices"}`;
     // An outage the person expects is marked so (rule DASH-18).
     return `${moment(o.went_down)}, ${how}${devices}${o.expected ? " (expected)" : ""}`;
   }
@@ -4256,7 +4278,12 @@ class DeviceSentinelPanel extends HTMLElement {
       const outageCells = (o) => [
         el("td", {}, moment(o.went_down)),
         el("td", {}, o.open ? "still down" : o.duration === null || o.duration === undefined ? "not recorded" : span(o.duration)),
-        el("td", {}, o.devices === null || o.devices === undefined ? "" : String(o.devices)),
+        // How many went down, of the devices behind it; an outage still
+        // open, or one recorded before the count was kept, shows the
+        // devices behind it alone (rule DASH-17).
+        el("td", {}, o.devices === null || o.devices === undefined ? ""
+          : o.worst === null || o.worst === undefined || o.open ? String(o.devices)
+          : `${o.worst} of ${o.devices}`),
         el("td", {}, o.what, o.expected ? el("span", { class: "muted" }, " (expected)") : null)];
       // Each pattern's sentence heads the outages it covers, the same
       // sentence its recommendation shows (rule DASH-18).
@@ -5850,6 +5877,41 @@ class DeviceSentinelPanel extends HTMLElement {
           row.since ? `${row.version}, first seen ${moment(row.since)}` : row.version))) : null);
   }
 
+  // The Low at row (rule BAT-03): the device's own low battery line, set
+  // with the pencil, or its type's line from the Low Battery settings.
+  _lowAtCell(who) {
+    const view = who.low_at;
+    const e = this._edit(who.device_id);
+    if (!e || e.row !== "low_at") {
+      return el("div", { class: "actcol" }, el("div", { class: "actrow" },
+        el("span", {}, lowAtWords(view)),
+        this._editMark("Set this device's low battery line", () => {
+          this._devEdit = { device: who.device_id, row: "low_at", value: String(view.percent) };
+          this._paintDevicePage();
+          const box = this._pane.querySelector("input.lowatinput");
+          if (box) box.focus();
+        })), this._actNote("low_at"));
+    }
+    const input = el("input", { class: "actinput lowatinput", type: "number", min: "1", max: "99", step: "1",
+      inputmode: "numeric", "aria-label": "Low at, percent", value: e.value || "" });
+    input.addEventListener("input", () => { e.value = input.value; });
+    const save = (percent) => this._deviceAct(
+      { type: "device_sentinel/device_low_at", device_id: who.device_id, percent }, "low_at");
+    const typed = () => {
+      const n = Number(input.value);
+      return input.value.trim() !== "" && Number.isInteger(n) ? n : -1;
+    };
+    input.addEventListener("keydown", (event) => { if (event.key === "Enter") save(typed()); });
+    return el("div", { class: "actcol" },
+      el("div", { class: "actrow" }, input, el("span", {}, "%"),
+        el("button", { class: "chip", type: "button", onclick: () => save(typed()) }, "Save"),
+        view.own ? el("button", { class: "chip", type: "button", onclick: () => save(null) },
+          `Use the ${BATTERY_GROUP_WORDS[view.group] || "type's"} line, ${view.type_line}%`) : null,
+        el("button", { class: "chip", type: "button", onclick: () => { this._devEdit = null; this._paintDevicePage(); } }, "Cancel")),
+      el("div", { class: "small" }, "Decides this device only. Its battery is judged again at once."),
+      this._actNote("low_at"));
+  }
+
   // The Notes row (rule DEV-19): the person's own line about the
   // device, empty until they write one. Device Sentinel says nothing
   // about what goes in it.
@@ -6822,6 +6884,11 @@ class DeviceSentinelPanel extends HTMLElement {
       ...(acts ? [["Notes", this._noteCell(who)]] : who.note ? [["Notes", who.note]] : []),
       group("Power"),
       ...(byKind("battery").length ? [["Battery level", valueCell("battery")]] : []),
+      // The low battery line it is judged by, its own or its type's,
+      // with a pencil in Advanced; Simple shows it only when it is the
+      // device's own (rule BAT-03).
+      ...(who.low_at && !simple ? [["Low at", acts ? this._lowAtCell(who) : lowAtWords(who.low_at)]]
+        : who.low_at && who.low_at.own ? [["Low at", lowAtWords(who.low_at)]] : []),
       ...(byKind("battery").length ? [["Battery sensor", sensorLinks("battery")]]
         : acts && acts.battery_off ? [["Battery sensor", this._switchedOffCell(who, "battery", "batterysensor")]] : []),
       // What powers it (rule DEV-07): words, where they came from, pencil.

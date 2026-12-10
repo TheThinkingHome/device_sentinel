@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: journal.py, Version: 0.30.12 (2026-11-28)
+# File: journal.py, Version: 0.31.3 (2026-12-10)
 
 """The forensic record: silence episodes, incidents, system events.
 
@@ -34,8 +34,10 @@ from .removed_days import counted_gaps, is_counted
 from .const import (
     DATA_DEVICES,
     DEV_DOWN_BEGAN_AS,
+    FREEZE_CATEGORY_FROZEN,
     FREEZE_CATEGORY_UNAVAILABLE,
     FREEZE_CATEGORY_UNKNOWN,
+    INC_QUIET_FROM,
     INC_SIGNAL,
     INC_SINCE,
     INC_SINCE_MAX_LEAD,
@@ -497,6 +499,20 @@ class JournalMixin:
         ):
             # When it went, for the table and the sentence.
             entry[INC_SINCE] = float(since)
+        if event == INCIDENT_OPENED and kind == FREEZE_CATEGORY_FROZEN:
+            # A freeze is listed when its wait runs out, hours after the
+            # device's last report: what explains the silence is asked
+            # about from that report (rule BRIEF-05).
+            last = (self.data.get(DATA_DEVICES, {}).get(device_id) or {}).get(
+                DEV_LAST_ACTIVITY
+            )
+            if (
+                isinstance(last, (int, float))
+                and not isinstance(last, bool)
+                and math.isfinite(last)
+                and 0.0 < last <= written
+            ):
+                entry[INC_QUIET_FROM] = float(last)
         if kind == FREEZE_CATEGORY_UNAVAILABLE and event == INCIDENT_OPENED:
             # The device's signal the moment it dropped out. Link
             # failures surface as a device going unavailable, not as a
@@ -770,7 +786,7 @@ class JournalMixin:
                 and row[INC_EVENT] == INCIDENT_OPENED
                 and row[INC_WHEN] == opened
             ):
-                return self._began_at(row)  # type: ignore[attr-defined]
+                return self._quiet_from(row)  # type: ignore[attr-defined]
         return opened
 
     def _recovery_cause(

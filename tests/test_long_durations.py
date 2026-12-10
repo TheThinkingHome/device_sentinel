@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_long_durations.py, Version: 0.30.15 (2026-11-29)
+# File: tests/test_long_durations.py, Version: 0.31.3 (2026-12-10)
 
 """Figures a person can read: a running silence, a scale
 (rules GEN-09, FRZ-13).
@@ -33,6 +33,7 @@ from custom_components.device_sentinel.const import (
     EP_SINCE,
 )
 from .helpers import register_device, setup_coordinator
+from .helpers import write_reports
 
 PANEL = (
     Path(__file__).parents[1]
@@ -71,7 +72,7 @@ async def test_a_running_silence_shows_the_whole_silence(hass: HomeAssistant):
         EP_ENDED: "intervention (reboot)", EP_AT: now - 11.13 * HOUR,
         EP_LAG: None, "learned": None, "taint_seconds": None, "signal": None,
     }]
-    await hass.async_add_executor_job(coord._write_reports, "test")
+    await write_reports(hass, coord, "test")
     text = Path(
         hass.config.path("device_sentinel", "silence_episodes.md")
     ).read_text(encoding="utf-8")
@@ -94,7 +95,7 @@ async def test_a_resumed_silence_keeps_its_own_length(hass: HomeAssistant):
         EP_ENDED: "resumed", EP_AT: now - 3 * HOUR,
         EP_LAG: None, "learned": "yes", "taint_seconds": None, "signal": None,
     }]
-    await hass.async_add_executor_job(coord._write_reports, "test")
+    await write_reports(hass, coord, "test")
     row = [
         line
         for line in Path(

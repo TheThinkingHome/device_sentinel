@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_escalation_and_limits.py, Version: 0.30.15 (2026-11-29)
+# File: tests/test_escalation_and_limits.py, Version: 0.31.3 (2026-12-10)
 
 """A worse problem replacing a lesser one, and lines a person reads
 (rules LIST-07, NOTE-05).
@@ -47,6 +47,7 @@ from custom_components.device_sentinel.normalise import check_records
 from custom_components.device_sentinel.records import _new_device_record
 
 from .helpers import settle_parked, register_device, setup_coordinator
+from .helpers import write_reports
 
 # A real moment for the fixtures' stamps, because the storage check
 # refuses a time before 2020 as impossible (rule STOR-07).
@@ -325,7 +326,7 @@ async def test_the_stack_probe_stays_quiet_when_nothing_is_studied(
     coordinator = await setup_coordinator(hass)
     coordinator.probe_tick(dt_util.utcnow().timestamp())
     assert not coordinator.data.get(DATA_STACK_PROBE)
-    await hass.async_add_executor_job(coordinator._write_reports, "test")
+    await write_reports(hass, coordinator, "test")
     from pathlib import Path
 
     assert not Path(

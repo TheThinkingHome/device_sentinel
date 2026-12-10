@@ -734,9 +734,11 @@
    "battery_muted_integrations": [],
    "battery_muted_labels": [],
    "brief_document_targets": "**REDACTED**",
+   "cached_integrations_added": [],
+   "cached_integrations_removed": [],
    "daily_reminder_mode": "daily",
    "daily_reminder_time": "08:00:00",
-   "dashboard_mode": "simple",
+   "dashboard_mode": "advanced",
    "devices_to_exclude": [],
    "excluded_integrations": [
     "alexa_media",
@@ -773,17 +775,19 @@
    "freeze_muted_labels": [],
    "high_priority_targets": "**REDACTED**",
    "history_days": 180.0,
+   "keep_config_on_removal": true,
    "maintenance_minutes": 15.0,
    "muted_devices": [],
    "muted_integrations": [],
    "muted_labels": [],
    "normal_priority_targets": "**REDACTED**",
-   "persistent_enabled": true,
+   "persistent_enabled": false,
    "quiet_hours_enabled": false,
    "quiet_hours_end": "07:30:00",
    "quiet_hours_start": "22:30:00",
    "repeat_floor": 2.0,
    "report_link_address": "external",
+   "share_names": true,
    "signal_muted_devices": [],
    "signal_muted_integrations": [],
    "signal_muted_labels": [],
@@ -798,10 +802,7 @@
    "unavailable_muted_devices": [
     "05fa0000000000000000000000000004"
    ],
-   "unavailable_muted_labels": [],
-   "keep_config_on_removal": true,
-   "cached_integrations_added": [],
-   "cached_integrations_removed": []
+   "unavailable_muted_labels": []
   }
  }
 }

@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: dashboard_api.py, Version: 0.31.1 (2026-12-07)
+# File: dashboard_api.py, Version: 0.31.3 (2026-12-10)
 
 """The WebSocket commands behind the dashboard, admins only.
 
@@ -112,6 +112,7 @@ def async_register_dashboard_api(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_action)
     websocket_api.async_register_command(hass, ws_device_note)
     websocket_api.async_register_command(hass, ws_device_backup_power)
+    websocket_api.async_register_command(hass, ws_device_low_at)
     websocket_api.async_register_command(hass, ws_subscribe_changes)
     websocket_api.async_register_command(hass, ws_classification)
     websocket_api.async_register_command(hass, ws_problem_list)
@@ -869,6 +870,22 @@ def ws_device_backup_power(
 @websocket_api.require_admin
 @websocket_api.websocket_command(
     {
+        vol.Required("type"): "device_sentinel/device_low_at",
+        vol.Required("device_id"): str,
+        vol.Optional("percent"): vol.Any(int, None),
+    }
+)
+@callback
+def ws_device_low_at(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Set or clear a device's own low battery line; none clears it (rule BAT-03)."""
+    _page_act(hass, connection, msg, lambda c: c.page_set_low_at(msg["device_id"], msg.get("percent")))
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {
         vol.Required("type"): "device_sentinel/device_label",
         vol.Required("device_id"): str,
         vol.Required("label_id"): str,
@@ -1013,7 +1030,7 @@ def ws_recommendation_steps(
         vol.Required("type"): "device_sentinel/device_turn_on",
         vol.Required("device_id"): str,
         vol.Required("kind"): vol.In(
-            ["last_seen", "node_status", "battery", "signal", "voltage", "firmware", "hub_link"]
+            ["last_seen", "node_status", "battery", "signal", "voltage", "firmware", "hub_link", "watch"]
         ),
         vol.Optional("source", default="device_page"): vol.In(ACT_SOURCES),
     }

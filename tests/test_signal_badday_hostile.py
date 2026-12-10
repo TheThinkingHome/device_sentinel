@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_signal_badday_hostile.py, Version: 0.27.10 (2026-10-27)
+# File: tests/test_signal_badday_hostile.py, Version: 0.31.3 (2026-12-10)
 
 """What the bad-day detector does with data it should never see
 (rule SIG-08).
@@ -33,6 +33,7 @@ from custom_components.device_sentinel.const import (
 )
 
 from .helpers import registry_settled, register_device, setup_coordinator
+from .helpers import write_reports
 
 STEADY = [160.0, 162.0, 158.0, 161.0, 160.0, 159.0]
 
@@ -201,7 +202,7 @@ async def test_a_hostile_fleet_still_draws_signal_trends(
         await registry_settled(hass)
         coord.data[DATA_DEVICES][device.id][DEV_SIGNAL_DAILY_P5] = series
 
-    await hass.async_add_executor_job(coord._write_reports, "manual")
+    await write_reports(hass, coord, "manual")
     import json
 
     text = json.dumps(coord.signal_trends())

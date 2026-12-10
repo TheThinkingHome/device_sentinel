@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_notification_area.py, Version: 0.30.0 (2026-11-21)
+# File: tests/test_notification_area.py, Version: 0.31.3 (2026-12-10)
 
 """A phone message says where the device is (rules NOTE-13, BRIEF-13).
 
@@ -32,6 +32,7 @@ from custom_components.device_sentinel.const import (
 from custom_components.device_sentinel.naming import area_is_said, with_area
 
 from .helpers import setup_coordinator, thresholds
+from .helpers import write_reports
 from .test_falling_surfaces import _battery_device
 
 NAME = "TIMMERFLOTTE temp/hmd sensor"
@@ -108,7 +109,7 @@ async def test_a_name_holding_its_room_is_not_told_it_twice(hass: HomeAssistant)
     assert "(Kitchen)" not in summary
 
     # The brief's table does not add "[Kitchen]" either (rule BRIEF-13).
-    await hass.async_add_executor_job(coord._write_reports, "manual")
+    await write_reports(hass, coord, "manual")
     with open(os.path.join(hass.config.path(REPORT_DIR), REPORT_BRIEF_HTML), encoding="utf-8") as handle:
         brief = handle.read()
     assert "[Kitchen]" not in brief

@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: custom_components/device_sentinel/recommendation_steps.py, Version: 0.31.1 (2026-12-07)
+# File: custom_components/device_sentinel/recommendation_steps.py, Version: 0.31.3 (2026-12-10)
 
 """A new install's recommendations, given in steps (rule REC-16).
 
@@ -48,7 +48,8 @@ RECOMMENDATION_STEPS: tuple[dict[str, Any], ...] = (
             "are switched off by default. We need them turned on for Device Sentinel to work at "
             "its best."
         ),
-        "cards": ("last_seen", "battery_off", "node_status_off", "hub_link_off", "signal_off", "voltage_off"),
+        "cards": ("switch_on_to_watch", "last_seen", "battery_off", "node_status_off", "hub_link_off", "signal_off",
+                  "voltage_off"),
         "lines": ("z2m_availability",),
     },
     {

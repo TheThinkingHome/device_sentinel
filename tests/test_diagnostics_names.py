@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_diagnostics_names.py, Version: 0.30.20 (2026-12-04)
+# File: tests/test_diagnostics_names.py, Version: 0.31.2 (2026-12-09)
 
 """The diagnostics download names nothing of the house (rule STOR-21).
 
@@ -219,7 +219,7 @@ async def test_a_name_inside_a_longer_word_is_left(hass: HomeAssistant):
 
 # The seventh is left out: its download was made with name sharing off,
 # so it holds only placeholders, some inside other text, and no names.
-HOUSES = ("reference", "second", "third", "fourth", "fifth", "sixth")
+HOUSES = ("reference", "second", "third", "fourth", "fifth", "sixth", "eighth")
 _ALIAS = re.compile(r"\bDevice (\d+)\b")
 
 

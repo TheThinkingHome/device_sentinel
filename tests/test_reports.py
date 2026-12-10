@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: test_reports.py, Version: 0.30.4 (2026-11-23)
+# File: test_reports.py, Version: 0.31.3 (2026-12-10)
 
 """The diagnostic files: telemetry, classification and silence episodes
 (rules BRIEF-14, BRIEF-15, BRIEF-16, FRZ-08).
@@ -90,6 +90,7 @@ from tests.helpers import (
     register_device,
     setup_coordinator,
     setup_entry,
+    write_reports,
 )
 
 OPEN_TAG = "[\u25cb open]"
@@ -310,7 +311,7 @@ async def test_signal_cell_shows_the_floor_and_the_null_days(hass: HomeAssistant
     coord.data["devices"][device_id][DEV_SIGNAL_DAILY_P5] = [
         88.0, 90.0, None, 40.0, 92.0, 89.0, 91.0, 87.0,
     ]
-    await hass.async_add_executor_job(coord._write_reports)
+    await write_reports(hass, coord)
     row = _telemetry_row(hass, "Marks Device")
     assert "87 91 89 92 **40** - 90 88" in row
     assert "~~" not in row
@@ -327,7 +328,7 @@ async def test_battery_column_summarises_rather_than_listing(
     record = coord.data["devices"][device_id]
     record[DEV_BATTERY_DAILY] = [95.0, 60.0, 22.0, 18.0, 15.0]
     record[DEV_BATTERY_VALUE] = 15.0
-    await hass.async_add_executor_job(coord._write_reports)
+    await write_reports(hass, coord)
     row = _telemetry_row(hass, "Marks Device")
     assert "**15%**" in row
     assert "/wk" not in row and "/mo" not in row
@@ -342,14 +343,14 @@ async def test_battery_column_adds_each_change_when_earned(
     record = coord.data["devices"][device_id]
     record[DEV_BATTERY_DAILY] = [90.0 - n * 0.5 for n in range(8)]
     record[DEV_BATTERY_VALUE] = record[DEV_BATTERY_DAILY][-1]
-    await hass.async_add_executor_job(coord._write_reports)
+    await write_reports(hass, coord)
     row = _telemetry_row(hass, "Marks Device")
     assert "-3.5/wk" in row
     assert "/mo" not in row
 
     record[DEV_BATTERY_DAILY] = [90.0 - n * 0.5 for n in range(31)]
     record[DEV_BATTERY_VALUE] = record[DEV_BATTERY_DAILY][-1]
-    await hass.async_add_executor_job(coord._write_reports)
+    await write_reports(hass, coord)
     row = _telemetry_row(hass, "Marks Device")
     assert "-3.5/wk" in row and "-15/mo" in row
 
@@ -363,7 +364,7 @@ async def test_a_reading_outside_the_scale_says_so(
     record = coord.data["devices"][device_id]
     record[DEV_BATTERY_DAILY] = [198.0, 194.0, 198.0]
     record[DEV_BATTERY_VALUE] = 198.0
-    await hass.async_add_executor_job(coord._write_reports)
+    await write_reports(hass, coord)
     assert "198 out of range" in _telemetry_row(hass, "Marks Device")
 
 
@@ -371,7 +372,7 @@ async def test_headers_show_k_and_threshold(hass: HomeAssistant):
     """The column headers carry the tunables: GAPS its fixed trim k,
     SIGNAL the sensitivity as a word, BAT LEVEL the live threshold."""
     coord, _ = await _marks_coordinator(hass)
-    await hass.async_add_executor_job(coord._write_reports)
+    await write_reports(hass, coord)
     text = open(
         hass.config.path("device_sentinel/device_telemetry.md")
     ).read()
@@ -549,7 +550,7 @@ async def test_written_header_is_readable_on_both_reports(
     tag, not a raw ISO timestamp."""
     _plain_device(hass, "wh", "Written Device")
     coord = await setup_coordinator(hass)
-    await hass.async_add_executor_job(coord._write_reports, "manual")
+    await write_reports(hass, coord, "manual")
     for name in ("device_telemetry.md", "classification.md"):
         text = open(
             hass.config.path(f"device_sentinel/{name}")
@@ -673,7 +674,7 @@ async def test_section_reaches_the_written_report(hass: HomeAssistant):
     hass.states.async_set(eid, "21.5")
     _freeze(coord, device.id)
     coord._sync_problem_list()
-    await hass.async_add_executor_job(coord._write_reports, "test")
+    await write_reports(hass, coord, "test")
     path = hass.config.path("device_sentinel", "device_telemetry.md")
     with open(path, encoding="utf-8") as handle:
         text = handle.read()
@@ -802,7 +803,7 @@ async def test_report_written_and_readable(hass: HomeAssistant):
     await hass.async_block_till_done()
     _armed_and_silent(coord, device.id, 2.0)
     coord._judge_all_devices()
-    await hass.async_add_executor_job(coord._write_reports, "test")
+    await write_reports(hass, coord, "test")
     path = hass.config.path("device_sentinel", "silence_episodes.md")
     with open(path, encoding="utf-8") as handle:
         text = handle.read()
@@ -814,7 +815,7 @@ async def test_report_written_and_readable(hass: HomeAssistant):
 
 async def test_empty_report_says_so(hass: HomeAssistant):
     coord = await setup_coordinator(hass)
-    await hass.async_add_executor_job(coord._write_reports, "test")
+    await write_reports(hass, coord, "test")
     path = hass.config.path("device_sentinel", "silence_episodes.md")
     with open(path, encoding="utf-8") as handle:
         text = handle.read()
@@ -934,7 +935,7 @@ async def test_repeated_floor_bolds_the_earliest_and_strikes_none_equal(
     coord.data["devices"][device_id][DEV_SIGNAL_DAILY_P5] = [
         68.0, 48.0, 48.0, 48.0, 52.0, 48.0, 56.0,
     ]
-    await hass.async_add_executor_job(coord._write_reports)
+    await write_reports(hass, coord)
     row = _telemetry_row(hass, "Marks Device")
     # Exactly one bold, and it is a 48; no struck values at all
     # (nothing is strictly below the floor of 48).
@@ -952,7 +953,7 @@ async def test_the_lowest_day_is_bold_and_struck_only_if_bad(hass: HomeAssistant
     coord.data["devices"][device_id][DEV_SIGNAL_DAILY_P5] = [
         116.0, 116.0, 116.0, 120.0, 112.0, 112.0, 116.0, 84.0,
     ]
-    await hass.async_add_executor_job(coord._write_reports)
+    await write_reports(hass, coord)
     row = _telemetry_row(hass, "Marks Device")
     assert "~~**84**~~" in row
     assert row.count("~~") == 2
@@ -984,7 +985,7 @@ async def test_the_episodes_header_says_when_the_newest_one_was(
         }
     ]
 
-    await hass.async_add_executor_job(coord._write_reports, "manual")
+    await write_reports(hass, coord, "manual")
     with open(
         hass.config.path("device_sentinel/silence_episodes.md"),
         encoding="utf-8",
@@ -1005,7 +1006,7 @@ async def test_an_empty_record_names_no_newest(
     coord = await setup_coordinator(hass)
     coord.data[DATA_EPISODES] = []
 
-    await hass.async_add_executor_job(coord._write_reports, "manual")
+    await write_reports(hass, coord, "manual")
     with open(
         hass.config.path("device_sentinel/silence_episodes.md"),
         encoding="utf-8",
@@ -1069,7 +1070,7 @@ async def test_the_learned_statistics_table_has_matching_columns(
     is the whole test.
     """
     coord = await setup_coordinator(hass)
-    await hass.async_add_executor_job(coord._write_reports)
+    await write_reports(hass, coord)
     with open(
         hass.config.path("device_sentinel/device_telemetry.md"),
         encoding="utf-8",
@@ -1113,7 +1114,7 @@ async def test_one_failing_report_never_stops_the_rest(hass, caplog, monkeypatch
         path = hass.config.path(f"device_sentinel/{name}")
         if os.path.exists(path):
             os.remove(path)
-    await hass.async_add_executor_job(coord._write_reports)
+    await write_reports(hass, coord)
     for name in ("classification.md", "silence_episodes.md"):
         assert os.path.exists(hass.config.path(f"device_sentinel/{name}")), name
     assert "could not write device_telemetry.md" in caplog.text
@@ -1133,3 +1134,38 @@ async def test_a_rail_in_the_fault_list_says_how_long(hass):
          "sort_name": "Railed", "kinds": {TODO_KIND_RAILED_SIGNAL: since}},
     ]
     assert coord._todo_signal_since(device_id) == since
+
+
+async def test_a_write_in_the_brief_minute_waits_for_the_brief(hass, freezer, caplog, monkeypatch):
+    """The brief written at its time and another report write in the same
+    minute take turns on the report lock, so neither moves the other's
+    temporary file away: a test that wrote outside the lock failed when
+    its clock crossed the brief time (rule BRIEF-14)."""
+    from custom_components.device_sentinel.const import REPORT_BRIEF_HTML, REPORT_DIR
+
+    import time
+
+    from custom_components.device_sentinel import reports
+
+    # Each file is held a moment before it is moved into place, so two
+    # writes that run at once always overlap.
+    real_replace = os.replace
+
+    def slow_replace(src, dst):
+        time.sleep(0.05)
+        real_replace(src, dst)
+
+    monkeypatch.setattr(reports.os, "replace", slow_replace)
+    freezer.move_to("2026-12-10 07:59:39-08:00")
+    register_device(hass, "bm", name="Brief Minute")
+    coord = await setup_coordinator(hass)
+    coord._grace_until = 0.0
+    freezer.tick(60)
+    await coord._on_render_tick(None)
+    await write_reports(hass, coord, "manual")
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert "could not write" not in caplog.text
+    path = os.path.join(hass.config.path(REPORT_DIR), REPORT_BRIEF_HTML)
+    assert not os.path.exists(f"{path}.tmp")
+    with open(path, encoding="utf-8") as handle:
+        assert handle.read().rstrip().endswith("</html>")

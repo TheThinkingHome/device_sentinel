@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: test_settings.py, Version: 0.27.10 (2026-10-27)
+# File: test_settings.py, Version: 0.31.3 (2026-12-10)
 
 """The settings screens and the brief wording they govern (rules
 CFG-02, LIST-10, BRIEF-13).
@@ -56,6 +56,8 @@ from custom_components.device_sentinel.const import (
 )
 
 from tests.helpers import setup_entry
+
+from .helpers import write_reports
 
 DOMAIN = "device_sentinel"
 
@@ -187,7 +189,7 @@ async def test_brief_says_discovered_for_never_reported(
     coord._grace_until = 0.0
     coord._judge_all_devices()
     coord._sync_problem_list()
-    await hass.async_add_executor_job(coord._write_reports, "test")
+    await write_reports(hass, coord, "test")
     text = _brief_text(hass)
     assert "discovered" in text
     assert "Silent From Birth" in text
@@ -209,7 +211,7 @@ async def test_counts_line_reads_naturally(hass: HomeAssistant):
     coord._sync_problem_list()
     uid = coord.todo_items[0]["uid"]
     await coord.async_todo_update(uid=uid, status="completed")
-    await hass.async_add_executor_job(coord._write_reports, "test")
+    await write_reports(hass, coord, "test")
     text = _brief_text(hass)
     # The acknowledged device leaves the brief entirely, so the count is
     # of what the reader still needs to act on (rule NOTE-08).

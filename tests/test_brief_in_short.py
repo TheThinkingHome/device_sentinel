@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_brief_in_short.py, Version: 0.30.14 (2026-11-29)
+# File: tests/test_brief_in_short.py, Version: 0.31.3 (2026-12-10)
 
 """In Short is set aside from the Daily Brief (rule BRIEF-02).
 
@@ -26,6 +26,8 @@ from custom_components.device_sentinel.const import (
 from tests.helpers import setup_coordinator
 from tests.test_brief_email import _capture
 
+from .helpers import write_reports
+
 
 async def test_the_emailed_brief_has_no_in_short(hass: HomeAssistant):
     calls = _capture(hass)
@@ -44,7 +46,7 @@ async def test_a_restore_still_leads_the_brief(hass: HomeAssistant):
     coord = await setup_coordinator(hass)
     coord._restored_from = dt_util.utcnow().timestamp() - 200000.0
     await coord._announce_restore()
-    await hass.async_add_executor_job(coord._write_reports, "test")
+    await write_reports(hass, coord, "test")
     path = coord.hass.config.path("device_sentinel", "daily_brief.html")
     page = await hass.async_add_executor_job(_read, path)
     assert "could not read its storage file" in page

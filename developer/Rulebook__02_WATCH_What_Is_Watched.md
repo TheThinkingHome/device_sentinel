@@ -1,6 +1,6 @@
 # Device Sentinel Rulebook: What Is Watched (WATCH)
 
-*Version: rulebook, 4 December 2026, on Device Sentinel 0.30.20.*
+*Version: rulebook, 10 December 2026, on Device Sentinel 0.31.3.*
 
 This section covers which devices Device Sentinel watches and what it reads them through. It also covers which devices it sets aside and why, what happens to a device that is removed or taken back, and the quiet first minutes after a start. Excluding and muting, the two choices a person makes, are under [MUTE](Rulebook__03_MUTE_Muting_and_Exclusion.md). What is judged once a device is watched is under [FRZ](Rulebook__05_FRZ_Freeze.md), UNAV, BAT and SIG. The stack readers are under [STACK](Rulebook__08_STACK_Stacks.md).
 
@@ -40,11 +40,12 @@ This section covers which devices Device Sentinel watches and what it reads them
 **A firmware update notice, a command button, the Hue bridge's Zigbee connectivity sensor, the Z-Wave node status and a Lightwave device's Connectivity sensor never count as the device reporting.**
 - **The exceptions:** a Z-Wave node status that changes from dead to alive or awake, with nothing else heard from the device, counts as contact, and so does a Lightwave Connectivity sensor that turns on after off, or, for a device already listed, reads on after anything but on, or on all along, since 0.30.11 ([STACK-16](Rulebook__08_STACK_Stacks.md#stack-16-lightwave-devices-and-their-connectivity-sensor)).
 - **Nothing else switched on:** a device with nothing but notices, buttons or the Hue connectivity sensor switched on is set aside, "Set aside: nothing switched on that can report". An ESPHome device is the exception, judged by its connection ("Judged by its connection: connected."), and so is a Lutron Pico, judged by its hub.
+- **What is switched off is judged too (since 0.31.3; James, 9 December 2026):** such a device's own switched-off entities are read for one that would let Device Sentinel watch it, and the Switch On to Watch card names it ([REC-05](Rulebook__15_REC_Recommendations.md#rec-05-switched-off-sensors)). Why: Walter's SwitchBot Hub 3 on Matter had only Identify switched on; Matter had switched off its Wi-Fi RSSI, Uptime and Reboot Count, and nothing told him the RSSI would bring it back. The one named is the one that would report most often, judged by its kind, since a switched-off entity has no readings: Last Seen first, then a signal sensor, RSSI before LQI as the signal rules judge RSSI where a device has both, then a sensor that measures something and changes on its own, in the order power, current, temperature, humidity, illuminance, pressure. Uptime and other times, counters such as Reboot Count, firmware notices and buttons change only at a reboot or an update, so they are never named; a device with only those switched off, as a PoE Aqara Hub M3 with Uptime and Reboot Count, is offered nothing and stays set aside. Once the sensor is on the device is watched, with a new rhythm: one learned through another copy of the same hardware is not carried over.
 - **Z-Wave node status alone:** a Z-Wave device whose only switched-on entity is its node status is not set aside. It stays watched and is judged by its clock.
 - **Everything switched off:** a device with everything switched off and nothing on stays watched (see [WATCH-03](#watch-03-set-aside)).
 - **On the integration:** an integration whose set-aside devices all have nothing to read reads "Nothing switched on to read".
 
-*Proof:* [`test_never_the_device.py`](../tests/test_never_the_device.py), [`test_esphome_connection.py`](../tests/test_esphome_connection.py), [`test_dead_node_recovery.py`](../tests/test_dead_node_recovery.py).
+*Proof:* [`test_never_the_device.py`](../tests/test_never_the_device.py), [`test_switch_on_to_watch.py`](../tests/test_switch_on_to_watch.py), [`test_esphome_connection.py`](../tests/test_esphome_connection.py), [`test_dead_node_recovery.py`](../tests/test_dead_node_recovery.py).
 
 ### WATCH-05 A Coordinator Listed Twice
 

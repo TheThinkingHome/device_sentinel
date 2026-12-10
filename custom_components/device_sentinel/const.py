@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: const.py, Version: 0.31.2 (2026-12-08)
+# File: const.py, Version: 0.31.3 (2026-12-10)
 
 """Constants for the Device Sentinel integration."""
 
@@ -2817,6 +2817,13 @@ INC_SIGNAL = "signal"
 # and the recovery counts from when it went (rule UNAV-07). An older row
 # has none and reads as it did.
 INC_SINCE = "since"
+# A frozen device's last report, on its opening row only: the row is
+# written when the wait runs out, hours after the device went quiet, and
+# what explains the silence is asked about when it began, not when it was
+# listed. Used to match the row to what was under way, never shown. An
+# older row has none and is matched from when it was written (rule
+# BRIEF-05).
+INC_QUIET_FROM = "quiet_from"
 # The wait before and after, in seconds, on a row whose frozen verdict
 # ended because the wait grew past the silence (rule FRZ-26). Absent from
 # every other row and every older one.

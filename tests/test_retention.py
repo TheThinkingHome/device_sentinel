@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: test_retention.py, Version: 0.30.0 (2026-11-21)
+# File: test_retention.py, Version: 0.31.3 (2026-12-10)
 
 """How much is kept, and what reads only a window of it (rule STOR-14).
 
@@ -70,6 +70,8 @@ from custom_components.device_sentinel.const import (
 
 
 from tests.helpers import setup_entry, thresholds
+
+from .helpers import write_reports
 
 DOMAIN = "device_sentinel"
 
@@ -279,7 +281,7 @@ async def test_the_maintainer_files_live_at_the_top(
     of them (rule BRIEF-14)."""
     entry = await setup_entry(hass)
     coord = entry.runtime_data
-    await hass.async_add_executor_job(coord._write_reports, "test")
+    await write_reports(hass, coord, "test")
     top = hass.config.path("device_sentinel")
     below = os.path.join(top, REPORT_DIAGNOSTIC_DIR)
     for name in (
@@ -435,7 +437,7 @@ async def test_the_report_states_the_retention_in_force(
     _register(hass, "tu1", "Tunable Sensor")
     entry = await setup_entry(hass, {CONF_RETENTION_DAYS: 180})
     coord = entry.runtime_data
-    await hass.async_add_executor_job(coord._write_reports, "test")
+    await write_reports(hass, coord, "test")
     with open(
         hass.config.path("device_sentinel/device_telemetry.md"),
         encoding="utf-8",

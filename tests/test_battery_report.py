@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: test_battery_report.py, Version: 0.30.12 (2026-11-28)
+# File: test_battery_report.py, Version: 0.31.3 (2026-12-10)
 
 """Which cells are going to be low (rules BAT-11, BAT-13, BAT-14).
 
@@ -39,6 +39,7 @@ from custom_components.device_sentinel.const import (
 )
 
 from .helpers import registry_settled, register_device, setup_coordinator, thresholds
+from .helpers import write_reports
 
 # The dying cell, exactly as recorded: flat, then the sag and rebound,
 # then the fall.
@@ -164,7 +165,7 @@ async def test_a_falling_cell_raises_nothing(
     await registry_settled(hass)
     _seed(coord, device.id, DYING, 12.0)
 
-    await hass.async_add_executor_job(coord._write_reports, "manual")
+    await write_reports(hass, coord, "manual")
 
     assert coord.data[DATA_TODO_ITEMS] == []
     assert coord.data[DATA_INCIDENTS] == []
@@ -317,7 +318,7 @@ async def test_the_brief_names_a_cell_that_is_nearly_out(hass: HomeAssistant):
     _seed(coord, device.id, SPEEDING, 21.5)
     _seed(coord, steady.id, TWO_WEEKS, 20.0)
 
-    await hass.async_add_executor_job(coord._write_reports, "manual")
+    await write_reports(hass, coord, "manual")
     brief = _brief(hass)
 
     assert "Battery decay accelerating: Door 2nd Bedroom (reaches 15% in under a week)." in brief
@@ -349,7 +350,7 @@ async def test_the_brief_leaves_out_what_nobody_can_act_on(hass: HomeAssistant):
     # Half a point a day for a month, down to 82: months from 28.
     _seed(coord, far.id, [round(97.0 - 0.5 * day, 1) for day in range(31)], 82.0)
 
-    await hass.async_add_executor_job(coord._write_reports, "manual")
+    await write_reports(hass, coord, "manual")
     brief = _brief(hass)
 
     assert "Nearly Out" in brief
@@ -366,7 +367,7 @@ async def test_a_cell_already_low_is_not_said_twice(hass: HomeAssistant):
     _seed(coord, device.id, DYING, 12.0, low=True,
           since="2026-08-03T06:41:02+00:00")
 
-    await hass.async_add_executor_job(coord._write_reports, "manual")
+    await write_reports(hass, coord, "manual")
     assert "Batteries falling" not in _brief(hass)
 
 
@@ -377,7 +378,7 @@ async def test_a_quiet_fleet_adds_no_line(hass: HomeAssistant):
     await registry_settled(hass)
     _seed(coord, device.id, STEADY, 100.0)
 
-    await hass.async_add_executor_job(coord._write_reports, "manual")
+    await write_reports(hass, coord, "manual")
     assert "Batteries falling" not in _brief(hass)
 
 
@@ -390,14 +391,14 @@ async def test_the_horizon_is_the_persons_to_set(hass: HomeAssistant):
     await registry_settled(hass)
     _seed(coord, device.id, TWO_WEEKS, 20.0)
 
-    await hass.async_add_executor_job(coord._write_reports, "manual")
+    await write_reports(hass, coord, "manual")
     assert "Two Weeks Out" in _brief(hass)
 
     hass.config_entries.async_update_entry(
         coord.entry,
         options={**coord.entry.options, CONF_BATTERY_DAYS: 7},
     )
-    await hass.async_add_executor_job(coord._write_reports, "manual")
+    await write_reports(hass, coord, "manual")
     assert "Batteries falling" not in _brief(hass)
     # Still falling in the rows, which list everything falling.
     assert "Two Weeks Out" in _names(coord._battery_rows()["falling"])

@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: test_lutron_hub.py, Version: 0.30.14 (2026-11-29)
+# File: test_lutron_hub.py, Version: 0.31.3 (2026-12-10)
 
 """Lutron: judged by its hub (rules STACK-09, STACK-10).
 
@@ -53,6 +53,7 @@ from custom_components.device_sentinel.const import (
 )
 
 from .helpers import record_events, setup_coordinator
+from .helpers import write_reports
 from .test_freeze_unavailable_split import _mine
 
 PIN = "2026-09-20 16:00:00+00:00"
@@ -705,7 +706,7 @@ async def test_the_card_and_the_brief_say_hub_down(hass: HomeAssistant, freezer)
     card = c._family_summary(NOTIFY_FAMILY_FREEZE)
     assert "Garage Lutron Caseta hub down, 2 devices that it controls" in card
     assert "Garage Lutron Caseta unavailable" not in card
-    await hass.async_add_executor_job(c._write_reports, "test")
+    await write_reports(hass, c, "test")
     text = c._last_brief_text
     assert "hub down, 2 devices that it controls" in text
     assert "Garage Lutron Caseta went down at" in text

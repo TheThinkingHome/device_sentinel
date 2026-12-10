@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_forward_outage_shape.py, Version: 0.30.14 (2026-11-29)
+# File: tests/test_forward_outage_shape.py, Version: 0.31.2 (2026-12-09)
 
 """Forward simulation of the stored outage shape on both captured
 houses (rules UP-11, BRIEF-05).
@@ -55,6 +55,7 @@ FLEETS = {
     "fifth": fleet_path("fifth", "device_sentinel.storage"),
     "sixth": fleet_path("sixth", "device_sentinel.storage"),
     "seventh": fleet_path("seventh", "device_sentinel.storage"),
+    "eighth": fleet_path("eighth", "device_sentinel.storage"),
 }
 _UPS = (SYS_WIFI_UP, SYS_BRIDGE_UP, SYS_INTEGRATION_UP)
 
@@ -91,7 +92,7 @@ def _synthesize(data):
     return data
 
 
-@pytest.mark.parametrize("fleet", ["reference", "second", "fourth", "fifth", "sixth", "seventh"])
+@pytest.mark.parametrize("fleet", ["reference", "second", "fourth", "fifth", "sixth", "seventh", "eighth"])
 async def test_the_new_shape_renders_on_the_fleet(
     hass: HomeAssistant, tmp_path, fleet
 ):

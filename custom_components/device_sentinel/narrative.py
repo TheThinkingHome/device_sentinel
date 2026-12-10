@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: narrative.py, Version: 0.30.20 (2026-12-04)
+# File: narrative.py, Version: 0.31.3 (2026-12-10)
 
 """How to say what happened: the composer.
 
@@ -61,6 +61,7 @@ from .const import (
     INC_EVENT,
     INC_KIND,
     INC_NAME,
+    INC_QUIET_FROM,
     INC_SINCE,
     INC_SINCE_MAX_LEAD,
     INC_VOLTS,
@@ -378,6 +379,28 @@ class NarrativeMixin:
         if cause:
             return f", revived by a {cause}"
         return ""
+
+    @classmethod
+    def _quiet_from(cls, row: dict[str, Any]) -> float:
+        """When a problem's silence began, for matching it to what was
+        under way (rule BRIEF-05).
+
+        A frozen opening is written when the wait runs out, hours after
+        the device's last report, and keeps that report: a restart just
+        after the listing did not silence a device quiet since the
+        morning. Every other row is matched from when it began, as the
+        table and the sentence date it.
+        """
+        quiet = row.get(INC_QUIET_FROM)
+        if (
+            row.get(INC_EVENT) == INCIDENT_OPENED
+            and isinstance(quiet, (int, float))
+            and not isinstance(quiet, bool)
+            and math.isfinite(quiet)
+            and 0.0 < quiet <= row[INC_WHEN]
+        ):
+            return float(quiet)
+        return cls._began_at(row)
 
     @staticmethod
     def _began_at(row: dict[str, Any]) -> float:

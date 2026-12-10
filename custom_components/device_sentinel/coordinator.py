@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: coordinator.py, Version: 0.31.2 (2026-12-08)
+# File: coordinator.py, Version: 0.31.3 (2026-12-10)
 
 """Coordinator for the Device Sentinel integration.
 
@@ -127,6 +127,8 @@ from .daily_dates import (
 )
 from .device_actions import DeviceActionsMixin
 from .backup_power import BackupPowerMixin
+from .battery_low_at import BatteryLowAtMixin
+from .switch_on_to_watch import SwitchOnToWatchMixin
 from .matter_mesh import MatterMeshMixin
 from .study_matter import MatterContactMixin
 from .device_notes import DeviceNotesMixin
@@ -477,6 +479,8 @@ class DeviceSentinelCoordinator(
     DeviceActionsMixin,
     DeviceNotesMixin,
     BackupPowerMixin,
+    BatteryLowAtMixin,
+    SwitchOnToWatchMixin,
     MatterMeshMixin,
     MatterContactMixin,
     PowerMixin,
@@ -2212,6 +2216,7 @@ class DeviceSentinelCoordinator(
         self._settle_battery_entries()
         self._settle_notes()
         self._settle_backup()
+        self._settle_low_at()
         await self._fold_if_a_midnight_was_missed()
         # A router integration seen for the first time, or Music
         # Assistant or a television integration, is excluded on a new
@@ -2494,6 +2499,7 @@ class DeviceSentinelCoordinator(
         self._settle_battery_entries()
         self._settle_notes()
         self._settle_backup()
+        self._settle_low_at()
         await self._write_reports_guarded("setup")
 
 
@@ -6343,6 +6349,7 @@ class DeviceSentinelCoordinator(
         self._settle_battery_entries()
         self._settle_notes()
         self._settle_backup()
+        self._settle_low_at()
         if _now is not None:
             self.prune_recommendation_acks()
         await self._write_reports_guarded()
@@ -7003,6 +7010,9 @@ class DeviceSentinelCoordinator(
         changed = {key for key in set(before) | set(after) if before.get(key) != after.get(key)}
         if changed and changed <= {CONF_DASHBOARD_MODE}:
             return
+        # Logged Errors follows its choice at once, not at the next minute
+        # (rule STACK-23).
+        self.errors_follow_setting(dt_util.utcnow().timestamp())
         # The trim runs before anything re-judges, so the rest of
         # this method sees the house as it is after the deletion
         # rather than judging records that are about to vanish

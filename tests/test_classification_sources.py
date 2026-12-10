@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_classification_sources.py, Version: 0.28.8 (2026-11-09)
+# File: tests/test_classification_sources.py, Version: 0.31.3 (2026-12-10)
 
 """Classification says why: the source of every mute and exclusion
 (rules MUTE-10, DASH-16).
@@ -36,6 +36,8 @@ from custom_components.device_sentinel.const import (
 
 from tests.helpers import register_device, setup_coordinator
 
+from .helpers import write_reports
+
 
 def _label(hass: HomeAssistant, device, name: str) -> str:
     """Create a label, put it on the device, return its id."""
@@ -58,7 +60,7 @@ def _md_row(hass: HomeAssistant, name: str) -> str:
 
 
 async def _write(hass: HomeAssistant, coord) -> None:
-    await hass.async_add_executor_job(coord._write_reports, "manual")
+    await write_reports(hass, coord, "manual")
 
 
 async def test_a_global_mute_by_integration_names_the_integration(hass: HomeAssistant):
