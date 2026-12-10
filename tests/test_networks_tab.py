@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_networks_tab.py, Version: 0.30.16 (2026-12-01)
+# File: tests/test_networks_tab.py, Version: 0.31.3 (2026-12-10)
 
 """The Networks tab and each network's page (rule DASH-17).
 
@@ -198,6 +198,25 @@ async def test_a_wifi_outage_is_on_the_wifi_page(hass: HomeAssistant):
     assert page["outages"][0]["duration"] == 60
     # Wi-Fi belongs to no integration.
     assert "wifi" not in coordinator.integration_outages()
+
+
+async def test_an_outage_carries_how_many_went_down_beside_how_many_were_behind_it(
+    hass: HomeAssistant,
+):
+    """The page's DEVICES DOWN read every device on the network: Walter's
+    Wi-Fi outages showed 17 while the event log said none of the 17 went
+    down. The page now carries the most that were down at once too
+    (rule DASH-17)."""
+    plug = _device(hass, "shelly", "s4", "Desk Plug")
+    coordinator = await setup_coordinator(hass)
+    coordinator._rebuild_registry_view()
+    coordinator._wifi_ties = {plug.id: "device_tracker.plug"}
+    coordinator._record_system_event(SYS_WIFI_DOWN, scope="wifi", when=_ago(2))
+    coordinator._record_system_event(
+        SYS_WIFI_UP, scope="wifi", when=_ago(2) + 120, duration=120, devices=17, worst=0,
+    )
+    outage = coordinator.dashboard_network("wifi")["outages"][0]
+    assert (outage["worst"], outage["devices"]) == (0, 17)
 
 
 @pytest.mark.usefixtures("_mid_afternoon")

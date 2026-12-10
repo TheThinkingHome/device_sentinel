@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_logged_errors.py, Version: 0.31.2 (2026-12-08)
+# File: tests/test_logged_errors.py, Version: 0.31.3 (2026-12-10)
 
 """Logged Errors under Extended Diagnostics (rule STACK-23).
 
@@ -455,3 +455,46 @@ async def test_a_device_name_is_a_stand_in_when_names_are_not_shared(hass: HomeA
         assert "Barn Lights" not in json.dumps(download, default=str)
     finally:
         await _stop(coord)
+
+
+async def test_ticking_the_choice_counts_from_that_moment(hass: HomeAssistant):
+    """A download straight after the choice is ticked reads counting, with
+    its start, before any minute has passed; a download a minute after
+    ticking read not counting (rule STACK-23)."""
+    entry = await setup_entry(hass, {})
+    coord = entry.runtime_data
+    try:
+        assert coord._error_counter is None
+        hass.config_entries.async_update_entry(entry, options={**entry.options, **CHOSEN})
+        await hass.async_block_till_done()
+        coord = entry.runtime_data
+        rows = _rows(coord)
+        assert rows["counting"] is True
+        assert rows["since"] is not None
+        logging.getLogger("homeassistant.components.decora_wifi.light").error("now")
+        assert len(coord._error_counter.queue) == 1
+    finally:
+        await _stop(entry.runtime_data)
+
+
+def test_an_automation_or_script_keeps_its_kind_but_never_its_name():
+    """An automation's or a script's logger ends in the name its owner
+    gave it, which reached the download with Share Names off too: the
+    source stops at the kind (rule STACK-23)."""
+    assert source_of("homeassistant.components.automation.who_is_here") == (
+        "homeassistant.components.automation"
+    )
+    assert source_of(
+        "homeassistant.helpers.script.gate_garage_package_guarded_close_cover"
+    ) == "homeassistant.helpers.script"
+    assert source_of("homeassistant.components.script.bedtime") == (
+        "homeassistant.components.script"
+    )
+    assert source_of("homeassistant.components.automation") == (
+        "homeassistant.components.automation"
+    )
+    # Neighbours with a longer name are not mistaken for them.
+    assert source_of("homeassistant.components.automation_tools.x") == (
+        "homeassistant.components.automation_tools.x"
+    )
+    assert source_of("homeassistant.helpers.scripts") == "homeassistant.helpers.scripts"
