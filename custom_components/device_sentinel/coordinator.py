@@ -364,7 +364,7 @@ from .study_aqara import AqaraStudyMixin
 from .study_watch import WatchStudyMixin
 from .study_errors import LoggedErrorsMixin
 from .radio_channels import RadioChannelsMixin
-from .wifi import WifiScanMixin
+from .wifi import WifiScanMixin, WifiSSIDState
 from .dashboard import (
     BriefViewMixin,
     DashboardMixin,
@@ -1088,9 +1088,15 @@ class DeviceSentinelCoordinator(
         # WiFi detection from the host's own radio (rule UP-12).
         # Absent until a network is chosen and an adapter is found.
         self._wifi_scan_interface: str | None = None
-        self._wifi_scan_gone_at: float | None = None
         self._wifi_scan_down_at: float | None = None
         self._wifi_heard: set[str] = set()
+        self._wifi_ssids: dict[str, WifiSSIDState] = {}
+        self._wifi_scan_settings: tuple[frozenset[str], float] | None = None
+        self._wifi_last_chosen_heard: float | None = None
+        self._wifi_last_other_heard: float | None = None
+        self._wifi_scan_result = "not_observed"
+        self._wifi_last_no_answer: float | None = None
+        self._wifi_last_no_answer_reason: str | None = None
         # Volunteered hardware study (rule STACK-11). Empty unless a toggle is
         # on, and dropped at the fold when one goes off.
         self._study_shapes: dict[str, dict[str, dict]] = {}
@@ -5348,8 +5354,10 @@ class DeviceSentinelCoordinator(
         "_broker_down_at",
         "_wifi_down_at",
         "_wifi_recovering_at",
-        "_wifi_scan_gone_at",
         "_wifi_scan_down_at",
+        "_wifi_last_chosen_heard",
+        "_wifi_last_other_heard",
+        "_wifi_last_no_answer",
     )
     _MOMENT_MAPS = (
         "_bridge_down_at",
@@ -5394,6 +5402,9 @@ class DeviceSentinelCoordinator(
             if isinstance(held, dict):
                 for key, value in list(held.items()):
                     held[key] = moved(value)
+        for state in self._wifi_ssids.values():
+            state.first_missing = moved(state.first_missing)
+            state.down_at = moved(state.down_at)
         for name in self._MOMENT_PAIRS:
             held = getattr(self, name, None)
             if isinstance(held, dict):

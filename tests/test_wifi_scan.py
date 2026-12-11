@@ -21,7 +21,10 @@ defaults to sixty seconds.
 
 from __future__ import annotations
 
+from datetime import timedelta
+import json
 from typing import Any
+from unittest.mock import patch
 
 import pytest
 
@@ -32,6 +35,7 @@ from custom_components.device_sentinel.const import (
     CONF_WIFI_CONFIRM_SECONDS,
     CONF_WIFI_NETWORKS,
 )
+from custom_components.device_sentinel.diagnostics import async_get_config_entry_diagnostics
 
 from tests.helpers import setup_coordinator
 from tests.supervisor_helpers import use_supervisor
@@ -60,6 +64,7 @@ class FakeSupervisor:
     def __init__(self, wireless: bool = True) -> None:
         self.points: list[dict[str, Any]] = [NEAR, FAR, OTHER]
         self.wireless = wireless
+        self.enabled = True
         self.fail = False
         self.scans = 0
 
@@ -74,8 +79,9 @@ class FakeSupervisor:
             if self.wireless:
                 rows.append({
                     "interface": "wlo1", "type": "wireless",
-                    "connected": True,
-                    "wifi": {"ssid": IOT, "signal": 77},
+                    "enabled": self.enabled,
+                    "connected": self.enabled,
+                    "wifi": {"ssid": IOT, "signal": 77} if self.enabled else None,
                 })
             return {"data": {"interfaces": rows}}
         if path.endswith("/accesspoints"):
@@ -96,6 +102,165 @@ async def _coord(hass, networks=(IOT,), confirm=60):
         CONF_WIFI_NETWORKS: list(networks),
         CONF_WIFI_CONFIRM_SECONDS: confirm,
     })
+
+
+async def _next_wifi_scan(coord, freezer, seconds=60):
+    freezer.tick(timedelta(seconds=seconds))
+    await coord.async_sweep_wifi()
+
+
+@pytest.mark.parametrize("count", [3, 5, 10])
+@pytest.mark.parametrize("enabled", [True, False])
+async def test_radio_silence_is_not_an_outage_with_neighbours(
+    hass, supervisor, freezer, count, enabled
+):
+    coord = await _coord(hass)
+    await coord.async_sweep_wifi()
+    supervisor.enabled = enabled
+    supervisor.points = []
+    scans = supervisor.scans
+    for _ in range(count):
+        await _next_wifi_scan(coord, freezer)
+        assert coord.wifi_scan_down_at is None
+        assert coord._wifi_down_at is None
+        assert coord.wifi_scan_diagnostics["gone_at"] is None
+    reason = "empty_with_other_networks" if enabled else "adapter_disabled"
+    assert coord.wifi_scan_diagnostics["scan_result"] == reason
+    assert supervisor.scans - scans == (count if enabled else 0)
+
+    supervisor.enabled = True
+    supervisor.points = [NEAR, OTHER]
+    await _next_wifi_scan(coord, freezer)
+    assert coord._wifi_down_at is None
+    assert coord.wifi_scan_diagnostics["scan_result"] == "valid"
+    assert coord.wifi_scan_diagnostics["last_no_answer_reason"] == reason
+
+
+async def test_real_outage_with_neighbours_is_reported_at_the_second_scan(
+    hass, supervisor, freezer
+):
+    coord = await _coord(hass)
+    await coord.async_sweep_wifi()
+    supervisor.points = [OTHER]
+    await _next_wifi_scan(coord, freezer)
+    first = dt_util.utcnow().timestamp()
+    assert coord.wifi_scan_down_at is None
+    await _next_wifi_scan(coord, freezer)
+    assert coord.wifi_scan_down_at == first
+    assert coord._wifi_down_at == first
+
+
+async def test_empty_scans_can_confirm_outage_in_a_house_without_neighbours(
+    hass, supervisor, freezer
+):
+    supervisor.points = [NEAR, FAR]
+    coord = await _coord(hass)
+    await coord.async_sweep_wifi()
+    supervisor.points = []
+    await _next_wifi_scan(coord, freezer)
+    first = dt_util.utcnow().timestamp()
+    assert coord.wifi_scan_down_at is None
+    await _next_wifi_scan(coord, freezer)
+    assert coord.wifi_scan_diagnostics["scan_result"] == "empty_chosen_only"
+    assert coord.wifi_scan_down_at == first
+
+
+async def test_disabled_adapter_is_not_evidence_even_in_a_house_without_neighbours(
+    hass, supervisor, freezer
+):
+    supervisor.points = [NEAR]
+    coord = await _coord(hass)
+    await coord.async_sweep_wifi()
+    supervisor.enabled = False
+    supervisor.points = [OTHER]
+    scans = supervisor.scans
+    for _ in range(3):
+        await _next_wifi_scan(coord, freezer)
+    assert supervisor.scans == scans
+    assert coord.wifi_scan_down_at is None
+    assert coord.wifi_scan_diagnostics["gone_at"] is None
+    assert coord.wifi_scan_diagnostics["scan_result"] == "adapter_disabled"
+
+
+@pytest.mark.parametrize("problem", ["empty", "disabled", "scan_error"])
+async def test_no_answer_preserves_pending_and_confirmed_outage(
+    hass, supervisor, freezer, problem
+):
+    coord = await _coord(hass)
+    await coord.async_sweep_wifi()
+    supervisor.points = [OTHER]
+    await _next_wifi_scan(coord, freezer)
+    first = dt_util.utcnow().timestamp()
+
+    async def no_answer():
+        supervisor.points = []
+        supervisor.enabled = problem != "disabled"
+        if problem == "scan_error":
+            with patch("custom_components.device_sentinel.wifi.scan_networks", return_value=None):
+                await _next_wifi_scan(coord, freezer)
+        else:
+            await _next_wifi_scan(coord, freezer)
+        supervisor.enabled = True
+
+    await no_answer()
+    assert coord.wifi_scan_diagnostics["gone_at"] == first
+    assert coord.wifi_scan_down_at is None
+    supervisor.points = [OTHER]
+    await _next_wifi_scan(coord, freezer)
+    assert coord.wifi_scan_down_at == first
+    await no_answer()
+    assert coord.wifi_scan_down_at == first
+    assert coord._wifi_down_at == first
+
+    supervisor.points = [NEAR, OTHER]
+    await _next_wifi_scan(coord, freezer)
+    assert coord.wifi_scan_down_at is None
+    assert coord._wifi_down_at is None
+
+
+async def test_alternating_missing_ssids_do_not_share_confirmation(hass, supervisor, freezer):
+    coord = await _coord(hass, networks=(IOT, HOUSE))
+    await coord.async_sweep_wifi()
+    for point in (NEAR, OTHER, NEAR, OTHER):
+        supervisor.points = [point]
+        await _next_wifi_scan(coord, freezer)
+        assert coord.wifi_scan_down_at is None
+
+
+async def test_empty_scan_without_baseline_is_not_evidence(hass, supervisor, freezer):
+    supervisor.points = []
+    coord = await _coord(hass)
+    for _ in range(3):
+        await _next_wifi_scan(coord, freezer)
+    assert coord.wifi_scan_down_at is None
+    assert coord.wifi_scan_diagnostics["gone_at"] is None
+    assert coord.wifi_scan_diagnostics["scan_result"] == "empty_without_baseline"
+
+
+async def test_old_neighbour_observation_expires(hass, supervisor, freezer):
+    coord = await _coord(hass)
+    await coord.async_sweep_wifi()
+    supervisor.points = [NEAR]
+    await _next_wifi_scan(coord, freezer, seconds=24 * 3600 + 1)
+    supervisor.points = []
+    await _next_wifi_scan(coord, freezer)
+    first = dt_util.utcnow().timestamp()
+    await _next_wifi_scan(coord, freezer)
+    assert coord.wifi_scan_down_at == first
+
+
+async def test_scan_diagnostics_explain_radio_silence_without_network_names(
+    hass, supervisor, freezer
+):
+    coord = await _coord(hass)
+    await coord.async_sweep_wifi()
+    supervisor.points = []
+    await _next_wifi_scan(coord, freezer)
+    data = await async_get_config_entry_diagnostics(hass, coord.entry)
+    encoded = json.dumps(data, default=str)
+    assert IOT not in encoded
+    assert HOUSE not in encoded
+    assert '"scan_result": "empty_with_other_networks"' in encoded
 
 
 def _heard(coord):

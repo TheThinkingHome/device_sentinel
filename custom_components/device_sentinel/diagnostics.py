@@ -72,6 +72,7 @@ from .const import (
     BATTERY_CLEAR_MARGIN,
     CONF_BRIEF_TARGETS,
     CONF_WIFI_NETWORKS,
+    WIFI_OUTAGE_SCAN_SSIDS,
     CONF_HIGH_PRIORITY_TARGETS,
     CONF_NORMAL_PRIORITY_TARGETS,
     DAILY_MAX_KEEP,
@@ -139,6 +140,7 @@ TO_REDACT = {
     # A house's Wi-Fi names, which public maps of networks can place
     # (rule STOR-21).
     CONF_WIFI_NETWORKS,
+    WIFI_OUTAGE_SCAN_SSIDS,
 }
 
 
@@ -183,6 +185,8 @@ def _wifi_scan_hidden(scan: Any, order: Any = (), book: StandInBook | None = Non
         value = hidden.get(field)
         if isinstance(value, (list, tuple, set)):
             hidden[field] = [stand_in(name) for name in value]
+    if isinstance(states := hidden.get("ssid_states"), dict):
+        hidden["ssid_states"] = {stand_in(name): state for name, state in states.items()}
     return hidden
 
 

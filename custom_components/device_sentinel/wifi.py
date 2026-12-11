@@ -30,8 +30,9 @@ fifty nine, and both from none at all. A router reboot takes about
 thirty seconds, so the confirmation delay defaults to sixty, twice
 that.
 
-An outage is dated from when the last access point went missing, not
-from when the delay expired, so what is reported is the real length.
+Each SSID must be missing in consecutive usable scans for at least the
+confirmation delay. A confirmed outage is dated from its first usable
+absence, not from when the delay expired.
 
 Absent everywhere it cannot work: no Supervisor, no wireless adapter,
 or no networks chosen, and this file does nothing at all. On such a
@@ -40,6 +41,7 @@ system `router_ties.py` keeps its own trigger (rule UP-12).
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import Any
 
 from homeassistant.core import callback
@@ -52,6 +54,17 @@ from .const import (
     DEFAULT_WIFI_CONFIRM_SECONDS,
     LOGGER,
 )
+
+_NEIGHBOUR_LOOKBACK = 24 * 60 * 60
+
+
+@dataclass(slots=True)
+class WifiSSIDState:
+    """Radio evidence for one name, never shared with another name."""
+
+    first_missing: float | None = None
+    down_at: float | None = None
+
 
 def said(err: BaseException) -> str:
     """An error as the log can read it: its kind, and its words when it
@@ -183,10 +196,12 @@ async def scan_networks(hass, interface: str) -> list[Any] | None:
         return None
     try:
         points = await supervisor_client(hass).network.access_points(interface)
+        if not isinstance(points, list):
+            raise ValueError("missing access point list")
+        return [plain(point) for point in points]
     except Exception as err:  # noqa: BLE001 - absent is not broken
         LOGGER.debug("device_sentinel: wifi scan failed: %s", said(err))
         return None
-    return [plain(point) for point in points or []]
 
 
 class WifiScanMixin:
@@ -242,7 +257,7 @@ class WifiScanMixin:
 
     @property
     def wifi_scan_down_at(self) -> float | None:
-        """When the last chosen network stopped being heard."""
+        """When the current aggregate radio outage began."""
         return self._wifi_scan_down_at
 
     @property
@@ -257,74 +272,125 @@ class WifiScanMixin:
 
     # ---------------------------------------------------------- sweep
 
-    async def async_sweep_wifi(self, _now=None) -> None:
-        """Ask the radio what it can hear, and judge it.
+    def _wifi_confirmed_ssids(self) -> dict[str, float]:
+        return {
+            name: state.down_at for name, state in self._wifi_ssids.items()
+            if state.down_at is not None
+        }
 
-        One sweep per WIFI_SCAN_SECONDS. Where nothing is configured
-        this returns on its first line, so a house without a wireless
-        adapter pays a dictionary lookup a minute.
-        """
-        chosen = self.wifi_networks
+    def _wifi_restore_confirmed_ssids(self, confirmed: dict[str, float]) -> None:
+        for name, since in confirmed.items():
+            self._wifi_ssids[name] = WifiSSIDState(down_at=since)
+
+    def _wifi_forget_confirmed_ssids(self) -> None:
+        for name in self._wifi_confirmed_ssids():
+            del self._wifi_ssids[name]
+
+    def _wifi_no_answer(self, reason: str) -> None:
+        """Leave pending and confirmed outages alone without radio evidence."""
+        self._wifi_scan_result = reason
+        self._wifi_last_no_answer = dt_util.utcnow().timestamp()
+        self._wifi_last_no_answer_reason = reason
+        LOGGER.debug("device_sentinel: Wi-Fi sweep gave no evidence: %s", reason)
+
+    async def async_sweep_wifi(self, _now=None) -> None:
+        """Ask the radio what it can hear once per WIFI_SCAN_SECONDS."""
+        chosen = frozenset(self.wifi_networks)
+        delay = self.wifi_confirm_seconds
+        settings = (chosen, delay)
+        before = self._wifi_confirmed_ssids()
+        legacy_down = self._wifi_scan_down_at is not None and not before
+        if settings != self._wifi_scan_settings:
+            if self._wifi_scan_settings is None or chosen != self._wifi_scan_settings[0]:
+                self._wifi_last_chosen_heard = self._wifi_last_other_heard = None
+            for name in self._wifi_ssids.keys() - chosen:
+                del self._wifi_ssids[name]
+            for state in self._wifi_ssids.values():
+                state.first_missing = None
+            self._wifi_scan_settings = settings
+            if self._wifi_scan_down_at is not None and (
+                not chosen or (before and not self._wifi_confirmed_ssids())
+            ):
+                self._wifi_scan_restore(dt_util.utcnow().timestamp(), "confirmed SSIDs no longer watched")
+                legacy_down = False
         if not chosen:
+            self._wifi_scan_result = "not_configured"
             return
+
+        rows = await read_interfaces(self.hass)
+        if rows is None:
+            self._wifi_no_answer("interface_read_failed")
+            return
+        wireless = [row for row in rows if row.get("type") == "wireless"]
         if self._wifi_scan_interface is None:
-            adapter = pick_adapter(await wireless_interfaces(self.hass))
-            if adapter is None:
-                return
-            self._wifi_scan_interface = adapter.get("interface")
-            if self._wifi_scan_interface is None:
-                return
+            adapter = pick_adapter(wireless)
+            if adapter is not None:
+                self._wifi_scan_interface = adapter.get("interface")
+        else:
+            adapter = next((row for row in wireless if row.get("interface") == self._wifi_scan_interface), None)
+        if adapter is None or self._wifi_scan_interface is None:
+            self._wifi_no_answer("no_adapter")
+            return
+        if adapter.get("enabled") is False:
+            self._wifi_no_answer("adapter_disabled")
+            return
 
         points = await scan_networks(self.hass, self._wifi_scan_interface)
-        if points is None:
-            # The Supervisor did not answer. An unanswered question is
-            # not a missing network, and treating it as one would
-            # declare an outage every time Home Assistant shuts down.
-            return
-        # The same scan tells which channel each network uses (rule
-        # SIG-19): no second scan where a network is chosen.
-        note_air = getattr(self, "_note_air", None)
-        if callable(note_air):
-            note_air(points, dt_util.utcnow().timestamp())
-
-        heard = {
-            point.get("ssid")
-            for point in points
-            if isinstance(point.get("ssid"), str) and point.get("ssid")
-        }
-        self._wifi_heard = heard
         now = dt_util.utcnow().timestamp()
-        missing = [name for name in chosen if name not in heard]
+        if points is None or any(
+            not isinstance(point, dict) or not isinstance(point.get("ssid"), str)
+            for point in points
+        ):
+            self._wifi_no_answer("scan_error")
+            return
+        heard = {point["ssid"] for point in points if point["ssid"]}
+        if points:
+            if heard & chosen:
+                self._wifi_last_chosen_heard = now
+            # An unnamed access point also proves that something besides
+            # the chosen networks can be heard.
+            if any(point["ssid"] not in chosen for point in points):
+                self._wifi_last_other_heard = now
+            self._wifi_scan_result = "valid"
+        elif self._wifi_heard_recently(self._wifi_last_other_heard, now):
+            self._wifi_no_answer("empty_with_other_networks")
+            return
+        elif not self._wifi_heard_recently(self._wifi_last_chosen_heard, now):
+            self._wifi_no_answer("empty_without_baseline")
+            return
+        else:
+            self._wifi_scan_result = "empty_chosen_only"
 
-        if not missing:
-            if self._wifi_scan_down_at is not None:
-                self._wifi_scan_restore(now)
-            elif self._wifi_scan_gone_at is not None:
-                # Back inside the wait: no outage, and the log says so, so
-                # a "holding" line is never left without its ending.
-                LOGGER.debug(
-                    "device_sentinel: %s heard again after %ds, no outage",
-                    ", ".join(chosen),
-                    int(max(0.0, now - self._wifi_scan_gone_at)),
-                )
-            self._wifi_scan_gone_at = None
-            return
+        self._note_air(points, now)
+        self._wifi_heard = heard
+        missing = chosen - heard
+        for name in sorted(chosen):
+            state = self._wifi_ssids.setdefault(name, WifiSSIDState())
+            if name in heard:
+                if state.first_missing is not None:
+                    LOGGER.debug("device_sentinel: %s heard again after %ds, no outage",
+                                 name, int(max(0, now - state.first_missing)))
+                state.first_missing = state.down_at = None
+            elif state.down_at is None and not legacy_down:
+                if state.first_missing is None:
+                    state.first_missing = now
+                    LOGGER.debug("device_sentinel: %s not heard, holding %ds before reporting",
+                                 name, int(delay))
+                elif now - state.first_missing >= delay:
+                    state.down_at = state.first_missing
+                    state.first_missing = None
 
-        if self._wifi_scan_down_at is not None:
-            return
-        if self._wifi_scan_gone_at is None:
-            # The moment it went, kept so the outage can be dated from
-            # here rather than from the end of the delay.
-            self._wifi_scan_gone_at = now
-            LOGGER.debug(
-                "device_sentinel: %s not heard, holding %ds before "
-                "reporting",
-                ", ".join(missing),
-                int(self.wifi_confirm_seconds),
-            )
-            return
-        if now - self._wifi_scan_gone_at >= self.wifi_confirm_seconds:
-            self._wifi_scan_declare(self._wifi_scan_gone_at, missing)
+        confirmed = self._wifi_confirmed_ssids()
+        if self._wifi_scan_down_at is None and confirmed:
+            self._wifi_scan_declare(min(confirmed.values()), sorted(confirmed))
+        elif self._wifi_scan_down_at is not None and not confirmed and (not legacy_down or not missing):
+            self._wifi_scan_restore(now)
+        elif confirmed != before:
+            self._remember_wifi_outage()
+
+    @staticmethod
+    def _wifi_heard_recently(stamp: float | None, now: float) -> bool:
+        return stamp is not None and 0 <= now - stamp <= _NEIGHBOUR_LOOKBACK
 
     # ----------------------------------------------------- the verdict
 
@@ -337,12 +403,13 @@ class WifiScanMixin:
         )
         self.on_wifi_scan_down(since, missing)
 
-    def _wifi_scan_restore(self, now: float) -> None:
+    def _wifi_scan_restore(self, now: float, reason: str = "radio recovery") -> None:
         since = self._wifi_scan_down_at
         self._wifi_scan_down_at = None
         LOGGER.debug(
-            "device_sentinel: wifi outage over after %.0fs",
+            "device_sentinel: Wi-Fi radio outage over after %.0fs: %s",
             max(0.0, now - (since or now)),
+            reason,
         )
         self.on_wifi_scan_restored(since, now)
 
@@ -357,7 +424,7 @@ class WifiScanMixin:
     def on_wifi_scan_restored(
         self, since: float | None, now: float
     ) -> None:
-        """Every chosen network is heard again."""
+        """No confirmed SSID outage remains."""
 
     # ---------------------------------------------------- diagnostics
 
@@ -389,7 +456,17 @@ class WifiScanMixin:
             "heard": sorted(self._wifi_heard),
             "missing": self.wifi_missing_networks,
             "confirm_seconds": self.wifi_confirm_seconds,
-            "gone_at": self._wifi_scan_gone_at,
+            "gone_at": min((state.first_missing for state in self._wifi_ssids.values()
+                            if state.first_missing is not None), default=None),
+            "scan_result": self._wifi_scan_result,
+            "last_no_answer": self._wifi_last_no_answer,
+            "last_no_answer_reason": self._wifi_last_no_answer_reason,
+            "last_chosen_heard": self._wifi_last_chosen_heard,
+            "last_other_heard": self._wifi_last_other_heard,
+            "ssid_states": {
+                name: {"first_missing": state.first_missing, "down_at": state.down_at}
+                for name, state in self._wifi_ssids.items()
+            },
             "down_since": (
                 dt_util.utc_from_timestamp(self._wifi_scan_down_at).isoformat()
                 if self._wifi_scan_down_at is not None

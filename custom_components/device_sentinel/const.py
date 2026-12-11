@@ -2983,6 +2983,7 @@ WIFI_OUTAGE_DEVICES = "devices"
 WIFI_OUTAGE_TOLD = "told"
 WIFI_OUTAGE_PUSHED = "pushed"
 WIFI_OUTAGE_SCAN_DOWN = "scan_down"
+WIFI_OUTAGE_SCAN_SSIDS = "scan_ssids"
 # When its recovery began, or None, so a restart does not begin it again.
 WIFI_OUTAGE_RECOVERING = "recovering"
 BRIDGE_SEEN_STATE = "state"

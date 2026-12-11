@@ -142,6 +142,7 @@ from .const import (
     WIFI_OUTAGE_PUSHED,
     WIFI_OUTAGE_RECOVERING,
     WIFI_OUTAGE_SCAN_DOWN,
+    WIFI_OUTAGE_SCAN_SSIDS,
     WIFI_OUTAGE_SINCE,
     WIFI_OUTAGE_TOLD,
     WIFI_OUTAGE_WORST,
@@ -576,7 +577,7 @@ def wifi_outage_ok(value: Any) -> bool:
     """
     if not isinstance(value, dict):
         return False
-    if set(value) != {
+    if set(value) - {WIFI_OUTAGE_SCAN_SSIDS} != {
         WIFI_OUTAGE_SINCE, WIFI_OUTAGE_DECLARED, WIFI_OUTAGE_FALLEN,
         WIFI_OUTAGE_WORST, WIFI_OUTAGE_DEVICES, WIFI_OUTAGE_TOLD,
         WIFI_OUTAGE_PUSHED, WIFI_OUTAGE_SCAN_DOWN, WIFI_OUTAGE_RECOVERING,
@@ -584,6 +585,13 @@ def wifi_outage_ok(value: Any) -> bool:
         return False
     fallen = value[WIFI_OUTAGE_FALLEN]
     scan_down = value[WIFI_OUTAGE_SCAN_DOWN]
+    if WIFI_OUTAGE_SCAN_SSIDS in value:
+        ssids = value[WIFI_OUTAGE_SCAN_SSIDS]
+        if scan_down is None or not isinstance(ssids, dict) or not ssids or not all(
+            isinstance(name, str) and name and _within(when, MOMENT_LOWEST, MOMENT_HIGHEST)
+            for name, when in ssids.items()
+        ):
+            return False
     recovering = value[WIFI_OUTAGE_RECOVERING]
     if recovering is not None and not _within(
         recovering, MOMENT_LOWEST, MOMENT_HIGHEST
