@@ -2,7 +2,7 @@
 // Licensed under GPL-3.0-or-later. See the LICENSE file in this repository.
 // Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 //   Repository: https://github.com/TheThinkingHome/device_sentinel
-// File: panel.js, Version: 0.31.3 (2026-12-10)
+// File: panel.js, Version: 0.31.4 (2026-12-10)
 //
 // The Device Sentinel dashboard. One plain custom element: no framework,
 // no build step. Data comes from the integration's WebSocket commands
@@ -2059,15 +2059,15 @@ class DeviceSentinelPanel extends HTMLElement {
       : [words]), ...(words ? [" · "] : []), talk);
   }
 
-  // The recommendations this view shows (rule REC-09): Simple shows
-  // the cards and lines that stop a missed or false alarm.
+  // The recommendations this view shows: the same in Simple and
+  // Advanced (rule REC-09), so the emailed brief's links always find
+  // their card.
   _recsInView() {
     const recs = (this._snapshot && this._snapshot.recommendations) || {};
-    const simple = this._isSimple();
     return {
       // A line or card in a step not yet open waits for its step (rule REC-16).
-      lines: (recs.lines || []).filter((line) => (!simple || line.simple) && !line.held),
-      cards: (recs.devices || []).filter((card) => (!simple || card.simple) && !card.held),
+      lines: (recs.lines || []).filter((line) => !line.held),
+      cards: (recs.devices || []).filter((card) => !card.held),
       // Each network's own cards, shown in Simple too (rule DASH-18).
       networks: (recs.networks || []).filter((row) => row && Array.isArray(row.cards) && row.cards.length),
     };
