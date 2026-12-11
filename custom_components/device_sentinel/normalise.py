@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: normalise.py, Version: 0.31.2 (2026-12-08)
+# File: normalise.py, Version: 0.31.4 (2026-12-10)
 
 """Check every stored record against its expected shape, and name
 what is wrong so the storage boundary can repair it (rule STOR-09).
@@ -136,6 +136,7 @@ from .const import (
     DATA_ZIGBEE_CHANNELS,
     DATA_BROKER_SEEN,
     DATA_WIFI_OUTAGE,
+    DATA_WIFI_SCAN_STATE,
     WIFI_OUTAGE_DECLARED,
     WIFI_OUTAGE_DEVICES,
     WIFI_OUTAGE_FALLEN,
@@ -1185,6 +1186,9 @@ SCALARS: dict[str, str] = {
     # A Wi-Fi outage still open, checked whole: a damaged one is
     # dropped and nothing is resumed (rule UP-04).
     DATA_WIFI_OUTAGE: WIFI_OUTAGE,
+    # The radio's record beside it, each field read with care
+    # (rule UP-12).
+    DATA_WIFI_SCAN_STATE: MAPPING,
     # What the bus and the phone have heard of each integration entry
     # outage; each value is checked as it is read (rules UP-10, STOR-07).
     "integration_seen": MAPPING,

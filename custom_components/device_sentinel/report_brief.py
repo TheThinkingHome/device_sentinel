@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: report_brief.py, Version: 0.31.3 (2026-12-10)
+# File: report_brief.py, Version: 0.31.4 (2026-12-10)
 
 """The daily brief: the one report written for a person.
 
@@ -1425,14 +1425,10 @@ class BriefMixin:
         items += self._router_watched_entries()
         # A poller's line recommends nothing, so it is a note on its
         # integration's page and row, not a recommendation (rule UP-18).
-        # An integration recommended for exclusion is shown in Simple
-        # too, with its devices and an Exclude button (rule MUTE-02).
-        # Choosing the Wi-Fi network is how Device Sentinel hears a Wi-Fi
-        # outage at all, so it is asked in Simple too (rule REC-09).
-        simple = ("target:", "no_target", "muted:", "offer:", "wifi_network")
+        # Every line is in Simple as in Advanced (rule REC-09).
         extras = {key: extra for key, _text, extra in offers}
         entries = [
-            {"key": key, "text": text, "simple": key.startswith(simple), "rank": line_rank(key), **extras.get(key, {})}
+            {"key": key, "text": text, "simple": True, "rank": line_rank(key), **extras.get(key, {})}
             for key, text in items
         ]
         # Most severe first, the written order kept inside a place (rule REC-01).

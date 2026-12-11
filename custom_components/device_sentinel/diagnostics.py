@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: diagnostics.py, Version: 0.31.3 (2026-12-10)
+# File: diagnostics.py, Version: 0.31.4 (2026-12-10)
 
 """Diagnostics support for the Device Sentinel integration.
 
@@ -73,6 +73,7 @@ from .const import (
     CONF_BRIEF_TARGETS,
     CONF_WIFI_NETWORKS,
     WIFI_OUTAGE_SCAN_SSIDS,
+    DATA_WIFI_SCAN_STATE,
     CONF_HIGH_PRIORITY_TARGETS,
     CONF_NORMAL_PRIORITY_TARGETS,
     DAILY_MAX_KEEP,
@@ -141,6 +142,7 @@ TO_REDACT = {
     # (rule STOR-21).
     CONF_WIFI_NETWORKS,
     WIFI_OUTAGE_SCAN_SSIDS,
+    DATA_WIFI_SCAN_STATE,
 }
 
 

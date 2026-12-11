@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: router_ties.py, Version: 0.29.0 (2026-11-14)
+# File: router_ties.py, Version: 0.31.4 (2026-12-10)
 
 """Router ties: which watched devices a router says have left.
 
@@ -1323,7 +1323,6 @@ class RouterTiesMixin:
             devices = held[3]
         else:
             devices = len(self._wifi_ties)
-        confirmed = self._wifi_confirmed_ssids()
         return {
             WIFI_OUTAGE_SINCE: float(since),
             WIFI_OUTAGE_DECLARED: float(self._wifi_declared_from or since),
@@ -1340,7 +1339,6 @@ class RouterTiesMixin:
                 if self._wifi_scan_down_at is not None
                 else None
             ),
-            **({WIFI_OUTAGE_SCAN_SSIDS: confirmed} if confirmed else {}),
             WIFI_OUTAGE_RECOVERING: (
                 float(self._wifi_recovering_at)
                 if self._wifi_recovering_at is not None
@@ -1577,7 +1575,14 @@ class RouterTiesMixin:
         self._wifi_scan_down_at = (
             float(scan_down) if scan_down is not None else None
         )
-        self._wifi_restore_confirmed_ssids(stored.get(WIFI_OUTAGE_SCAN_SSIDS, {}))
+        # The networks confirmed missing are kept beside the outage, so
+        # an older release can still read the outage itself; one an
+        # early build of the per-network check wrote carries them
+        # inside (rule UP-12).
+        confirmed = self.wifi_stored_ssids(now)
+        if not confirmed and isinstance(stored.get(WIFI_OUTAGE_SCAN_SSIDS), dict):
+            confirmed = dict(stored[WIFI_OUTAGE_SCAN_SSIDS])
+        self._wifi_restore_confirmed_ssids(confirmed)
         # A recovery under way stays under way: its row was written
         # once, and the Problem List keeps reading recovering
         # (rules UP-16, LIST-13).

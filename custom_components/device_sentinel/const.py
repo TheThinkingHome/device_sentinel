@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: const.py, Version: 0.31.3 (2026-12-10)
+# File: const.py, Version: 0.31.4 (2026-12-10)
 
 """Constants for the Device Sentinel integration."""
 
@@ -2975,6 +2975,25 @@ DATA_BROKER_SEEN = "broker_seen"
 # its down announced and the scan's down mark. Absent while no outage is
 # open (rule UP-04).
 DATA_WIFI_OUTAGE = "wifi_outage"
+# The radio's own record beside the outage, a key older releases skip,
+# so going back during an outage keeps the outage: the networks chosen,
+# when one of them and when any other network was last heard, and each
+# chosen network confirmed missing with when it went (rule UP-12).
+DATA_WIFI_SCAN_STATE = "wifi_scan_state"
+WIFI_STATE_NETWORKS = "networks"
+WIFI_STATE_CHOSEN_HEARD = "chosen_heard"
+WIFI_STATE_OTHER_HEARD = "other_heard"
+WIFI_STATE_SSIDS = "ssids"
+# How far a stored heard time may lag the one in memory before it is
+# written again: the lookback is a day, so an hour behind is near enough,
+# and a minute's sweep never writes the main file on its own.
+WIFI_STATE_HEARD_SLACK_SECONDS = 3600.0
+# How long the scan may go without evidence, its sweeps unanswered,
+# failed or empty with nothing to judge them by, before the trackers
+# decide and an outage the scan declared is handed to them: a Supervisor
+# restart or a switch flipped for a minute keeps what the scan had
+# (rule UP-12).
+WIFI_ADAPTER_LOST_SECONDS = 300.0
 WIFI_OUTAGE_SINCE = "since"
 WIFI_OUTAGE_DECLARED = "declared"
 WIFI_OUTAGE_FALLEN = "fallen"
@@ -2983,6 +3002,9 @@ WIFI_OUTAGE_DEVICES = "devices"
 WIFI_OUTAGE_TOLD = "told"
 WIFI_OUTAGE_PUSHED = "pushed"
 WIFI_OUTAGE_SCAN_DOWN = "scan_down"
+# Read only: where an early build of the per-network check kept the
+# confirmed networks, inside the outage, which older releases reject
+# (rule UP-12).
 WIFI_OUTAGE_SCAN_SSIDS = "scan_ssids"
 # When its recovery began, or None, so a restart does not begin it again.
 WIFI_OUTAGE_RECOVERING = "recovering"

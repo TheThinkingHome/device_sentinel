@@ -12,6 +12,13 @@
   "discussion": "https://github.com/TheThinkingHome/device_sentinel/discussions/55",
   "releases": [
     {
+      "version": "0.31.4",
+      "line": "**Fewer false Wi-Fi outages, and one set of recommendations.** A Wi-Fi scan counts only when your server's radio was listening, so an adapter that's switched off or hears nothing no longer reports an outage, and your router integration catches one instead. Each Wi-Fi network you pick is judged on its own. Every recommendation shows in both Simple and Advanced. Thanks to Reifircax for the Wi-Fi work.",
+      "breaking": [
+        "**More recommendations in Simple:** if your dashboard is set to Simple, cards you weren't shown before, such as No Area Assigned and Power Not Set, appear on the Recommendations tab. Act on the ones you want, and tick Acknowledged on the rest."
+      ]
+    },
+    {
       "version": "0.31.3",
       "line": "**Switch On to Watch, and a low battery line for one device.** A device with nothing switched on that reports, such as a Matter hub with only its Identify button on, gets a card naming the one sensor to turn on so Device Sentinel can watch it. A device page's Low at row, under Battery level, sets that device's own low battery line. A frozen device that comes back while pairing is open is credited to the pairing, the outage table reads \"0 of 17\" when none of a network's devices went down, and label chips no longer split a word on a phone.",
       "breaking": []

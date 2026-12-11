@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: wifi.py, Version: 0.30.23 (2026-12-06)
+# File: wifi.py, Version: 0.31.4 (2026-12-10)
 
 """Is the WiFi network up? Asked of the host's own radio.
 
@@ -51,8 +51,15 @@ from homeassistant.util import dt as dt_util
 from .const import (
     CONF_WIFI_CONFIRM_SECONDS,
     CONF_WIFI_NETWORKS,
+    DATA_WIFI_SCAN_STATE,
     DEFAULT_WIFI_CONFIRM_SECONDS,
     LOGGER,
+    WIFI_ADAPTER_LOST_SECONDS,
+    WIFI_STATE_CHOSEN_HEARD,
+    WIFI_STATE_HEARD_SLACK_SECONDS,
+    WIFI_STATE_NETWORKS,
+    WIFI_STATE_OTHER_HEARD,
+    WIFI_STATE_SSIDS,
 )
 
 _NEIGHBOUR_LOOKBACK = 24 * 60 * 60
@@ -227,11 +234,24 @@ class WifiScanMixin:
     def wifi_scan_configured(self) -> bool:
         """Whether this house can detect an outage from its own radio.
 
-        A network was chosen and an interface was found. Where this is
-        false the scan does nothing and the router ties keep their own
-        trigger.
+        A network was chosen, an adapter was found switched on at the
+        last sweep that reached the Supervisor, and the scan has not gone
+        WIFI_ADAPTER_LOST_SECONDS without evidence. Where this is false
+        the router ties keep their own trigger: a scan that hears nothing
+        it can judge proves nothing, and standing the ties down then left
+        a real outage unseen (rule UP-12). One unanswered sweep changes
+        nothing.
         """
-        return bool(self.wifi_networks and self._wifi_scan_interface)
+        return bool(
+            self.wifi_networks and self._wifi_scan_interface and self._wifi_adapter_usable
+            and not self._wifi_deaf(dt_util.utcnow().timestamp())
+        )
+
+    def _wifi_deaf(self, now: float) -> bool:
+        """Whether the scan has gone WIFI_ADAPTER_LOST_SECONDS without
+        evidence (rule UP-12)."""
+        since = self._wifi_unusable_since
+        return since is not None and now - since >= WIFI_ADAPTER_LOST_SECONDS
 
     async def async_check_unused_adapter(self) -> None:
         """Note a wireless adapter that no chosen network puts to use.
@@ -285,13 +305,113 @@ class WifiScanMixin:
     def _wifi_forget_confirmed_ssids(self) -> None:
         for name in self._wifi_confirmed_ssids():
             del self._wifi_ssids[name]
+        self._wifi_keep_state()
+
+    # ------------------------------------------------- kept across starts
+
+    @staticmethod
+    def _wifi_moment(value: Any, now: float) -> float | None:
+        """A stored time that can be read: a number, not in the future."""
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            return None
+        value = float(value)
+        return value if value == value and 0.0 < value <= now else None
+
+    def wifi_stored_ssids(self, now: float) -> dict[str, float]:
+        """The confirmed networks kept beside an outage, each read with
+        care: a damaged entry is left out (rules UP-12, STOR-07)."""
+        stored = self.data.get(DATA_WIFI_SCAN_STATE)
+        ssids = stored.get(WIFI_STATE_SSIDS) if isinstance(stored, dict) else None
+        if not isinstance(ssids, dict):
+            return {}
+        kept = {}
+        for name, when in ssids.items():
+            moment = self._wifi_moment(when, now)
+            if isinstance(name, str) and name and moment is not None:
+                kept[name] = moment
+        return kept
+
+    def _wifi_load_heard(self, chosen: frozenset[str]) -> None:
+        """At the first sweep, the heard times kept for these same
+        networks, so an empty scan just after a restart is judged as
+        before it (rule UP-12). Kept for other networks, or damaged,
+        they are not used."""
+        self._wifi_last_chosen_heard = self._wifi_last_other_heard = None
+        stored = self.data.get(DATA_WIFI_SCAN_STATE)
+        if not isinstance(stored, dict):
+            return
+        networks = stored.get(WIFI_STATE_NETWORKS)
+        if not isinstance(networks, list) or frozenset(
+            name for name in networks if isinstance(name, str)
+        ) != chosen:
+            return
+        now = dt_util.utcnow().timestamp()
+        self._wifi_last_chosen_heard = self._wifi_moment(stored.get(WIFI_STATE_CHOSEN_HEARD), now)
+        self._wifi_last_other_heard = self._wifi_moment(stored.get(WIFI_STATE_OTHER_HEARD), now)
+
+    def _wifi_keep_state(self) -> None:
+        """Keep the radio's record in the main file (rule UP-12).
+
+        Written when the networks or the confirmed ones change, and
+        when a heard time has moved an hour past the one kept, so a
+        sweep each minute never writes the main file by itself. Gone
+        when no network is chosen.
+        """
+        chosen = sorted(self.wifi_networks)
+        if not chosen:
+            if self.data.pop(DATA_WIFI_SCAN_STATE, None) is not None:
+                self._mark_cold_dirty()  # type: ignore[attr-defined]
+            return
+        state = {
+            WIFI_STATE_NETWORKS: chosen,
+            WIFI_STATE_CHOSEN_HEARD: self._wifi_last_chosen_heard,
+            WIFI_STATE_OTHER_HEARD: self._wifi_last_other_heard,
+            WIFI_STATE_SSIDS: self._wifi_confirmed_ssids(),
+        }
+        stored = self.data.get(DATA_WIFI_SCAN_STATE)
+        if isinstance(stored, dict) and stored.get(WIFI_STATE_NETWORKS) == chosen and stored.get(
+            WIFI_STATE_SSIDS
+        ) == state[WIFI_STATE_SSIDS] and all(
+            self._wifi_heard_close(stored.get(key), state[key])
+            for key in (WIFI_STATE_CHOSEN_HEARD, WIFI_STATE_OTHER_HEARD)
+        ):
+            return
+        self.data[DATA_WIFI_SCAN_STATE] = state
+        self._mark_cold_dirty()  # type: ignore[attr-defined]
+
+    @staticmethod
+    def _wifi_heard_close(stored: Any, live: float | None) -> bool:
+        if live is None or stored is None:
+            return live is None and stored is None
+        return isinstance(stored, (int, float)) and abs(live - stored) < WIFI_STATE_HEARD_SLACK_SECONDS
+
+    def _wifi_adapter_lost(self, reason: str) -> None:
+        """The adapter is gone or switched off, so the scan hears nothing
+        and the trackers decide at once (rule UP-12)."""
+        self._wifi_adapter_usable = False
+        self._wifi_no_answer(reason)
 
     def _wifi_no_answer(self, reason: str) -> None:
-        """Leave pending and confirmed outages alone without radio evidence."""
+        """Leave pending and confirmed outages alone without radio evidence,
+        for WIFI_ADAPTER_LOST_SECONDS. Past that the scan is deaf: the
+        trackers decide, and an outage the scan declared is handed to
+        them as if the network were heard, so with nothing fallen it
+        ends and with trackers away their recovery decides. Kept open,
+        nothing could end it (rule UP-12)."""
+        now = dt_util.utcnow().timestamp()
         self._wifi_scan_result = reason
-        self._wifi_last_no_answer = dt_util.utcnow().timestamp()
+        self._wifi_last_no_answer = now
         self._wifi_last_no_answer_reason = reason
         LOGGER.debug("device_sentinel: Wi-Fi sweep gave no evidence: %s", reason)
+        if self._wifi_unusable_since is None:
+            self._wifi_unusable_since = now
+        if not self._wifi_deaf(now):
+            return
+        if self._wifi_ssids or self._wifi_scan_down_at is not None:
+            self._wifi_ssids.clear()
+            if self._wifi_scan_down_at is not None:
+                self._wifi_scan_restore(now, "the scan has no evidence; the trackers decide")
+            self._wifi_keep_state()
 
     async def async_sweep_wifi(self, _now=None) -> None:
         """Ask the radio what it can hear once per WIFI_SCAN_SECONDS."""
@@ -301,7 +421,9 @@ class WifiScanMixin:
         before = self._wifi_confirmed_ssids()
         legacy_down = self._wifi_scan_down_at is not None and not before
         if settings != self._wifi_scan_settings:
-            if self._wifi_scan_settings is None or chosen != self._wifi_scan_settings[0]:
+            if self._wifi_scan_settings is None:
+                self._wifi_load_heard(chosen)
+            elif chosen != self._wifi_scan_settings[0]:
                 self._wifi_last_chosen_heard = self._wifi_last_other_heard = None
             for name in self._wifi_ssids.keys() - chosen:
                 del self._wifi_ssids[name]
@@ -315,6 +437,7 @@ class WifiScanMixin:
                 legacy_down = False
         if not chosen:
             self._wifi_scan_result = "not_configured"
+            self._wifi_keep_state()
             return
 
         rows = await read_interfaces(self.hass)
@@ -322,18 +445,23 @@ class WifiScanMixin:
             self._wifi_no_answer("interface_read_failed")
             return
         wireless = [row for row in rows if row.get("type") == "wireless"]
-        if self._wifi_scan_interface is None:
-            adapter = pick_adapter(wireless)
-            if adapter is not None:
-                self._wifi_scan_interface = adapter.get("interface")
-        else:
-            adapter = next((row for row in wireless if row.get("interface") == self._wifi_scan_interface), None)
+        adapter = next(
+            (row for row in wireless if row.get("interface") == self._wifi_scan_interface), None
+        ) if self._wifi_scan_interface is not None else None
+        if adapter is None or adapter.get("enabled") is False:
+            # The one in use is gone or switched off: another adapter
+            # switched on, a USB one plugged in for range, may listen.
+            other = pick_adapter(wireless)
+            if other is not None and (adapter is None or other.get("enabled") is not False):
+                adapter = other
+                self._wifi_scan_interface = other.get("interface")
         if adapter is None or self._wifi_scan_interface is None:
-            self._wifi_no_answer("no_adapter")
+            self._wifi_adapter_lost("no_adapter")
             return
         if adapter.get("enabled") is False:
-            self._wifi_no_answer("adapter_disabled")
+            self._wifi_adapter_lost("adapter_disabled")
             return
+        self._wifi_adapter_usable = True
 
         points = await scan_networks(self.hass, self._wifi_scan_interface)
         now = dt_util.utcnow().timestamp()
@@ -361,6 +489,8 @@ class WifiScanMixin:
         else:
             self._wifi_scan_result = "empty_chosen_only"
 
+        # Evidence: the scan is listening again (rule UP-12).
+        self._wifi_unusable_since = None
         self._note_air(points, now)
         self._wifi_heard = heard
         missing = chosen - heard
@@ -387,6 +517,7 @@ class WifiScanMixin:
             self._wifi_scan_restore(now)
         elif confirmed != before:
             self._remember_wifi_outage()
+        self._wifi_keep_state()
 
     @staticmethod
     def _wifi_heard_recently(stamp: float | None, now: float) -> bool:
@@ -452,6 +583,12 @@ class WifiScanMixin:
         return {
             "configured": self.wifi_scan_configured,
             "interface": self._wifi_scan_interface,
+            # Whether that adapter was found switched on at the last
+            # sweep the Supervisor answered (rule UP-12).
+            "adapter_usable": self._wifi_adapter_usable,
+            # Since when no sweep has counted, or None; five minutes of
+            # it hands outages to the trackers (rule UP-12).
+            "no_evidence_since": self._wifi_unusable_since,
             "networks": self.wifi_networks,
             "heard": sorted(self._wifi_heard),
             "missing": self.wifi_missing_networks,

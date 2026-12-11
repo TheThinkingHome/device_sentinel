@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: custom_components/device_sentinel/device_recommendations.py, Version: 0.31.3 (2026-12-10)
+# File: custom_components/device_sentinel/device_recommendations.py, Version: 0.31.4 (2026-12-10)
 
 """Recommendations about single devices, for the Recommendations tab.
 
@@ -156,15 +156,6 @@ def line_rank(key: str) -> int:
 
 
 NETWORK_RANK = SEVERITY_ORDER.index("network")
-# A device behind on firmware is in Simple too: a firmware update
-# changes how the device works (rule REC-09).
-SIMPLE_CARDS = frozenset({
-    KIND_OTHER_POWER,
-    KIND_LAST_SEEN, KIND_SWITCH_ON_TO_WATCH, KIND_BATTERY_OFF, KIND_NODE_STATUS_OFF, KIND_NAMES, KIND_SLOW,
-    KIND_NEVER_REPORTED,
-    KIND_BATTERY_CONFIRM, KIND_SIGNAL_OFF, KIND_VOLTAGE_OFF, KIND_SHARED_ADDRESS,
-    KIND_RESTART_LIVE, KIND_RESTART_CACHED, KIND_FIRMWARE, KIND_HUB_LINK_OFF,
-})
 
 
 def _count(count: int, one: str, many: str) -> str:
@@ -750,7 +741,10 @@ class DeviceRecommendationsMixin:
                 })
             else:
                 card["active"] = active
-            card["simple"] = kind in SIMPLE_CARDS
+            # Every card is in Simple as in Advanced (rule REC-09): the
+            # steps pace a new house, and a person ticks
+            # Acknowledged on any they will not act on.
+            card["simple"] = True
             card["rank"] = card_rank(kind)
             words = card.pop("brief_words", None)
             if callable(words):
