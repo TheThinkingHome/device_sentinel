@@ -1,6 +1,6 @@
 # Device Sentinel Rulebook: Recommendations (REC)
 
-*Version: rulebook, 10 December 2026, on Device Sentinel 0.31.3.*
+*Version: rulebook, 10 December 2026, on Device Sentinel 0.31.4.*
 
 This section covers what Device Sentinel suggests a person change about their own setup: the Recommendations tab and its cards, the ticks and counts, and the lines the emailed Daily Brief carries for them. The rest of the brief is under [BRIEF](Rulebook__13_BRIEF_Daily_Brief.md). The dashboard around the tab, and Simple and Advanced in general, are under [DASH](Rulebook__14_DASH_Dashboard.md). What each card's answer does to a device (power, type, a battery replacement) is under [DEV](Rulebook__04_DEV_Device_Identity.md) and BAT.
 
@@ -104,15 +104,16 @@ This section covers what Device Sentinel suggests a person change about their ow
 
 ### REC-09 What Simple Shows
 
-**Simple shows what Device Sentinel needs to work at its best, and nothing extra.** All other cards and lines are Advanced only. The test, ruled by James, 15 November 2026, 10:30: if it affects how Device Sentinel or the device works, it goes in both. If it is cosmetic, or only makes the dashboard better to use (adding battery types, adding types, anything that makes navigating the dashboard easier), it is Advanced only, because it is not used in Simple ([DASH-04](Rulebook__14_DASH_Dashboard.md#dash-04-what-simple-shows)).
-- **In Simple:** Firmware Updates (since 0.29.2: a firmware update changes how the device works), Models That May Report Live and Models That May Report Cached Values (since 0.29.1: a wrong setting lists a working device or misses a dead one), Notifications Recipient Not Valid and Not Set, Last Seen, Battery, Z-Wave Status, Signal Sensor, Battery Voltage and Cloud Link Switched Off, Switch On to Watch (since 0.31.3), Slow Reporting Devices, Devices Sharing a Network Address, Devices Sharing A Name, a family muted for all its devices ("All devices are muted..."), the Wi-Fi adapter with no network chosen (since 0.29.0: how Device Sentinel hears a Wi-Fi outage at all), each integration recommended for exclusion ([REC-03](#rec-03-integrations-worth-excluding)), and Confirm Battery Replacement.
-- **Why the sensor cards:** Simple's device page offers no sensor to turn on, so each such sensor has its card here.
+**Since 0.31.4 (James, 10 December 2026), Simple shows every recommendation Advanced shows, cards and lines alike.** A person ticks Acknowledged on any they will not act on ([REC-07](#rec-07-acknowledged)), and the steps pace a new house ([REC-16](#rec-16-a-new-installs-recommendations-in-steps)).
+- **Why:** the emailed Daily Brief lists recommendations as Advanced does ([REC-10](#rec-10-in-the-emailed-daily-brief)), so on a house set to Simple its "Open the list" links for No Area Assigned and Power Not Set opened a tab that hid them (a tester's brief, 10 December). And steps 4 and 5 asked a Simple house for power, types and areas while hiding those cards.
+- **Before 0.31.4:** Simple showed only what Device Sentinel needs to work at its best (James, 15 November 2026), and setup cards such as Power Not Set, Type Not Set and No Area Assigned were Advanced only. A house on Simple sees them appear at once after the update; the release note says so as a breaking change.
+- **Elsewhere, Simple is unchanged:** it still leaves out the extra columns, rows and tabs [DASH-04](Rulebook__14_DASH_Dashboard.md#dash-04-what-simple-shows) lists.
 
-*Proof:* [`test_recommendation_acknowledgement.py`](../tests/test_recommendation_acknowledgement.py), [`test_battery_voltage_card.py`](../tests/test_battery_voltage_card.py), [`tools/panel_checks/check_recommendations.js`](../tools/panel_checks/check_recommendations.js), [`tools/panel_checks/check_simple_dashboard.js`](../tools/panel_checks/check_simple_dashboard.js).
+*Proof:* [`tools/panel_checks/check_simple_recommendations.js`](../tools/panel_checks/check_simple_recommendations.js), [`test_recommendation_acknowledgement.py`](../tests/test_recommendation_acknowledgement.py), [`test_battery_voltage_card.py`](../tests/test_battery_voltage_card.py), [`tools/panel_checks/check_recommendations.js`](../tools/panel_checks/check_recommendations.js), [`tools/panel_checks/check_simple_dashboard.js`](../tools/panel_checks/check_simple_dashboard.js).
 
 ### REC-10 In the Emailed Daily Brief
 
-**The emailed Daily Brief, and its file in `/config/device_sentinel/`, carries a Recommendations section above Last 24 Hours.** It counts as Advanced does.
+**The emailed Daily Brief, and its file in `/config/device_sentinel/`, carries a Recommendations section above Last 24 Hours.** It counts as the tab does, the same in Simple and Advanced since 0.31.4.
 - **What it lists:** each written recommendation not ticked, then one line per device card with its title, its count of rows not ticked in brackets, and a link opening that card on the tab where Links in Reports allows one.
 - **Exclusion cards:** each integration's exclusion card not ticked is there each morning until it is answered ([REC-03](#rec-03-integrations-worth-excluding)).
 - **Left out:** Slow Reporting Devices, Type Not Set and Model With More Than One Type stay out, because a slow device or a missing or mixed type is not a fault.
