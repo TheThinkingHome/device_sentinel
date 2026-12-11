@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_wifi_scan.py, Version: 0.30.23 (2026-12-06)
+# File: tests/test_wifi_scan.py, Version: 0.31.4 (2026-12-10)
 
 """WiFi detection read from the host's own radio (rule UP-12).
 
@@ -640,3 +640,320 @@ async def test_the_ties_still_trigger_without_a_scan(
         coord._wifi_hold_since + WIFI_HOLD_SECONDS + 5
     )
     assert coord._wifi_down_at is not None
+
+
+# ------------------------------------- an adapter that cannot listen
+
+@pytest.mark.parametrize("problem", ["switched_off", "missing"])
+async def test_an_adapter_that_cannot_listen_leaves_outages_to_the_trackers(
+    hass: HomeAssistant, supervisor: FakeSupervisor, freezer, problem
+):
+    """A server whose only adapter is switched off, or gone, hears
+    nothing, so its scan is no evidence. The router trackers then decide
+    alone, as on a server with no adapter at all: before, the scan stood
+    them down and a real outage went unseen (rule UP-12)."""
+    from custom_components.device_sentinel.const import (
+        WIFI_BURST_FLOOR,
+        WIFI_HOLD_SECONDS,
+    )
+
+    if problem == "switched_off":
+        supervisor.enabled = False
+    else:
+        supervisor.wireless = False
+    supervisor.points = []
+    coord = await _coord(hass)
+    for _ in range(3):
+        await _next_wifi_scan(coord, freezer)
+    assert not coord.wifi_scan_configured
+
+    coord._grace_until = 0.0
+    _tie_four(coord)
+    for index in range(WIFI_BURST_FLOOR):
+        _tracker_left(hass, coord, index)
+    assert coord._wifi_hold_since is not None, "the ties did not trigger"
+    coord._sample_wifi(coord._wifi_hold_since + WIFI_HOLD_SECONDS + 5)
+    assert coord._wifi_down_at is not None, "a real outage went unseen"
+
+
+async def test_an_adapter_switched_on_again_takes_the_scan_back(
+    hass: HomeAssistant, supervisor: FakeSupervisor, freezer
+):
+    """Switched on again, the adapter is heard from at the next sweep and
+    the scan leads once more, with the trackers standing down."""
+    from custom_components.device_sentinel.const import WIFI_BURST_FLOOR
+
+    supervisor.enabled = False
+    coord = await _coord(hass)
+    await coord.async_sweep_wifi()
+    assert not coord.wifi_scan_configured
+    supervisor.enabled = True
+    await _next_wifi_scan(coord, freezer)
+    assert coord.wifi_scan_configured
+    assert coord.wifi_scan_diagnostics["scan_result"] == "valid"
+
+    coord._grace_until = 0.0
+    _tie_four(coord)
+    for index in range(WIFI_BURST_FLOOR + 1):
+        _tracker_left(hass, coord, index)
+    assert coord._wifi_hold_since is None, "the ties started a hold"
+
+
+async def test_a_supervisor_that_does_not_answer_keeps_the_scan_in_charge(
+    hass: HomeAssistant, supervisor: FakeSupervisor, freezer
+):
+    """An unanswered question says nothing about the adapter, so one
+    unanswered sweep hands nothing to the trackers: a shutdown or a
+    Supervisor restart would otherwise flip the source every time."""
+    coord = await _coord(hass)
+    await coord.async_sweep_wifi()
+    assert coord.wifi_scan_configured
+    supervisor.fail = True
+    await _next_wifi_scan(coord, freezer)
+    assert coord.wifi_scan_diagnostics["scan_result"] == "interface_read_failed"
+    assert coord.wifi_scan_configured
+
+
+async def test_an_adapter_switched_off_during_an_outage_never_holds_it_open(
+    hass: HomeAssistant, supervisor: FakeSupervisor, freezer
+):
+    """An outage the scan declared, then the adapter switched off: the
+    scan can no longer end it, so the trackers judge it, and with none of
+    them away it ends rather than standing open for good (rule UP-12)."""
+    coord = await _coord(hass)
+    await coord.async_sweep_wifi()
+    coord._grace_until = 0.0
+    _tie_four(coord)
+    supervisor.points = [OTHER]
+    await _next_wifi_scan(coord, freezer)
+    await _next_wifi_scan(coord, freezer, 65)
+    assert coord._wifi_down_at is not None
+    supervisor.enabled = False
+    await _next_wifi_scan(coord, freezer)
+    assert not coord.wifi_scan_configured
+    assert coord._wifi_down_at is not None, "a switch flipped for a minute ended it"
+    for _ in range(6):
+        await _next_wifi_scan(coord, freezer)
+        coord._sample_wifi(dt_util.utcnow().timestamp())
+        await hass.async_block_till_done()
+    assert coord._wifi_down_at is None, "the outage stayed open with nothing to end it"
+
+
+# -------------------------------------------- kept across a restart
+
+async def _restart(hass, coord):
+    """Save, then load the entry again, as a restart does."""
+    entry = coord.entry
+    await coord._save_now()
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    return entry.runtime_data
+
+
+async def test_what_the_radio_heard_survives_a_restart(
+    hass: HomeAssistant, supervisor: FakeSupervisor, freezer
+):
+    """A neighbour heard before a restart still counts after it: an
+    empty scan just after the restart is the radio not listening, as it
+    was before, never the network gone (rule UP-12)."""
+    from custom_components.device_sentinel.const import DATA_WIFI_SCAN_STATE
+
+    coord = await _coord(hass)
+    await coord.async_sweep_wifi()
+    stored = coord.data[DATA_WIFI_SCAN_STATE]
+    assert stored["chosen_heard"] is not None and stored["other_heard"] is not None
+    coord = await _restart(hass, coord)
+    supervisor.points = []
+    await _next_wifi_scan(coord, freezer)
+    assert coord.wifi_scan_diagnostics["scan_result"] == "empty_with_other_networks"
+
+
+async def test_heard_times_for_other_networks_are_not_used(
+    hass: HomeAssistant, supervisor: FakeSupervisor, freezer
+):
+    """Kept for a different choice of networks, the heard times say
+    nothing about this one, so the first empty scan has no baseline."""
+    from custom_components.device_sentinel.const import DATA_WIFI_SCAN_STATE
+
+    coord = await _coord(hass)
+    await coord.async_sweep_wifi()
+    coord.data[DATA_WIFI_SCAN_STATE]["networks"] = ["Somewhere-Else"]
+    coord = await _restart(hass, coord)
+    coord.data[DATA_WIFI_SCAN_STATE]["networks"] = ["Somewhere-Else"]
+    coord._wifi_scan_settings = None
+    supervisor.points = []
+    await _next_wifi_scan(coord, freezer)
+    assert coord.wifi_scan_diagnostics["scan_result"] == "empty_without_baseline"
+
+
+async def test_an_open_outage_keeps_the_shape_older_releases_read(
+    hass: HomeAssistant, supervisor: FakeSupervisor, freezer
+):
+    """The stored outage keeps exactly the fields an older release checks,
+    so going back during an outage keeps it; the networks confirmed
+    missing are kept beside it, a key an older release skips (rule
+    UP-12)."""
+    from custom_components.device_sentinel.const import (
+        DATA_WIFI_OUTAGE,
+        DATA_WIFI_SCAN_STATE,
+    )
+
+    coord = await _coord(hass)
+    await coord.async_sweep_wifi()
+    coord._grace_until = 0.0
+    _tie_four(coord)
+    supervisor.points = [OTHER]
+    await _next_wifi_scan(coord, freezer)
+    first = dt_util.utcnow().timestamp()
+    await _next_wifi_scan(coord, freezer, 65)
+    assert coord._wifi_down_at == first
+    assert set(coord.data[DATA_WIFI_OUTAGE]) == {
+        "since", "declared", "fallen", "worst", "devices", "told", "pushed", "scan_down", "recovering",
+    }
+    assert coord.data[DATA_WIFI_SCAN_STATE]["ssids"] == {IOT: first}
+
+
+async def test_a_restart_during_an_outage_keeps_its_confirmed_network(
+    hass: HomeAssistant, supervisor: FakeSupervisor, freezer
+):
+    """Resumed, the outage still knows which network went and when, and
+    ends when that network is heard again."""
+    coord = await _coord(hass)
+    await coord.async_sweep_wifi()
+    coord._grace_until = 0.0
+    _tie_four(coord)
+    supervisor.points = [OTHER]
+    await _next_wifi_scan(coord, freezer)
+    first = dt_util.utcnow().timestamp()
+    await _next_wifi_scan(coord, freezer, 65)
+    coord = await _restart(hass, coord)
+    assert coord._wifi_down_at == first
+    assert coord._wifi_confirmed_ssids() == {IOT: first}
+    coord._grace_until = 0.0
+    supervisor.points = [NEAR, OTHER]
+    await _next_wifi_scan(coord, freezer)
+    coord._sample_wifi(dt_util.utcnow().timestamp())
+    await hass.async_block_till_done()
+    assert coord._wifi_down_at is None
+
+
+async def test_an_outage_stored_with_its_networks_inside_still_resumes(
+    hass: HomeAssistant, supervisor: FakeSupervisor, freezer, hass_storage
+):
+    """Reifircax's own house ran an early build of the per-network check,
+    which kept the confirmed networks inside the outage: read from there
+    when the key beside it is missing."""
+    from custom_components.device_sentinel.const import (
+        DATA_WIFI_OUTAGE,
+        DATA_WIFI_SCAN_STATE,
+        STORAGE_KEY,
+    )
+
+    coord = await _coord(hass)
+    await coord.async_sweep_wifi()
+    coord._grace_until = 0.0
+    _tie_four(coord)
+    supervisor.points = [OTHER]
+    await _next_wifi_scan(coord, freezer)
+    first = dt_util.utcnow().timestamp()
+    await _next_wifi_scan(coord, freezer, 65)
+    entry = coord.entry
+    await coord._save_now()
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+    data = hass_storage[STORAGE_KEY]["data"]
+    data[DATA_WIFI_OUTAGE]["scan_ssids"] = {IOT: first}
+    data.pop(DATA_WIFI_SCAN_STATE)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert entry.runtime_data._wifi_confirmed_ssids() == {IOT: first}
+
+
+async def test_a_radio_that_hears_nothing_for_five_minutes_hands_over_to_the_trackers(
+    hass: HomeAssistant, supervisor: FakeSupervisor, freezer
+):
+    """An adapter switched on but deaf, every scan empty while neighbours
+    were heard before, proves nothing. For five minutes the scan keeps
+    what it had; past that the trackers decide, so a real outage is
+    still seen (rule UP-12)."""
+    from custom_components.device_sentinel.const import (
+        WIFI_BURST_FLOOR,
+        WIFI_HOLD_SECONDS,
+    )
+
+    coord = await _coord(hass)
+    await coord.async_sweep_wifi()
+    supervisor.points = []
+    for _ in range(5):
+        await _next_wifi_scan(coord, freezer)
+    assert coord.wifi_scan_diagnostics["scan_result"] == "empty_with_other_networks"
+    assert coord.wifi_scan_configured, "four minutes from the first empty scan is still a blip"
+    await _next_wifi_scan(coord, freezer)
+    assert not coord.wifi_scan_configured
+
+    coord._grace_until = 0.0
+    _tie_four(coord)
+    for index in range(WIFI_BURST_FLOOR):
+        _tracker_left(hass, coord, index)
+    assert coord._wifi_hold_since is not None
+    coord._sample_wifi(coord._wifi_hold_since + WIFI_HOLD_SECONDS + 5)
+    assert coord._wifi_down_at is not None
+
+    supervisor.points = [NEAR, OTHER]
+    await _next_wifi_scan(coord, freezer)
+    assert coord.wifi_scan_configured, "heard again, the scan leads once more"
+
+
+async def test_a_supervisor_silent_for_five_minutes_hands_an_outage_over(
+    hass: HomeAssistant, supervisor: FakeSupervisor, freezer
+):
+    """An outage the scan declared, then the Supervisor stops answering:
+    nothing can end it from the radio, so after five minutes the trackers
+    judge it, and with none away it ends."""
+    coord = await _coord(hass)
+    await coord.async_sweep_wifi()
+    coord._grace_until = 0.0
+    _tie_four(coord)
+    supervisor.points = [OTHER]
+    await _next_wifi_scan(coord, freezer)
+    await _next_wifi_scan(coord, freezer, 65)
+    assert coord._wifi_down_at is not None
+    supervisor.fail = True
+    for _ in range(4):
+        await _next_wifi_scan(coord, freezer)
+    assert coord._wifi_down_at is not None, "a Supervisor restart ended it"
+    for _ in range(2):
+        await _next_wifi_scan(coord, freezer)
+        coord._sample_wifi(dt_util.utcnow().timestamp())
+        await hass.async_block_till_done()
+    assert coord._wifi_down_at is None
+
+
+@pytest.mark.parametrize("damaged", [
+    [1, 2],
+    {"networks": "Harbor-IoT", "chosen_heard": "soon", "other_heard": -5, "ssids": ["Harbor-IoT"]},
+    {"networks": [IOT], "chosen_heard": float("nan"), "other_heard": 9e18, "ssids": {IOT: True, "": 5.0, 7: 5.0}},
+])
+async def test_a_damaged_radio_record_is_read_as_nothing_kept(
+    hass: HomeAssistant, supervisor: FakeSupervisor, freezer, hass_storage, damaged
+):
+    """A hand-edited or damaged record never stops a start or a sweep:
+    each field is read with care, and what cannot be read is not used
+    (rules UP-12, STOR-07)."""
+    from custom_components.device_sentinel.const import DATA_WIFI_SCAN_STATE, STORAGE_KEY
+
+    coord = await _coord(hass)
+    await coord.async_sweep_wifi()
+    entry = coord.entry
+    await coord._save_now()
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+    hass_storage[STORAGE_KEY]["data"][DATA_WIFI_SCAN_STATE] = damaged
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    coord = entry.runtime_data
+    assert coord.wifi_stored_ssids(dt_util.utcnow().timestamp()) == {}
+    supervisor.points = []
+    await _next_wifi_scan(coord, freezer)
+    assert coord.wifi_scan_diagnostics["scan_result"] in ("empty_without_baseline", "empty_with_other_networks")
+    assert coord._wifi_last_chosen_heard is None

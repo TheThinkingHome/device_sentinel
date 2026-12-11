@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_wifi_restart_resume.py, Version: 0.27.10 (2026-10-27)
+# File: tests/test_wifi_restart_resume.py, Version: 0.31.4 (2026-12-10)
 
 """A Wi-Fi outage open across a restart (rules UP-04, UP-10, UP-11).
 
@@ -189,7 +189,9 @@ async def test_a_scan_house_ends_it_when_the_network_is_heard(
     coord, _trackers, since, heard = await _scan_down_then_restart(
         hass, freezer
     )
+    # As a sweep that found the adapter switched on leaves it.
     coord._wifi_scan_interface = "wlo1"
+    coord._wifi_adapter_usable = True
     coord._grace_until = 0.0
     coord._sample_wifi(_now())
     assert coord.wifi_down_at == since
@@ -461,7 +463,9 @@ async def test_nothing_fallen_heard_inside_the_grace_has_no_recovering_phase(
     )
     assert coord._in_startup_grace()
     assert not coord.wifi_fallen_set
+    # As a sweep that found the adapter switched on leaves it.
     coord._wifi_scan_interface = "wlo1"
+    coord._wifi_adapter_usable = True
     coord._wifi_scan_restore(_now())
     await hass.async_block_till_done()
     assert _recovering(coord) == []
