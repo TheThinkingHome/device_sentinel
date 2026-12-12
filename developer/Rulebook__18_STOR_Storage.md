@@ -1,6 +1,6 @@
 # Device Sentinel Rulebook: Storage (STOR)
 
-*Version: rulebook, 10 December 2026, on Device Sentinel 0.31.3.*
+*Version: rulebook, 11 December 2026, on Device Sentinel 0.31.5*
 
 What Device Sentinel keeps on disk, how each file is written, checked, backed up and repaired, how long things are kept, what the diagnostics download carries, and what removing the integration deletes. The Storage Write Interval and How Much History to Keep are set on the Advanced screen (CFG); the Data Trim tool is [CFG-10](Rulebook__17_CFG_Settings.md#cfg-10-data-trim). The repair cards themselves are under [REP](Rulebook__16_REP_Repairs.md); the brief's sentences about storage are under [BRIEF](Rulebook__13_BRIEF_Daily_Brief.md).
 
@@ -75,8 +75,9 @@ What Device Sentinel keeps on disk, how each file is written, checked, backed up
 - **The limits:** a moment from 2020 to 2100, a span up to 360 days, a battery level 0 to 100, a signal reading -130 to 255, a spread of signal readings 0 to 400, a count from zero to a trillion, any other number within a trillion either way.
 - **Impossible values:** an impossible value is repaired as a wrong kind is ([STOR-09](#stor-09-damage-is-repaired-where-it-is-found)).
 - **Reports:** a report that fails is logged and skipped, and the rest of the brief goes on.
+- **Three found by damage (since 0.31.5):** a signal percentile state is held to one the estimator could write, eleven numbers with its positions rising from 1 to its count and its heights in order, and one that is not is set aside at load; the estimator also starts over from one it could not have written. A history's skipped days that are not a list, and a Wi-Fi tracker's wired or wireless count that is not a number, are read as nothing. Before, the first two raised in the fold of a missed midnight and Device Sentinel did not start, and the third stopped the diagnostics download. Found by starting the reference house 600 times from files damaged at random.
 
-*Proof:* [`test_storage_shape.py`](../tests/test_storage_shape.py), [`test_reports.py`](../tests/test_reports.py).
+*Proof:* [`test_storage_shape.py`](../tests/test_storage_shape.py), [`test_reports.py`](../tests/test_reports.py), [`test_damaged_values_at_start.py`](../tests/test_damaged_values_at_start.py).
 
 ### STOR-08 A Main File That Cannot Be Read
 

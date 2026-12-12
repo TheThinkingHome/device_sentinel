@@ -1,6 +1,6 @@
 # Device Sentinel Rulebook: Freeze (FRZ)
 
-*Version: rulebook, 30 November 2026, on Device Sentinel 0.30.15. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
+*Version: rulebook, 11 December 2026, on Device Sentinel 0.31.5. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
 
 This section covers how Device Sentinel learns each device's reporting rhythm, how long it waits before calling a device frozen, which silences it learns from and which it sets aside, and how restarts, stops and clock steps are kept out of both. A device whose entities read unavailable is under [UNAV](Rulebook__06_UNAV_Unavailable.md). Freeze and unavailable mutes are under [MUTE](Rulebook__03_MUTE_Muting_and_Exclusion.md). Which devices are watched at all is under [WATCH](Rulebook__02_WATCH_What_Is_Watched.md). The stacks' own readers (ESPHome connections, Z-Wave dead nodes, Matter, hubs) are under [STACK](Rulebook__08_STACK_Stacks.md). Upstream outages are under [UP](Rulebook__07_UP_Upstream_Outages.md).
 
@@ -209,8 +209,9 @@ This section covers how Device Sentinel learns each device's reporting rhythm, h
 - **What moves:** moments held in memory, such as the startup grace and Maintenance Mode, move by the step's size. Stored history does not.
 - **The record:** the step is kept as a system event, which the Daily Brief tells. There is no Repair card.
 - **Stops before a step (since 0.28.12):** a restart before the step was measured in the old clock, so it counts against no silence after it, as the downtime credit does not.
+- **A pause, seen by the gap (since 0.31.5; James, 11 December 2026):** two minute checks 5 minutes or more apart on the steady clock, with the two clocks agreeing, are Home Assistant paused, and it is treated as a restart: each device clock restarts at the resume, as at a step, so the time paused counts against no device, and the Daily Brief says "Home Assistant was paused for 1h and resumed at 3:14 AM; every device's activity clock restarted then." Why: a host that suspends or pauses the virtual machine Home Assistant runs in, as a backup in suspend mode does, leaves the steady clock running in a KVM guest, so the clocks agreed and nothing was seen; every fast device was then pushed as stopped reporting and every cloud integration as stopped updating, all recovered within minutes (found in the 1.0 sweep).
 
-*Proof:* [`test_clock_steps.py`](../tests/test_clock_steps.py), [`test_clock_loss.py`](../tests/test_clock_loss.py), [`test_untrusted_gaps.py`](../tests/test_untrusted_gaps.py).
+*Proof:* [`test_clock_steps.py`](../tests/test_clock_steps.py), [`test_clock_loss.py`](../tests/test_clock_loss.py), [`test_untrusted_gaps.py`](../tests/test_untrusted_gaps.py), [`test_host_pause.py`](../tests/test_host_pause.py).
 
 ### FRZ-22 The Rhythm Charts
 
