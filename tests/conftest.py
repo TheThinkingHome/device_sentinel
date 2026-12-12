@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: conftest.py, Version: 0.31.1 (2026-12-07)
+# File: conftest.py, Version: 0.31.5 (2026-12-11)
 
 """Shared test fixtures: clean report folders, the fleets, and a failure
 on any deprecation Home Assistant reports (rules REL-03, CODE-16).
@@ -61,6 +61,23 @@ def pytest_configure(config):
         "markers",
         "recommendation_steps: a new house starts with its recommendations in steps, as it ships",
     )
+    config.addinivalue_line(
+        "markers",
+        "pause_detection: minute checks 5 minutes apart are a pause, as it ships",
+    )
+
+
+@pytest.fixture(autouse=True)
+def _pause_detection_where_asked(request, monkeypatch):
+    """Minute checks 5 minutes or more apart read as Home Assistant paused
+    (rule FRZ-21). Many tests move time in steps longer than that and
+    sweep once, which on a running house only a pause does, so the
+    check is on only where a test asks for it with the pause_detection
+    mark."""
+    if request.node.get_closest_marker("pause_detection") is None:
+        monkeypatch.setattr(
+            "custom_components.device_sentinel.coordinator.PAUSE_THRESHOLD_SECONDS", float("inf")
+        )
 
 
 @pytest.fixture(autouse=True)

@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_storage_shape.py, Version: 0.31.3 (2026-12-10)
+# File: tests/test_storage_shape.py, Version: 0.31.5 (2026-12-11)
 
 """The shape check names what does not fit, and last-good follows it
 (rules STOR-04, STOR-05, STOR-06, STOR-07, STOR-09, STOR-12).
@@ -148,8 +148,9 @@ def test_a_learned_record_has_no_faults():
     rec[DEV_DAILY_MAX] = [60.0, 61.5, 59.0]
     rec[DEV_TODAY_MAX] = 62.0
     rec[DEV_EVENT_COUNT] = 4321
-    rec["signal_p5_state"] = [1.0, 2.0, 3.0, 4.0, 5.0]
-    rec["signal_p50_state"] = [1.0, 2.0, 3.0, 4.0, 5.0]
+    # As the estimator writes it: count, five heights, five positions.
+    rec["signal_p5_state"] = [9.0, -80.0, -78.0, -75.0, -71.0, -60.0, 1.0, 2.0, 4.0, 6.0, 9.0]
+    rec["signal_p50_state"] = [9.0, -80.0, -78.0, -75.0, -71.0, -60.0, 1.0, 3.0, 5.0, 7.0, 9.0]
     rec["signal_daily_count"] = [400, 512, 380]
     rec["signal_daily_rail"] = [0, 0, 1]
     rec["battery_since"] = "2026-08-01T00:00:00+00:00"
