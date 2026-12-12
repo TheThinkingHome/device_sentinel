@@ -255,7 +255,7 @@
         },
         "data_description": {
           "wifi_networks": "The networks your devices and sensors use to communicate with Home Assistant. Device Sentinel cannot tell which network any of your devices use. If you pick more than one, when any one of them goes down, the integration will report that Wi-Fi is unavailable. Using a single network for every one of your devices is recommended for optimum performance.",
-          "wifi_confirm_seconds": "The number of seconds a network becomes unavailable before an outage is reported. A router rebooting overnight goes missing for about thirty seconds."
+          "wifi_confirm_seconds": "The number of seconds a chosen network must be missing before an outage is reported. A router rebooting overnight goes missing for about thirty seconds."
         }
       },
       "extended": {
