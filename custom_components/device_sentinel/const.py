@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: const.py, Version: 0.31.4 (2026-12-10)
+# File: const.py, Version: 0.31.5 (2026-12-11)
 
 """Constants for the Device Sentinel integration."""
 
@@ -3045,6 +3045,9 @@ SYS_RELOAD = "reload"
 # The system clock moved while Device Sentinel ran (rule FRZ-21): the
 # detail says how far and which way, the duration is the size.
 SYS_CLOCK_RESET = "clock_reset"
+# Home Assistant paused, both clocks moving together across a long gap
+# between two minute checks; treated as a restart (rule FRZ-21).
+SYS_PAUSE = "pause"
 # The clocks file was missing or damaged at a start, so each device's
 # clock restarted. Told in the brief, not on a Repairs card (rules
 # LIST-12, STOR-10).
@@ -3308,6 +3311,9 @@ REPAIRS_RETIRED = (
 # hours backward leaves detection blind for two hours, and forward lists
 # healthy devices frozen in one check.
 CLOCK_RESET_THRESHOLD_SECONDS = 300.0
+# Two minute checks this far apart on the steady clock, with the clocks
+# agreeing, are Home Assistant paused (rule FRZ-21).
+PAUSE_THRESHOLD_SECONDS = 300.0
 
 # The two moments a Repair is evaluated (rule REP-07): when the startup
 # grace closes, and when the daily brief is sent. Not the render tick,

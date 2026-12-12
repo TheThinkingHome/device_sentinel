@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: problem_list.py, Version: 0.30.20 (2026-12-04)
+# File: problem_list.py, Version: 0.31.5 (2026-12-11)
 
 """The problem list: the single memory every channel renders.
 
@@ -1208,8 +1208,16 @@ class ProblemListMixin:
                     cancel()
             return
         family = NOTIFY_KIND_FAMILY.get(kind, "freeze")
+        if isinstance(at, bool) or not isinstance(at, (int, float)) or not 0 < at <= dt_util.utcnow().timestamp() + 60:
+            at = None
         moment = dt_util.now() if at is None else dt_util.as_local(dt_util.utc_from_timestamp(at))
-        when = clock.time_text(moment)
+        # A problem that began on an earlier day says the day too, so
+        # "At 3:12 PM" is never read as today (rule NOTE-01).
+        when = (
+            clock.time_text(moment)
+            if moment.date() == dt_util.now().date()
+            else clock.day_time_text(moment)
+        )
         # The brief's words where they depend on the device: a hub
         # "went down", and a device dropping out says how often, as the
         # brief does (rules NOTE-01, UNAV-08). The push adds no line
@@ -1707,7 +1715,7 @@ class ProblemListMixin:
                 # (rule UP-05).
                 continue
             self._journal_addition(device_id, problem["name"], kind)
-            self._record_incident(
+            dated = self._record_incident(
                 device_id, problem["name"], kind, INCIDENT_OPENED,
                 since=since,
             )
@@ -1716,9 +1724,13 @@ class ProblemListMixin:
                 # unavailable, is the same problem said differently: no
                 # push, as no new fault (rule LIST-06).
                 continue
+            # Dated as the brief dates it, from when the problem began
+            # where that is known, not from when it reached the list
+            # (rule NOTE-01).
             self._collect_event(
                 kind, problem["name"], recovery=False,
                 device_id=device_id, left=problem.get("left"),
+                at=dated,
             )
         gained = set(new_kinds) - set(stored_kinds)
         # Clearing worst first, so each kind is judged against what
@@ -1849,13 +1861,14 @@ class ProblemListMixin:
                     cause=ACTION_READDED,
                 )
                 continue
-            self._record_incident(
+            dated = self._record_incident(
                 device_id, problem["name"], kind, INCIDENT_OPENED,
                 since=problem["kinds"].get(kind),
             )
             self._collect_event(
                 kind, problem["name"], recovery=False,
                 device_id=device_id, left=problem.get("left"),
+                at=dated,
             )
         # One event for the device, now that every kind is known.
         # Not inside the loop above: _journal_addition runs once per

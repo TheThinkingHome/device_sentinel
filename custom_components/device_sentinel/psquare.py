@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: psquare.py, Version: 0.27.10 (2026-10-27)
+# File: psquare.py, Version: 0.31.5 (2026-12-11)
 
 """Streaming percentiles in constant memory: the P-Square estimator.
 
@@ -35,6 +35,36 @@ def psquare_new() -> list[float]:
     return [0.0] + [0.0] * 5 + [0.0] * 5
 
 
+def psquare_state_ok(state: object) -> bool:
+    """Whether a stored state is one the estimator can have written.
+
+    Eleven finite numbers, a whole count, and once past the bootstrap
+    the five positions strictly increasing from 1 to the count, with the
+    heights in order. A damaged state that passes the number check but
+    fails this would divide by zero in the marker step, so the storage
+    check sets it aside (rule STOR-07).
+    """
+    if not isinstance(state, list) or len(state) != 11:
+        return False
+    if any(isinstance(x, bool) or not isinstance(x, (int, float)) or x != x
+           or x in (float("inf"), float("-inf")) for x in state):
+        return False
+    n = state[0]
+    if n < 0 or n != int(n):
+        return False
+    if n < 5:
+        return True
+    heights, positions = state[1:6], state[6:11]
+    if any(p != int(p) for p in positions):
+        return False
+    return (
+        positions[0] == 1
+        and positions[4] == n
+        and all(positions[i] < positions[i + 1] for i in range(4))
+        and all(heights[i] <= heights[i + 1] for i in range(4))
+    )
+
+
 def psquare_feed(state: list[float], quantile: float, value: float) -> None:
     """Feed one observation into the estimator, in place.
 
@@ -42,6 +72,9 @@ def psquare_feed(state: list[float], quantile: float, value: float) -> None:
     sixth onward the marker machinery runs. Constant time, constant
     memory, no allocation beyond the bootstrap sort.
     """
+    if not psquare_state_ok(state):
+        # A state no feed could have written starts over (rule STOR-07).
+        state[:] = psquare_new()
     n = int(state[0])
     if n < 5:
         # Bootstrap: park the observation, sort the heights so far.
@@ -154,6 +187,10 @@ def psquare_feed_many(
     """
     if times <= 0:
         return
+    if not psquare_state_ok(state):
+        # A state no feed could have written starts over rather than
+        # divide by zero (rule STOR-07).
+        state[:] = psquare_new()
     n = int(state[0])
     # The bootstrap is rare and short, so it stays on the simple path.
     while n < 5 and times > 0:

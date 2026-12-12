@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: history_file.py, Version: 0.30.1 (2026-11-21)
+# File: history_file.py, Version: 0.31.5 (2026-12-12)
 
 """The history file: the older part of the learned history, kept apart.
 
@@ -44,10 +44,9 @@ from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
-import orjson
-
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers.json import json_bytes, json_bytes_sorted
 from homeassistant.helpers.storage import STORAGE_DIR, Store
 from homeassistant.util import dt as dt_util
 
@@ -245,10 +244,11 @@ def digest(part: dict[str, Any]) -> str:
 
     Home Assistant's own encoder, with sorted keys, so a part that has
     not changed digests the same whatever order its maps were built in.
+    It is the encoder the file itself is written with, so the digest
+    and the file agree on every value, and Device Sentinel uses whatever
+    JSON library Home Assistant uses.
     """
-    encoded = orjson.dumps(
-        part, option=orjson.OPT_SORT_KEYS | orjson.OPT_NON_STR_KEYS
-    )
+    encoded = json_bytes_sorted(part)
     return hashlib.blake2b(encoded, digest_size=16).hexdigest()
 
 
@@ -257,7 +257,7 @@ def same_content(written: Any, part: dict[str, Any]) -> bool:
     if not isinstance(written, dict):
         return False
     body = {key: value for key, value in written.items() if key not in (H_GENERATION, H_LINE)}
-    return body == json.loads(orjson.dumps(part, option=orjson.OPT_NON_STR_KEYS))
+    return body == json.loads(json_bytes(part))
 
 
 def check_payload(payload: Any) -> str | None:

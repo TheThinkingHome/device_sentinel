@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: notifier.py, Version: 0.30.20 (2026-12-04)
+# File: notifier.py, Version: 0.31.5 (2026-12-11)
 
 """The event notification engine: per-family pushes and the card.
 
@@ -644,11 +644,11 @@ class NotifierMixin:
             # UP-09, UP-11).
             ended = self._integration_over_row(name)  # type: ignore[attr-defined]
             if ended is not None:
-                return self._system_event_sentence(ended)  # type: ignore[attr-defined]
+                return self._system_event_sentence(ended, push=True)  # type: ignore[attr-defined]
             wanted = (SYS_INTEGRATION_UP, name)
         for row in reversed(self.data.get(DATA_SYSTEM_EVENTS) or []):  # type: ignore[attr-defined]
             if (row.get(SYS_KIND), row.get(SYS_SCOPE)) == wanted:
-                return self._system_event_sentence(row)  # type: ignore[attr-defined]
+                return self._system_event_sentence(row, push=True)  # type: ignore[attr-defined]
         return f"{self._integration_title(name)} is back."  # type: ignore[attr-defined]
 
     async def async_push_upstream(

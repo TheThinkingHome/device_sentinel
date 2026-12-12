@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: coordinator.py, Version: 0.31.4 (2026-12-10)
+# File: coordinator.py, Version: 0.31.5 (2026-12-11)
 
 """Coordinator for the Device Sentinel integration.
 
@@ -316,6 +316,8 @@ from .const import (
     SYS_MAINTENANCE_OPEN,
     SYS_OPTIONS_CHANGED,
     SYS_CLOCK_RESET,
+    SYS_PAUSE,
+    PAUSE_THRESHOLD_SECONDS,
     SYS_RELOAD,
     SETTINGS_BATTERY_BY_TYPE,
     SYS_RESTART,
@@ -1094,6 +1096,9 @@ class DeviceSentinelCoordinator(
         # When the scan's sweeps stopped giving evidence, or None
         # (rule UP-12).
         self._wifi_unusable_since: float | None = None
+        # The stretch without evidence whose trackers were last checked
+        # at the hand-over, so it is checked once (rule UP-12).
+        self._wifi_caught_up: float | None = None
         self._wifi_scan_down_at: float | None = None
         self._wifi_heard: set[str] = set()
         self._wifi_ssids: dict[str, WifiSSIDState] = {}
@@ -3361,6 +3366,19 @@ class DeviceSentinelCoordinator(
         self._signal_entities = signal_entities
         self._signal_devices = signal_devices
         self._forget_controller_noise(signal_devices)
+        # A battery reading newly chosen for a device already watched, as
+        # when a re-pair or a firmware update adds one, is judged from
+        # what it reads now, not left until its level next changes, which
+        # for a battery can be days (rule BAT-03). Setup judges every
+        # battery itself once the view is built.
+        newly_chosen = (
+            [
+                device_id for device_id, (entity_id, _) in battery_entity.items()
+                if self._battery_entity.get(device_id, (None, False))[0] != entity_id
+            ]
+            if self._battery_entity
+            else []
+        )
         self._battery_entity = battery_entity
         # Kept so the diagnostics can say which reading each device
         # is using and whether it is the device's own, so a series that
@@ -3549,6 +3567,9 @@ class DeviceSentinelCoordinator(
         # that subscribes to nothing.
         self._rebuild_wifi_ties()
         self.resubscribe_study()
+        for device_id in newly_chosen:
+            if device_id in devices:
+                self._evaluate_battery(device_id, notify_on_change=True)
 
     @staticmethod
     def _is_last_seen(ent: er.RegistryEntry) -> bool:
@@ -4491,6 +4512,14 @@ class DeviceSentinelCoordinator(
             self._record_activity(
                 device_id, entry_id, entity_id, new_state.state, foreign=True
             )
+            # A battery with no reading yet has nothing to send again:
+            # its first value is its level, judged now. One that had a
+            # reading waits for its next change (rule BAT-03).
+            battery_of = self._battery_entity_reverse.get(entity_id)
+            if battery_of is not None and (self.data[DATA_DEVICES].get(battery_of) or {}).get(
+                DEV_BATTERY_VALUE
+            ) is None:
+                self._evaluate_battery(battery_of, notify_on_change=True)
             return
         self._record_activity(
             device_id, entry_id, entity_id, new_state.state
@@ -5254,8 +5283,17 @@ class DeviceSentinelCoordinator(
         if previous_wall is None or previous_mono is None:
             return
         drift = (wall - previous_wall) - (mono - previous_mono)
-        if abs(drift) < CLOCK_RESET_THRESHOLD_SECONDS:
+        # A pause: both clocks moved together, but the minute checks were
+        # far apart, as when the host suspends or pauses the machine Home
+        # Assistant runs in. In a virtual machine the steady clock keeps
+        # running through it, so the clocks agree and only the gap shows.
+        # Nobody was listening, so it is treated as a restart: the time
+        # paused counts against no device (rule FRZ-21).
+        paused = mono - previous_mono if abs(drift) < CLOCK_RESET_THRESHOLD_SECONDS else None
+        if paused is not None and paused < PAUSE_THRESHOLD_SECONDS:
             return
+        if paused is not None:
+            drift = 0.0
         # A poller's silence counts from here, as every device's clock
         # does: the reports before are on the old time (rule UP-17).
         self._heard_at.clear()
@@ -5331,18 +5369,32 @@ class DeviceSentinelCoordinator(
         # (rule FRZ-21).
         self._downtime = 0.0
         self._last_alive = None
-        self._record_system_event(
-            SYS_CLOCK_RESET,
-            detail=f"{_shift(drift)}, {restarted} clocks restarted",
-            duration=abs(drift),
-        )
-        LOGGER.warning(
-            "device_sentinel: the system clock moved %s between two "
-            "minute checks; %d device clocks restarted and a system "
-            "event written",
-            _shift(drift),
-            restarted,
-        )
+        if paused is not None:
+            self._record_system_event(
+                SYS_PAUSE,
+                detail=f"{restarted} clocks restarted",
+                duration=paused,
+            )
+            LOGGER.warning(
+                "device_sentinel: Home Assistant was paused for %d seconds "
+                "between two minute checks; %d device clocks restarted and "
+                "a system event written",
+                int(paused),
+                restarted,
+            )
+        else:
+            self._record_system_event(
+                SYS_CLOCK_RESET,
+                detail=f"{_shift(drift)}, {restarted} clocks restarted",
+                duration=abs(drift),
+            )
+            LOGGER.warning(
+                "device_sentinel: the system clock moved %s between two "
+                "minute checks; %d device clocks restarted and a system "
+                "event written",
+                _shift(drift),
+                restarted,
+            )
         self._critical = True
         self._evaluate_repairs(REPAIR_MOMENT_GRACE)
 
@@ -5365,6 +5417,7 @@ class DeviceSentinelCoordinator(
         "_wifi_last_other_heard",
         "_wifi_last_no_answer",
         "_wifi_unusable_since",
+        "_wifi_caught_up",
     )
     _MOMENT_MAPS = (
         "_bridge_down_at",

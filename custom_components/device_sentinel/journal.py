@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: journal.py, Version: 0.31.3 (2026-12-10)
+# File: journal.py, Version: 0.31.5 (2026-12-11)
 
 """The forensic record: silence episodes, incidents, system events.
 
@@ -462,8 +462,9 @@ class JournalMixin:
         since: float | None = None,
         at: float | None = None,
         windows: tuple[float, float] | None = None,
-    ) -> None:
-        """Append one event to the incident log.
+    ) -> float:
+        """Append one event to the incident log, and return the moment it
+        is dated from, which the push says too (rule NOTE-01).
 
         The whole life of a problem on one timeline: opened when a
         detection first names it, resolved when it clears (with the
@@ -536,11 +537,12 @@ class JournalMixin:
             record = self.data.get(DATA_DEVICES, {}).get(device_id) or {}
             view = self.resting_volts_view(device_id, record)  # type: ignore[attr-defined]
             entry[INC_VOLTS] = f"{view['volts']:.1f}" if view else ""
+        dated = float(entry.get(INC_SINCE, written))
         incidents = self.data.setdefault(DATA_INCIDENTS, [])
         if self._reopens_a_closing_episode(incidents, entry):
-            return
+            return dated
         if not self._append_row(DATA_INCIDENTS, entry):
-            return
+            return dated
         incidents = self.data.setdefault(DATA_INCIDENTS, [])
         cutoff = (
             dt_util.utcnow().timestamp() - INCIDENT_KEEP_DAYS * 86400.0
@@ -570,6 +572,7 @@ class JournalMixin:
             or (row[INC_DEVICE_ID], row[INC_KIND]) in listed
         ]
         self._mark_cold_dirty()
+        return dated
 
     def _listed_openings(self) -> set[tuple[str, str]]:
         """Return (device_id, kind) for every problem on the list.

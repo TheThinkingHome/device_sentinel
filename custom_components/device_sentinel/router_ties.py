@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: router_ties.py, Version: 0.31.4 (2026-12-10)
+# File: router_ties.py, Version: 0.31.5 (2026-12-11)
 
 """Router ties: which watched devices a router says have left.
 
@@ -241,6 +241,15 @@ def tracker_medium(attributes: Any) -> str:
     return "unknown"
 
 
+def medium_count(score: Any, key: str) -> int:
+    """One count of a tracker's medium evidence, read with care: a
+    damaged count is no evidence (rule STOR-07)."""
+    value = score.get(key, 0) if isinstance(score, dict) else 0
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or value != value:
+        return 0
+    return max(0, int(min(value, 1e9)))
+
+
 def medium_from_score(score: dict[str, int]) -> str:
     """Judge a tracker's medium from its accumulated evidence.
 
@@ -249,8 +258,8 @@ def medium_from_score(score: dict[str, int]) -> str:
     A minority at or above it is a device that cannot be told, and
     that is unknown (rule UP-14).
     """
-    wired = int(score.get("wired", 0))
-    wireless = int(score.get("wireless", 0))
+    wired = medium_count(score, "wired")
+    wireless = medium_count(score, "wireless")
     total = wired + wireless
     if total == 0:
         return "unknown"
@@ -327,8 +336,9 @@ class RouterTiesMixin:
 
     def _wifi_medium_score(self, tracker: str) -> dict[str, int]:
         """The persisted evidence for one tracker, or empty."""
-        table = self.data.setdefault(DATA_WIFI_MEDIUM, {})
-        return table.get(tracker) or {}
+        table = self.data.get(DATA_WIFI_MEDIUM)
+        score = table.get(tracker) if isinstance(table, dict) else None
+        return score if isinstance(score, dict) else {}
 
     def _score_wifi_medium(
         self, tracker: str, reading: str, stamp: float
@@ -349,12 +359,16 @@ class RouterTiesMixin:
         counted separately: that count is what makes the case for a
         source-restart grace measurable.
         """
-        table = self.data.setdefault(DATA_WIFI_MEDIUM, {})
-        score = table.setdefault(tracker, {"wired": 0, "wireless": 0})
+        table = self.data.get(DATA_WIFI_MEDIUM)
+        if not isinstance(table, dict):
+            table = self.data[DATA_WIFI_MEDIUM] = {}
+        score = table.get(tracker)
+        if not isinstance(score, dict):
+            score = table[tracker] = {"wired": 0, "wireless": 0}
         fresh = self._wifi_medium_stamp.get(tracker) != stamp
         if fresh and reading in ("wired", "wireless"):
             self._wifi_medium_stamp[tracker] = stamp
-            score[reading] = int(score.get(reading, 0)) + 1
+            score[reading] = medium_count(score, reading) + 1
             self._dirty = True
         judged = medium_from_score(score)
         if fresh and reading in ("wired", "wireless") and reading != judged:
@@ -1043,6 +1057,8 @@ class RouterTiesMixin:
         if not self._wifi_ties:
             return
         if self._wifi_hold_since is None:
+            self._wifi_catch_up_burst(now)
+        if self._wifi_hold_since is None:
             return
         if now - self._wifi_hold_since < WIFI_HOLD_SECONDS:
             return
@@ -1267,6 +1283,43 @@ class RouterTiesMixin:
         self._wifi_quiet_ticks = 0
         self._wifi_settle_losses = 0
         self._wifi_recovering_at = None
+
+    def _wifi_catch_up_burst(self, now: float) -> None:
+        """At the hand-over, the trackers that left while the scan still
+        held the say (rule UP-12).
+
+        For five minutes after the scan stops counting, it keeps what it
+        had and the trackers stand down. A router that dies inside those
+        five minutes sends its trackers away then, and their burst is
+        over by the time the trackers decide, so the outage went unseen.
+        Once the scan has handed over, a burst among the trackers that
+        left since it stopped counting starts the hold, dated from the
+        first to fall, as a burst heard live does.
+        """
+        since = self._wifi_unusable_since
+        if (
+            since is None
+            or self._wifi_down_at is not None
+            or self.wifi_scan_configured
+            or self._wifi_caught_up == since
+        ):
+            return
+        self._wifi_caught_up = since
+        floor = since - WIFI_BURST_WINDOW_SECONDS
+        falls = sorted(when for when in self._wifi_not_home.values() if when >= floor)
+        needed = self._wifi_burst_needed()
+        for first in range(len(falls) - needed + 1):
+            if falls[first + needed - 1] - falls[first] <= WIFI_BURST_WINDOW_SECONDS:
+                self._wifi_hold_since = now
+                self._wifi_first_fall = falls[first]
+                LOGGER.debug(
+                    "device_sentinel: wifi burst found at the hand-over, %d "
+                    "tied tracker(s) not_home since the scan stopped counting, "
+                    "holding %ds before any verdict",
+                    len(falls),
+                    int(WIFI_HOLD_SECONDS),
+                )
+                return
 
     def _wifi_declare(self, now: float, still_gone: int) -> None:
         """Declare the outage, dated from the first fall."""

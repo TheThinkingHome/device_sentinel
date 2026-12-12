@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: custom_components/device_sentinel/daily_dates.py, Version: 0.27.10 (2026-10-27)
+# File: custom_components/device_sentinel/daily_dates.py, Version: 0.31.5 (2026-12-11)
 
 """The date of every entry in a device's daily histories (rule STOR-16).
 
@@ -104,7 +104,10 @@ def dates_for(
     covered = min(count, length)
     extra = length - covered
     skipped: set[date] = set()
-    for pair in block.get(_SKIPPED) or []:
+    pairs = block.get(_SKIPPED)
+    # Read with care: a damaged block's skipped days are no list at all
+    # (rule STOR-07).
+    for pair in pairs if isinstance(pairs, list) else []:
         if not (isinstance(pair, (list, tuple)) and len(pair) == 2):
             continue
         start, end = _day(pair[0]), _day(pair[1])

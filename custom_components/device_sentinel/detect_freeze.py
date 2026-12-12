@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: detect_freeze.py, Version: 0.30.18 (2026-12-02)
+# File: detect_freeze.py, Version: 0.31.5 (2026-12-11)
 
 """Freeze: the learned rhythm, the window, and the verdict.
 
@@ -67,6 +67,7 @@ from .const import (
     SYS_BROKER_DOWN,
     SYS_INTEGRATION_UP,
     SYS_CLOCK_RESET,
+    SYS_PAUSE,
     SYS_RELOAD,
     SYS_RESTART,
     SYS_UNCLEAN_RESTART,
@@ -1750,7 +1751,7 @@ class FreezeMixin:
         if cached is None or cached[0] != key:
             spans: list[tuple[float, float]] = []
             for row in events:
-                if isinstance(row, dict) and row.get(SYS_KIND) == SYS_CLOCK_RESET:
+                if isinstance(row, dict) and row.get(SYS_KIND) in (SYS_CLOCK_RESET, SYS_PAUSE):
                     # A stop before the clock was set was measured in the
                     # old clock, and every device clock was restarted at
                     # the step, so it has nothing left to cover (rule

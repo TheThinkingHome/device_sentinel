@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: normalise.py, Version: 0.31.4 (2026-12-10)
+# File: normalise.py, Version: 0.31.5 (2026-12-11)
 
 """Check every stored record against its expected shape, and name
 what is wrong so the storage boundary can repair it (rule STOR-09).
@@ -46,6 +46,7 @@ from datetime import date
 from typing import Any
 
 from .records import _new_device_record
+from .psquare import psquare_state_ok
 from .const import (
     DATA_BATTERY_FORECAST_TALLY,
     DATA_BATTERY_EMPTY_TALLY,
@@ -928,7 +929,9 @@ def _fault(kind: str, value: Any) -> str | None:
         if not isinstance(value, list):
             return _describe(value)
         bad = [x for x in value if not _is_number(x)]
-        return None if not bad else f"{len(bad)} bad element(s), first {_describe(bad[0])}"
+        if bad:
+            return f"{len(bad)} bad element(s), first {_describe(bad[0])}"
+        return None if psquare_state_ok(value) else "not a percentile state the estimator could write"
     return f"unknown kind {kind}"
 
 

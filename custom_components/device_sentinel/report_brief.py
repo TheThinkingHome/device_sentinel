@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: report_brief.py, Version: 0.31.4 (2026-12-10)
+# File: report_brief.py, Version: 0.31.5 (2026-12-11)
 
 """The daily brief: the one report written for a person.
 
@@ -105,6 +105,7 @@ from .const import (
     SYS_DETAIL,
     SYS_DURATION,
     SYS_CLOCK_RESET,
+    SYS_PAUSE,
     SYS_CLOCKS_LOST,
     SYS_EPOCH_RESET,
     SYS_KIND,
@@ -516,19 +517,27 @@ class BriefMixin:
         count = "none" if worst == 0 else str(worst)
         return f"{count} of {total} {noun} went down"
 
-    def _system_event_sentence(self, row: dict[str, Any]) -> str:
+    def _system_event_sentence(self, row: dict[str, Any], push: bool = False) -> str:
         """One thing that happened to the house, as a sentence, saying
-        so when it was an outage the person expects (rule DASH-18)."""
-        return self._expected_words(self._system_event_sentence_plain(row), row)
+        so when it was an outage the person expects (rule DASH-18).
 
-    def _system_event_sentence_plain(self, row: dict[str, Any]) -> str:
+        `push`: told on the phone as it happens, where a time today reads
+        as the other pushes read it, with no day (rule NOTE-01)."""
+        return self._expected_words(self._system_event_sentence_plain(row, push), row)
+
+    def _system_event_sentence_plain(self, row: dict[str, Any], push: bool = False) -> str:
         """One thing that happened to the house, as a sentence.
 
         Deliberately plain. These sit above the device lines and
         explain them, so the useful part is the fact and the time,
         not the telling of it.
         """
-        when = self._brief_moment(row[SYS_WHEN])
+        moment = dt_util.as_local(dt_util.utc_from_timestamp(row[SYS_WHEN]))
+        when = (
+            clock.time_text(moment)
+            if push and moment.date() == dt_util.now().date()
+            else self._brief_moment(row[SYS_WHEN])
+        )
         scope = row.get(SYS_SCOPE) or SYS_SCOPE_SYSTEM
         detail = row.get(SYS_DETAIL)
         span = row.get(SYS_DURATION)
@@ -552,6 +561,18 @@ class BriefMixin:
                     "with nothing listening."
                 )
             return f"The system restarted at {when}."
+        if kind == SYS_PAUSE:
+            # Treated as a restart: each device's clock restarted when it
+            # resumed (rule FRZ-21).
+            if held:
+                return (
+                    f"Home Assistant was paused for {held} and resumed at "
+                    f"{when}; every device's activity clock restarted then."
+                )
+            return (
+                f"Home Assistant was paused and resumed at {when}; every "
+                "device's activity clock restarted then."
+            )
         # One device's own entry: the device is offline and its
         # connection is the reason, rather than the whole integration
         # being down.
@@ -955,6 +976,8 @@ class BriefMixin:
             # The row's device column already reads "The system" (rule
             # BRIEF-07).
             return f"restarted, {held} unwatched" if held else "restarted"
+        if kind == SYS_PAUSE:
+            return f"paused, {held} unwatched" if held else "paused"
         if kind == SYS_INTEGRATION_DOWN and parse_detail(detail)[2] == STALLED:
             return f"{self._integration_title(str(scope))} stopped updating"
         if kind == SYS_INTEGRATION_UP and parse_detail(detail)[2] == STALLED:
