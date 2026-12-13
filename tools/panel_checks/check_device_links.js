@@ -1,11 +1,11 @@
-// File: tools/panel_checks/check_device_links.js, Version: 0.28.9 (2026-11-10)
+// File: tools/panel_checks/check_device_links.js, Version: 0.31.6 (2026-12-12)
 // Panel checks: a device's name opens a page that is there (rule DASH-12).
 // A device Device Sentinel watches, or once watched and keeps a record
 // for, opens its page here; any other device still in Home Assistant
 // opens Home Assistant's own device page; one removed from Home
 // Assistant is plain words. Checked where such a device can be named:
-// the Daily Brief's tables, MQTT's Also on the Broker, and a network
-// page's hardware Device row.
+// the Daily Brief's tables, MQTT's Also on the Broker, a network page's
+// hardware Device row, and a recommendation card's rows.
 // Run with: LC_ALL=en_US.UTF-8 node check_device_links.js [path/to/panel.js]
 const fs = require("fs");
 const { JSDOM, VirtualConsole } = require("jsdom");
@@ -152,6 +152,26 @@ const EXPECTED = { [WATCHED.device_id]: "here", "aside-never": "ha", "aside-kept
   console.log("A network page's hardware Device row");
   ({ root } = await open("/network/z2m"));
   check("each name opens a page that is there", JSON.stringify(kinds(root)) === JSON.stringify(EXPECTED), kinds(root));
+
+  console.log("A recommendation card's rows");
+  const recommendations = () => ({
+    lines: [], closing: "", power: {}, types: { choices: [], other: "Other" },
+    devices: [{ kind: "switch_on_to_watch", title: "Switch On to Watch", simple: true, active: NAMES.length,
+      body: "", brief: "", acknowledged_count: 0, card_acknowledged: false,
+      devices: NAMES.map(([id, name]) => ({ device_id: id, name, area: null, acknowledged: false, entity_id: "sensor.x", detail: "RSSI" })) }],
+  });
+  const rec = await open("/recommendations", { recommendations });
+  for (const button of rec.root.querySelectorAll(".pane article.rec button")) {
+    if (/Show|devices/i.test(button.textContent || "")) button.click();
+  }
+  await settle();
+  // A card lists only devices in Home Assistant, so one removed never
+  // appears on it.
+  const onCard = { ...EXPECTED };
+  delete onCard["gone-1"];
+  const seen = kinds(rec.root);
+  delete seen["gone-1"];
+  check("each name opens a page that is there", JSON.stringify(seen) === JSON.stringify(onCard), seen);
 
   console.log("Before the tab's lists arrive");
   const late = await open("/daily-brief", { brief, classification: () => new Promise(() => {}) });
