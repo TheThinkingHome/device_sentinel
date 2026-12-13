@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: test_switch_on_to_watch.py, Version: 0.31.3 (2026-12-10)
+# File: test_switch_on_to_watch.py, Version: 0.31.6 (2026-12-12)
 
 """Switch On to Watch (rules WATCH-04, REC-05).
 
@@ -179,3 +179,54 @@ async def test_the_download_hides_the_sensors_name_when_names_are_not_shared(has
     data = await async_get_config_entry_diagnostics(hass, coord.entry)
     [(_, entry)] = data["switch_on_to_watch"].items()
     assert "walters_hub" not in entry["entity_id"]
+
+
+class _Node:
+    def __init__(self, attributes):
+        self.node_data = type("NodeData", (), {"attributes": attributes})()
+
+
+class _Client:
+    def __init__(self, nodes):
+        self._nodes = nodes
+
+    def get_node(self, number):
+        return self._nodes[number]
+
+
+def _node_hub(hass, attributes, monkeypatch):
+    """A hub paired straight to Home Assistant as Matter node 1, its
+    attributes as the Matter client keeps them."""
+    from custom_components.device_sentinel import switch_on_to_watch
+
+    monkeypatch.setattr(switch_on_to_watch, "matter_client", lambda hass: _Client({1: _Node(attributes)}), raising=False)
+    return ("deviceid_ABCDEF0123456789-0000000000000001-MatterNodeDevice", [IDENTIFY, RSSI, UPTIME, REBOOTS])
+
+
+# The hub on its cable: feature map 4 is Ethernet. It still carries the
+# Wi-Fi diagnostics cluster, with a dummy reading of 0 and the placeholder
+# access point 01:23:45:67:89:AB, so Home Assistant made it a Wi-Fi RSSI
+# sensor anyway.
+ETHERNET_HUB = {"0/49/65532": 4, "0/54/0": "ASNFZ4mr", "0/54/4": 0}
+
+
+async def test_a_hub_on_its_cable_is_not_offered_a_wifi_signal(hass: HomeAssistant, freezer, monkeypatch):
+    coord, [(hub, _)] = await _house(hass, freezer, _node_hub(hass, ETHERNET_HUB, monkeypatch))
+    assert coord._set_aside[hub.id][2] == "nothing switched on that can report"
+    assert _card(coord) is None, "nothing it could switch on would report"
+
+
+async def test_a_wifi_reading_of_nothing_is_no_reading(hass: HomeAssistant, freezer, monkeypatch):
+    coord, _ = await _house(hass, freezer, _node_hub(hass, {"0/49/65532": 1, "0/54/4": None}, monkeypatch))
+    assert _card(coord) is None
+
+
+async def test_a_thread_device_is_not_offered_a_wifi_signal(hass: HomeAssistant, freezer, monkeypatch):
+    coord, _ = await _house(hass, freezer, _node_hub(hass, {"0/49/65532": 2}, monkeypatch))
+    assert _card(coord) is None
+
+
+async def test_a_hub_on_wifi_with_a_reading_is_still_offered(hass: HomeAssistant, freezer, monkeypatch):
+    coord, [(hub, ids)] = await _house(hass, freezer, _node_hub(hass, {"0/49/65532": 1, "0/54/4": -52}, monkeypatch))
+    [row] = _card(coord)["devices"]
+    assert row["entity_id"] == ids["rssi"]
