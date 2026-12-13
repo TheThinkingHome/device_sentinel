@@ -211,19 +211,25 @@
         "description": "Des réglages que la plupart des gens n'ont jamais besoin de modifier. [Avancé sur le wiki]({wiki_link})",
         "data": {
           "dashboard_mode": "Tableau de bord : Simple ou Avancé",
-          "keep_config_on_removal": "Conserver les réglages après suppression",
+          "whats_new": "Afficher What's New après une mise à jour",
+          "measure_response": "Mesurer les temps de réponse",
           "repeat_floor": "Seuil de récidive",
           "storage_write_minutes": "Intervalle d'écriture du stockage",
           "history_days": "Durée d'historique conservée",
-          "maintenance_minutes": "Fenêtre de maintenance (minutes)"
+          "maintenance_minutes": "Fenêtre de maintenance (minutes)",
+          "cached_integrations": "Intégrations qui renvoient des valeurs en cache",
+          "keep_config_on_removal": "Conserver les réglages après suppression"
         },
         "data_description": {
-          "keep_config_on_removal": "Activez cette option et enregistrez avant de supprimer Device Sentinel. Ses réglages et les réponses données sur les pages des appareils, comme les types de batterie et d'appareil, reviennent quand vous l'ajoutez à nouveau sur ce Home Assistant. L'historique et les rapports sont tout de même supprimés.",
           "dashboard_mode": "Le mode dans lequel le tableau de bord s'ouvre dans chaque fenêtre. Simple montre ce qui est en panne et quoi faire ; Avancé ajoute les tendances, les graphiques et la configuration. Le sélecteur du tableau de bord le change jusqu'à ce que vous quittiez le tableau de bord.",
+          "whats_new": "Activé, l'onglet What's New apparaît sur le tableau de bord après chaque mise à jour, jusqu'à ce que vous cochiez Hide this page until the next update. Désactivé, il n'apparaît jamais.",
+          "measure_response": "Activé, Device Sentinel mesure le temps que met chaque appareil Zigbee2MQTT à exécuter une commande de Home Assistant, apprend la durée habituelle de chaque appareil et l'affiche sur la page de l'appareil, dans Signal Trends, dans le Daily Brief et dans l'onglet Networks. Chaque commande est aussi publiée sur le bus sous la forme d'un événement device_sentinel_response. Désactivé, rien n'est mesuré et aucun événement n'est envoyé.",
           "repeat_floor": "Nombre d'interruptions inexpliquées en une semaine qui fait apparaître un appareil dans la section Repeat Offenders du bilan quotidien. Une interruption est inexpliquée quand aucun redémarrage, panne, rechargement ou fenêtre d'appairage ne l'explique. Plus bas, les appareils sont cités plus tôt ; plus haut, on attend un schéma plus net.",
           "storage_write_minutes": "Durée pendant laquelle l'activité courante est gardée en mémoire avant d'être écrite sur le disque. Augmentez-la pour du matériel lent et les box qui écrivent sur une carte SD. Une valeur plus longue risque de faire perdre des données de minuterie en cas de coupure de courant. Les événements sont écrits au moment où ils se produisent, le risque est donc minime.",
           "history_days": "Nombre de jours d'historique quotidien (batterie, signal, interruptions « indisponible » et « figé ») conservés pour étudier les tendances longues. 30 jours sont nécessaires, mais certaines tendances n'apparaissent que sur des périodes plus longues.",
-          "maintenance_minutes": "Durée pendant laquelle le bouton Mode maintenance indique que vous travaillez sur le matériel. Un appareil qui revient pendant cette fenêtre est considéré comme réparé par vous, et son silence n'est pas appris comme normal."
+          "maintenance_minutes": "Durée pendant laquelle le bouton Mode maintenance indique que vous travaillez sur le matériel. Un appareil qui revient pendant cette fenêtre est considéré comme réparé par vous, et son silence n'est pas appris comme normal.",
+          "cached_integrations": "Après un redémarrage, ces intégrations peuvent renvoyer les dernières valeurs d'un appareil avant que celui-ci ait eu le temps de se réveiller et de parler : un appareil qui était hors service n'est donc considéré comme revenu que lorsqu'une de ses valeurs change. Ne décochez une intégration que si vous êtes sûr que ses appareils rapportent en direct. Si vous en cochez une par erreur, un appareil qui fonctionne mais qui était hors service pendant un redémarrage pourrait rester indiqué comme hors service. La marque et le modèle de chaque appareil peuvent être définis sur sa page de détail.",
+          "keep_config_on_removal": "Activez cette option et enregistrez avant de supprimer Device Sentinel. Ses réglages et les réponses données sur les pages des appareils, comme les types de batterie et d'appareil, reviennent quand vous l'ajoutez à nouveau sur ce Home Assistant. L'historique et les rapports sont tout de même supprimés."
         },
         "sections": {
           "data_trim": {
@@ -249,7 +255,7 @@
         },
         "data_description": {
           "wifi_networks": "Les réseaux que vos appareils et capteurs utilisent pour communiquer avec Home Assistant. Device Sentinel ne peut pas savoir quel réseau utilise chacun de vos appareils. Si vous en choisissez plusieurs, dès que l'un d'eux tombe, l'intégration signalera que le Wi-Fi est indisponible. Pour de meilleures performances, il est recommandé d'utiliser un seul réseau pour tous vos appareils.",
-          "wifi_confirm_seconds": "Nombre de secondes d'indisponibilité d'un réseau avant qu'une panne soit signalée. Un routeur qui redémarre la nuit disparaît environ trente secondes."
+          "wifi_confirm_seconds": "Nombre de secondes pendant lesquelles un réseau choisi doit être absent avant qu'une panne soit signalée. Un routeur qui redémarre la nuit disparaît environ trente secondes."
         }
       },
       "extended": {

@@ -110,11 +110,11 @@
         },
         "data_description": {
           "low_threshold_alkaline": "Las pilas AA, AAA y otras pilas alcalinas se marcan como bajas en este nivel o por debajo.",
-          "low_threshold_lithium": "Las pilas de botón, las pilas AA y AAA de litio, otras baterías y cualquier batería cuyo tipo no esté indicado se marcan como bajas en este nivel o por debajo. Una pila de botón que informa de su tensión también se marca como baja hacia 2,9 V.",
+          "low_threshold_lithium": "Las pilas de litio de 3 V, las pilas AA y AAA de litio, otras baterías y cualquier batería cuyo tipo no esté indicado se marcan como bajas en este nivel o por debajo. Una pila de litio de 3 V que informa de una tensión inferior a 2,9 V aparece con la tensión en descenso: está cerca de su fin, diga lo que diga su porcentaje.",
           "low_threshold_rechargeable": "Las baterías recargables integradas y las pilas NiMH se marcan como bajas en este nivel o por debajo.",
-          "battery_days_till_empty": "Una batería que baja recibe un aviso este número de días antes de llegar a tu umbral bajo. Solo se evalúa una batería que está a tres veces el umbral o menos, y su fecha sale de su propio historial como un rango: una batería que baja cada semana más deprisa recibe el aviso cuando el extremo cercano del rango cae dentro de estos días, y una que baja a ritmo constante aparece en Batteries to Watch del resumen diario y en Battery Trends. Una batería que mantiene su carga nunca recibe aviso, y una pila que ya está por debajo de tu umbral no se marca dos veces."
+          "battery_days_till_empty": "Una batería cuya descarga se acelera recibe un aviso este número de días antes de llegar a tu umbral bajo. Solo se evalúa una batería que está a tres veces el umbral o menos, y su fecha sale de su propio historial como un rango: una batería cuya descarga se acelera recibe el aviso cuando el extremo cercano del rango cae dentro de estos días, y una cuya carga baja a ritmo constante aparece en Batteries to Watch del resumen diario y en Other Cells de Battery Trends. Una batería que mantiene su carga nunca recibe aviso, y una pila que ya está por debajo de tu umbral no se marca dos veces."
         },
-        "description": "Device Sentinel vigila por defecto cada batería que encuentra. El umbral dice qué pilas están bajas; los días de aviso, cuáles están a punto de estarlo. Una pila se considera en descenso, con un tiempo restante, solo cuando está a tres veces el umbral o menos: más arriba, ninguna batería se ha vigilado el tiempo suficiente para decir cuándo llegará. Una batería necesita cuatro semanas de lecturas en las últimas seis antes de evaluarse. Muchos dispositivos dejan de funcionar antes de que su batería llegue al 0 %, así que el tiempo restante se cuenta hasta tu umbral. Cuando una batería ha estado baja, su tiempo restante se cuenta hasta vaciarse hasta que la cambies, aunque vuelva a leer por encima del umbral. Una batería se marca cuando está en el umbral o por debajo.\n\n[Batería baja en la wiki]({wiki_link})",
+        "description": "Device Sentinel vigila por defecto cada batería que encuentra. El umbral dice qué pilas están bajas; los días de aviso, cuáles están a punto de estarlo. Una pila se considera con descarga acelerada, con un tiempo restante, solo cuando está a tres veces el umbral o menos: más arriba, ninguna batería se ha vigilado el tiempo suficiente para decir cuándo llegará. Una batería necesita cuatro semanas de lecturas en las últimas seis antes de evaluarse. Muchos dispositivos dejan de funcionar antes de que su batería llegue al 0 %, así que el tiempo restante se cuenta hasta tu umbral. Cuando una batería ha estado baja, su tiempo restante se cuenta hasta vaciarse hasta que la cambies, aunque vuelva a leer por encima del umbral. Una batería se marca cuando está en el umbral o por debajo.\n\n[Batería baja en la wiki]({wiki_link})",
         "sections": {
           "battery_muting": {
             "name": "Silencio de batería",
@@ -212,6 +212,7 @@
         "data": {
           "dashboard_mode": "Panel: Simple o Avanzado",
           "whats_new": "Mostrar What's New tras una actualización",
+          "measure_response": "Medir tiempos de respuesta",
           "repeat_floor": "Umbral de reincidencia",
           "storage_write_minutes": "Intervalo de escritura en disco",
           "history_days": "Cuánto historial conservar",
@@ -222,6 +223,7 @@
         "data_description": {
           "dashboard_mode": "El modo en que se abre el panel en cada ventana. Simple muestra lo que está roto y qué hacer; Avanzado añade las tendencias, los gráficos y la configuración. El selector del panel lo cambia hasta que salgas del panel.",
           "whats_new": "Activado, la pestaña What's New aparece en el panel después de cada actualización, hasta que marques Hide this page until the next update. Desactivado, no aparece nunca.",
+          "measure_response": "Activado, Device Sentinel mide cuánto tarda cada dispositivo Zigbee2MQTT en ejecutar una orden de Home Assistant, aprende lo normal de cada dispositivo y lo muestra en la página del dispositivo, en Signal Trends, en el Daily Brief y en la pestaña Networks. Cada orden también se publica en el bus como un evento device_sentinel_response. Desactivado, no se mide nada y no se envía ningún evento.",
           "repeat_floor": "Cuántas interrupciones sin explicar en una semana ponen un dispositivo en la sección Repeat Offenders del resumen diario. Una interrupción queda sin explicar cuando ningún reinicio, caída, recarga o ventana de emparejamiento la justifica. Un valor más bajo señala dispositivos antes; uno más alto espera a un patrón más claro.",
           "storage_write_minutes": "El tiempo que la actividad habitual se guarda en memoria antes de escribirse en disco. Ponlo más largo en hardware lento y en equipos que escriben en una tarjeta SD. Un valor más largo puede hacer perder datos de los temporizadores si tu sistema sufre un corte de luz. Los eventos se escriben en el momento en que ocurren, así que el riesgo es mínimo.",
           "history_days": "Cuántos días de registros diarios de batería, señal y pausas de «no disponible» y «congelado» se conservan para estudiar tendencias largas. 30 días son necesarios, pero algunas tendencias solo se ven con periodos más largos.",
@@ -253,7 +255,7 @@
         },
         "data_description": {
           "wifi_networks": "Las redes que usan tus dispositivos y sensores para comunicarse con Home Assistant. Device Sentinel no puede saber qué red usa cada uno de tus dispositivos. Si eliges más de una, cuando cualquiera de ellas caiga, la integración informará de que el Wi-Fi no está disponible. Para un mejor funcionamiento se recomienda usar una sola red para todos tus dispositivos.",
-          "wifi_confirm_seconds": "Los segundos que una red debe estar no disponible antes de informar de una caída. Un router que se reinicia por la noche desaparece unos treinta segundos."
+          "wifi_confirm_seconds": "Los segundos que una red elegida debe faltar antes de informar de una caída. Un router que se reinicia por la noche desaparece unos treinta segundos."
         }
       },
       "extended": {
