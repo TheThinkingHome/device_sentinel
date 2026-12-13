@@ -1,6 +1,6 @@
 # Device Sentinel Rulebook
 
-*Version: rulebook, 11 December 2026, on Device Sentinel 0.31.5*
+*Version: rulebook, 13 December 2026, on Device Sentinel 0.31.7*
 
 **What this is.** Each rule Device Sentinel follows, in plain words, grouped by subject into twenty sections, one file each. A rule says what holds today. Under it, a Proof line names the tests that check it. The rulebook is the contract the code is written to: code comments and docstrings give the reason in plain words, then cite the rule by its ID, written "(rule [BAT-13](Rulebook__09_BAT_Battery.md#bat-13-how-long-a-battery-has-left))".
 
@@ -15,7 +15,7 @@
 
 ## Sections
 
-317 rules in all.
+343 rules in all.
 
 | Code | Section | Rules | File |
 |---|---|---|---|
@@ -26,14 +26,14 @@
 | FRZ | Freeze | 26 | [`Rulebook__05_FRZ_Freeze.md`](Rulebook__05_FRZ_Freeze.md) |
 | UNAV | Unavailable | 8 | [`Rulebook__06_UNAV_Unavailable.md`](Rulebook__06_UNAV_Unavailable.md) |
 | UP | Upstream Outages | 20 | [`Rulebook__07_UP_Upstream_Outages.md`](Rulebook__07_UP_Upstream_Outages.md) |
-| STACK | Stacks | 23 | [`Rulebook__08_STACK_Stacks.md`](Rulebook__08_STACK_Stacks.md) |
+| STACK | Stacks | 24 | [`Rulebook__08_STACK_Stacks.md`](Rulebook__08_STACK_Stacks.md) |
 | BAT | Battery | 20 | [`Rulebook__09_BAT_Battery.md`](Rulebook__09_BAT_Battery.md) |
-| SIG | Signal | 21 | [`Rulebook__10_SIG_Signal.md`](Rulebook__10_SIG_Signal.md) |
+| SIG | Signal | 28 | [`Rulebook__10_SIG_Signal.md`](Rulebook__10_SIG_Signal.md) |
 | LIST | Problem List | 14 | [`Rulebook__11_LIST_Problem_List.md`](Rulebook__11_LIST_Problem_List.md) |
 | NOTE | Notifications | 13 | [`Rulebook__12_NOTE_Notifications.md`](Rulebook__12_NOTE_Notifications.md) |
 | BRIEF | Daily Brief | 18 | [`Rulebook__13_BRIEF_Daily_Brief.md`](Rulebook__13_BRIEF_Daily_Brief.md) |
 | DASH | Dashboard | 21 | [`Rulebook__14_DASH_Dashboard.md`](Rulebook__14_DASH_Dashboard.md) |
-| REC | Recommendations | 15 | [`Rulebook__15_REC_Recommendations.md`](Rulebook__15_REC_Recommendations.md) |
+| REC | Recommendations | 16 | [`Rulebook__15_REC_Recommendations.md`](Rulebook__15_REC_Recommendations.md) |
 | REP | Repairs | 8 | [`Rulebook__16_REP_Repairs.md`](Rulebook__16_REP_Repairs.md) |
 | CFG | Settings | 10 | [`Rulebook__17_CFG_Settings.md`](Rulebook__17_CFG_Settings.md) |
 | STOR | Storage | 26 | [`Rulebook__18_STOR_Storage.md`](Rulebook__18_STOR_Storage.md) |

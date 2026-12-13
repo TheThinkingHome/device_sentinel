@@ -1,6 +1,6 @@
 # Device Sentinel Rulebook: Stacks (STACK)
 
-*Version: rulebook, 10 December 2026, on Device Sentinel 0.31.3. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
+*Version: rulebook, 13 December 2026, on Device Sentinel 0.31.7. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
 
 What Device Sentinel knows about each radio stack and hub a house runs, and what it reads from each: Zigbee2MQTT, ZHA, Z-Wave, Matter and Thread, Lutron Caséta hubs, ESPHome, Lightwave and Tado. This section also covers when an integration's private state may be read, Extended Diagnostics and its probe file, and what Device Sentinel never sends to a stack. A stack going down and coming back is under [UP](Rulebook__07_UP_Upstream_Outages.md). Frozen and unavailable in general are under [FRZ](Rulebook__05_FRZ_Freeze.md) and UNAV. Mutes, including a hub's, are under [MUTE](Rulebook__03_MUTE_Muting_and_Exclusion.md).
 
@@ -289,3 +289,15 @@ What Device Sentinel knows about each radio stack and hub a house runs, and what
 - **Next:** what Device Sentinel reports from these counts, and where, is decided from two days of testers' downloads.
 
 *Proof:* [`test_logged_errors.py`](../tests/test_logged_errors.py).
+
+### STACK-24 The Response Times Study
+
+**The Extended Diagnostics choice Response Times keeps each command step by step for the download, on every network in the list, so a house can prove one (James, 13 December 2026).**
+- **Offered where a network in the list runs** ([SIG-27](Rulebook__10_SIG_Signal.md#sig-27-response-times-on-other-networks)).
+- **Followed for the study alone:** a network not proven is followed with the choice ticked, and nothing is counted and no event is sent. With Measure Response Times off, the study still follows every network, and nothing is counted anywhere.
+- **Each command kept:** its integration, whether it is proven and counted, the entity, the service, what it asked the device to become, the limit, when it was sent, when the network heard it, the first six states written after it with the values asked about and whether each carried the command's context, the answer, the outcome and the time taken. Z-Wave adds its node status; Matter its network and whether it answers through a bridge.
+- **Never kept:** the command's own data, which can hold a lock's code, or who sent it.
+- **Counted a day, by integration:** commands seen, followed, answered, with no response, superseded, and those not followed by the reason (not listed, not watched, entity switched off, nothing to change, an assumed state, a sleeping device, a state written at once, no Zigbee2MQTT bridge).
+- **Kept 14 days, across restarts:** the newest 20 commands of each integration and 200 in all. Unticking drops it at once.
+
+*Proof:* [`test_response_study.py`](../tests/test_response_study.py).

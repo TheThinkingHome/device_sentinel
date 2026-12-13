@@ -1,6 +1,6 @@
 # Device Sentinel Rulebook: Signal (SIG)
 
-*Version: rulebook, 12 December 2026, on Device Sentinel 0.31.6. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
+*Version: rulebook, 13 December 2026, on Device Sentinel 0.31.7. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
 
 How Device Sentinel reads a device's radio signal, what it keeps each day, how it judges a bad signal day and a stuck reading, and what the Signal Trends tab shows. Signal muting is under [MUTE](Rulebook__03_MUTE_Muting_and_Exclusion.md). How a railed signal reads on the Problem List is in [LIST](Rulebook__11_LIST_Problem_List.md); how it reaches a phone is in [NOTE](Rulebook__12_NOTE_Notifications.md). A device that keeps dropping out is under [UNAV](Rulebook__06_UNAV_Unavailable.md).
 
@@ -255,3 +255,25 @@ How Device Sentinel reads a device's radio signal, what it keeps each day, how i
 
 *Proof:* [`test_response_times.py`](../tests/test_response_times.py).
 
+
+### SIG-27 Response Times on Other Networks
+
+**Commands are followed on every network whose state Home Assistant writes from the device's own answer, and timed only on the ones a house has proven (James, 13 December 2026).**
+- **The list:** Zigbee2MQTT (its MQTT entities, on a Zigbee2MQTT bridge), ZHA, Z-Wave, Matter (Thread and Wi-Fi), ESPHome, Lutron Caséta, Motion Blinds and Tasmota. Each one's state follows the device's report: ZHA writes it only after the device answers the command; Z-Wave, Matter, ESPHome, Lutron Caséta and Motion Blinds write what the device or its bridge reports.
+- **Proven: Zigbee2MQTT.** A proven network is timed, counted and sends the event ([SIG-26](#sig-26-the-response-event)). Every other network in the list is built and followed only for the Response Times study ([STACK-24](Rulebook__08_STACK_Stacks.md#stack-24-the-response-times-study)): nothing is counted and no event is sent until a house proves how it reports. Switching one on is adding it to the proven list.
+- **Limits:** a minute; ZHA two minutes, since it tries a command three times, about ninety seconds in all; a device on batteries five minutes, as Zigbee2MQTT lists its power or as Device Sentinel knows it.
+- **Z-Wave's exceptions, not timed:** a light turned on with no brightness asked (Home Assistant sets its previous value and writes the state at once); a barrier's signalling switch (written at once); and a device that sleeps (its node status reads asleep or awake), which holds a command until it wakes, possibly hours.
+- **Network time on Tasmota:** each device announces where it takes its commands, and the command heard on that topic is the network's start, as Zigbee2MQTT's set message is. A relay's power command goes to that relay's entity. Elsewhere `set_message` stays null.
+- **Not built:** cloud and polled integrations (a slow answer could be the cloud's or the timer's), and any network no tester runs. Adding one later is a proof on a house and a line in the list.
+
+*Proof:* [`test_response_networks.py`](../tests/test_response_networks.py), [`test_response_zwave.py`](../tests/test_response_zwave.py), [`test_response_tasmota.py`](../tests/test_response_tasmota.py).
+
+### SIG-28 Where Response Times Are Not Measured
+
+**A watched device that takes commands, on a network not timed, says why on its page, and its integration's page says it in one line (James, 13 December 2026).**
+- **Not proven yet, or not built:** why, and an invitation to become a contributor tester, linking to the Become a Contributor Tester discussion.
+- **A cloud or a polled integration:** why it cannot be timed, with no invitation, since a house cannot change it. Told by the integration's own class in its manifest.
+- **Takes commands:** an enabled entity of its own, not a setting, in a domain whose commands are followed ([SIG-22](#sig-22-what-is-measured)).
+- **Not shown:** for a device with no such entity, a device not watched, with Measure Response Times off, or on a device whose commands are timed. Simple shows it nowhere, as it shows no History.
+
+*Proof:* [`test_response_not_measured.py`](../tests/test_response_not_measured.py), [`check_response_note.js`](../tools/panel_checks/check_response_note.js).
