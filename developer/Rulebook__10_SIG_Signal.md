@@ -1,6 +1,6 @@
 # Device Sentinel Rulebook: Signal (SIG)
 
-*Version: rulebook, 2 December 2026, on Device Sentinel 0.30.18. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
+*Version: rulebook, 12 December 2026, on Device Sentinel 0.31.6. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
 
 How Device Sentinel reads a device's radio signal, what it keeps each day, how it judges a bad signal day and a stuck reading, and what the Signal Trends tab shows. Signal muting is under [MUTE](Rulebook__03_MUTE_Muting_and_Exclusion.md). How a railed signal reads on the Problem List is in [LIST](Rulebook__11_LIST_Problem_List.md); how it reaches a phone is in [NOTE](Rulebook__12_NOTE_Notifications.md). A device that keeps dropping out is under [UNAV](Rulebook__06_UNAV_Unavailable.md).
 
@@ -192,3 +192,66 @@ How Device Sentinel reads a device's radio signal, what it keeps each day, how i
 - **On upgrade:** a device re-paired before 0.30.13 starts from the day of its re-pair, found from its rhythm count as its page finds it.
 
 *Proof:* [`test_signal_restart.py`](../tests/test_signal_restart.py).
+
+### SIG-22 What Is Measured
+
+**Since 0.31.6 (James, 12 December 2026), Device Sentinel times how long a Zigbee2MQTT device takes to carry out a command from Home Assistant.** A device that is often slow to obey is a sick device or a weak mesh, and signal alone does not show it.
+- **Measured:** a command Home Assistant sends to an entity of a Zigbee2MQTT device Device Sentinel watches: a light (on, off, toggle, brightness, colour temperature and colour), a switch, a fan (on, off, speed, preset, oscillation, direction), a cover or valve (open, close, position, tilt, toggle), a lock (lock, unlock, open), a thermostat (setpoint, mode, preset, fan and swing mode, humidity, on and off), a number and a select. A command is measured however it names its targets: by entity, device, area, floor or label, or "all".
+- **Only a command that changes something:** turning on a light that is on, or setting a dimmer to the brightness it has, asks the device for nothing, so it is not timed. Buttons and text are never timed: they leave no value for the device to report. A scene, a group or Home Assistant's own turn on is timed through the commands it sends to each device.
+- **Not judged:** a flash, an effect, a profile or a fade over time (only whether a light that was off came on), and a colour given in a form with no fixed hue.
+- **Not measured:** an entity that assumes its state, one in a state other than on or off, an entity with no device (a light group, a template switch; their member entities are measured, each on its own), a Zigbee2MQTT group, a device set aside or excluded, and a device on any other network. ZHA, Z-Wave, Matter and Wi-Fi come later.
+- **A press on the device, or a command from outside Home Assistant** (Zigbee2MQTT's own page, Node-RED), is not a command Home Assistant sent, and nothing is measured.
+- **The setting:** Measure Response Times, under Advanced, on by default. Off, nothing is followed and no event is sent.
+
+*Proof:* [`test_response_times.py`](../tests/test_response_times.py).
+
+### SIG-23 Following a Command
+
+**A command is followed from the moment Home Assistant sends it to the device's report of the value asked for, and ends one of four ways.**
+- **Sent:** the command's own event on the bus.
+- **The set message:** Zigbee2MQTT's broker hands Home Assistant its own command back, on `<base>/<device>/set` or, for one gang of a multi-gang device, `<base>/<device>/<gang>/set`. It is matched to its device by the longest friendly name Zigbee2MQTT lists, and to a command on that device sent in the last 2 seconds, the gang deciding between two. This marks when the command left Home Assistant, so the network's time is known apart from Home Assistant's.
+- **Confirmed:** the first state the entity writes with the value asked for. Within 5 seconds of the command it must carry the command's context, as Home Assistant writes it; after that, the first state with the value is taken. A report that still carries the old value, which Zigbee2MQTT often sends first, does not end the wait. Unavailable never does.
+- **Close is enough** where Zigbee and Home Assistant count differently: brightness within 2 of its 255 steps, colour temperature within 2 mireds, a colour within 2 degrees of hue and 2 points of saturation, or any change of colour (Zigbee keeps colour in its own space, and the colour that comes back can differ), a fan's speed within half its step, a setpoint within half its step, a number within half its step.
+- **A cover or valve answers at its first movement:** opening or closing, or a position that moved toward the target. A curtain can take half a minute to close, and timing to the end would measure the motor, not the network. A lock answers at locking or unlocking.
+- **No response:** nothing within 60 seconds of the command, or 5 minutes for a device Zigbee2MQTT lists as on batteries, since a battery lock or radiator valve checks in only every so often.
+- **Superseded:** a newer command to the same entity arrives first, such as on and then off within a second. The older command stops waiting when the newer one is sent.
+- **Failed:** reserved for a failure the device or Zigbee2MQTT reports; not yet sent.
+- **Not counted:** a command waiting across a clock step or a pause, one sent or ended while its network is down, and every superseded command. Each still has its event.
+- **At a stop,** commands still waiting are dropped without an event.
+
+*Proof:* [`test_response_times.py`](../tests/test_response_times.py).
+
+### SIG-24 The Response Normal and Slow
+
+**Each device keeps the day's figures and one row a day for 30 days; its normal and its slow line are read from them.**
+- **The day in progress:** the median of its confirmed commands, the slowest, and how many commands, confirmed, slow and with no response. At the midnight fold it becomes a row; a day with no command leaves none.
+- **The normal:** the median of the daily medians of the last 14 days with at least three confirmed commands.
+- **Learning:** until 20 confirmed commands across at least three days. While learning there is no normal and nothing is slow.
+- **Slow:** a confirmed command more than three times the normal and at least a second over it.
+- **A slow day:** three slow commands, or any command with no response.
+- **Storage:** a damaged response block is set aside at the storage check and starts again ([STOR-07](Rulebook__18_STOR_Storage.md)).
+
+*Proof:* [`test_response_storage.py`](../tests/test_response_storage.py).
+
+### SIG-25 Where Response Shows
+
+**Response times show in four places, and nowhere else in this release.**
+- **The device page:** a Response chart in the History stack, beside signal: the usual and slowest each day, the normal, the slow line, slow days and commands it did not carry out, with its figures: usual (or "Learning: 7 of 20 commands"), slowest today, slow line, slow days in the last week, no response, commands a day. Only for a device whose commands are measured.
+- **Signal Trends:** a RESPONSE column: the usual, and "slow 2 of 7 days" when it had slow days, in red; "learning" while learning.
+- **The Daily Brief:** a Slow to Respond section, one line per device with a slow day yesterday: "Hall Light was slow to respond 6 times yesterday (up to 5.8 s; usually 400 ms)." or "…did not respond to 2 commands yesterday." A muted device, or one with its signal muted, is left out.
+- **The Networks tab:** a network where at least three measured devices, and at least a quarter of them, had a slow day yesterday says so on its row and on its page.
+- **Not in this release:** a Problem List item, a push, or a mute of its own.
+
+*Proof:* [`test_response_views.py`](../tests/test_response_views.py).
+
+### SIG-26 The Response Event
+
+**Each followed command ends with one `device_sentinel_response` event per entity.** A call to five lights sends five events with one context. Latency Sentinel reads it from its 0.0.6, pairing on `context_id`, `entity_id`, `service` and `sent`.
+- **Fields:** `context_id`, `device_id`, `entity_id`, `integration`, `service` (such as `light.turn_on`), `sent`, `set_message`, `reported`, `gave_up`, `outcome` (`confirmed`, `no_response`, `failed` or `superseded`), `usual_ms`, `upstream_down` and `clock_stepped`.
+- **Times, not durations:** local times with microseconds, so another integration does its own arithmetic. `usual_ms` is the only figure, since it is learned.
+- **Null, never 0,** where something was not measured: `set_message` without a set message, `reported` without an answer, `gave_up` unless the outcome is no response or superseded, `usual_ms` while learning.
+- **Sent inside the startup grace too:** a measurement, not a fault.
+- **Fields are only ever added,** never changed, as with the other events ([NOTE-12](Rulebook__12_NOTE_Notifications.md#note-12-the-bus-events)).
+
+*Proof:* [`test_response_times.py`](../tests/test_response_times.py).
+
