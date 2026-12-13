@@ -12,6 +12,10 @@
   "discussion": "https://github.com/TheThinkingHome/device_sentinel/discussions/55",
   "releases": [
     {
+      "version": "0.31.7",
+      "line": "**Response times on more networks, ready to test.** Device Sentinel can follow commands on ZHA, Z-Wave, Matter, ESPHome, Lutron Caséta, Motion Blinds and Tasmota. Each stays switched off until it is checked on a house that runs it. To help, tick Response Times under Extended Diagnostics. A device whose commands aren't timed says why on its page."
+    },
+    {
       "version": "0.31.6",
       "line": "**How fast your devices answer.** Device Sentinel times how long each Zigbee2MQTT device takes to carry out a command from Home Assistant, learns its normal, and shows a slow device on its page, on Signal Trends, in the Daily Brief and on the Networks tab. A Matter hub on its cable is no longer offered a Wi-Fi signal sensor to switch on, and a device name on the Recommendations tab no longer opens an empty page."
     },

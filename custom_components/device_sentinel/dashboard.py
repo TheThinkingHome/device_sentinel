@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: dashboard.py, Version: 0.31.6 (2026-12-12)
+# File: dashboard.py, Version: 0.31.7 (2026-12-13)
 
 """What the dashboard reads from the coordinator.
 
@@ -1053,6 +1053,9 @@ class IntegrationViewMixin:
             # A polling integration's note: what Device Sentinel can and
             # cannot see through it (rule UP-18).
             "note": self.poller_notes().get(domain),
+            # Why its devices' commands are not timed, when they take
+            # commands (rule SIG-28).
+            "response_note": self.response_integration_note(domain),  # type: ignore[attr-defined]
             # Whether any of its devices still has the history the
             # midnight after an exclusion deletes, so the page offers to
             # keep it only while there is something to keep (rule MUTE-03).
@@ -1961,6 +1964,9 @@ class DeviceViewMixin:
             "response": self.response_page(  # type: ignore[attr-defined]
                 device_id, (dt_util.now().date() - timedelta(days=1)).isoformat()
             ),
+            # Why its commands are not timed, for a device that takes
+            # commands on a network not timed (rule SIG-28).
+            "response_note": self.response_note(device_id),  # type: ignore[attr-defined]
             "outages": self.device_outages(domain),
             # Every daily series ends on the last day the midnight roll
             # folded, which is yesterday.

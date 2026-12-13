@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: coordinator.py, Version: 0.31.6 (2026-12-12)
+# File: coordinator.py, Version: 0.31.7 (2026-12-13)
 
 """Coordinator for the Device Sentinel integration.
 
@@ -129,6 +129,7 @@ from .device_actions import DeviceActionsMixin
 from .backup_power import BackupPowerMixin
 from .battery_low_at import BatteryLowAtMixin
 from .switch_on_to_watch import SwitchOnToWatchMixin
+from .response_study import ResponseStudyMixin
 from .response_times import ResponseTimesMixin
 from .matter_mesh import MatterMeshMixin
 from .study_matter import MatterContactMixin
@@ -485,6 +486,7 @@ class DeviceSentinelCoordinator(
     BatteryLowAtMixin,
     SwitchOnToWatchMixin,
     ResponseTimesMixin,
+    ResponseStudyMixin,
     MatterMeshMixin,
     MatterContactMixin,
     PowerMixin,
@@ -6264,6 +6266,11 @@ class DeviceSentinelCoordinator(
         # with everything else that ages out at the fold (rule STACK-11).
         self.study_fold()
         self.probe_fold(now)
+        # The Response Times study keeps fourteen days (rule STACK-24).
+        try:
+            self.response_study_fold()
+        except Exception as err:  # noqa: BLE001 - the fold goes on
+            LOGGER.debug("The Response Times study was not trimmed: %s", err)
         # An expected outage not seen for 14 days is forgotten here, so
         # it never waits for a page to be opened (rule DASH-18).
         try:
@@ -7080,11 +7087,17 @@ class DeviceSentinelCoordinator(
         before = self._options_seen
         after = dict(self.entry.options)
         self._options_seen = after
-        # Response times follow their switch at once (rule SIG-22).
-        if self.response_enabled():
+        # Response times follow their switch, and the Response Times
+        # study its choice, at once (rules SIG-22, STACK-24).
+        if self.response_wanted():
             self.response_start()
+            self.response_tick()
         else:
             self.response_stop()
+        try:
+            self.response_study_fold()
+        except Exception as err:  # noqa: BLE001 - the options still apply
+            LOGGER.debug("The Response Times study was not trimmed: %s", err)
         # The dashboard's view alone changes nothing judged, and the
         # switch on the dashboard saves it on each press: no re-judging
         # and no brief row (rule DASH-03).

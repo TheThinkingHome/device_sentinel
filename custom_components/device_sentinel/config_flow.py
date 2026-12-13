@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: config_flow.py, Version: 0.31.6 (2026-12-12)
+# File: config_flow.py, Version: 0.31.7 (2026-12-13)
 
 """Config and options flows for the Device Sentinel integration.
 
@@ -83,6 +83,8 @@ from .const import (
     CONF_CACHED_REMOVED,
     STUDIABLE,
     STUDY_ALWAYS_OFFERED,
+    RESPONSE_NETWORKS,
+    RESPONSE_STUDY_KEY,
     AQARA_KEY,
     CONF_WIFI_CONFIRM_SECONDS,
     CONF_WIFI_NETWORKS,
@@ -749,6 +751,10 @@ def _studiable(hass) -> list[str]:
     # Device (rule STACK-11).
     if aqara_present(hass):
         present.add(AQARA_KEY)
+    # Response Times is offered where a network whose response times are
+    # built runs (rule STACK-24).
+    if present & set(RESPONSE_NETWORKS):
+        present.add(RESPONSE_STUDY_KEY)
     return [
         label for domain, label in STUDIABLE.items()
         if domain in present or domain in STUDY_ALWAYS_OFFERED

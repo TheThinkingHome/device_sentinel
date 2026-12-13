@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: study.py, Version: 0.31.2 (2026-12-08)
+# File: study.py, Version: 0.31.7 (2026-12-13)
 
 """Gather what building support for somebody's hardware requires.
 
@@ -93,6 +93,7 @@ from .const import (
     SONOS_KEY,
     AQARA_KEY,
     ERRORS_KEY,
+    RESPONSE_STUDY_KEY,
     WATCH_KEY,
     STUDY_SHAPE_CAP,
 )
@@ -1256,6 +1257,10 @@ class StudyMixin:
             **(
                 {"aqara": self._aqara_download()}
                 if AQARA_KEY in self.studied else {}
+            ),
+            **(
+                {"response_times": self.response_study_download()}  # type: ignore[attr-defined]
+                if RESPONSE_STUDY_KEY in self.studied else {}
             ),
         }
 

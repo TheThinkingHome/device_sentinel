@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: const.py, Version: 0.31.6 (2026-12-12)
+# File: const.py, Version: 0.31.7 (2026-12-13)
 
 """Constants for the Device Sentinel integration."""
 
@@ -2647,6 +2647,9 @@ STUDIABLE = {
     # Not a stack: every warning and error Home Assistant logs, counted
     # by integration, device and hour, never the message (rule STACK-23).
     "logged_errors": "Logged Errors",
+    # Not a stack: each command to a device on a network whose response
+    # times are built, offered where one runs (rule STACK-24).
+    "response_times": "Response Times",
 }
 # Offered on every house, since they are not hardware a house may lack
 # (rules STACK-14, STACK-23).
@@ -3913,3 +3916,51 @@ RESPONSE_CONFIRMED = "confirmed"
 RESPONSE_NO_RESPONSE = "no_response"
 RESPONSE_FAILED = "failed"
 RESPONSE_SUPERSEDED = "superseded"
+
+# The integrations whose commands can be followed, and how long each
+# waits for an answer before a command has no response (rule SIG-27).
+# Each one's state is written from the device's own answer, never at
+# the moment of the command. Zigbee2MQTT is named by its MQTT platform
+# and needs a Zigbee2MQTT bridge. ZHA tries a command three times,
+# about ninety seconds in all, so it waits two minutes.
+RESPONSE_NETWORKS: dict[str, float] = {
+    "mqtt": 60.0,
+    "zha": 120.0,
+    "zwave_js": 60.0,
+    "matter": 60.0,
+    "esphome": 60.0,
+    "lutron_caseta": 60.0,
+    "motion_blinds": 60.0,
+    "tasmota": 60.0,
+}
+# The ones a house has proven: timed and counted. Every other listed
+# integration is followed only for the Response Times study, which
+# counts nothing and sends no event, until a house proves it (rule
+# SIG-27).
+RESPONSE_PROVEN = frozenset({"mqtt"})
+# How a device that is not timed is explained on its page (rule SIG-28).
+RESPONSE_NOTE_NOT_PROVEN = "not_proven"
+RESPONSE_NOTE_NOT_BUILT = "not_built"
+RESPONSE_NOTE_CLOUD = "cloud"
+RESPONSE_NOTE_POLLED = "polled"
+# Where a person offers their house to prove one (rule SIG-28).
+RESPONSE_HELP_LINK = "https://github.com/TheThinkingHome/device_sentinel/discussions/43"
+
+# The Response Times study (rule STACK-24): the newest commands of each
+# integration, and how many fewer in all, kept this many days across
+# restarts; each command keeps the first few states written after it.
+RESPONSE_STUDY_KEY = "response_times"
+DATA_RESPONSE_STUDY = "response_study"
+RESPONSE_STUDY_DAYS = 14
+RESPONSE_STUDY_PER_INTEGRATION = 20
+RESPONSE_STUDY_TOTAL = 200
+RESPONSE_STUDY_STATES = 6
+# Why a command to an entity was not followed, as the study counts it.
+RESPONSE_SKIP_NOT_LISTED = "integration_not_listed"
+RESPONSE_SKIP_NOT_WATCHED = "device_not_watched"
+RESPONSE_SKIP_DISABLED = "entity_disabled"
+RESPONSE_SKIP_UNCHANGED = "nothing_to_change"
+RESPONSE_SKIP_ASSUMED = "assumed_state"
+RESPONSE_SKIP_SLEEPING = "device_sleeps"
+RESPONSE_SKIP_AT_ONCE = "state_written_at_once"
+RESPONSE_SKIP_NO_BRIDGE = "no_zigbee2mqtt_bridge"
