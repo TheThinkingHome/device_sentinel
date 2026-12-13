@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: dashboard.py, Version: 0.31.3 (2026-12-10)
+# File: dashboard.py, Version: 0.31.6 (2026-12-12)
 
 """What the dashboard reads from the coordinator.
 
@@ -1956,6 +1956,11 @@ class DeviceViewMixin:
             "hub_self": self.hub_self_view(device_id, dt_util.utcnow().timestamp()),  # type: ignore[attr-defined]
             "battery": self._page_battery(record, device_id),
             "signal": self._page_signal(record),
+            # How fast it carries out commands, None for a device whose
+            # commands are not measured (rule SIG-25).
+            "response": self.response_page(  # type: ignore[attr-defined]
+                device_id, (dt_util.now().date() - timedelta(days=1)).isoformat()
+            ),
             "outages": self.device_outages(domain),
             # Every daily series ends on the last day the midnight roll
             # folded, which is yesterday.
@@ -2757,6 +2762,18 @@ class TrendsViewMixin:
         start = dt_util.now().date() + timedelta(days=BATTERY_FIT_MIN_DAYS - most)
         return {"day": most, "need": BATTERY_FIT_MIN_DAYS, "start": start.isoformat(), "low_now": low_now}
 
+    def _trend_response(self, device_id: str) -> dict[str, Any] | None:
+        """The Response column of Signal Trends, or None (rule SIG-25)."""
+        view = self.response_view(device_id)  # type: ignore[attr-defined]
+        if view is None:
+            return None
+        return {
+            "usual_ms": view["usual_ms"],
+            "learning": view["learning"],
+            "slow_days_7": view["slow_days_7"],
+            "days_7": view["days_7"],
+        }
+
     def signal_trends(self) -> dict[str, Any]:
         """The signal fleet: where each link sits against its own normal,
         and the days several devices had a bad one together."""
@@ -2848,6 +2865,9 @@ class TrendsViewMixin:
                 "bad_days": bad,
                 "readings_a_day": _middle(counts) if counts else None,
                 "days": len(daily),
+                # How fast it carries out commands beside its signal, for
+                # a device whose commands are measured (rule SIG-25).
+                "response": self._trend_response(device_id),
             })
         devices.sort(key=lambda row: (row["spreads"] if row["spreads"] is not None else 0))
         learning.sort(key=lambda row: (-row["days"], str(row["name"]).casefold(), row["device_id"]))

@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: config_flow.py, Version: 0.30.19 (2026-12-02)
+# File: config_flow.py, Version: 0.31.6 (2026-12-12)
 
 """Config and options flows for the Device Sentinel integration.
 
@@ -102,6 +102,8 @@ from .const import (
     CONF_COALESCE_MINUTES,
     CONF_DASHBOARD_MODE,
     CONF_WHATS_NEW,
+    CONF_MEASURE_RESPONSE,
+    DEFAULT_MEASURE_RESPONSE,
     DEFAULT_WHATS_NEW,
     CONF_KEEP_CONFIG_ON_REMOVAL,
     DASHBOARD_ADVANCED,
@@ -2354,6 +2356,12 @@ class DeviceSentinelOptionsFlow(OptionsFlow):
                     vol.Optional(
                         CONF_WHATS_NEW,
                         default=bool(options.get(CONF_WHATS_NEW, DEFAULT_WHATS_NEW)),
+                    ): selector.BooleanSelector(),
+                    # How fast devices carry out commands, measured, or
+                    # not at all (rule SIG-22).
+                    vol.Optional(
+                        CONF_MEASURE_RESPONSE,
+                        default=bool(options.get(CONF_MEASURE_RESPONSE, DEFAULT_MEASURE_RESPONSE)),
                     ): selector.BooleanSelector(),
                     vol.Required(
                         CONF_REPEAT_FLOOR,

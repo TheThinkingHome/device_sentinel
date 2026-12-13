@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: rhythm_rules.py, Version: 0.27.10 (2026-10-27)
+# File: rhythm_rules.py, Version: 0.31.6 (2026-12-12)
 
 """The Log-Normal Percentile, the second freeze rule (rule FRZ-04).
 
@@ -106,6 +106,20 @@ def lognormal_rhythm(daily: list[Any], days: int) -> dict[str, Any] | None:
     return {**found, "set_aside": [start + index for index in found["set_aside"]]}
 
 
+def _spread(values: list[float]) -> float:
+    """The population standard deviation of the log gaps, in floating point.
+
+    `statistics.pstdev` works in exact fractions, which made this the
+    costliest step of the midnight fold, run for every device while
+    Home Assistant waits. Against the exact answer over every daily gap
+    record of the saved houses, the plain sums keep the same days and
+    move no figure by more than two parts in a thousand million million.
+    """
+    count = len(values)
+    mean = math.fsum(values) / count
+    return math.sqrt(math.fsum((value - mean) ** 2 for value in values) / count)
+
+
 def _lognormal_compute(daily: list[Any]) -> dict[str, Any] | None:
     """The Log-Normal Percentile over the whole of `daily`, or None.
 
@@ -134,7 +148,7 @@ def _lognormal_compute(daily: list[Any]) -> dict[str, Any] | None:
     for _ in range(len(logs)):
         values = [logs[index] for index in kept]
         mean = statistics.fmean(values)
-        spread = max(statistics.pstdev(values), CLIP_SPREAD_FLOOR)
+        spread = max(_spread(values), CLIP_SPREAD_FLOOR)
         survivors = [
             index
             for index in kept
@@ -147,7 +161,7 @@ def _lognormal_compute(daily: list[Any]) -> dict[str, Any] | None:
         kept = survivors
     values = [logs[index] for index in kept]
     mean = statistics.fmean(values)
-    spread = max(statistics.pstdev(values), CLIP_SPREAD_FLOOR)
+    spread = max(_spread(values), CLIP_SPREAD_FLOOR)
     try:
         rhythm = math.exp(mean + CLIP_TARGET_DEVIATIONS * spread)
     except OverflowError:

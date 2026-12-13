@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: report_brief.py, Version: 0.31.5 (2026-12-11)
+# File: report_brief.py, Version: 0.31.6 (2026-12-12)
 
 """The daily brief: the one report written for a person.
 
@@ -72,6 +72,7 @@ from .const import (
     ACTION_UNACKNOWLEDGED,
     CONF_REMINDER_TIME,
     DATA_DEVICES,
+    DEV_RESPONSE,
     DATA_SYSTEM_EVENTS,
     DEFAULT_REMINDER_TIME,
     DEV_BATTERY_VALUE,
@@ -153,6 +154,7 @@ from .const import (
 )
 from .device_recommendations import line_rank
 from .outage_detail import FAILED, REMOVED, STALLED, UNWATCHED, parse_detail
+from .response_days import ROW_MAX, ROW_NONE, ROW_SLOW, usual_ms
 from .stack_z2m import instance_label, is_instance as is_z2m_instance
 
 
@@ -2745,6 +2747,44 @@ class BriefMixin:
         lines += ["", REPEAT_PARAGRAPH, ""]
         return lines
 
+    def _slow_to_respond_section(self) -> list[str]:
+        """Yesterday's slow devices, one line each, or nothing (rule SIG-25).
+
+        Only a device with a slow day: three commands over its slow line,
+        or one it did not carry out. A muted device is left out.
+        """
+        day = (dt_util.now().date() - timedelta(days=1)).isoformat()
+        found: list[tuple[str, str]] = []
+        for device_id in list(self.data.get(DATA_DEVICES) or {}):  # type: ignore[attr-defined]
+            row = self.response_yesterday(device_id, day)  # type: ignore[attr-defined]
+            if row is None:
+                continue
+            if device_id in self._muted_devices or self._signal_muted(device_id):  # type: ignore[attr-defined]
+                continue
+            found.append((self._device_name(device_id), self._slow_words(device_id, row)))  # type: ignore[attr-defined]
+        if not found:
+            return []
+        found.sort(key=lambda item: item[0].casefold())
+        return ["## Slow to Respond", "", *[words for _, words in found], ""]
+
+    def _slow_words(self, device_id: str, row: list[Any]) -> str:
+        """One device's line: how often it was slow, and the times."""
+        name = self._note_brief_device(device_id, self._device_name(device_id))  # type: ignore[attr-defined]
+        record = (self.data.get(DATA_DEVICES) or {}).get(device_id)  # type: ignore[attr-defined]
+        usual = usual_ms(record.get(DEV_RESPONSE)) if isinstance(record, dict) else None
+        parts = []
+        slow, missed = row[ROW_SLOW], row[ROW_NONE]
+        if slow:
+            times = "once" if slow == 1 else f"{slow} times"
+            figures = f"up to {_response_text(row[ROW_MAX])}"
+            if usual is not None:
+                figures += f"; usually {_response_text(usual)}"
+            parts.append(f"was slow to respond {times} yesterday ({figures})")
+        if missed:
+            command = "command" if missed == 1 else "commands"
+            parts.append(f"did not respond to {missed} {command}" + ("" if slow else " yesterday"))
+        return f"{name} {' and '.join(parts)}."
+
     def _restore_lines(self, window_start: float, window_end: float | None) -> list[str]:
         """The restore notice, in the brief whose window holds the
         restore, so it does not lead every brief until the next restart
@@ -2997,6 +3037,7 @@ class BriefMixin:
         lines += self._repeat_offenders_section(
             dt_util.utcnow().timestamp()
         )
+        lines += self._slow_to_respond_section()
         # Dwell does not report (rule SIG-13): it measured distance from
         # a line derived from the floor, which descends to meet a
         # degraded device, so a permanently broken link reads its way
@@ -3290,3 +3331,11 @@ a {{ color: #2a78d6; }}
 </body></html>
 """
         return page
+
+
+def _response_text(ms: Any) -> str:
+    """A response time as the dashboard shows it: milliseconds under a
+    second, seconds to one place above."""
+    if not isinstance(ms, (int, float)):
+        return "?"
+    return f"{round(ms)} ms" if ms < 1000 else f"{ms / 1000:.1f} s"

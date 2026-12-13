@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: normalise.py, Version: 0.31.5 (2026-12-11)
+# File: normalise.py, Version: 0.31.6 (2026-12-12)
 
 """Check every stored record against its expected shape, and name
 what is wrong so the storage boundary can repair it (rule STOR-09).
@@ -47,6 +47,7 @@ from typing import Any
 
 from .records import _new_device_record
 from .psquare import psquare_state_ok
+from .response_days import block_ok as response_block_ok
 from .const import (
     DATA_BATTERY_FORECAST_TALLY,
     DATA_BATTERY_EMPTY_TALLY,
@@ -100,6 +101,7 @@ from .const import (
     DEV_DOWN_BEGAN_AS,
     DEV_DOWN_FROM,
     DEV_HELD_VALUES,
+    DEV_RESPONSE,
     HELD_VALUE_LENGTH,
     DEV_LAST_ACTIVITY,
     DEV_DOWN_SINCE,
@@ -281,6 +283,7 @@ NULLABLE_MAPPING = "None or a mapping"
 DOWN_SINCE = "None or [moment, state]"
 # The values a device held when its verdict started (rule WATCH-12).
 HELD_VALUES = "None or a mapping of entity registry ids to held values"
+RESPONSE_BLOCK = "None or a response block"
 # A device's firmware history (rule DEV-15): [version, first seen] pairs,
 # the version a non-empty string and the moment a number.
 VERSION_HISTORY = "list of [version, first seen] pairs"
@@ -379,6 +382,7 @@ EXPECTED: dict[str, str] = {
     DEV_DOWN_FROM: MOMENT,
     DEV_DOWN_BEGAN_AS: STRING,
     DEV_HELD_VALUES: HELD_VALUES,
+    DEV_RESPONSE: RESPONSE_BLOCK,
 }
 
 
@@ -916,6 +920,8 @@ def _fault(kind: str, value: Any) -> str | None:
         if value is None or isinstance(value, dict):
             return None
         return _describe(value)
+    if kind == RESPONSE_BLOCK:
+        return None if response_block_ok(value) else _describe(value)
     if kind == HELD_VALUES:
         if value is None:
             return None

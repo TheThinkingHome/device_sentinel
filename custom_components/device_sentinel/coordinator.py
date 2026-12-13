@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: coordinator.py, Version: 0.31.5 (2026-12-11)
+# File: coordinator.py, Version: 0.31.6 (2026-12-12)
 
 """Coordinator for the Device Sentinel integration.
 
@@ -129,6 +129,7 @@ from .device_actions import DeviceActionsMixin
 from .backup_power import BackupPowerMixin
 from .battery_low_at import BatteryLowAtMixin
 from .switch_on_to_watch import SwitchOnToWatchMixin
+from .response_times import ResponseTimesMixin
 from .matter_mesh import MatterMeshMixin
 from .study_matter import MatterContactMixin
 from .device_notes import DeviceNotesMixin
@@ -483,6 +484,7 @@ class DeviceSentinelCoordinator(
     BackupPowerMixin,
     BatteryLowAtMixin,
     SwitchOnToWatchMixin,
+    ResponseTimesMixin,
     MatterMeshMixin,
     MatterContactMixin,
     PowerMixin,
@@ -2288,6 +2290,9 @@ class DeviceSentinelCoordinator(
                 event_filter=self._command_filter,
             )
         )
+        # How fast each device carries out a command, followed apart
+        # from the freeze listener above (rule SIG-22).
+        self.response_start()
         # A press on a Pico, which has no entity that would say so, is
         # the Pico reporting (rule STACK-09).
         for event_type in HUB_BUTTON_EVENTS:
@@ -2584,6 +2589,7 @@ class DeviceSentinelCoordinator(
         # here on; the final save below is the session's last.
         self._stopped = True
         self._stop_measuring_loads()
+        self.response_stop()
         if self._broker_reader is not None:
             self._broker_reader.async_stop()
             self._broker_reader = None
@@ -5294,6 +5300,9 @@ class DeviceSentinelCoordinator(
             return
         if paused is not None:
             drift = 0.0
+        # A command waiting across a pause or a step is not timed against
+        # the device (rule SIG-23).
+        self.response_clock_mark()
         # A poller's silence counts from here, as every device's clock
         # does: the reports before are on the old time (rule UP-17).
         self._heard_at.clear()
@@ -6263,6 +6272,8 @@ class DeviceSentinelCoordinator(
             LOGGER.debug("Expected outages not checked at the fold: %s", err)
         pushed = 0
         for device_id, record in self.data[DATA_DEVICES].items():
+            # The day's response figures become a row (rule SIG-24).
+            self.response_fold(record, day.isoformat())
             if record[DEV_TODAY_MAX] is not None:
                 before = len(record[DEV_DAILY_MAX])
                 record[DEV_DAILY_MAX].append(record[DEV_TODAY_MAX])
@@ -6595,6 +6606,11 @@ class DeviceSentinelCoordinator(
             LOGGER.debug("device_sentinel: Zigbee channels not noted: %s", err)
         self._sweep_storms(dt_util.utcnow().timestamp())
         self.probe_tick(dt_util.utcnow().timestamp())
+        # Each Zigbee2MQTT bridge's command topics (rule SIG-23).
+        try:
+            self.response_tick()
+        except Exception as err:  # noqa: BLE001
+            LOGGER.debug("device_sentinel: command topics not checked: %s", err)
         # The Thread map, every ten minutes in the background (rule STACK-18).
         try:
             self.mesh_tick(dt_util.utcnow().timestamp())
@@ -7064,6 +7080,11 @@ class DeviceSentinelCoordinator(
         before = self._options_seen
         after = dict(self.entry.options)
         self._options_seen = after
+        # Response times follow their switch at once (rule SIG-22).
+        if self.response_enabled():
+            self.response_start()
+        else:
+            self.response_stop()
         # The dashboard's view alone changes nothing judged, and the
         # switch on the dashboard saves it on each press: no re-judging
         # and no brief row (rule DASH-03).

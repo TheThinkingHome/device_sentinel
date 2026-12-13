@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: networks.py, Version: 0.31.3 (2026-12-10)
+# File: networks.py, Version: 0.31.6 (2026-12-12)
 
 """The Networks tab and each network's page (rule DASH-17).
 
@@ -74,7 +74,7 @@ from .const import (
     WIFI_BAND_NAME,
     WIFI_KEY,
 )
-from .const import ADDR_AP, DEV_SIGNAL_DAILY_P5, LOGGER
+from .const import ADDR_AP, DEV_SIGNAL_DAILY_P5, LOGGER, RESPONSE_NETWORK_DEVICES, RESPONSE_NETWORK_SHARE
 from .daily_dates import FAMILY_SIGNAL, dates_for
 from .device_fields import device_field
 from .stack_z2m import is_instance as is_z2m_instance
@@ -507,8 +507,27 @@ class NetworksMixin:
                 "outages": len(counted),
                 "expected": len(outages) - len(counted),
                 "window_days": self.network_window(key),
+                # Many of its devices slow together yesterday (rule SIG-25).
+                "slow_response": self.network_slow_response(devices),
             })
         return rows
+
+    def network_slow_response(self, members: list[str]) -> dict[str, Any] | None:
+        """How many of a network's measured devices had a slow day
+        yesterday, when at least three and a quarter of them did
+        (rule SIG-25); None otherwise."""
+        day = (dt_util.now().date() - timedelta(days=1)).isoformat()
+        measured = 0
+        slow = 0
+        for device_id in members:
+            if self.response_view(device_id) is None:  # type: ignore[attr-defined]
+                continue
+            measured += 1
+            if self.response_yesterday(device_id, day) is not None:  # type: ignore[attr-defined]
+                slow += 1
+        if slow >= RESPONSE_NETWORK_DEVICES and slow >= measured * RESPONSE_NETWORK_SHARE:
+            return {"day": day, "slow": slow, "measured": measured}
+        return None
 
     # ------------------------------------------------------------- page
 
@@ -537,7 +556,7 @@ class NetworksMixin:
             "cards": self.mark_network_cards(  # type: ignore[attr-defined]
                 key, [*extras.get("cards", []), *self.channel_cards(key)]),  # type: ignore[attr-defined]
             "radio": self.network_radio(key),  # type: ignore[attr-defined]
-            "notices": self._network_notices(key),
+            "notices": self._network_notices(key) + self._slow_notice(members),
             "sensors": self._network_sensors(key, members),
             "signal": self._network_signal(key, members),
             "pairing": self._network_pairing(key, members),
@@ -677,6 +696,21 @@ class NetworksMixin:
             elif enabled is True:
                 notices.append({"title": None, "words": "Zigbee2MQTT's Availability is on.", "open": None, "on": True})
         return notices
+
+    def _slow_notice(self, members: list[str]) -> list[dict[str, Any]]:
+        """A network whose devices were slow together yesterday (rule SIG-25)."""
+        slow = self.network_slow_response(members)
+        if slow is None:
+            return []
+        return [{
+            "title": f"{slow['slow']} of its {slow['measured']} measured devices were slow to respond yesterday.",
+            "words": (
+                "When many devices on one network are slow together, the cause is usually the "
+                "network rather than the devices: the coordinator, interference on its channel, "
+                "or a router device they pass through. Each device's page shows its own response times."
+            ),
+            "open": None,
+        }]
 
     def _network_sensors(self, key: str, members: list[str]) -> list[dict[str, Any]]:
         """For each sensor the network's devices are expected to have: how

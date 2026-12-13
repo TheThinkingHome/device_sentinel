@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: custom_components/device_sentinel/switch_on_to_watch.py, Version: 0.31.3 (2026-12-10)
+# File: custom_components/device_sentinel/switch_on_to_watch.py, Version: 0.31.6 (2026-12-12)
 
 """A device set aside with something switched off it could be watched by
 (rules WATCH-04, REC-05).
@@ -22,15 +22,26 @@ where a device has both, then a sensor that measures something and
 changes on its own, power first. Uptime and other times, counters such
 as Reboot Count, firmware notices and buttons change only at a reboot or
 an update, so they are never named.
+
+A Matter Wi-Fi signal sensor is named only for a node on Wi-Fi with a
+reading. Home Assistant makes one for any node that carries Matter's
+Wi-Fi diagnostics, and a hub on its cable can carry them with a dummy
+reading of 0: switched on, that sensor would never report.
 """
 
 from __future__ import annotations
 
 from typing import Any
 
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 
-from .const import NOTICE_DOMAINS, SET_ASIDE_NOTICES_ONLY
+from .const import NOTICE_DOMAINS, SET_ASIDE_NOTICES_ONLY, STACK_MATTER
+from .matter_mesh import matter_client, node_of
+from .study_stacks import _matter_attributes, _matter_network
+
+# Matter's Wi-Fi diagnostics cluster's RSSI, as the client keeps it.
+_MATTER_WIFI_RSSI = "0/54/4"
 
 # Measurements that change on their own, most often first: a plug's power
 # moves with its load, a climate reading every few minutes.
@@ -85,10 +96,35 @@ class SwitchOnToWatchMixin:
             rank = self._watch_rank(ent)
             if rank is None:
                 continue
+            if rank == _RANK_RSSI and domain == STACK_MATTER and not self._matter_wifi_reading(device_id):
+                continue
             key = (rank, ent.entity_id)
             if best is None or key < best[0]:
                 best = (key, ent)
         return best[1] if best else None
+
+    def _matter_wifi_reading(self, device_id: str) -> bool:
+        """Whether a Matter node could give its Wi-Fi signal: on Wi-Fi, with
+        a reading other than nothing or 0 (rule REC-05). A node the client
+        cannot be asked about keeps its sensor on offer."""
+        device = dr.async_get(self.hass).async_get(device_id)  # type: ignore[attr-defined]
+        number = node_of(getattr(device, "identifiers", None))
+        client = matter_client(self.hass)  # type: ignore[attr-defined]
+        getter = getattr(client, "get_node", None)
+        if number is None or not callable(getter):
+            return True
+        try:
+            node = getter(number)
+            table = _matter_attributes(node)
+            network = _matter_network(node)
+        except Exception:  # noqa: BLE001 - another integration's client never raises up
+            return True
+        if network and "wifi" not in network.split("+"):
+            return False
+        if _MATTER_WIFI_RSSI in table:
+            reading = table[_MATTER_WIFI_RSSI]
+            return isinstance(reading, (int, float)) and not isinstance(reading, bool) and reading != 0
+        return True
 
     def watch_candidates(self) -> dict[str, Any]:
         """Every device the Switch On to Watch card lists, with its entity."""

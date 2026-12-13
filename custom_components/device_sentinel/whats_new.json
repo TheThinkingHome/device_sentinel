@@ -12,6 +12,10 @@
   "discussion": "https://github.com/TheThinkingHome/device_sentinel/discussions/55",
   "releases": [
     {
+      "version": "0.31.6",
+      "line": "**How fast your devices answer.** Device Sentinel times how long each Zigbee2MQTT device takes to carry out a command from Home Assistant, learns its normal, and shows a slow device on its page, on Signal Trends, in the Daily Brief and on the Networks tab. A Matter hub on its cable is no longer offered a Wi-Fi signal sensor to switch on, and a device name on the Recommendations tab no longer opens an empty page."
+    },
+    {
       "version": "0.31.5",
       "line": "**Fewer false alerts.** A host that pauses Home Assistant, as a backup can, no longer sets off a burst of false alerts; the Daily Brief says how long it was paused. Phone alerts give the time the problem started, as the brief does. A battery added to a device is read at once, and damaged storage files no longer stop Device Sentinel starting."
     },

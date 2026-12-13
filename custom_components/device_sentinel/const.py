@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: const.py, Version: 0.31.5 (2026-12-11)
+# File: const.py, Version: 0.31.6 (2026-12-12)
 
 """Constants for the Device Sentinel integration."""
 
@@ -1847,6 +1847,10 @@ DEV_DOWN_FROM = "down_from"
 # back the same value is its cache, not the device speaking. In the main
 # file, written in the verdict's own save (rule WATCH-12).
 DEV_HELD_VALUES = "held_values"
+# How fast the device carries out a command from Home Assistant: the
+# day's running figures and one row per day, None until the first
+# command is measured (rules SIG-22 to SIG-24).
+DEV_RESPONSE = "response"
 # The longest state Home Assistant keeps, and so the longest held value.
 HELD_VALUE_LENGTH = 255
 # Sensors whose value is worked out again at each start, so it never
@@ -2185,6 +2189,10 @@ CONF_KEEP_CONFIG_ON_REMOVAL = "keep_config_on_removal"
 # The What's New tab, on by default; off, it never appears (rule DASH-21).
 CONF_WHATS_NEW = "whats_new"
 DEFAULT_WHATS_NEW = True
+# Measuring how fast devices carry out commands, on by default; off,
+# nothing is followed and no response event is sent (rule SIG-22).
+CONF_MEASURE_RESPONSE = "measure_response"
+DEFAULT_MEASURE_RESPONSE = True
 DASHBOARD_SIMPLE = "simple"
 DASHBOARD_ADVANCED = "advanced"
 DASHBOARD_MODES = (DASHBOARD_SIMPLE, DASHBOARD_ADVANCED)
@@ -2496,6 +2504,9 @@ WITHDRAWN_REASON_HUB_DOWN = "hub_down"
 # the names above (rule UP-10).
 EVENT_UPSTREAM_DOWN = "device_sentinel_upstream_down"
 EVENT_UPSTREAM_RESTORED = "device_sentinel_upstream_restored"
+# One measured command to one entity, once its outcome is known
+# (rule SIG-26).
+EVENT_RESPONSE = "device_sentinel_response"
 
 # What kind of upstream the payload is about. A property of the
 # subject rather than of the action, so it rides in the payload (rule
@@ -3863,3 +3874,42 @@ CONNECTS_WORDS = {
 # read aloud. Off until it reads well in an email; its composer and its
 # words are kept (rule BRIEF-03).
 BRIEF_SHOWS_IN_SHORT = False
+
+
+# ------------------------------------------------- response times
+# Rules SIG-22 to SIG-26.
+
+# How long a command waits for the device before it has no response.
+RESPONSE_LIMIT_SECONDS = 60
+# A device on batteries checks in only every so often: a lock or a
+# radiator valve is given five minutes.
+RESPONSE_LIMIT_BATTERY_SECONDS = 300
+# How long after a command its set message may arrive and still be its.
+RESPONSE_SET_WINDOW_SECONDS = 2.0
+# How long an entity keeps a command's context, as Home Assistant's
+# CONTEXT_RECENT_TIME_SECONDS: a state written inside it carries the
+# command's context.
+RESPONSE_CONTEXT_SECONDS = 5.0
+# Days of response rows kept, as signal keeps.
+RESPONSE_DAYS_KEEP = 30
+# The normal: the median of the daily figures of the last fourteen days
+# that had at least three confirmed commands.
+RESPONSE_NORMAL_DAYS = 14
+RESPONSE_DAY_MIN_CONFIRMED = 3
+# Learning until twenty confirmed commands across at least three days.
+RESPONSE_LEARN_COMMANDS = 20
+RESPONSE_LEARN_DAYS = 3
+# Slow: more than three times the normal and at least a second over it.
+RESPONSE_SLOW_FACTOR = 3.0
+RESPONSE_SLOW_EXTRA_MS = 1000.0
+# A slow day: three slow commands, or any with no response.
+RESPONSE_SLOW_DAY_COUNT = 3
+# A network row: at least three measured devices, and a quarter of them,
+# with a slow day.
+RESPONSE_NETWORK_DEVICES = 3
+RESPONSE_NETWORK_SHARE = 0.25
+# Outcomes.
+RESPONSE_CONFIRMED = "confirmed"
+RESPONSE_NO_RESPONSE = "no_response"
+RESPONSE_FAILED = "failed"
+RESPONSE_SUPERSEDED = "superseded"
