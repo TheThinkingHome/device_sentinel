@@ -2,7 +2,7 @@
 // Licensed under GPL-3.0-or-later. See the LICENSE file in this repository.
 // Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 //   Repository: https://github.com/TheThinkingHome/device_sentinel
-// File: panel.js, Version: 0.31.6 (2026-12-12)
+// File: panel.js, Version: 0.31.7 (2026-12-13)
 //
 // The Device Sentinel dashboard. One plain custom element: no framework,
 // no build step. Data comes from the integration's WebSocket commands
@@ -526,6 +526,28 @@ function halves(value, noun) {
 // A watched device's standing, with its mute. A device's own Mute
 // everything reads plain "muted"; any other mute names its source (rule
 // MUTE-10).
+// Why a device's or an integration's commands are not timed (rule
+// SIG-28): the reason in words, and, where a house could prove or help
+// build it, the invitation with its link.
+function responseNoteParts(note, whole) {
+  const name = note.integration || "this integration";
+  const what = whole ? `Response times are not measured on ${name}.` : "Device Sentinel does not time how fast this device carries out a command.";
+  const why = {
+    not_proven: whole
+      ? "Support is built, but switched off until it is checked on a house that runs it."
+      : `Support for ${name} is built, but switched off until it is checked on a house that runs it.`,
+    not_built: `Support for ${name} is not built yet.`,
+    cloud: `${name} answers through the maker's cloud, so a slow answer could be the cloud's, not the device's.`,
+    polled: `Home Assistant asks ${name} for updates at set times, so an answer waits for the next one.`,
+  }[note.kind] || "";
+  const parts = [`${what} ${why}`.trim()];
+  if (note.link) {
+    parts.push(` If you run ${name}, you can help: `,
+      el("a", { href: note.link, target: "_blank", rel: "noopener noreferrer" }, "become a contributor tester"), ".");
+  }
+  return parts;
+}
+
 function watchedWords(muted) {
   if (!muted) return "Watched";
   return muted === "Global (device)" ? "Watched, muted" : `Watched, muted: ${muted}`;
@@ -3661,7 +3683,10 @@ class DeviceSentinelPanel extends HTMLElement {
         el("h2", {}, page.name, " ", el("span", { class: "small" }, page.domain)),
         el("div", { class: "muted" }, standingLine),
         // A polling integration's note (rule UP-18).
-        page.note ? el("p", { class: "small", style: "margin:6px 0 0;line-height:1.5" }, page.note) : null),
+        page.note ? el("p", { class: "small", style: "margin:6px 0 0;line-height:1.5" }, page.note) : null,
+        // Why its devices' commands are not timed (rule SIG-28).
+        page.response_note ? el("p", { class: "small", style: "margin:6px 0 0;line-height:1.5" },
+          ...responseNoteParts(page.response_note, true)) : null),
       el("div", { class: "links" },
         this._link("Open in Home Assistant", `/config/integrations/integration/${encodeURIComponent(page.domain)}`),
         this._link("Device Sentinel settings", SETTINGS_PATH)));
@@ -7969,6 +7994,10 @@ class DeviceSentinelPanel extends HTMLElement {
           key("var(--secondary-text-color)", "normal"), key("var(--error-color, #db4437)", "slow line", true),
           key("var(--error-color, #db4437)", "a slow day", false, true),
           key("var(--error-color, #db4437)", "a command it did not carry out", false, false, true)) : null);
+    } else if (page.response_note) {
+      // A device whose commands are not timed says why (rule SIG-28).
+      responseCard = card("Response", "how long it takes to carry out a command from Home Assistant",
+        el("p", { class: "small", style: "margin:0;line-height:1.5" }, ...responseNoteParts(page.response_note, false)));
     }
 
     // ----------------------------------------------------------------- rhythm
