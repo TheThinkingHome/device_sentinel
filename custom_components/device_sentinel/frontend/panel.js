@@ -2,7 +2,7 @@
 // Licensed under GPL-3.0-or-later. See the LICENSE file in this repository.
 // Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 //   Repository: https://github.com/TheThinkingHome/device_sentinel
-// File: panel.js, Version: 0.31.7 (2026-12-13)
+// File: panel.js, Version: 0.31.8 (2026-12-13)
 //
 // The Device Sentinel dashboard. One plain custom element: no framework,
 // no build step. Data comes from the integration's WebSocket commands
@@ -5191,9 +5191,12 @@ class DeviceSentinelPanel extends HTMLElement {
       + `${scales.length ? `: ${scales.map(([scale, count]) => `${count} as ${named[scale] || scale}`).join(", ")}` : ""}. `
       + `Over the last 14 days, ${page.counts.unsteady} had at least one bad day and ${page.counts.steady} had none.`
       + (scales.length > 1 ? " The scales are listed apart: a link quality of 180 and an RSSI of -60 cannot share an axis." : ""));
+    // The chips choose between kinds of signal, so a house with one kind
+    // has none: "All 10" beside "RSSI 10" chose nothing (rule SIG-12).
+    if (scales.length < 2) this._signalFilter = "all";
     // Where each link sits against its own normal.
     const filters = [["all", "All"], ...scales.map(([scale]) => [scale, named[scale] || scale])];
-    const chips = el("div", { class: "chips" }, ...filters.map(([key, label]) => el("button", {
+    const chips = scales.length < 2 ? null : el("div", { class: "chips" }, ...filters.map(([key, label]) => el("button", {
       class: "chip", type: "button", "aria-pressed": String(key === this._signalFilter),
       onclick: () => {
         this._signalFilter = key;
