@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: custom_components/device_sentinel/battery_replacement.py, Version: 0.30.16 (2026-12-01)
+# File: custom_components/device_sentinel/battery_replacement.py, Version: 0.31.8 (2026-12-13)
 
 """Battery Last Replaced, and a person's answer to a detected one (rule BAT-07).
 
@@ -26,7 +26,10 @@ makes all three wrong, so a person can say so:
 - A day in the future is refused; a day older than the oldest kept day
   makes the whole kept history the new cell's.
 - A replacement detected by an older release counts as confirmed.
-- A device whose power answer is Rechargeable reads "charged".
+- A device whose power answer is Rechargeable, or whose battery type is
+  in the rechargeable group, reads "charged". Its charges are recorded
+  as they are detected and never wait for a person: a charge is not a
+  question. The pencil still sets or changes the day.
 
 The day shown for a detection is the day the new level first appeared,
 the new cell's first dated entry, not the midnight that confirmed it.
@@ -50,6 +53,7 @@ from typing import Any
 from homeassistant.util import dt as dt_util
 
 from .const import (
+    BATTERY_GROUP_RECHARGEABLE,
     DATA_DEVICES,
     DEV_BATTERY_DAILY,
     DEV_BATTERY_DAILY_PREVIOUS,
@@ -199,8 +203,13 @@ class BatteryReplacementMixin:
         return isinstance(record, dict) and record.get(DEV_BATTERY_VALUE) is not None
 
     def _rechargeable(self, device_id: str) -> bool:
+        """A power answer of Rechargeable, or a battery type in the
+        rechargeable group: an LIR cell, an 18650, LiFePO4, NiMH or any
+        type named rechargeable (rules BAT-03, BAT-07)."""
         power = self.power_of(device_id)  # type: ignore[attr-defined]
-        return power is not None and power.get("type") == RECHARGEABLE
+        if power is not None and power.get("type") == RECHARGEABLE:
+            return True
+        return self.battery_group_of(device_id) == BATTERY_GROUP_RECHARGEABLE  # type: ignore[attr-defined]
 
     def battery_words(self, device_id: str) -> dict[str, str]:
         """The row's and the card's words, "charged" for a rechargeable
@@ -277,6 +286,9 @@ class BatteryReplacementMixin:
             if not isinstance(record, dict):
                 continue
             entry = self._battery_entry(device_id, record)
+            if entry is not None and entry["waiting"] and self._rechargeable(device_id):
+                # A charge is not a question, whenever it was detected.
+                entry = {**entry, "waiting": False}
             if entry is not answers.get(device_id):
                 if entry is None:
                     answers.pop(device_id, None)
@@ -300,7 +312,7 @@ class BatteryReplacementMixin:
             "first_seen": first.isoformat() if first is not None and entry is None else None,
             "day": entry["day"] if entry else None,
             "how": entry["how"] if entry else None,
-            "waiting": bool(entry and entry["waiting"]),
+            "waiting": bool(entry and entry["waiting"]) and not self._rechargeable(device_id),
         }
 
     def battery_confirm_rows(self) -> list[dict[str, Any]]:
@@ -315,7 +327,7 @@ class BatteryReplacementMixin:
             if not isinstance(record, dict) or not self._battery_powered(device_id):
                 continue
             entry = self._battery_entry(device_id, record)
-            if entry and entry["waiting"]:
+            if entry and entry["waiting"] and not self._rechargeable(device_id):
                 rows.append({"device_id": device_id, "day": entry["day"],
                              "words": self.battery_words(device_id)})
         return rows
@@ -327,7 +339,8 @@ class BatteryReplacementMixin:
     ) -> None:
         """A replacement the midnight roll just confirmed (rule BAT-07).
 
-        It waits for a person, dated by the rise day the split just
+        A charge of a rechargeable battery is recorded and waits for
+        nobody. A replacement waits for a person, dated by the rise day the split just
         wrote, with the entry before it kept for Cancel. A detection
         within SAME_REPLACEMENT_DAYS after a day the person entered is
         that same replacement: their day stands and nothing waits.
@@ -343,9 +356,10 @@ class BatteryReplacementMixin:
         ):
             answers[device_id] = {**before, "stamp": stamp}
         elif rise_day is not None:
+            # A charge is recorded and asks nothing (rule BAT-07).
             answers[device_id] = {
                 "day": rise_day.isoformat(), "how": HOW_DETECTED, "stamp": stamp,
-                "waiting": True, "history": _history(before),
+                "waiting": not self._rechargeable(device_id), "history": _history(before),
             }
         self._answers_save()  # type: ignore[attr-defined]
 

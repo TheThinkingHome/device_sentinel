@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: study.py, Version: 0.31.7 (2026-12-13)
+# File: study.py, Version: 0.31.8 (2026-12-13)
 
 """Gather what building support for somebody's hardware requires.
 
@@ -129,6 +129,10 @@ ZWAVE_NODE_EVENTS = ("wake up", "sleep", "dead", "alive")
 # instance.
 THREAD_STACK = "thread"
 MESHCOP_TYPE = "_meshcop._udp.local."
+# A border router's state bitmap: its Thread role in bits 9 and 10, its
+# Thread interface in bits 3 and 4 (rule STACK-25).
+MESHCOP_ROLES = ("detached", "child", "router", "leader")
+MESHCOP_INTERFACES = ("not started", "inactive", "active", "unknown")
 ZEROCONF_KEY = "zeroconf"
 
 
@@ -577,6 +581,7 @@ class StudyMixin:
             self._probe_changes.clear()
             self._zwave_unlisten()
             self._thread_stop()
+            self._thread_study_clear()  # type: ignore[attr-defined]
             return
         if ZWAVE_DOMAIN in studied:
             self._zwave_listen()
@@ -586,8 +591,14 @@ class StudyMixin:
         # from the coordinator's minute (rule STACK-06).
         if MATTER_DOMAIN in studied:
             self._thread_start()
+            # Each Thread node's values, listened to (rule STACK-25).
+            try:
+                self._thread_study_tick(now)  # type: ignore[attr-defined]
+            except Exception as err:  # noqa: BLE001 - its counts never cost the stacks their lines
+                self._probe_failure(THREAD_STACK, err)
         else:
             self._thread_stop()
+            self._thread_study_clear()  # type: ignore[attr-defined]
         wifi_nodes: dict[str, bool] = {}
         since: dict[tuple[str, ...], tuple[str, float]] = {}
         lights: dict[tuple[str, ...], bool] = {}
@@ -818,6 +829,10 @@ class StudyMixin:
             self._matter_contact_clear()  # type: ignore[attr-defined]
         except Exception as err:  # noqa: BLE001 - the save after this must run
             LOGGER.debug("device_sentinel: Matter contact clock not cleared: %s", err)
+        try:
+            self._thread_study_clear()  # type: ignore[attr-defined]
+        except Exception as err:  # noqa: BLE001 - the save after this must run
+            LOGGER.debug("device_sentinel: Thread study not cleared: %s", err)
         held, self._thread_discovery = self._thread_discovery, None
         if held is not None:
             await self._async_thread_remove(held)
@@ -1037,12 +1052,35 @@ class StudyMixin:
                     f"network id {network.hex()}",
                     " ".join(part for part in (words[b"vn"], words[b"mn"]) if part),
                     f"router {router}",
+                    *self._meshcop_state(properties),
                 )
                 if part
             )
             self._thread_router_line(router, "present", detail)
         except Exception as err:  # noqa: BLE001 - recording must never stop the listener
             self._probe_failure(THREAD_STACK, err)
+
+    def _meshcop_state(self, properties: dict[Any, Any]) -> list[str]:
+        """The border router's role and interface from its state bitmap,
+        and its partition and address prefix as numbers in the order
+        seen since this start, never the values themselves (rule
+        STACK-25). A field a router does not announce is left out."""
+        found: list[str] = []
+        bitmap = properties.get(b"sb")
+        if isinstance(bitmap, bytes) and bitmap:
+            value = int.from_bytes(bitmap, "big")
+            found.append(f"role {MESHCOP_ROLES[(value >> 9) & 0b11]}")
+            found.append(f"interface {MESHCOP_INTERFACES[(value >> 3) & 0b11]}")
+        ordinals = self.__dict__.setdefault("_meshcop_ordinals", {"partition": {}, "prefix": {}})
+        for key, label in ((b"pt", "partition"), (b"omr", "prefix")):
+            raw = properties.get(key)
+            if isinstance(raw, bytes) and raw:
+                seen = ordinals[label]
+                if raw not in seen and len(seen) < 64:
+                    seen[raw] = len(seen) + 1
+                if raw in seen:
+                    found.append(f"{label} {seen[raw]}")
+        return found
 
     @callback
     def _thread_router_line(self, address: str, state: str, detail: str) -> None:

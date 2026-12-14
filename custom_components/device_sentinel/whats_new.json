@@ -12,6 +12,10 @@
   "discussion": "https://github.com/TheThinkingHome/device_sentinel/discussions/55",
   "releases": [
     {
+      "version": "0.31.8",
+      "line": "**A charge is not a question, and a Thread study.** A rechargeable battery's charge is recorded with its day and no longer waits on a Confirm Battery Charge card. Extended Diagnostics' Matter choice now records what each Thread device reports about itself, for a later release. A wall switch you've set as Mains Powered waits one minute for an answer, not five, and Shelly joins the networks ready to test. Signal Trends shows its kind chips only when your house has two kinds of signal."
+    },
+    {
       "version": "0.31.7",
       "line": "**Response times on more networks, ready to test.** Device Sentinel can follow commands on ZHA, Z-Wave, Matter, ESPHome, Lutron Caséta, Motion Blinds and Tasmota. Each stays switched off until it is checked on a house that runs it. To help, tick Response Times under Extended Diagnostics. A device whose commands aren't timed says why on its page."
     },

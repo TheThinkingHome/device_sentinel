@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: custom_components/device_sentinel/response_times.py, Version: 0.31.7 (2026-12-13)
+# File: custom_components/device_sentinel/response_times.py, Version: 0.31.8 (2026-12-13)
 
 """How fast each device carries out a command (rules SIG-22 to SIG-26).
 
@@ -469,9 +469,16 @@ class ResponseTimesMixin:
             if not isinstance(reader, Z2MBridgeReader) or key is None:
                 return None, platform, RESPONSE_SKIP_NO_BRIDGE
             address = key
-            limit = max(limit, self._resp_limit(reader, key))
+            # Device Sentinel's own power record first: Zigbee2MQTT
+            # lists some mains switches with no neutral as on batteries
+            # (rule SIG-23).
+            kind = self._resp_power_kind(device_id)
+            if kind is None:
+                limit = max(limit, self._resp_limit(reader, key))
+            elif kind == KIND_BATTERY:
+                limit = max(limit, float(RESPONSE_LIMIT_BATTERY_SECONDS))
         else:
-            if self._resp_on_batteries(device_id):
+            if self._resp_power_kind(device_id) == KIND_BATTERY:
                 limit = max(limit, float(RESPONSE_LIMIT_BATTERY_SECONDS))
             if platform == ZWAVE:
                 status = self._resp_node_status(device_id)
@@ -501,7 +508,8 @@ class ResponseTimesMixin:
     @staticmethod
     def _resp_limit(reader: Any, address: str) -> float:
         """Five minutes for a device on batteries, a minute for any other
-        (rule SIG-23), as Zigbee2MQTT lists its power."""
+        (rule SIG-23), as Zigbee2MQTT lists its power, where Device
+        Sentinel knows nothing of it."""
         roll = getattr(reader, "_devices_by_name", None) or {}
         for entry in roll.values():
             if isinstance(entry, dict) and entry.get("ieee_address") == address:
@@ -510,14 +518,16 @@ class ResponseTimesMixin:
                 break
         return float(RESPONSE_LIMIT_SECONDS)
 
-    def _resp_on_batteries(self, device_id: str) -> bool:
-        """Whether Device Sentinel knows the device runs on batteries."""
+    def _resp_power_kind(self, device_id: str) -> str | None:
+        """What Device Sentinel knows powers the device, battery or mains,
+        or None when it knows nothing."""
         try:
             power = self.power_of(device_id)  # type: ignore[attr-defined]
         except Exception as err:  # noqa: BLE001 - the power is a nicety here
             LOGGER.debug("Device Sentinel: power not read for a command: %s", err)
-            return False
-        return isinstance(power, dict) and power.get("kind") == KIND_BATTERY
+            return None
+        kind = power.get("kind") if isinstance(power, dict) else None
+        return kind if isinstance(kind, str) else None
 
     def _resp_node_status(self, device_id: str) -> str | None:
         """What Z-Wave's node status sensor reads for the device."""

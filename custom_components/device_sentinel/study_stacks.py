@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: study_stacks.py, Version: 0.30.17 (2026-12-01)
+# File: study_stacks.py, Version: 0.31.8 (2026-12-13)
 
 """What six stacks say about their devices, gathered so their support
 can be built: Z-Wave and Matter in depth, and Hue, SmartThings, Tuya
@@ -332,6 +332,12 @@ async def matter_study(hass: HomeAssistant, coordinator: Any = None) -> dict[str
             study["thread_map"] = coordinator.thread_view()
         except Exception as err:  # noqa: BLE001 - the rest of the study still goes
             study["thread_map"] = {"error": type(err).__name__}
+        # Each Thread node's values, how they arrive and how old they are
+        # (rule STACK-25).
+        try:
+            study["thread_study"] = coordinator.thread_study_download()
+        except Exception as err:  # noqa: BLE001 - the rest of the study still goes
+            study["thread_study"] = {"error": type(err).__name__}
     return study
 
 

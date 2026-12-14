@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: const.py, Version: 0.31.7 (2026-12-13)
+# File: const.py, Version: 0.31.8 (2026-12-13)
 
 """Constants for the Device Sentinel integration."""
 
@@ -3932,6 +3932,7 @@ RESPONSE_NETWORKS: dict[str, float] = {
     "lutron_caseta": 60.0,
     "motion_blinds": 60.0,
     "tasmota": 60.0,
+    "shelly": 60.0,
 }
 # The ones a house has proven: timed and counted. Every other listed
 # integration is followed only for the Response Times study, which
@@ -3951,6 +3952,27 @@ RESPONSE_HELP_LINK = "https://github.com/TheThinkingHome/device_sentinel/discuss
 # restarts; each command keeps the first few states written after it.
 RESPONSE_STUDY_KEY = "response_times"
 DATA_RESPONSE_STUDY = "response_study"
+# The Thread study, part of the Matter study (rule STACK-25): each Thread
+# node's values by how they arrive, a day at a time, fourteen days kept.
+DATA_THREAD_STUDY = "thread_study"
+THREAD_STUDY_DAYS = 14
+THREAD_RESTARTS_KEPT = 50
+# Restarts this close together are taken together, as a power cut is.
+THREAD_TOGETHER_SECONDS = 300
+# The values listened to, by their Matter paths, and the names the
+# download gives them.
+THREAD_STUDY_PATHS: dict[str, str] = {
+    "0/53/1": "role",
+    "0/53/7": "neighbors",
+    "0/53/8": "routes",
+    "0/51/0": "addresses",
+    "0/53/14": "detached",
+    "0/53/19": "partition_changes",
+    "0/53/21": "parent_changes",
+    "0/51/1": "reboot_count",
+    "0/51/2": "uptime",
+    "0/51/4": "boot_reason",
+}
 RESPONSE_STUDY_DAYS = 14
 RESPONSE_STUDY_PER_INTEGRATION = 20
 RESPONSE_STUDY_TOTAL = 200
