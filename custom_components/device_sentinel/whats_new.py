@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: whats_new.py, Version: 0.30.21 (2026-12-05)
+# File: whats_new.py, Version: 0.31.9 (2026-12-14)
 
 """The What's New tab (rule DASH-21).
 
@@ -28,8 +28,10 @@ from typing import Any
 
 from homeassistant.const import __version__ as HA_VERSION
 
+from .study import extended_on, hardware_choices
 from .const import (
     CONF_SHARE_NAMES,
+    CONF_EXTENDED_DIAGNOSTICS,
     CONF_STUDY_HARDWARE,
     CONF_WHATS_NEW,
     DATA_WHATS_NEW,
@@ -183,7 +185,7 @@ class WhatsNewMixin:
             releases = [{"version": running, "line": text} for text in summary["lines"]]
             breaking = [{"version": running, "text": text} for text in summary["breaking"]]
         options = self.entry.options  # type: ignore[attr-defined]
-        chosen = set(options.get(CONF_STUDY_HARDWARE) or [])
+        chosen = set(hardware_choices(options))
         from .config_flow import _studiable  # noqa: PLC0415 - the Settings screen's own list
 
         offered = sorted(set(_studiable(self.hass)) | chosen)  # type: ignore[attr-defined]
@@ -199,6 +201,7 @@ class WhatsNewMixin:
             "help_intro": lines.get("help_intro") if isinstance(lines.get("help_intro"), str) else None,
             "looking_for": [text for text in lines.get("looking_for") or [] if isinstance(text, str)],
             "discussion": lines.get("discussion") if isinstance(lines.get("discussion"), str) else None,
+            "extended": extended_on(options),
             "study": [{"label": label, "on": label in chosen} for label in offered],
             "share_names": bool(options.get(CONF_SHARE_NAMES, DEFAULT_SHARE_NAMES)),
             "entry_id": self.entry.entry_id,  # type: ignore[attr-defined]
@@ -254,7 +257,11 @@ class WhatsNewMixin:
 
     def whats_new_set_option(self, key: str, value: Any) -> None:
         """A switch on the page writes the same setting as Settings does:
-        a Hardware to Study choice, or Share Names in Diagnostics."""
+        Enable Extended Diagnostics, a Hardware to Study choice, or Share
+        Names in Diagnostics. Turning Extended Diagnostics off unticks
+        every box, as Settings does (rule STACK-11)."""
         options = dict(self.entry.options)  # type: ignore[attr-defined]
         options[key] = value
+        if key == CONF_EXTENDED_DIAGNOSTICS and not value:
+            options[CONF_STUDY_HARDWARE] = []
         self.hass.config_entries.async_update_entry(self.entry, options=options)  # type: ignore[attr-defined]

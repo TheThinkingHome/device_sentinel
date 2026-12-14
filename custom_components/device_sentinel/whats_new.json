@@ -12,6 +12,10 @@
   "discussion": "https://github.com/TheThinkingHome/device_sentinel/discussions/55",
   "releases": [
     {
+      "version": "0.31.9",
+      "line": "**A Settings page, and Open and Closed recommendations.** Settings in the ⋮ menu opens a page on the dashboard with the settings you change most, each heading opened with a click and saved with one press. The Recommendations tab opens on the cards you haven't acknowledged, with Closed and All a click away. House Name, under Notifications, names your alerts and Daily Brief, one switch turns Extended Diagnostics on or off, and Tasmota, Motion Blinds, ZHA, Z-Wave, Matter and ESPHome devices show how fast they answer."
+    },
+    {
       "version": "0.31.8",
       "line": "**A charge is not a question, and a Thread study.** A rechargeable battery's charge is recorded with its day and no longer waits on a Confirm Battery Charge card. Extended Diagnostics' Matter choice now records what each Thread device reports about itself, for a later release. A wall switch you've set as Mains Powered waits one minute for an answer, not five, and Shelly joins the networks ready to test. Signal Trends shows its kind chips only when your house has two kinds of signal."
     },

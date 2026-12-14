@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: messenger.py, Version: 0.30.2 (2026-11-22)
+# File: messenger.py, Version: 0.31.9 (2026-12-14)
 
 """Sending the daily brief, and the notice after a storage restore.
 
@@ -30,6 +30,7 @@ from typing import Any
 from homeassistant.util import dt as dt_util
 
 from .notifier import as_entity_target, async_notify, async_send, fitted_for, notify_platform
+from .house_name import house_name_of
 from .const import (
     ENTITY_TARGET_PREFIX,
     BRIEF_TITLE,
@@ -114,6 +115,10 @@ class MessengerMixin:
             usable.append(target)
         return usable
 
+    def house_name(self) -> str:
+        """The name alerts and the Daily Brief use (rule NOTE-14)."""
+        return house_name_of(self)
+
     def _brief_payload(self, target: str, text: str, title: str | None = None) -> dict[str, Any]:
         """Return the service data for one target.
 
@@ -121,7 +126,7 @@ class MessengerMixin:
         nothing else, so the HTML alternative is offered only to the
         notify services, which ignore a data key they do not know.
         """
-        payload: dict[str, Any] = {"title": title or BRIEF_TITLE, "message": text}
+        payload: dict[str, Any] = {"title": title or BRIEF_TITLE.format(house=self.house_name()), "message": text}
         if target in PERSISTENT_TARGETS:
             # Shown as Markdown, and the brief carries no link of its
             # own: a bracket a device's name brings into a sentence is

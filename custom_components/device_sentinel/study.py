@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: study.py, Version: 0.31.8 (2026-12-13)
+# File: study.py, Version: 0.31.9 (2026-12-14)
 
 """Gather what building support for somebody's hardware requires.
 
@@ -68,6 +68,7 @@ from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.util import dt as dt_util
 
 from .const import (
+    CONF_EXTENDED_DIAGNOSTICS,
     CONF_STUDY_HARDWARE,
     LOGGER,
     DATA_DEVICES,
@@ -89,6 +90,7 @@ from .const import (
     PROBE_WAS,
     PROBE_WHEN,
     STUDIABLE,
+    STUDY_ALWAYS_OFFERED,
     TADO_KEY,
     SONOS_KEY,
     AQARA_KEY,
@@ -176,17 +178,36 @@ PROBE_CHANGES_KEPT = 60
 IGNORED_KEYS = {"friendly_name", "icon", "device_class"}
 
 
-def studied_domains(options) -> set[str]:
-    """The integration domains a person has volunteered.
+def extended_on(options) -> bool:
+    """Whether Enable Extended Diagnostics is on (rule STACK-11). A house
+    that never set it is on when any box is ticked."""
+    value = options.get(CONF_EXTENDED_DIAGNOSTICS)
+    if isinstance(value, bool):
+        return value
+    return bool(options.get(CONF_STUDY_HARDWARE))
 
-    Stored as labels because that is what the picker shows, so they
-    are mapped back here rather than storing something the person
-    cannot read on the settings screen.
+
+def studied_domains(options) -> set[str]:
+    """What is studied: nothing with Enable Extended Diagnostics off; on,
+    Problem Sensors and Polling, Logged Errors and the hardware ticked
+    (rules STACK-11, STACK-14, STACK-23).
+
+    Hardware is stored as labels because that is what the picker shows,
+    so they are mapped back here rather than storing something the
+    person cannot read on the settings screen.
     """
+    if not extended_on(options):
+        return set()
     chosen = set(options.get(CONF_STUDY_HARDWARE) or [])
     return {
         domain for domain, label in STUDIABLE.items() if label in chosen
-    }
+    } | set(STUDY_ALWAYS_OFFERED)
+
+
+def hardware_choices(options) -> list[str]:
+    """The ticked hardware, without the two studies the switch runs."""
+    always = {STUDIABLE[key] for key in STUDY_ALWAYS_OFFERED}
+    return [label for label in options.get(CONF_STUDY_HARDWARE) or [] if label not in always]
 
 
 def _values(attributes: Any) -> dict[str, Any]:

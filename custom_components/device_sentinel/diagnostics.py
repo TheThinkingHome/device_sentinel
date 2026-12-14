@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: diagnostics.py, Version: 0.31.4 (2026-12-10)
+# File: diagnostics.py, Version: 0.31.9 (2026-12-14)
 
 """Diagnostics support for the Device Sentinel integration.
 
@@ -108,7 +108,7 @@ from .const import (
     TRIM_MIN_SAMPLES,
     TRIM_TOP_K,
 )
-from .study import studied_domains
+from .study import extended_on, studied_domains
 from .study_lutron import LUTRON_DOMAIN as LUTRON_STUDY_DOMAIN, lutron_study
 from .study_stacks import (
     HUE_DOMAIN,
@@ -985,6 +985,7 @@ async def _learned_state(
             # SIG-19, REC-13). Each name is a stand-in under its "ssid"
             # key and each access point an address stand-in (rule STOR-21).
             "radio_channels": _radio_channels(coordinator),
+            "extended_diagnostics": extended_on(entry.options),
             "study_hardware": list(
                 entry.options.get(CONF_STUDY_HARDWARE) or []
             ),

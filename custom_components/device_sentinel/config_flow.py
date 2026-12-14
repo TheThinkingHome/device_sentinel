@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: config_flow.py, Version: 0.31.7 (2026-12-13)
+# File: config_flow.py, Version: 0.31.9 (2026-12-14)
 
 """Config and options flows for the Device Sentinel integration.
 
@@ -64,7 +64,12 @@ from .notifier import notify_platform
 from .wifi import pick_adapter, scan_networks, wireless_interfaces
 
 from .study_aqara import aqara_present
+from .house_name import clean_house_name
+from .study import extended_on, hardware_choices
 from .const import (
+    CONF_EXTENDED_DIAGNOSTICS,
+    CONF_HOUSE_NAME,
+    DEFAULT_HOUSE_NAME,
     CONF_UNAVAILABLE_MUTED_LABELS,
     SMTP_DOMAIN,
     SMTP_TARGET_PREFIX,
@@ -755,9 +760,11 @@ def _studiable(hass) -> list[str]:
     # built runs (rule STACK-24).
     if present & set(RESPONSE_NETWORKS):
         present.add(RESPONSE_STUDY_KEY)
+    # Problem Sensors and Polling and Logged Errors are no boxes: the
+    # Enable Extended Diagnostics switch runs them (rule STACK-11).
     return [
         label for domain, label in STUDIABLE.items()
-        if domain in present or domain in STUDY_ALWAYS_OFFERED
+        if domain in present and domain not in STUDY_ALWAYS_OFFERED
     ]
 
 
@@ -1956,6 +1963,8 @@ class DeviceSentinelOptionsFlow(OptionsFlow):
                 # report prints plain names (rule BRIEF-13).
                 errors["base"] = f"{wanted}_url_not_set"
             elif not errors:
+                if CONF_HOUSE_NAME in flat:
+                    flat[CONF_HOUSE_NAME] = clean_house_name(flat[CONF_HOUSE_NAME])
                 return await self._save_and_return(flat)
         # After a refusal the screen shows what was entered, so nothing
         # but the refused value has to be chosen again.
@@ -2114,6 +2123,11 @@ class DeviceSentinelOptionsFlow(OptionsFlow):
             },
             data_schema=vol.Schema(
                 {
+                    # The name alerts and the Daily Brief use (rule NOTE-14).
+                    vol.Optional(
+                        CONF_HOUSE_NAME,
+                        default=options.get(CONF_HOUSE_NAME, DEFAULT_HOUSE_NAME),
+                    ): selector.TextSelector(),
                     vol.Required("instant"): section(instant_section, {}),
                     vol.Required("quiet"): section(
                         quiet_section, {"collapsed": True}
@@ -2224,10 +2238,17 @@ class DeviceSentinelOptionsFlow(OptionsFlow):
         names; off, each is shown by a stand-in (rule STOR-21).
         """
         if user_input is not None:
-            return await self._save_and_return(dict(user_input))
+            saved = dict(user_input)
+            on = bool(saved.get(CONF_EXTENDED_DIAGNOSTICS, False))
+            saved[CONF_EXTENDED_DIAGNOSTICS] = on
+            # Off, everything is off: no box stays ticked (rule STACK-11).
+            saved[CONF_STUDY_HARDWARE] = (
+                hardware_choices({CONF_STUDY_HARDWARE: saved.get(CONF_STUDY_HARDWARE) or []}) if on else []
+            )
+            return await self._save_and_return(saved)
 
         options = self.config_entry.options
-        chosen = list(options.get(CONF_STUDY_HARDWARE) or [])
+        chosen = hardware_choices(options)
         available = sorted(
             set(_studiable(self.hass)) | set(chosen)
         )
@@ -2236,6 +2257,10 @@ class DeviceSentinelOptionsFlow(OptionsFlow):
             description_placeholders={"wiki_link": WIKI_LINK_EXTENDED},
             data_schema=vol.Schema(
                 {
+                    vol.Optional(
+                        CONF_EXTENDED_DIAGNOSTICS,
+                        default=extended_on(options),
+                    ): selector.BooleanSelector(),
                     vol.Optional(
                         CONF_SHARE_NAMES,
                         default=bool(options.get(CONF_SHARE_NAMES, DEFAULT_SHARE_NAMES)),

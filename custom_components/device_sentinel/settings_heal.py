@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: settings_heal.py, Version: 0.31.6 (2026-12-12)
+# File: settings_heal.py, Version: 0.31.9 (2026-12-14)
 
 """Settings put right at each start (rule STOR-25).
 
@@ -55,6 +55,7 @@ from .const import (
     CONF_CACHED_REMOVED,
     CONF_COALESCE_MINUTES,
     CONF_DASHBOARD_MODE,
+    CONF_HOUSE_NAME,
     CONF_EXCLUDED_DEVICES,
     CONF_EXCLUDED_INTEGRATIONS,
     CONF_FREEZE_DELTA_HIGH,
@@ -89,6 +90,7 @@ from .const import (
     CONF_SIGNAL_MUTED_DEVICES,
     CONF_SIGNAL_MUTED_INTEGRATIONS,
     CONF_SIGNAL_MUTED_LABELS,
+    CONF_EXTENDED_DIAGNOSTICS,
     CONF_STUDY_HARDWARE,
     CONF_TRIM_DEVICES,
     CONF_TRIM_INTEGRATIONS,
@@ -132,6 +134,7 @@ SETTING_FORMS: dict[str, str] = {
     CONF_TRIM_INTEGRATIONS: LIST,
     CONF_WIFI_NETWORKS: LIST,
     CONF_STUDY_HARDWARE: LIST,
+    CONF_EXTENDED_DIAGNOSTICS: SWITCH,
     CONF_BADDAY_BASELINE_DAYS: NUMBER,
     CONF_BADDAY_DROP_LQI: NUMBER,
     CONF_BADDAY_DROP_RSSI: NUMBER,
@@ -156,6 +159,7 @@ SETTING_FORMS: dict[str, str] = {
     CONF_WHATS_NEW: SWITCH,
     CONF_MEASURE_RESPONSE: SWITCH,
     CONF_DASHBOARD_MODE: TEXT,
+    CONF_HOUSE_NAME: TEXT,
     CONF_REMINDER_MODE: TEXT,
     CONF_REPORT_LINKS: TEXT,
     CONF_QUIET_START: TEXT,

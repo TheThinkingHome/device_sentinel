@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: coordinator.py, Version: 0.31.8 (2026-12-13)
+# File: coordinator.py, Version: 0.31.9 (2026-12-14)
 
 """Coordinator for the Device Sentinel integration.
 
@@ -7270,6 +7270,7 @@ class DeviceSentinelCoordinator(
         text = await self._write_reports_guarded(BRIEF_SEND_NOW_TRIGGER)
         now = dt_util.utcnow().timestamp()
         title = BRIEF_TITLE_ON_DEMAND.format(
+            house=self.house_name(),
             when=brief_title_when(dt_util.as_local(dt_util.utc_from_timestamp(now)), hour12)
         )
         sent = await self.async_send_brief(

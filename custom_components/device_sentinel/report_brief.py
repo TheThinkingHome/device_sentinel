@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: report_brief.py, Version: 0.31.6 (2026-12-12)
+# File: report_brief.py, Version: 0.31.9 (2026-12-14)
 
 """The daily brief: the one report written for a person.
 
@@ -190,6 +190,11 @@ _UNESCAPED_PIPE = re.compile(r"(?<!\\)\|")
 _MARKDOWN_ESCAPED = re.compile(r"\\([\\|<>\[\]])")
 
 
+# What a name brings that the brief escapes, the same set the page takes
+# the escapes off again.
+_MARKDOWN_SPECIAL = re.compile(r"([\\|<>\[\]])")
+
+
 def _markdown_unescaped(text: str) -> str:
     """Return report text with the report cell's escapes taken off."""
     return _MARKDOWN_ESCAPED.sub(r"\1", text)
@@ -238,6 +243,12 @@ RECOMMENDATIONS_CLOSING = (
 
 class BriefMixin:
     """The daily brief: the one report written for a person."""
+
+    def _brief_house_heading(self) -> str:
+        """The house's name for the brief's heading, its Markdown
+        characters escaped as a device's name is (rules NOTE-14,
+        BRIEF-11)."""
+        return _MARKDOWN_SPECIAL.sub(r"\\\1", self.house_name())  # type: ignore[attr-defined]
 
     @staticmethod
     def _brief_moment(epoch: float) -> str:
@@ -2950,7 +2961,7 @@ class BriefMixin:
         # brief is composed, and nothing carries over to the next one.
         self._brief_devices: dict[str, list[str | None]] = {}
         lines = [
-            "# Device Sentinel Daily Brief",
+            f"# {self._brief_house_heading()} Daily Brief",
             "",
             scope,
             "",
@@ -3312,7 +3323,7 @@ class BriefMixin:
         page = f"""<!DOCTYPE html>
 <html><head><meta charset='utf-8'>
 <meta name='viewport' content='width=device-width, initial-scale=1'>
-<title>Device Sentinel Daily Brief</title>
+<title>{escape(self.house_name())} Daily Brief</title>
 <style>
 body {{ font-family: sans-serif; margin: 16px; background: #fff;
   color: #1a1a19; max-width: 720px; }}

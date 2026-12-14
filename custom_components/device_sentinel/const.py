@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: const.py, Version: 0.31.8 (2026-12-13)
+# File: const.py, Version: 0.31.9 (2026-12-14)
 
 """Constants for the Device Sentinel integration."""
 
@@ -2286,10 +2286,15 @@ NOTIFY_FAMILY_TITLES = {
 }
 # The email's subject, and the brief's own title, kept as one string
 # so the document and the message it arrives in cannot disagree.
-BRIEF_TITLE = "Device Sentinel Daily Brief"
+# The name alerts and the Daily Brief use (rule NOTE-14). A house that
+# runs more than one Home Assistant tells them apart by it.
+CONF_HOUSE_NAME = "house_name"
+DEFAULT_HOUSE_NAME = "Device Sentinel"
+HOUSE_NAME_MAX_LENGTH = 40
+BRIEF_TITLE = "{house} Daily Brief"
 # The title of a brief sent from the dashboard's menu: what it holds,
 # the last 24 hours, and when it was sent (rule BRIEF-18).
-BRIEF_TITLE_ON_DEMAND = "Device Sentinel Daily Brief, Last 24 Hours ({when})"
+BRIEF_TITLE_ON_DEMAND = "{house} Daily Brief, Last 24 Hours ({when})"
 BRIEF_SEND_NOW_TRIGGER = "send now"
 CONF_REMINDER_MODE = "daily_reminder_mode"
 CONF_REMINDER_TIME = "daily_reminder_time"
@@ -2587,6 +2592,11 @@ WIFI_SCAN_SECONDS = 60.0
 # gathering for one integration or stack, in `study.py` and
 # `study_stacks.py`, for the diagnostics download (rule STACK-11).
 CONF_STUDY_HARDWARE = "study_hardware"
+# One switch over every study (rule STACK-11): off, nothing is recorded
+# and no box can be ticked; on, Problem Sensors and Polling and Logged
+# Errors run, with whatever hardware is ticked. A house that never set
+# it is on when any box was ticked, so a study under way goes on.
+CONF_EXTENDED_DIAGNOSTICS = "extended_diagnostics"
 
 # Whether the diagnostics download carries the house's device, entity,
 # area and label names. On, the default, they are shown as Home Assistant
@@ -3937,8 +3947,8 @@ RESPONSE_NETWORKS: dict[str, float] = {
 # The ones a house has proven: timed and counted. Every other listed
 # integration is followed only for the Response Times study, which
 # counts nothing and sends no event, until a house proves it (rule
-# SIG-27).
-RESPONSE_PROVEN = frozenset({"mqtt"})
+# SIG-27), which says where each was proven.
+RESPONSE_PROVEN = frozenset({"mqtt", "tasmota", "motion_blinds", "zha", "zwave_js", "matter", "esphome"})
 # How a device that is not timed is explained on its page (rule SIG-28).
 RESPONSE_NOTE_NOT_PROVEN = "not_proven"
 RESPONSE_NOTE_NOT_BUILT = "not_built"

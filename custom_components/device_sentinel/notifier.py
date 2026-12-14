@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: notifier.py, Version: 0.31.5 (2026-12-11)
+# File: notifier.py, Version: 0.31.9 (2026-12-14)
 
 """The event notification engine: per-family pushes and the card.
 
@@ -99,6 +99,7 @@ from .const import (
 )
 from homeassistant.helpers import device_registry as dr
 from .device_fields import area_name_of
+from .house_name import house_name_of
 from .naming import with_area
 
 async def async_notify(hass: Any, domain: str, service: str, payload: dict[str, Any]) -> None:
@@ -600,7 +601,7 @@ class NotifierMixin:
         recovery carries the silent flags for both mobile platforms; a
         fault leaves them off so the phone's own sound plays.
         """
-        title = f"Device Sentinel: {NOTIFY_FAMILY_TITLES.get(family, family)}"
+        title = f"{house_name_of(self)}: {NOTIFY_FAMILY_TITLES.get(family, family)}"
         message = f"{event_line} Summary: {self._family_summary(family)}"
         data: dict[str, Any] = {"tag": NOTIFY_FAMILY_IDS[family]}
         if recovery:
@@ -671,7 +672,7 @@ class NotifierMixin:
             self._upstream_announced[name] = count
             message = self._upstream_down_words(name, count)
         payload: dict[str, Any] = {
-            "title": "Device Sentinel: upstream",
+            "title": f"{house_name_of(self)}: upstream",
             "message": message,
             "data": {"tag": f"device_sentinel_upstream_{name}"},
         }
@@ -783,7 +784,7 @@ class NotifierMixin:
         persistent_notification.async_create(
             self.hass,
             message,
-            title="Device Sentinel",
+            title=house_name_of(self),
             notification_id=NOTIFY_CARD_ID,
         )
 

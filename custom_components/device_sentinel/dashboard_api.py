@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: dashboard_api.py, Version: 0.31.3 (2026-12-10)
+# File: dashboard_api.py, Version: 0.31.9 (2026-12-14)
 
 """The WebSocket commands behind the dashboard, admins only.
 
@@ -39,9 +39,11 @@ from .device_type import TYPE_CHOICES, TYPE_OTHER
 from .power_source import power_choices
 from .report_brief import RECOMMENDATIONS_CLOSING
 from .whats_new import WHATS_NEW_FILES
+from .study import extended_on, hardware_choices
 from .const import (
     DASHBOARD_MODES,
     CONF_SHARE_NAMES,
+    CONF_EXTENDED_DIAGNOSTICS,
     CONF_STUDY_HARDWARE,
     DATA_DEVICES,
     DATA_PANEL_FILE,
@@ -155,6 +157,9 @@ def async_register_dashboard_api(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_whats_new_hide)
     websocket_api.async_register_command(hass, ws_whats_new_switch)
     websocket_api.async_register_command(hass, ws_whats_new_file)
+    # The Settings page (rule DASH-22).
+    websocket_api.async_register_command(hass, ws_settings)
+    websocket_api.async_register_command(hass, ws_settings_save)
 
 
 def _coordinator(hass: HomeAssistant) -> Any | None:
@@ -1360,6 +1365,7 @@ def ws_whats_new_hide(
         # A Hardware to Study choice by its label, or Share Names.
         vol.Optional("study"): str,
         vol.Optional("share_names"): bool,
+        vol.Optional("extended"): bool,
         vol.Optional("on"): bool,
     }
 )
@@ -1374,15 +1380,21 @@ def ws_whats_new_switch(
         _not_loaded(connection, msg["id"])
         return
     try:
-        if "share_names" in msg:
+        if "extended" in msg:
+            coordinator.whats_new_set_option(CONF_EXTENDED_DIAGNOSTICS, bool(msg["extended"]))
+        elif "share_names" in msg:
             coordinator.whats_new_set_option(CONF_SHARE_NAMES, bool(msg["share_names"]))
         elif "study" in msg:
             from .config_flow import _studiable  # noqa: PLC0415 - the Settings screen's own list
 
             label = msg["study"]
-            chosen = list(coordinator.entry.options.get(CONF_STUDY_HARDWARE) or [])
+            chosen = hardware_choices(coordinator.entry.options)
             if label not in set(_studiable(hass)) | set(chosen):
                 connection.send_error(msg["id"], "not_found", "This house has no such hardware to study")
+                return
+            if msg.get("on") and not extended_on(coordinator.entry.options):
+                # Off, no box can be ticked (rule STACK-11).
+                connection.send_error(msg["id"], "refused", "Turn on Extended Diagnostics first")
                 return
             if msg.get("on") and label not in chosen:
                 chosen.append(label)
@@ -1420,3 +1432,57 @@ async def ws_whats_new_file(
         connection.send_error(msg["id"], "not_found", f"{msg['name']} is not there yet")
         return
     connection.send_result(msg["id"], {"name": msg["name"], "text": text})
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "device_sentinel/settings",
+        vol.Optional("language"): str,
+    }
+)
+@websocket_api.async_response
+async def ws_settings(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """The Settings page: Configure's screens under six headings
+    (rule DASH-22)."""
+    from .settings_tab import SettingsError, async_settings_page  # noqa: PLC0415 - loaded with the page
+
+    coordinator = _coordinator(hass)
+    if coordinator is None:
+        _not_loaded(connection, msg["id"])
+        return
+    try:
+        page = await async_settings_page(hass, coordinator.entry, msg.get("language"))
+    except SettingsError as err:
+        connection.send_error(msg["id"], "refused", str(err))
+        return
+    connection.send_result(msg["id"], page)
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "device_sentinel/settings_save",
+        vol.Required("values"): dict,
+        vol.Optional("language"): str,
+    }
+)
+@websocket_api.async_response
+async def ws_settings_save(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Save the Settings page through Configure itself (rule DASH-22)."""
+    from .settings_tab import SettingsError, async_save_settings  # noqa: PLC0415 - loaded with the page
+
+    coordinator = _coordinator(hass)
+    if coordinator is None:
+        _not_loaded(connection, msg["id"])
+        return
+    try:
+        result = await async_save_settings(hass, coordinator.entry, msg["values"], msg.get("language"))
+    except SettingsError as err:
+        connection.send_error(msg["id"], "refused", str(err))
+        return
+    connection.send_result(msg["id"], result)
