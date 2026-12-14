@@ -1,4 +1,4 @@
-// File: tools/panel_checks/check_more_menu.js, Version: 0.30.6 (2026-11-24)
+// File: tools/panel_checks/check_more_menu.js, Version: 0.31.9 (2026-12-14)
 // Panel checks: the header's ⋮ menu holds Send Brief and Regenerate
 // Reports, Send Brief is greyed out with no target, and a note beside the
 // menu says what happened (rule DASH-20).
@@ -83,8 +83,9 @@ const note = (root) => root.querySelector(".toolbar > .note").textContent;
   console.log("Settings");
   more.click();
   item(root, "Settings").click();
-  check("Settings goes to the integration page and closes the menu",
-    window.location.pathname === "/config/integrations/integration/device_sentinel" && menu(root).hidden === true, window.location.pathname);
+  // The dashboard's own Settings page (rule DASH-22).
+  check("Settings opens the Settings page and closes the menu",
+    window.location.pathname.endsWith("/settings") && !window.location.pathname.startsWith("/config") && menu(root).hidden === true, window.location.pathname);
 
   console.log("Send Brief");
   more.click();

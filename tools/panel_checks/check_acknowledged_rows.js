@@ -1,4 +1,4 @@
-// File: tools/panel_checks/check_acknowledged_rows.js, Version: 0.30.7 (2026-11-26)
+// File: tools/panel_checks/check_acknowledged_rows.js, Version: 0.31.9 (2026-12-14)
 // Panel checks: an acknowledged row (rule REC-07). On the Daily Brief's Problem List,
 // the Daily Brief tab and the Recommendations cards the row fades to
 // 75%, all but its tick and the word beside it, so the tick still reads
@@ -115,6 +115,9 @@ const PROBLEM = (uid, name, acknowledged) => ({ uid, device_id: uid, name, integ
   const base = bare.panel._activeRecs();
   bare.panel.remove();
   const ticked = await open("/recommendations", { ...record, recommendations: (reply) => ({ ...reply, devices: [{ ...named, card_acknowledged: true }] }) });
+  // A ticked card is closed: All shows it faded (rule REC-08).
+  ticked.panel._recFilter = "all";
+  ticked.panel._paintRecommendations();
   const tickedArt = ticked.root.querySelector('article[data-kind="shared_names"]');
   check("a ticked card fades, keeps its tick, and its heading has no count",
     tickedArt.classList.contains("acked") && tickedArt.querySelector(".rechead input").checked
@@ -132,6 +135,7 @@ const PROBLEM = (uid, name, acknowledged) => ({ uid, device_id: uid, name, integ
   sent.length = 0;
   const reticked = await open("/recommendations", { ...record, recommendations: (reply) => ({ ...reply, devices: [{ ...named, card_acknowledged: true }] }) });
   reticked.panel._openCards.add("shared_names");
+  reticked.panel._recFilter = "all";
   reticked.panel._paintRecommendations();
   await settle();
   const again = reticked.root.querySelector('article[data-kind="shared_names"] details');

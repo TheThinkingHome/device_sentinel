@@ -1,4 +1,4 @@
-// File: tools/panel_checks/check_whats_new.js, Version: 0.30.22 (2026-12-06)
+// File: tools/panel_checks/check_whats_new.js, Version: 0.31.9 (2026-12-14)
 // Panel checks: the What's New tab (rule DASH-21). Its place on the tab
 // row after an update, the hide tick and its note, the boxes, the
 // welcome on a new install, the four ways to talk to the developers, the
@@ -35,7 +35,8 @@ const VIEW = {
   help_intro: "Help make Device Sentinel better.",
   looking_for: ["**Lutron.** Houses with a Caséta hub.", "**Join in.** [The thread](https://github.com/TheThinkingHome/device_sentinel/discussions/55)."],
   discussion: null,
-  study: [{ label: "Tado", on: false }, { label: "Problem Sensors and Polling", on: true }],
+  extended: true,
+  study: [{ label: "Tado", on: false }, { label: "Lutron", on: true }],
   share_names: true, entry_id: "entry1", ha_version: "2026.10.3", repository: REPO,
   files: { "device_telemetry.md": 44000, "classification.md": 20000 },
 };
@@ -283,20 +284,33 @@ const press = async (node) => { node.click(); await settle(); await settle(); };
     check("\"What it is\" is left to GitHub", !all.includes("What it is") && !root.querySelector(".wntalk select"));
     const fold = root.querySelector(".wnstudy");
     check("the study switches fold to one line saying what is on", fold && !fold.open
-      && fold.querySelector("summary").textContent === "Hardware to Study:On: Problem Sensors and Polling. Names shared.Change ▸", fold && fold.querySelector("summary").textContent);
-    check("Contribute shows the house's study switches", all.includes("Tado") && all.includes("Problem Sensors and Polling"));
+      && fold.querySelector("summary").textContent === "Extended Diagnostics:On, with Lutron. Names shared.Change ▸", fold && fold.querySelector("summary").textContent);
+    check("Contribute shows Enable Extended Diagnostics first, then the house's hardware",
+      all.includes("Enable Extended Diagnostics") && all.includes("Tado") && all.includes("Lutron") && !all.includes("Problem Sensors and Polling"));
     check("and Share Names beside them", all.includes("Share Names in Diagnostics"));
     check("each text box starts at two lines", [...root.querySelectorAll(".wntalk textarea")].every((t) => t.getAttribute("rows") === "2"));
     check("a probe log not written yet says so", all.includes("Probe log: none written yet"));
     const ticks = [...root.querySelectorAll(".wnswitches input")];
-    check("each switch shows its setting", ticks.length === 3 && !ticks[0].checked && ticks[1].checked && ticks[2].checked, ticks.map((t) => t.checked));
+    check("each switch shows its setting", ticks.length === 4 && ticks[0].checked && !ticks[1].checked && ticks[2].checked && ticks[3].checked, ticks.map((t) => t.checked));
+    check("with the switch on, the hardware can be ticked", !ticks[1].disabled && !ticks[2].disabled);
+    ticks[1].checked = true;
+    ticks[1].dispatchEvent(new root.ownerDocument.defaultView.Event("change"));
+    await settle();
+    check("ticking one changes the setting at once", calls.some((c) => c.type === "device_sentinel/whats_new_switch" && c.study === "Tado" && c.on === true));
+    check("and the folded line says so", fold.querySelector("summary").textContent.includes("On, with Tado, Lutron."), fold.querySelector("summary").textContent);
+    ticks[0].checked = false;
+    ticks[0].dispatchEvent(new root.ownerDocument.defaultView.Event("change"));
+    await settle();
+    check("turning Extended Diagnostics off changes the setting at once", calls.some((c) => c.type === "device_sentinel/whats_new_switch" && c.extended === false));
+    check("and greys and unticks every hardware box", ticks[1].disabled && ticks[2].disabled && !ticks[1].checked && !ticks[2].checked);
+    check("and Share Names stays its own switch", !ticks[3].disabled && ticks[3].checked);
+    check("and the folded line says Off", fold.querySelector("summary").textContent.startsWith("Extended Diagnostics:Off. Names shared."), fold.querySelector("summary").textContent);
     ticks[0].checked = true;
     ticks[0].dispatchEvent(new root.ownerDocument.defaultView.Event("change"));
     await settle();
-    check("ticking one changes the setting at once", calls.some((c) => c.type === "device_sentinel/whats_new_switch" && c.study === "Tado" && c.on === true));
-    check("and the folded line says so", fold.querySelector("summary").textContent.includes("On: Tado, Problem Sensors and Polling."), fold.querySelector("summary").textContent);
-    ticks[2].checked = false;
-    ticks[2].dispatchEvent(new root.ownerDocument.defaultView.Event("change"));
+    check("turning it back on lets the boxes be ticked again, all unticked", !ticks[1].disabled && !ticks[1].checked && !ticks[2].checked);
+    ticks[3].checked = false;
+    ticks[3].dispatchEvent(new root.ownerDocument.defaultView.Event("change"));
     await settle();
     check("Share Names too", calls.some((c) => c.type === "device_sentinel/whats_new_switch" && c.share_names === false));
     typeInto(root, "hardware", "Tado");

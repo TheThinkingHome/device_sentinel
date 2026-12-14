@@ -1,4 +1,4 @@
-// File: tools/panel_checks/check_classification_sources.js, Version: 0.30.5 (2026-11-23)
+// File: tools/panel_checks/check_classification_sources.js, Version: 0.31.9 (2026-12-14)
 // Panel checks: Settings in the ⋮ menu, the date beside "As of", and the devices set
 // aside and excluded on the Devices tab (rule DASH-12), driven
 // with real WebSocket replies captured from the integration.
@@ -88,7 +88,8 @@ async function tab(root, name) {
   const settingsItem = [...root.querySelectorAll(".toolbar .more .menu button")].find((b) => b.textContent === "Settings");
   check("Settings is in the ⋮ menu", settingsItem !== undefined);
   if (settingsItem) settingsItem.click();
-  check("Settings goes to the integration page, inside Home Assistant", window.navigated.includes("/config/integrations/integration/device_sentinel"), window.navigated);
+  // The dashboard's own Settings page (rule DASH-22), inside Home Assistant.
+  check("Settings goes to the Settings page, inside Home Assistant", window.navigated.includes("/device-sentinel/settings"), window.navigated);
 
   console.log("The printout's heading");
   ({ window, root } = await open("en-US"));

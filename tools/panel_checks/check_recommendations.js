@@ -1,4 +1,4 @@
-// File: tools/panel_checks/check_recommendations.js, Version: 0.30.13 (2026-11-28)
+// File: tools/panel_checks/check_recommendations.js, Version: 0.31.9 (2026-12-14)
 // Panel checks: the Recommendations tab. Its opening line counts the
 // rows and lines not ticked, as the tab and the button do, says they
 // help Device Sentinel run better and that none is required, singles
@@ -242,6 +242,17 @@ async function open({ tweak = () => {}, states = STATES, path = `${PREFIX}/devic
   const ackCall = acks.calls.find((c) => c.type === "device_sentinel/recommendation_ack");
   check("A tick names the card and the device", !!ackCall && ackCall.kind === "battery_off" && ackCall.device_id === ROWS[0].device_id && ackCall.on === true, ackCall);
   check("The tab then counts one", tabLabel() === "Recommendations (1)", tabLabel());
+  // Every row ticked closes the card: it leaves Open (rule REC-08), and
+  // All shows it as before.
+  // It stays where it is while the person works, and leaves Open once
+  // the chip is pressed again (rule REC-11).
+  const recChip = (start) => [...acks.root.querySelectorAll(".pane .chips button.chip")].find((c) => c.textContent.startsWith(start));
+  check("With every row ticked the card stays in place while the person works", titleOf("battery_off") === "Battery Sensor Switched Off", titleOf("battery_off"));
+  recChip("Open").click();
+  await settle();
+  check("Pressing Open again leaves it out", titleOf("battery_off") === null, titleOf("battery_off"));
+  recChip("All").click();
+  await settle();
   check("With every row ticked the card's title has no number", titleOf("battery_off") === "Battery Sensor Switched Off", titleOf("battery_off"));
   const lineBox = acks.root.querySelector("article.rec:not([data-kind]) input[type=checkbox]");
   lineBox.checked = true;
@@ -364,8 +375,10 @@ async function open({ tweak = () => {}, states = STATES, path = `${PREFIX}/devic
   };
   await agree(0, "2 recommendations to help Device Sentinel run better. None of them is required.", "Recommendations (2)", "Active Recommendations (2)");
   await agree(4, "1 recommendation to help Device Sentinel run better. None of them is required.", "Recommendations (1)", "Active Recommendations (1)");
-  const done = await agree(5, "Nothing new to recommend. 2 acknowledged cards below.", "Recommendations", null);
-  check("Every row ticked: the card is still drawn, to untick", !!done.root.querySelector('article.rec[data-kind="battery_off"]'));
+  const done = await agree(5, "Nothing new to recommend.", "Recommendations", null);
+  [...done.root.querySelectorAll(".pane .chips button.chip")].find((c) => c.textContent.startsWith("Closed")).click();
+  await settle();
+  check("Every row ticked: the card is under Closed, to untick", !!done.root.querySelector('article.rec[data-kind="battery_off"]'));
 
   // Every card is answered in its own rows (rule REC-04): the area, the
   // name and the model's type, each saved from the Recommendations tab.
