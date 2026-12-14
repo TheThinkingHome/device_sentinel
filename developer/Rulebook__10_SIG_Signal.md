@@ -1,6 +1,6 @@
 # Device Sentinel Rulebook: Signal (SIG)
 
-*Version: rulebook, 13 December 2026, on Device Sentinel 0.31.8. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
+*Version: rulebook, 14 December 2026, on Device Sentinel 0.31.9. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
 
 How Device Sentinel reads a device's radio signal, what it keeps each day, how it judges a bad signal day and a stuck reading, and what the Signal Trends tab shows. Signal muting is under [MUTE](Rulebook__03_MUTE_Muting_and_Exclusion.md). How a railed signal reads on the Problem List is in [LIST](Rulebook__11_LIST_Problem_List.md); how it reaches a phone is in [NOTE](Rulebook__12_NOTE_Notifications.md). A device that keeps dropping out is under [UNAV](Rulebook__06_UNAV_Unavailable.md).
 
@@ -261,13 +261,13 @@ How Device Sentinel reads a device's radio signal, what it keeps each day, how i
 
 **Commands are followed on every network whose state Home Assistant writes from the device's own answer, and timed only on the ones a house has proven (James, 13 December 2026).**
 - **The list:** Zigbee2MQTT (its MQTT entities, on a Zigbee2MQTT bridge), ZHA, Z-Wave, Matter (Thread and Wi-Fi), ESPHome, Lutron Caséta, Motion Blinds, Tasmota and, since 0.31.8, Shelly (James, 13 December 2026). Each one's state follows the device's report: ZHA writes it only after the device answers the command; Z-Wave, Matter, ESPHome, Lutron Caséta and Motion Blinds write what the device or its bridge reports; Shelly writes the device's own reply, a later generation's status message or an earlier generation's answer to the command.
-- **Proven: Zigbee2MQTT.** A proven network is timed, counted and sends the event ([SIG-26](#sig-26-the-response-event)). Every other network in the list is built and followed only for the Response Times study ([STACK-24](Rulebook__08_STACK_Stacks.md#stack-24-the-response-times-study)): nothing is counted and no event is sent until a house proves how it reports. Switching one on is adding it to the proven list.
+- **Proven: Zigbee2MQTT, and since 0.31.9 Tasmota, Motion Blinds, ZHA, Z-Wave, Matter and ESPHome** (James, 14 December 2026). Each answered every command followed, with its state written from the device's own report: on James's house on 13 December, Tasmota 5 of 5 and Motion Blinds 15 of 15; on Tim Plas's house on 13 December, Tasmota 6 of 6, ESPHome 8 of 8 (two devices), ZHA 6 of 6 (three), Z-Wave 2 of 2 (one) and Matter 2 of 2 (a Thread plug); on Chris Jenkins's house on 13 and 14 December, Matter 5 of 5 (a Thread blind). Matter over Wi-Fi, not yet seen, reports through the same Matter server as Thread. Lutron Caséta and Shelly wait for a house's commands. A proven network is timed, counted and sends the event ([SIG-26](#sig-26-the-response-event)). Every other network in the list is built and followed only for the Response Times study ([STACK-24](Rulebook__08_STACK_Stacks.md#stack-24-the-response-times-study)): nothing is counted and no event is sent until a house proves how it reports. Switching one on is adding it to the proven list.
 - **Limits:** a minute; ZHA two minutes, since it tries a command three times, about ninety seconds in all; a device on batteries five minutes, as Device Sentinel knows its power or, where it knows nothing, as Zigbee2MQTT lists it ([SIG-23](#sig-23-following-a-command)).
 - **Z-Wave's exceptions, not timed:** a light turned on with no brightness asked (Home Assistant sets its previous value and writes the state at once); a barrier's signalling switch (written at once); and a device that sleeps (its node status reads asleep or awake), which holds a command until it wakes, possibly hours.
 - **Network time on Tasmota:** each device announces where it takes its commands, and the command heard on that topic is the network's start, as Zigbee2MQTT's set message is. A relay's power command goes to that relay's entity. Elsewhere `set_message` stays null.
 - **Not built:** cloud and polled integrations (a slow answer could be the cloud's or the timer's), and any network no tester runs. Adding one later is a proof on a house and a line in the list.
 
-*Proof:* [`test_response_networks.py`](../tests/test_response_networks.py), [`test_response_zwave.py`](../tests/test_response_zwave.py), [`test_response_tasmota.py`](../tests/test_response_tasmota.py).
+*Proof:* [`test_response_networks.py`](../tests/test_response_networks.py), [`test_response_zwave.py`](../tests/test_response_zwave.py), [`test_response_tasmota.py`](../tests/test_response_tasmota.py), [`test_response_proven_networks.py`](../tests/test_response_proven_networks.py).
 
 ### SIG-28 Where Response Times Are Not Measured
 

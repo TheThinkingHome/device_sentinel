@@ -1,6 +1,6 @@
 # Device Sentinel Rulebook: Notifications (NOTE)
 
-*Version: rulebook, 12 December 2026, on Device Sentinel 0.31.6 Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
+*Version: rulebook, 14 December 2026, on Device Sentinel 0.31.9.6 Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
 
 This section covers how Device Sentinel tells people and automations about the Problem List: phone pushes, the two priority tiers, quiet hours, the persistent card, the bus events, and the words they share with the Daily Brief. What reaches the Problem List, and when a change counts as new or as a recovery, is under [LIST](Rulebook__11_LIST_Problem_List.md). The Daily Brief itself, its targets and its email are under [BRIEF](Rulebook__13_BRIEF_Daily_Brief.md). The push for an upstream outage is under [UP](Rulebook__07_UP_Upstream_Outages.md). Repairs cards are under [REP](Rulebook__16_REP_Repairs.md).
 
@@ -136,4 +136,13 @@ This section covers how Device Sentinel tells people and automations about the P
 - **Where:** the push's line and the persistent card's summary, for every family. The Daily Brief keeps its own square brackets ([BRIEF-13](Rulebook__13_BRIEF_Daily_Brief.md#brief-13-links-in-the-brief)).
 
 *Proof:* [`test_notification_area.py`](../tests/test_notification_area.py).
+
+### NOTE-14 House Name
+
+**Since 0.31.9, House Name, first on the Notifications and Daily Brief screen, names a house's alerts and its Daily Brief, so a person who runs more than one Home Assistant can tell them apart (James, 14 December 2026).** Left alone it reads "Device Sentinel", and nothing changes.
+- **Where:** a push's title, "<House Name>: <family>"; the upstream push's, "<House Name>: upstream"; the persistent card's title; the Daily Brief's title, heading and page title, "<House Name> Daily Brief", and the brief sent on demand, "<House Name> Daily Brief, Last 24 Hours (…)".
+- **Kept tidy:** one line, spaces closed up, at most 40 characters; an empty name reads "Device Sentinel". In the brief's heading, characters its page would read as layout are escaped, as a device's name is.
+- **Help:** "The name your alerts and Daily Brief use. Change it if you run more than one Home Assistant."
+
+*Proof:* [`test_house_name.py`](../tests/test_house_name.py).
 

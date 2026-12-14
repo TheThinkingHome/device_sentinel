@@ -1,6 +1,6 @@
 # Device Sentinel Rulebook: Recommendations (REC)
 
-*Version: rulebook, 12 December 2026, on Device Sentinel 0.31.6*
+*Version: rulebook, 14 December 2026, on Device Sentinel 0.31.9.6*
 
 This section covers what Device Sentinel suggests a person change about their own setup: the Recommendations tab and its cards, the ticks and counts, and the lines the emailed Daily Brief carries for them. The rest of the brief is under [BRIEF](Rulebook__13_BRIEF_Daily_Brief.md). The dashboard around the tab, and Simple and Advanced in general, are under [DASH](Rulebook__14_DASH_Dashboard.md). What each card's answer does to a device (power, type, a battery replacement) is under [DEV](Rulebook__04_DEV_Device_Identity.md) and BAT.
 
@@ -95,12 +95,13 @@ This section covers what Device Sentinel suggests a person change about their ow
 
 **N counts the cards and lines with something still to do, in the cards and lines the dashboard's mode shows (since 0.30.7; James, 26 November 2026).** A written line counts one, and so does a network's card. A card whose rows are all ticked, or that is ticked whole, counts none. A card that is not a list of rows counts none and cannot stop the tab.
 - **The tab:** reads "Recommendations (N)".
+- **Open, Closed and All (since 0.31.9; James, 14 December 2026):** chips at the top of the tab, as GitHub shows issues, each with its count: "Open 7", "Closed 12", "All 19". Open, where the tab opens, shows the cards and lines with something still to do; a device card with some rows ticked stays here, its ticked rows faded so they can be unticked. Closed shows the cards and lines acknowledged, at full strength. All shows both, the acknowledged faded, as before. Open's count is N. A card ticked or unticked stays where it is until a chip is pressed or the tab is left, so the page does not move under the person ([REC-11](#rec-11-cards-stay-open)). A brief's link to an acknowledged card opens on All. A card that cannot be drawn stays under Open with its note and is not counted.
 - **The button:** a highlighted "Active Recommendations (N)" button in the top band opens the tab, and is hidden at zero.
 - **The Daily Brief tab:** carries "N active recommendations on the Recommendations tab." at its top.
 - **Card titles:** each card's title carries "(N)" for its rows not ticked, with no number at zero and none on a written recommendation. A card set by model counts the answers needed ([REC-04](#rec-04-the-device-cards)).
 - **The emailed brief's lines** still count devices ([REC-10](#rec-10-in-the-emailed-daily-brief)).
 
-*Proof:* [`tools/panel_checks/check_recommendations.js`](../tools/panel_checks/check_recommendations.js), [`test_recommendation_acknowledgement.py`](../tests/test_recommendation_acknowledgement.py).
+*Proof:* [`tools/panel_checks/check_recommendations.js`](../tools/panel_checks/check_recommendations.js), [`tools/panel_checks/check_recommendation_chips.js`](../tools/panel_checks/check_recommendation_chips.js), [`test_recommendation_acknowledgement.py`](../tests/test_recommendation_acknowledgement.py).
 
 ### REC-09 What Simple Shows
 
