@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_response_times.py, Version: 0.31.6 (2026-12-12)
+# File: tests/test_response_times.py, Version: 0.31.8 (2026-12-13)
 
 """Following a command from Home Assistant to the device's answer
 (rules SIG-22, SIG-23, SIG-26).
@@ -480,6 +480,38 @@ async def test_a_battery_device_is_given_five_minutes(hass: HomeAssistant, freez
     await hass.async_block_till_done()
     assert [e["outcome"] for e in house.events] == ["no_response"]
     assert round((_when(house.events[0]["gave_up"]) - _when(house.events[0]["sent"])).total_seconds()) == 300
+
+
+async def test_its_own_mains_record_beats_zigbee2mqtts_battery(hass: HomeAssistant, freezer):
+    """A wall switch with no neutral that Zigbee2MQTT lists as on batteries,
+    set Mains Powered in Device Sentinel, gives up after a minute
+    (rule SIG-23)."""
+    house = await _house(hass)
+    reader = house.coord._bridge_readers[STACK_Z2M]
+    reader._devices_by_name["Hall Light"]["power_source"] = "Battery"
+    house.coord.page_set_power(house.hall.id, "Mains Powered")
+    await _command(hass, "light", "turn_on", {"entity_id": house.light})
+    freezer.tick(RESPONSE_LIMIT_SECONDS + 1)
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert [e["outcome"] for e in house.events] == ["no_response"]
+    assert round((_when(house.events[0]["gave_up"]) - _when(house.events[0]["sent"])).total_seconds()) == RESPONSE_LIMIT_SECONDS
+
+
+async def test_its_own_battery_record_gives_five_minutes(hass: HomeAssistant, freezer):
+    """A device set as on batteries in Device Sentinel waits five minutes
+    whatever Zigbee2MQTT lists (rule SIG-23)."""
+    house = await _house(hass)
+    house.coord.page_set_power(house.hall.id, "AAA", 2)
+    await _command(hass, "light", "turn_on", {"entity_id": house.light})
+    freezer.tick(RESPONSE_LIMIT_SECONDS + 1)
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert house.events == []
+    freezer.tick(300 - RESPONSE_LIMIT_SECONDS)
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert [e["outcome"] for e in house.events] == ["no_response"]
 
 
 async def test_a_cover_is_answered_by_its_first_movement(hass: HomeAssistant, freezer):

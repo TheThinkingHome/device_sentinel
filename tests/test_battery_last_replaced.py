@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_battery_last_replaced.py, Version: 0.28.12 (2026-11-11)
+# File: tests/test_battery_last_replaced.py, Version: 0.31.8 (2026-12-13)
 
 """Battery Last Replaced and a person's answer to a detected one
 (rules BAT-06, BAT-07).
@@ -292,7 +292,8 @@ async def test_a_rechargeable_cell_reads_charged(hass: HomeAssistant):
     coord.page_set_power(device.id, "Rechargeable", 1)
     words = coord.battery_replacement_view(device.id)["words"]
     assert words["row"] == "Battery last charged" and words["card"] == "Confirm Battery Charge"
-    assert _card(coord)["title"] == "Confirm Battery Charge"
+    # A charge is not a question (test_battery_rechargeable.py).
+    assert _card(coord) is None
 
 
 async def test_entries_survive_a_restart_and_a_bad_one_is_dropped(hass: HomeAssistant, hass_storage):

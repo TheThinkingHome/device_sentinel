@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_response_not_measured.py, Version: 0.31.7 (2026-12-13)
+# File: tests/test_response_not_measured.py, Version: 0.31.8 (2026-12-13)
 
 """Why a device's commands are not timed, on its page and its
 integration's page (rule SIG-28)."""
@@ -30,7 +30,8 @@ from .response_house import _device, _entry, response_house
         ("zwave_js", "local_push", True, "not_proven"),
         ("lutron_caseta", "local_push", True, "not_proven"),
         ("hue", "local_push", True, "not_built"),
-        ("shelly", None, True, "not_built"),
+        ("shelly", "local_push", True, "not_proven"),
+        ("hue", None, True, "not_built"),
         ("lightwave_smart", "cloud_push", True, "cloud"),
         ("tado", "cloud_polling", True, "cloud"),
         ("tplink", "local_polling", True, "polled"),
