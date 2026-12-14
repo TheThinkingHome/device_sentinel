@@ -1,4 +1,4 @@
-// File: tools/panel_checks/check_signal_trends.js, Version: 0.30.18 (2026-12-02)
+// File: tools/panel_checks/check_signal_trends.js, Version: 0.31.8 (2026-12-13)
 // Panel checks: the Signal Trends tab. Each row adds up: THIS WEEK
 // less BEFORE THIS WEEK is CHANGE, no sign reads "+0" or "-0.0", and
 // the columns and the caption name what they show (rule SIG-12).
@@ -150,6 +150,18 @@ const TRENDS = (reply) => ({ ...reply, devices: ROWS, scales: { lqi: 3 }, counts
   check("Still Learning says when each started again", learnHeads.includes("STARTED AGAIN"), learnHeads);
   const learnText = again.root.querySelector(".pane").textContent;
   check("re-paired, or the new channel, with the day", /re-paired \w+ \d+/.test(learnText) && /channel 20 from \w+ \d+/.test(learnText), learnText.slice(-400));
+
+  // The kind chips choose between kinds of signal (rule SIG-12).
+  console.log("\nKind chips only with two kinds of signal");
+  const chipWords = (r) => [...r.querySelectorAll(".pane .chips .chip")].map((c) => c.textContent);
+  const one = await open(`${PREFIX}/signal-trends`, { signal_trends: (reply) => ({ ...TRENDS(reply), scales: { rssi: 3 },
+    devices: ROWS.map((r) => ({ ...r, scale: "rssi" })) }) });
+  check("one kind: no All and RSSI chips", !chipWords(one.root).some((w) => /^(All|RSSI) \d/.test(w)), chipWords(one.root));
+  check("one kind: every device still charted", one.root.querySelectorAll(".pane svg[aria-label^=\"Each device's signal\"] rect").length >= 3);
+  const two = await open(`${PREFIX}/signal-trends`, { signal_trends: (reply) => ({ ...TRENDS(reply), scales: { lqi: 2, rssi: 1 },
+    devices: [ROWS[0], ROWS[1], { ...ROWS[2], scale: "rssi" }] }) });
+  const twoChips = chipWords(two.root);
+  check("two kinds: All, link quality and RSSI chips", twoChips.includes("All 3") && twoChips.includes("link quality 2") && twoChips.includes("RSSI 1"), twoChips);
 
   console.log(`\n${passed} passed, ${failed} failed`);
   process.exit(failed ? 1 : 0);
