@@ -27,6 +27,12 @@
       "notifications": {
         "title": "Notifications et bilan quotidien",
         "description": "Qui est prévenu d'un problème, et quand. [Notifications et bilan quotidien sur le wiki]({wiki_link})",
+        "data": {
+          "house_name": "Nom de la maison"
+        },
+        "data_description": {
+          "house_name": "Le nom qu'utilisent vos alertes et votre résumé quotidien. Changez-le si vous avez plus d'un Home Assistant."
+        },
         "sections": {
           "instant": {
             "name": "Notifications instantanées",
@@ -260,14 +266,16 @@
       },
       "extended": {
         "title": "Diagnostics étendus",
-        "description": "Les réglages de cette page modifient ce que contient votre téléchargement de diagnostics. Partager les noms dans les diagnostics détermine si les noms de vos appareils, entités, pièces et étiquettes y figurent. Matériel à étudier ajoute des relevés bruts sur du matériel que Device Sentinel apprend encore à prendre en charge. [Diagnostics étendus sur le wiki]({wiki_link})",
+        "description": "Les réglages de cette page modifient ce que contient votre téléchargement de diagnostics. Activer les diagnostics étendus allume ou éteint l'enregistrement. Partager les noms dans les diagnostics détermine si les noms de vos appareils, entités, pièces et étiquettes y figurent. Matériel à étudier ajoute des relevés bruts sur du matériel que Device Sentinel apprend encore à prendre en charge. [Diagnostics étendus sur le wiki]({wiki_link})",
         "data": {
+          "extended_diagnostics": "Activer les diagnostics étendus",
           "share_names": "Partager les noms dans les diagnostics",
           "study_hardware": "Matériel à étudier"
         },
         "data_description": {
+          "extended_diagnostics": "Activé : Device Sentinel enregistre les capteurs de problème de chaque appareil, les intégrations qui mettent à jour tous leurs appareils d'un coup, et les avertissements et les erreurs que Home Assistant inscrit au journal, comptés par intégration, par appareil et par heure, jamais le message lui-même. Le matériel coché ci-dessous est aussi enregistré.\n\nDésactivé : rien n'est enregistré, et le matériel coché ci-dessous est décoché à l'enregistrement.",
           "share_names": "Les auteurs de Device Sentinel respectent votre vie privée. Votre téléchargement de diagnostics ne contient jamais vos adresses e-mail, les adresses de votre réseau domestique, les noms de vos réseaux Wi-Fi ni l'adresse MAC complète de vos appareils. Mais les noms de vos appareils, entités, pièces et étiquettes peuvent être nécessaires quand vous demandez de l'aide, c'est pourquoi leur partage est activé par défaut.\n\nActivé : le partage est activé. Les noms des appareils, entités, pièces et étiquettes seront visibles dans le téléchargement de diagnostics.\n\nDésactivé : les noms des appareils, entités, pièces et étiquettes seront masqués. Ils n'apparaîtront pas dans le téléchargement de diagnostics. Ils seront remplacés par des repères anonymes, comme Device 12, Area 51 et Label 3. Obtenir de l'aide pourra être plus difficile.",
-          "study_hardware": "Device Sentinel doit étudier les appareils qu'il surveille et leur fonctionnement sur une vraie installation avant que certains puissent être entièrement pris en charge, et personne parmi ceux qui travaillent sur Device Sentinel ne possède un exemplaire de tout. Seul le matériel présent sur votre installation apparaît ici, et seulement là où la prise en charge est en cours de développement. Si vous voulez la prise en charge d'un matériel de cette liste, choisissez-le et attendez 48 heures. Ensuite, téléchargez vos diagnostics depuis la page de l'intégration Device Sentinel et ouvrez un ticket avec le fichier de diagnostic joint, en précisant ce que vous aimeriez voir développé. Problem Sensors and Polling apparaît sur toutes les installations : il enregistre les capteurs de problème de chaque appareil et les intégrations qui mettent à jour tous leurs appareils d'un coup. Logged Errors apparaît aussi sur toutes les installations : il compte les avertissements et les erreurs que Home Assistant inscrit au journal, par intégration, par appareil et par heure, sans jamais garder le message lui-même. Votre choix ne change rien au fonctionnement de Device Sentinel."
+          "study_hardware": "Device Sentinel doit étudier les appareils qu'il surveille et leur fonctionnement sur une vraie installation avant que certains puissent être entièrement pris en charge, et personne parmi ceux qui travaillent sur Device Sentinel ne possède un exemplaire de tout. Seul le matériel présent sur votre installation apparaît ici, et seulement là où la prise en charge est en cours de développement. Si vous voulez la prise en charge d'un matériel de cette liste, activez les diagnostics étendus, choisissez-le et attendez 48 heures. Ensuite, téléchargez vos diagnostics depuis la page de l'intégration Device Sentinel et ouvrez un ticket avec le fichier de diagnostic joint, en précisant ce que vous aimeriez voir développé. Votre choix ne change rien au fonctionnement de Device Sentinel."
         }
       }
     },

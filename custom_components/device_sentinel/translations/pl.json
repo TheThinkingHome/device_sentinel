@@ -27,6 +27,12 @@
       "notifications": {
         "title": "Powiadomienia i dzienne podsumowanie",
         "description": "Kto dowiaduje się o problemie i kiedy. [Powiadomienia i dzienne podsumowanie na wiki]({wiki_link})",
+        "data": {
+          "house_name": "Nazwa domu"
+        },
+        "data_description": {
+          "house_name": "Nazwa używana w alertach i w codziennym podsumowaniu. Zmień ją, jeśli masz więcej niż jeden Home Assistant."
+        },
         "sections": {
           "instant": {
             "name": "Powiadomienia natychmiastowe",
@@ -260,14 +266,16 @@
       },
       "extended": {
         "title": "Rozszerzona diagnostyka",
-        "description": "Ustawienia na tej stronie zmieniają zawartość pobieranej diagnostyki. Udostępnianie nazw w diagnostyce decyduje, czy nazwy Twoich urządzeń, encji, obszarów i etykiet są dołączane. Sprzęt do zbadania dodaje surowe odczyty dotyczące sprzętu, którego obsługi Device Sentinel dopiero się uczy. [Rozszerzona diagnostyka na wiki]({wiki_link})",
+        "description": "Ustawienia na tej stronie zmieniają zawartość pobieranej diagnostyki. Włącz rozszerzoną diagnostykę włącza lub wyłącza zapisywanie. Udostępnianie nazw w diagnostyce decyduje, czy nazwy Twoich urządzeń, encji, obszarów i etykiet są dołączane. Sprzęt do zbadania dodaje surowe odczyty dotyczące sprzętu, którego obsługi Device Sentinel dopiero się uczy. [Rozszerzona diagnostyka na wiki]({wiki_link})",
         "data": {
+          "extended_diagnostics": "Włącz rozszerzoną diagnostykę",
           "share_names": "Udostępniaj nazwy w diagnostyce",
           "study_hardware": "Sprzęt do zbadania"
         },
         "data_description": {
+          "extended_diagnostics": "Włączone: Device Sentinel zapisuje czujniki problemów każdego urządzenia, to, które integracje aktualizują wszystkie swoje urządzenia naraz, oraz ostrzeżenia i błędy zapisywane przez Home Assistant w dzienniku, zliczane według integracji, urządzenia i godziny, nigdy samą wiadomość. Zapisywany jest też sprzęt zaznaczony poniżej.\n\nWyłączone: nic nie jest zapisywane, a sprzęt zaznaczony poniżej zostaje odznaczony przy zapisie.",
           "share_names": "Autorzy Device Sentinel szanują Twoją prywatność. Pobrana diagnostyka nigdy nie zawiera Twoich adresów e-mail, adresów Twojej sieci domowej, nazw Twoich sieci Wi-Fi ani pełnego adresu MAC żadnego z Twoich urządzeń. Jednak nazwy urządzeń, encji, obszarów i etykiet mogą być potrzebne przy prośbie o wsparcie, dlatego udostępnianie ich jest domyślnie włączone.\n\nWłączone: udostępnianie jest włączone. Nazwy urządzeń, encji, obszarów i etykiet będą widoczne w pobranej diagnostyce.\n\nWyłączone: nazwy urządzeń, encji, obszarów i etykiet zostaną ukryte. Nie pojawią się w pobranej diagnostyce. Zamiast nich zostaną użyte zanonimizowane symbole zastępcze, takie jak Urządzenie 12, Obszar 51 i Etykieta 3. Uzyskanie wsparcia może być trudniejsze.",
-          "study_hardware": "Device Sentinel musi zbadać obserwowane urządzenia i sposób ich działania w prawdziwym systemie, zanim część z nich będzie mogła być w pełni obsługiwana, a nikt pracujący nad Device Sentinel nie ma wszystkiego, co istnieje. Tutaj pojawia się tylko sprzęt znaleziony w Twoim systemie i tylko tam, gdzie obsługa jest dopiero tworzona. Jeśli chcesz obsługi sprzętu z tej listy, wybierz go i poczekaj 48 godzin. Następnie pobierz diagnostykę ze strony integracji Device Sentinel i otwórz zgłoszenie z dołączonym plikiem diagnostycznym, pisząc, co chciałbyś, aby zostało zbudowane. Czujniki problemów i odpytywanie pojawia się w każdym systemie: rejestruje czujniki problemów każdego urządzenia oraz to, które integracje aktualizują wszystkie swoje urządzenia naraz. Logged Errors również pojawia się w każdym systemie: zlicza ostrzeżenia i błędy, które Home Assistant zapisuje w dzienniku, według integracji, urządzenia i godziny, i nigdy nie zachowuje samej wiadomości. Wybranie czegokolwiek nie zmienia sposobu działania Device Sentinel."
+          "study_hardware": "Device Sentinel musi zbadać obserwowane urządzenia i sposób ich działania w prawdziwym systemie, zanim część z nich będzie mogła być w pełni obsługiwana, a nikt pracujący nad Device Sentinel nie ma wszystkiego, co istnieje. Tutaj pojawia się tylko sprzęt znaleziony w Twoim systemie i tylko tam, gdzie obsługa jest dopiero tworzona. Jeśli chcesz obsługi sprzętu z tej listy, włącz rozszerzoną diagnostykę, wybierz go i poczekaj 48 godzin. Następnie pobierz diagnostykę ze strony integracji Device Sentinel i otwórz zgłoszenie z dołączonym plikiem diagnostycznym, pisząc, co chciałbyś, aby zostało zbudowane. Wybranie czegokolwiek nie zmienia sposobu działania Device Sentinel."
         }
       }
     },

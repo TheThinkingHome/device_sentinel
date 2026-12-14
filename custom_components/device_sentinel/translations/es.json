@@ -27,6 +27,12 @@
       "notifications": {
         "title": "Notificaciones y resumen diario",
         "description": "Quién se entera de un problema, y cuándo. [Notificaciones y resumen diario en la wiki]({wiki_link})",
+        "data": {
+          "house_name": "Nombre de la casa"
+        },
+        "data_description": {
+          "house_name": "El nombre que usan tus alertas y tu resumen diario. Cámbialo si tienes más de un Home Assistant."
+        },
         "sections": {
           "instant": {
             "name": "Notificaciones inmediatas",
@@ -260,14 +266,16 @@
       },
       "extended": {
         "title": "Diagnóstico ampliado",
-        "description": "Los ajustes de esta página cambian lo que va en tu descarga de diagnóstico. Compartir nombres en el diagnóstico decide si se incluyen los nombres de tus dispositivos, entidades, áreas y etiquetas. Hardware a estudiar añade lecturas en bruto de hardware al que Device Sentinel aún está aprendiendo a dar soporte. [Diagnóstico ampliado en la wiki]({wiki_link})",
+        "description": "Los ajustes de esta página cambian lo que va en tu descarga de diagnóstico. Activar el diagnóstico ampliado enciende o apaga el registro. Compartir nombres en el diagnóstico decide si se incluyen los nombres de tus dispositivos, entidades, áreas y etiquetas. Hardware a estudiar añade lecturas en bruto de hardware al que Device Sentinel aún está aprendiendo a dar soporte. [Diagnóstico ampliado en la wiki]({wiki_link})",
         "data": {
+          "extended_diagnostics": "Activar el diagnóstico ampliado",
           "share_names": "Compartir nombres en el diagnóstico",
           "study_hardware": "Hardware a estudiar"
         },
         "data_description": {
+          "extended_diagnostics": "Activado: Device Sentinel registra los sensores de problemas de cada dispositivo, qué integraciones actualizan todos sus dispositivos a la vez, y las advertencias y los errores que Home Assistant registra, contados por integración, dispositivo y hora, nunca el mensaje en sí. También se registra el hardware que marques abajo.\n\nDesactivado: no se registra nada, y el hardware marcado abajo se desmarca al guardar.",
           "share_names": "Los autores de Device Sentinel respetan tu privacidad. Tu descarga de diagnóstico nunca incluye tus direcciones de correo electrónico, las direcciones de tu red doméstica, los nombres de tus redes Wi-Fi ni la dirección MAC completa de ninguno de tus dispositivos. Pero los nombres de tus dispositivos, entidades, áreas y etiquetas pueden hacer falta cuando pides ayuda, así que compartirlos está activado por defecto.\n\nActivado: se comparten. Los nombres de dispositivos, entidades, áreas y etiquetas se verán en la descarga de diagnóstico.\n\nDesactivado: los nombres de dispositivos, entidades, áreas y etiquetas se ocultarán. No aparecerán en la descarga de diagnóstico. En su lugar, se sustituirán por marcadores anónimos, como Device 12, Area 51 y Label 3. Pedir ayuda puede resultar más difícil.",
-          "study_hardware": "Device Sentinel necesita estudiar los dispositivos que vigila y cómo funcionan en un sistema real antes de que algunos puedan tener soporte completo, y nadie de los que trabajan en Device Sentinel tiene un ejemplar de todo. Aquí solo aparece el hardware que hay en tu sistema, y solo cuando su soporte aún está en desarrollo. Si quieres soporte para un hardware de esta lista, elígelo y espera 48 horas. Después, descarga tu diagnóstico desde la página de la integración Device Sentinel y abre una incidencia con el archivo de diagnóstico adjunto, diciendo qué te gustaría que se hiciera. Problem Sensors and Polling aparece en todos los sistemas: registra los sensores de problemas de cada dispositivo y qué integraciones actualizan todos sus dispositivos a la vez. Logged Errors también aparece en todos los sistemas: cuenta las advertencias y los errores que Home Assistant registra, por integración, dispositivo y hora, y nunca guarda el mensaje en sí. Elegir algo no cambia nada del funcionamiento de Device Sentinel."
+          "study_hardware": "Device Sentinel necesita estudiar los dispositivos que vigila y cómo funcionan en un sistema real antes de que algunos puedan tener soporte completo, y nadie de los que trabajan en Device Sentinel tiene un ejemplar de todo. Aquí solo aparece el hardware que hay en tu sistema, y solo cuando su soporte aún está en desarrollo. Si quieres soporte para un hardware de esta lista, activa el diagnóstico ampliado, elígelo y espera 48 horas. Después, descarga tu diagnóstico desde la página de la integración Device Sentinel y abre una incidencia con el archivo de diagnóstico adjunto, diciendo qué te gustaría que se hiciera. Elegir algo no cambia nada del funcionamiento de Device Sentinel."
         }
       }
     },
