@@ -1,6 +1,6 @@
 # Device Sentinel Rulebook: Signal (SIG)
 
-*Version: rulebook, 13 December 2026, on Device Sentinel 0.31.7. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
+*Version: rulebook, 13 December 2026, on Device Sentinel 0.31.8. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
 
 How Device Sentinel reads a device's radio signal, what it keeps each day, how it judges a bad signal day and a stuck reading, and what the Signal Trends tab shows. Signal muting is under [MUTE](Rulebook__03_MUTE_Muting_and_Exclusion.md). How a railed signal reads on the Problem List is in [LIST](Rulebook__11_LIST_Problem_List.md); how it reaches a phone is in [NOTE](Rulebook__12_NOTE_Notifications.md). A device that keeps dropping out is under [UNAV](Rulebook__06_UNAV_Unavailable.md).
 
@@ -103,7 +103,7 @@ How Device Sentinel reads a device's radio signal, what it keeps each day, how i
 - **BAD-DAY THRESHOLD (since 0.30.18; James, 2 December 2026):** the level a day's low end must fall below to be a bad day ([SIG-08](#sig-08-the-bad-signal-day)) is the bad-day threshold here and on the device page (its table, its chart's key and caption, and the line under the chart). It was the bad-day line. The diagnostics reports keep BAD-DAY LINE.
 - **Above the table:** the text reads "Each device's typical signal this week, beside its history. A large drop means its radio link has weakened this week."
 - **The lists:** devices with a bad day are listed under Devices With Unsteady Signals, and the rest, each named, under Devices With Steady Signals. Days Several Devices Had a Bad Day lists each day on which more than one device had one, the last 30 days with older days behind "Show 7 older days" (since 0.30.13). Devices That Keep Dropping Out lists each device in a flap beside its signal.
-- **Both scales:** where a house has both scales, they are filtered apart.
+- **Both scales:** where a house has both scales, they are filtered apart by kind chips, All, link quality and RSSI, each with its count. A house with one scale has no chips (since 0.31.8; James, 13 December 2026): "All 10" beside "RSSI 10" chose nothing.
 - **In Simple:** the tab is hidden and the page opens only from a link (see [DASH](Rulebook__14_DASH_Dashboard.md)).
 
 *Proof:* [`test_dashboard_trends.py`](../tests/test_dashboard_trends.py), [`tools/panel_checks/check_signal_trends.js`](../tools/panel_checks/check_signal_trends.js).
@@ -213,7 +213,8 @@ How Device Sentinel reads a device's radio signal, what it keeps each day, how i
 - **Confirmed:** the first state the entity writes with the value asked for. Within 5 seconds of the command it must carry the command's context, as Home Assistant writes it; after that, the first state with the value is taken. A report that still carries the old value, which Zigbee2MQTT often sends first, does not end the wait. Unavailable never does.
 - **Close is enough** where Zigbee and Home Assistant count differently: brightness within 2 of its 255 steps, colour temperature within 2 mireds, a colour within 2 degrees of hue and 2 points of saturation, or any change of colour (Zigbee keeps colour in its own space, and the colour that comes back can differ), a fan's speed within half its step, a setpoint within half its step, a number within half its step.
 - **A cover or valve answers at its first movement:** opening or closing, or a position that moved toward the target. A curtain can take half a minute to close, and timing to the end would measure the motor, not the network. A lock answers at locking or unlocking.
-- **No response:** nothing within 60 seconds of the command, or 5 minutes for a device Zigbee2MQTT lists as on batteries, since a battery lock or radiator valve checks in only every so often.
+- **No response:** nothing within 60 seconds of the command, or 5 minutes for a device on batteries, since a battery lock or radiator valve checks in only every so often.
+- **Which power decides (since 0.31.8; James, 13 December 2026):** Device Sentinel's own power record first, the one on the device page: a device set as Mains Powered waits a minute, one set on batteries five. Only where Device Sentinel knows nothing of its power does Zigbee2MQTT's list decide. Zigbee2MQTT lists some wall switches with no neutral as on batteries; one set Mains Powered waited five minutes before.
 - **Superseded:** a newer command to the same entity arrives first, such as on and then off within a second. The older command stops waiting when the newer one is sent.
 - **Failed:** reserved for a failure the device or Zigbee2MQTT reports; not yet sent.
 - **Not counted:** a command waiting across a clock step or a pause, one sent or ended while its network is down, and every superseded command. Each still has its event.
@@ -259,9 +260,9 @@ How Device Sentinel reads a device's radio signal, what it keeps each day, how i
 ### SIG-27 Response Times on Other Networks
 
 **Commands are followed on every network whose state Home Assistant writes from the device's own answer, and timed only on the ones a house has proven (James, 13 December 2026).**
-- **The list:** Zigbee2MQTT (its MQTT entities, on a Zigbee2MQTT bridge), ZHA, Z-Wave, Matter (Thread and Wi-Fi), ESPHome, Lutron Caséta, Motion Blinds and Tasmota. Each one's state follows the device's report: ZHA writes it only after the device answers the command; Z-Wave, Matter, ESPHome, Lutron Caséta and Motion Blinds write what the device or its bridge reports.
+- **The list:** Zigbee2MQTT (its MQTT entities, on a Zigbee2MQTT bridge), ZHA, Z-Wave, Matter (Thread and Wi-Fi), ESPHome, Lutron Caséta, Motion Blinds, Tasmota and, since 0.31.8, Shelly (James, 13 December 2026). Each one's state follows the device's report: ZHA writes it only after the device answers the command; Z-Wave, Matter, ESPHome, Lutron Caséta and Motion Blinds write what the device or its bridge reports; Shelly writes the device's own reply, a later generation's status message or an earlier generation's answer to the command.
 - **Proven: Zigbee2MQTT.** A proven network is timed, counted and sends the event ([SIG-26](#sig-26-the-response-event)). Every other network in the list is built and followed only for the Response Times study ([STACK-24](Rulebook__08_STACK_Stacks.md#stack-24-the-response-times-study)): nothing is counted and no event is sent until a house proves how it reports. Switching one on is adding it to the proven list.
-- **Limits:** a minute; ZHA two minutes, since it tries a command three times, about ninety seconds in all; a device on batteries five minutes, as Zigbee2MQTT lists its power or as Device Sentinel knows it.
+- **Limits:** a minute; ZHA two minutes, since it tries a command three times, about ninety seconds in all; a device on batteries five minutes, as Device Sentinel knows its power or, where it knows nothing, as Zigbee2MQTT lists it ([SIG-23](#sig-23-following-a-command)).
 - **Z-Wave's exceptions, not timed:** a light turned on with no brightness asked (Home Assistant sets its previous value and writes the state at once); a barrier's signalling switch (written at once); and a device that sleeps (its node status reads asleep or awake), which holds a command until it wakes, possibly hours.
 - **Network time on Tasmota:** each device announces where it takes its commands, and the command heard on that topic is the network's start, as Zigbee2MQTT's set message is. A relay's power command goes to that relay's entity. Elsewhere `set_message` stays null.
 - **Not built:** cloud and polled integrations (a slow answer could be the cloud's or the timer's), and any network no tester runs. Adding one later is a proof on a house and a line in the list.

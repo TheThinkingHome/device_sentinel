@@ -1,6 +1,6 @@
 # Device Sentinel Rulebook: Battery (BAT)
 
-*Version: rulebook, 11 December 2026, on Device Sentinel 0.31.5*
+*Version: rulebook, 13 December 2026, on Device Sentinel 0.31.8*
 
 This section covers how Device Sentinel reads a battery, says when it is low, judges where it is heading, and keeps what a better forecast will need. What powers a device (the Power row and its answers) is under [DEV](Rulebook__04_DEV_Device_Identity.md). Battery mutes are in [BAT-04](#bat-04-battery-mutes), and muting in general is under [MUTE](Rulebook__03_MUTE_Muting_and_Exclusion.md).
 
@@ -91,7 +91,8 @@ This section covers how Device Sentinel reads a battery, says when it is low, ju
 - **Dates the person gives:** a future date is refused. A date older than the oldest kept day gives the whole kept history to the new battery.
 - **Cancel:** leaves the 42-Day Log-Normal Percentile's day count as it stands.
 - **Older detections:** a replacement detected before 0.26.7 counts as confirmed.
-- **Rechargeable:** a device whose power answer is Rechargeable reads Battery last charged and Confirm Battery Charge.
+- **Rechargeable:** a device whose power answer is Rechargeable, or whose battery type is in the rechargeable group ([BAT-03](#bat-03-low-battery)), from the person or the Battery Notes library, reads Battery last charged.
+- **A charge is not a question (since 0.31.8; James, 13 December 2026; issue [#59](https://github.com/TheThinkingHome/device_sentinel/issues/59)):** a detected charge of a rechargeable battery is recorded with its day, its life row kept ([BAT-08](#bat-08-each-batterys-life-is-kept)), and waits for nobody: no Confirm Battery Charge card and no Daily Brief line. A charge detected before, still waiting, stops waiting. The pencil still sets or changes the day. With nothing waiting there is no Cancel, so a rise taken for a charge in error is put right by giving the day.
 - **No replacement yet:** the row reads, for example, "Device first detected August 12, 2026. No battery replacement yet."
 - **Two detections waiting (since 0.28.12):** a second detected replacement while the first still waits for a person adds to the saved history rather than replacing it, so no day is lost and Cancel can join each back.
 

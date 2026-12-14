@@ -1,6 +1,6 @@
 # Device Sentinel Rulebook: Stacks (STACK)
 
-*Version: rulebook, 13 December 2026, on Device Sentinel 0.31.7. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
+*Version: rulebook, 13 December 2026, on Device Sentinel 0.31.8. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
 
 What Device Sentinel knows about each radio stack and hub a house runs, and what it reads from each: Zigbee2MQTT, ZHA, Z-Wave, Matter and Thread, Lutron Caséta hubs, ESPHome, Lightwave and Tado. This section also covers when an integration's private state may be read, Extended Diagnostics and its probe file, and what Device Sentinel never sends to a stack. A stack going down and coming back is under [UP](Rulebook__07_UP_Upstream_Outages.md). Frozen and unavailable in general are under [FRZ](Rulebook__05_FRZ_Freeze.md) and UNAV. Mutes, including a hub's, are under [MUTE](Rulebook__03_MUTE_Muting_and_Exclusion.md).
 
@@ -301,3 +301,16 @@ What Device Sentinel knows about each radio stack and hub a house runs, and what
 - **Kept 14 days, across restarts:** the newest 20 commands of each integration and 200 in all. Unticking drops it at once.
 
 *Proof:* [`test_response_study.py`](../tests/test_response_study.py).
+
+### STACK-25 The Thread Study
+
+**With Matter studied, the download carries what each Thread device tells Home Assistant about itself, and how fresh it is, to learn what Device Sentinel could judge on Thread by listening alone (James, 13 December 2026). Nothing here judges.**
+- **Listening only:** Device Sentinel listens on Home Assistant's own Matter connection. Nothing is read from a device and nothing is sent: no read, no ping, no refresh of the map, and never the Matter server's own Thread diagnostics, which query every node over the radio.
+- **Ten values a Thread node:** its role, neighbour table, route table and addresses; its detach, partition change and parent change counters; its reboot count, uptime and boot reason. Each day, how many times each arrived as an update of its own, and how many times it changed with no update, as when the server rebuilds a node; and when each last arrived.
+- **Restarts:** a reboot count higher than the one held is a restart, kept with its time, the boot reason, mains or battery, whether an update or the minute check found it, and the other nodes that restarted within 5 minutes. The last 50.
+- **Each node now, at the download:** its role, the role on the server's map beside it and the map's age, its parent and the link both ways (link quality and RSSI), its counters, and how old each value is: seconds since it arrived, or "before listening" where it came with the node when listening began. A child's parent is the router whose short address is the child's with its low ten bits cleared; a router has no parent; a parent that is no Matter node is outside the fabric.
+- **Border routers:** each announcement's line ([STACK-19](#stack-19-matter-in-extended-diagnostics)) also carries the router's role and interface from its state bitmap, and its partition and address prefix as numbers in the order seen since the start, so a change shows without the values.
+- **Never in the download:** a Thread extended address, a short address, a partition id or an address prefix.
+- **Kept 14 days, across restarts.** Taking Matter off drops it at the next midnight; listening stops at once.
+
+*Proof:* [`test_thread_study.py`](../tests/test_thread_study.py).
