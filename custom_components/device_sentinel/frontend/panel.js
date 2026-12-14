@@ -2,7 +2,7 @@
 // Licensed under GPL-3.0-or-later. See the LICENSE file in this repository.
 // Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 //   Repository: https://github.com/TheThinkingHome/device_sentinel
-// File: panel.js, Version: 0.31.8 (2026-12-13)
+// File: panel.js, Version: 0.31.9 (2026-12-14)
 //
 // The Device Sentinel dashboard. One plain custom element: no framework,
 // no build step. Data comes from the integration's WebSocket commands
@@ -248,7 +248,7 @@ const WN_FORMS = {
     "fields": [
       { "id": "hardware", "kind": "line", "label": "Integration, hub or device", "help": "Name it the way Home Assistant does.", "required": true },
       { "id": "what-tested", "kind": "text", "label": "What you tested, and when", "help": "Each test with its times. Say your time zone once.", "required": true },
-      { "id": "extended-diagnostics", "kind": "study", "label": "Hardware to Study" },
+      { "id": "extended-diagnostics", "kind": "study", "label": "Extended Diagnostics" },
       { "id": "diagnostics", "kind": "diagnostics", "label": "Diagnostics download", "required": true },
       { "id": "probe-log", "kind": "files", "label": "Probe log", "help": "Written while hardware is studied.", "files": ["stack_probe.md", "stack_probe.md.1", "stack_probe.md.2", "stack_probe.md.3"] },
       { "id": "versions", "kind": "versions", "label": "Versions", "required": true },
@@ -966,6 +966,22 @@ const STYLE = `
   .recselect[hidden] { display: none; }
   td.selhold { width: 1%; }
   .rec.acked .rechead > h3 { opacity: 0.75; }
+  /* Closed shows each acknowledged card at full strength (rule REC-08). */
+  .recclosed .rec.acked > :not(:has(.ack)), .recclosed .rec.acked .actrow:has(> .ack) > :not(.ack),
+  .recclosed .rec.acked .rechead > h3, .recclosed tr.acked td:not(.ackcell):not(.ackhold) { opacity: 1; }
+  .reclist { display: flex; flex-direction: column; gap: inherit; }
+  /* The Settings page (rule DASH-22). */
+  .settingspage { display: flex; flex-direction: column; gap: 12px; }
+  .setheading { border: 1px solid var(--divider-color); border-radius: 10px; padding: 10px 16px; }
+  .setheading > summary { cursor: pointer; font-size: 15px; font-weight: 500; color: var(--primary-color); }
+  .setbody { display: flex; flex-direction: column; gap: 14px; padding-top: 12px; }
+  .setgroup { display: flex; flex-direction: column; gap: 12px; }
+  .setgroup h4 { margin: 0; font-size: 14px; font-weight: 500; }
+  .setfield { display: flex; flex-direction: column; gap: 4px; }
+  .setfield.greyed .setlabel { opacity: 0.6; }
+  .setlabel { font-weight: 500; }
+  .sethelp { line-height: 1.5; white-space: pre-line; }
+  .setnumber { width: 7em; }
   .maint { display: flex; align-items: center; border: 1px solid var(--divider-color); border-radius: 22px;
     background: var(--card-background-color); }
   .maint .pill { border: 0; background: transparent; }
@@ -1332,6 +1348,14 @@ class DeviceSentinelPanel extends HTMLElement {
     this._openFromAddress = null;
     this._problemFilter = "all";
     this._problemSort = null;
+    // The Recommendations tab's chips (rule REC-08): it opens on Open.
+    this._recFilter = "open";
+    this._recStay = new Set();
+    // The Settings page (rule DASH-22): which headings are open and the
+    // changes not yet saved, kept while the dashboard is open.
+    this._settingsOpen = new Set();
+    this._settingsDraft = {};
+    this._settingsSaid = {};
     this._integrationFilter = "all";
     this._integrationSort = null;
     this._base = "/device-sentinel";
@@ -1405,7 +1429,9 @@ class DeviceSentinelPanel extends HTMLElement {
     const device = /^\/device\/([^/]+)/.exec(path);
     // A network's page (rule DASH-17).
     const network = /^\/network\/([^/]+)/.exec(path);
-    const next = integration
+    // The Settings page (rule DASH-22), opened from the menu.
+    const settingsPage = /^\/settings\/?$/.test(path);
+    const next = settingsPage ? { kind: "settings" } : integration
       ? { kind: "integration", domain: decodeURIComponent(integration[1]) }
       : device ? { kind: "device", id: decodeURIComponent(device[1]) }
         : network ? { kind: "network", id: decodeURIComponent(network[1]) } : null;
@@ -1444,7 +1470,7 @@ class DeviceSentinelPanel extends HTMLElement {
       window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: true } }));
     }
     const tab = next
-      ? rootTab(from) || ({ device: "Devices", network: "Networks" }[next.kind] || "Integrations")
+      ? rootTab(from) || ({ device: "Devices", network: "Networks", settings: this._tab || "Daily Brief" }[next.kind] || "Integrations")
       : TAB_BY_SLUG[slug] || "Daily Brief";
     const changed = JSON.stringify(next) !== JSON.stringify(this._view)
       || tab !== this._tab || from !== this._from;
@@ -1456,6 +1482,12 @@ class DeviceSentinelPanel extends HTMLElement {
     // page opened from the brief and left keep the day shown (rule DASH-02).
     const toToday = !next && tab === "Daily Brief" && Boolean(this._briefDay)
       && (this._tab !== "Daily Brief" || askedToday);
+    // Coming to Recommendations from another tab opens it on Open; a
+    // device page opened from it and left keeps the chip (rule REC-08).
+    if (tab === "Recommendations" && this._tab !== "Recommendations") {
+      this._recFilter = "open";
+      this._recStay = new Set();
+    }
     this._view = next;
     this._tab = tab;
     this._from = from;
@@ -1581,6 +1613,9 @@ class DeviceSentinelPanel extends HTMLElement {
     if (!view) return null;
     try {
       if (view.kind === "network") return await this._call({ type: "device_sentinel/network", key: view.id });
+      if (view.kind === "settings") {
+        return await this._call({ type: "device_sentinel/settings", ...(this._hass && this._hass.language ? { language: this._hass.language } : {}) });
+      }
       return view.kind === "device"
         ? await this._call({ type: "device_sentinel/device", device_id: view.id })
         : await this._call({ type: "device_sentinel/integration", domain: view.domain });
@@ -1848,7 +1883,10 @@ class DeviceSentinelPanel extends HTMLElement {
       el("button", { type: "button", role: "menuitem", onclick: () => this._menuAction("regenerate_reports") }, "Regenerate Reports"),
       el("button", { type: "button", role: "menuitem", class: "settings", onclick: () => {
         this._toggleMore(false);
-        this._navigate(settings);
+        // The Settings page for an administrator (rule DASH-22); anyone
+        // else is sent to the integration's own page, as before.
+        const admin = !(this._hass && this._hass.user) || this._hass.user.is_admin !== false;
+        this._navigate(admin ? `${this._base}/settings` : settings);
       } }, "Settings"));
     this._moreButton = el("button", { class: "dots", type: "button", "aria-label": "More actions", "aria-haspopup": "menu",
       "aria-expanded": "false", title: "More actions", onclick: (ev) => { ev.stopPropagation(); this._toggleMore(); } },
@@ -1997,7 +2035,10 @@ class DeviceSentinelPanel extends HTMLElement {
         for (const id of Object.keys(this._batteryDayOpen)) if (!waiting.has(id)) delete this._batteryDayOpen[id];
       }
       this._noteServed(status.panel);
-      if (this._view) this._page = await this._fetchView();
+      // The Settings page is read when opened and after its own save,
+      // never on a live update, so nothing typed is drawn over.
+      const settingsRead = this._view && this._view.kind === "settings" && this._page && Array.isArray(this._page.headings);
+      if (this._view && !settingsRead) this._page = await this._fetchView();
       this._shownMarker = status.marker;
       if (this._latestMarker === null || this._latestMarker < status.marker) this._latestMarker = status.marker;
       this._paintStatus();
@@ -2120,9 +2161,15 @@ class DeviceSentinelPanel extends HTMLElement {
   _activeRecs() {
     const { lines, cards, networks } = this._recsInView();
     return lines.filter((line) => !line.acknowledged).length
-      + cards.filter((card) => !card.card_acknowledged && Array.isArray(card.devices)
-        && card.devices.some((row) => row && !row.acknowledged)).length
+      + cards.filter((card) => this._recCardOpen(card)).length
       + networks.reduce((n, row) => n + row.cards.filter((card) => !card.acknowledged).length, 0);
+  }
+
+  // A device card is open while any of its rows waits; ticked whole,
+  // or with every row ticked, it is closed (rule REC-08).
+  _recCardOpen(card) {
+    return !card.card_acknowledged && Array.isArray(card.devices)
+      && card.devices.some((row) => row && !row.acknowledged);
   }
 
   // Simple or Advanced (rule DASH-03): the switch while it is
@@ -2227,7 +2274,8 @@ class DeviceSentinelPanel extends HTMLElement {
       this._pane.replaceChildren(el("p", { class: "muted" }, "Loading."));
       return;
     }
-    if (this._view && this._view.kind === "integration") this._paintIntegrationPage();
+    if (this._view && this._view.kind === "settings") this._paintSettingsPage();
+    else if (this._view && this._view.kind === "integration") this._paintIntegrationPage();
     else if (this._view && this._view.kind === "network") this._paintNetworkPage();
     else if (this._view && this._view.kind === "device") this._paintDevicePage();
     else if (this._tab === "Networks") this._paintNetworks();
@@ -2238,6 +2286,202 @@ class DeviceSentinelPanel extends HTMLElement {
     else if (this._tab === "Integrations") this._paintIntegrations();
     else if (this._tab === "What's New") this._paintWhatsNew();
     else this._paintRecommendations();
+  }
+
+  // The Settings page (rule DASH-22): Configure's screens under six
+  // headings, each closed until clicked. Any Save saves every change on
+  // the page, through Configure itself, so its checks apply.
+  _paintSettingsPage() {
+    const page = this._page;
+    // A live update redraws nothing here: the person may be typing.
+    if (this._settingsNode && this._settingsNode.isConnected && this._settingsDrawn === page) return;
+    if (!page || page.error || !Array.isArray(page.headings)) {
+      this._pane.replaceChildren(el("div", { class: "pagehead" }, el("h2", {}, "Settings")),
+        el("p", { class: "muted" }, (page && page.error) || "Loading."),
+        el("p", {}, this._link("Open Device Sentinel in Home Assistant's settings", SETTINGS_PATH)));
+      this._settingsNode = null;
+      return;
+    }
+    const fields = {};
+    for (const heading of page.headings) for (const group of heading.groups) for (const field of group.fields) fields[field.id] = { ...field, heading: heading.id };
+    const valueOf = (id) => (id in this._settingsDraft ? this._settingsDraft[id] : fields[id].value);
+    const saveButtons = [];
+    const marks = {};
+    const dirty = () => Object.keys(this._settingsDraft).length > 0;
+    const sayDirty = () => {
+      for (const button of saveButtons) button.disabled = !dirty() || this._settingsSaving;
+      for (const [id, mark] of Object.entries(marks)) {
+        mark.hidden = !Object.keys(this._settingsDraft).some((fid) => fields[fid] && fields[fid].heading === id);
+      }
+    };
+    const set = (id, value) => {
+      const same = JSON.stringify(value) === JSON.stringify(fields[id].value);
+      if (same) delete this._settingsDraft[id]; else this._settingsDraft[id] = value;
+      sayDirty();
+    };
+    const holders = {};
+    const control = (field) => this._settingsControl(field, valueOf(field.id), (value) => {
+      set(field.id, value);
+      // Off, no hardware box can be ticked (rule STACK-11).
+      if (field.id === "extended.extended_diagnostics") {
+        if (!value) set("extended.study_hardware", []);
+        const study = holders["extended.study_hardware"];
+        if (study) study.replaceWith(holders["extended.study_hardware"] = drawField(fields["extended.study_hardware"]));
+      }
+    });
+    const drawField = (field) => {
+      const greyed = field.id === "extended.study_hardware" && !valueOf("extended.extended_diagnostics");
+      const node = el("div", { class: greyed ? "setfield greyed" : "setfield", "data-field": field.id },
+        el("div", { class: "setlabel" }, field.label),
+        greyed ? el("div", { class: "muted small" }, "Turn on Enable Extended Diagnostics to choose hardware.") : control(field),
+        field.help ? el("div", { class: "muted small sethelp" }, ...this._helpWords(field.help)) : null);
+      holders[field.id] = node;
+      return node;
+    };
+    const save = async () => {
+      this._settingsSaving = true;
+      sayDirty();
+      const values = {};
+      for (const id of Object.keys(fields)) values[id] = valueOf(id);
+      let result = null;
+      try {
+        result = await this._call({ type: "device_sentinel/settings_save", values,
+          ...(this._hass && this._hass.language ? { language: this._hass.language } : {}) });
+      } catch (err) {
+        this._settingsSaving = false;
+        this._settingsSaid = { _all: err.message || "Home Assistant refused the change." };
+        this._settingsDrawn = null;
+        this._paintSettingsPage();
+        return;
+      }
+      const refused = result.refused || {};
+      // A refused heading keeps what was typed; the rest is saved.
+      for (const id of Object.keys(this._settingsDraft)) {
+        if (!fields[id] || !(fields[id].heading in refused)) delete this._settingsDraft[id];
+      }
+      this._settingsSaid = { ...refused, _saved: Object.keys(refused).length ? "Saved, except where a heading says why." : "Saved." };
+      for (const id of Object.keys(refused)) this._settingsOpen.add(id);
+      this._settingsSaving = false;
+      this._page = await this._fetchView();
+      this._settingsDrawn = null;
+      this._paintSettingsPage();
+      await this._refresh();
+    };
+    const headings = page.headings.map((heading) => {
+      const mark = el("span", { class: "muted small", hidden: "" }, " Not saved yet");
+      marks[heading.id] = mark;
+      const button = el("button", { class: "chip", type: "button", onclick: save }, "Save");
+      saveButtons.push(button);
+      const said = this._settingsSaid[heading.id];
+      return el("details", { class: "setheading", "data-heading": heading.id, ...(this._settingsOpen.has(heading.id) ? { open: "" } : {}),
+        ontoggle: (ev) => { if (ev.target.open) this._settingsOpen.add(heading.id); else this._settingsOpen.delete(heading.id); } },
+      el("summary", {}, el("span", { class: "settitle" }, heading.title), mark),
+      el("div", { class: "setbody" },
+        ...heading.groups.map((group) => el("div", { class: "setgroup" },
+          group.title ? el("h4", {}, group.title) : null,
+          ...group.fields.map(drawField))),
+        said ? el("p", { class: "actnote refused" }, said) : null,
+        el("div", { class: "actrow" }, button,
+          this._settingsSaid._saved && !said ? el("span", { class: "muted small" }, this._settingsSaid._saved) : null)));
+    });
+    const node = el("div", { class: "settingspage" },
+      el("div", { class: "pagehead" }, el("h2", {}, "Settings")),
+      el("p", { style: "margin:0" }, "The settings people change most, the same as in Configure. Any Save saves every change on this page. ",
+        "The fine tuning and the Data Trim tool are in ", this._link("Configure", SETTINGS_PATH), "."),
+      this._settingsSaid._all ? el("p", { class: "actnote refused" }, this._settingsSaid._all) : null,
+      ...headings);
+    this._settingsSaid = {};
+    this._settingsNode = node;
+    this._settingsDrawn = page;
+    this._pane.replaceChildren(node);
+    sayDirty();
+  }
+
+  // A help line's own links, [words](address), as links (rule DASH-22).
+  _helpWords(text) {
+    const parts = [];
+    const pattern = /\[([^\]]+)\]\(([^)\s]+)\)/g;
+    let at = 0;
+    let match;
+    while ((match = pattern.exec(text))) {
+      if (match.index > at) parts.push(text.slice(at, match.index));
+      const address = match[2];
+      parts.push(/^https:\/\//.test(address)
+        ? el("a", { href: address, target: "_blank", rel: "noopener noreferrer" }, match[1])
+        : address.startsWith("/") ? this._link(match[1], address) : match[1]);
+      at = match.index + match[0].length;
+    }
+    if (at < text.length) parts.push(text.slice(at));
+    return parts;
+  }
+
+  // One setting's control, drawn from Configure's own selector.
+  _settingsControl(field, value, change) {
+    const sel = field.selector || {};
+    const label = field.label;
+    if (sel.type === "boolean") {
+      return el("label", { class: "wnswitch" }, el("input", { type: "checkbox", role: "switch", "aria-label": label,
+        ...(value ? { checked: "" } : {}), onchange: (ev) => change(ev.target.checked) }), el("span", {}, value ? "On" : "Off"));
+    }
+    if (sel.type === "number") {
+      const unit = sel.unit_of_measurement;
+      const input = el("input", { type: "number", "aria-label": label, class: "setnumber",
+        ...(sel.min !== undefined ? { min: String(sel.min) } : {}), ...(sel.max !== undefined ? { max: String(sel.max) } : {}),
+        ...(sel.step !== undefined ? { step: String(sel.step) } : {}),
+        oninput: (ev) => { const n = Number(ev.target.value); if (ev.target.value !== "" && Number.isFinite(n)) change(n); } });
+      input.value = value === null || value === undefined ? "" : String(value);
+      return el("span", {}, input, unit ? ` ${unit}` : null);
+    }
+    if (sel.type === "time") {
+      // Kept to Configure's own form, hours, minutes and seconds.
+      const input = el("input", { type: "time", "aria-label": label,
+        onchange: (ev) => { if (ev.target.value) change(ev.target.value.length === 5 ? `${ev.target.value}:00` : ev.target.value); } });
+      input.value = typeof value === "string" ? value.slice(0, 5) : "";
+      return input;
+    }
+    if ((sel.type === "select" || sel.type === "label") && !sel.multiple) {
+      const box = el("select", { "aria-label": label, onchange: (ev) => change(ev.target.value) },
+        ...(sel.options || []).map((option) => el("option", { value: option.value, ...(option.value === value ? { selected: "" } : {}) }, option.label)));
+      return box;
+    }
+    if (sel.type === "select" || sel.type === "label") {
+      const chosen = Array.isArray(value) ? [...value] : [];
+      const named = new Map((sel.options || []).map((option) => [option.value, option.label]));
+      const holder = el("div", { class: "setpicks" });
+      const draw = () => {
+        const left = (sel.options || []).filter((option) => !chosen.includes(option.value));
+        const add = el("select", { "aria-label": `Add to ${label}`, onchange: (ev) => {
+          if (!ev.target.value) return;
+          chosen.push(ev.target.value);
+          change([...chosen]);
+          draw();
+        } }, el("option", { value: "" }, left.length ? "Add…" : "Nothing more to add"),
+        ...left.map((option) => el("option", { value: option.value }, option.label)));
+        if (!left.length) add.disabled = true;
+        const typed = sel.custom_value ? el("input", { type: "text", "aria-label": `Type a value for ${label}`, placeholder: "Or type one",
+          onkeydown: (ev) => {
+            const text = ev.target.value.trim();
+            if (ev.key !== "Enter" || !text) return;
+            ev.preventDefault();
+            if (!chosen.includes(text)) chosen.push(text);
+            change([...chosen]);
+            draw();
+          } }) : null;
+        holder.replaceChildren(
+          el("div", { class: "chips" }, ...(chosen.length ? chosen.map((item) => el("span", { class: "labelchip" }, named.get(item) || item,
+            el("button", { type: "button", "aria-label": `Remove ${named.get(item) || item}`, onclick: () => {
+              chosen.splice(chosen.indexOf(item), 1);
+              change([...chosen]);
+              draw();
+            } }, "×"))) : [el("span", { class: "muted small" }, "None chosen.")])),
+          el("div", { class: "actrow" }, add, typed));
+      };
+      draw();
+      return holder;
+    }
+    const input = el("input", { type: "text", "aria-label": label, oninput: (ev) => change(ev.target.value) });
+    input.value = value === null || value === undefined ? "" : String(value);
+    return input;
   }
 
   _sortHeader(label, key) {
@@ -2560,22 +2804,35 @@ class DeviceSentinelPanel extends HTMLElement {
       const state = el("span", {});
       const sayState = () => {
         const on = wn.study.filter((row) => row.on).map((row) => row.label);
-        state.textContent = `${on.length ? `On: ${on.join(", ")}` : "Nothing studied"}. Names ${wn.share_names ? "shared" : "hidden"}.`;
+        const what = !wn.extended ? "Off" : on.length ? `On, with ${on.join(", ")}` : "On";
+        state.textContent = `${what}. Names ${wn.share_names ? "shared" : "hidden"}.`;
       };
       sayState();
-      const toggle = (label, on, message, keep) => el("label", { class: "wnswitch" },
-        el("input", { type: "checkbox", role: "switch", ...(on ? { checked: "" } : {}),
+      // Off, no hardware box can be ticked: each is greyed (rule STACK-11).
+      const hardware = [];
+      const greyHardware = () => {
+        for (const box of hardware) {
+          box.disabled = !wn.extended;
+          if (!wn.extended) box.checked = false;
+        }
+      };
+      const toggle = (label, on, message, keep, isHardware = false) => {
+        const box = el("input", { type: "checkbox", role: "switch", ...(on ? { checked: "" } : {}),
           onchange: async (event) => {
             const now = event.target.checked;
             try {
               await this._call({ type: "device_sentinel/whats_new_switch", ...message(now) });
               keep(now);
+              greyHardware();
               sayState();
               this._wnStale = true;
             } catch (err) {
               event.target.checked = !now;
             }
-          } }), el("span", {}, label));
+          } });
+        if (isHardware) hardware.push(box);
+        return el("label", { class: "wnswitch" }, box, el("span", {}, label));
+      };
       const change = el("span", { class: "wnchange" }, this._wnStudyOpen ? "Done ▴" : "Change ▸");
       const fold = el("details", { class: "wnstudy", ...(this._wnStudyOpen ? { open: "" } : {}),
         ontoggle: (event) => {
@@ -2583,11 +2840,16 @@ class DeviceSentinelPanel extends HTMLElement {
           change.textContent = event.target.open ? "Done ▴" : "Change ▸";
           this._wnFit();
         } },
-        el("summary", {}, el("span", { class: "wnlabel" }, "Hardware to Study:"), state, change),
+        el("summary", {}, el("span", { class: "wnlabel" }, "Extended Diagnostics:"), state, change),
         el("div", { class: "wnswitches" },
-          ...wn.study.map((row) => toggle(row.label, row.on, (on) => ({ study: row.label, on }), (on) => { row.on = on; })),
+          toggle("Enable Extended Diagnostics", wn.extended, (on) => ({ extended: on }), (on) => {
+            wn.extended = on;
+            if (!on) for (const row of wn.study) row.on = false;
+          }),
+          ...wn.study.map((row) => toggle(row.label, row.on, (on) => ({ study: row.label, on }), (on) => { row.on = on; }, true)),
           toggle("Share Names in Diagnostics", wn.share_names, (on) => ({ share_names: on }), (on) => { wn.share_names = on; })),
         el("span", { class: "wnhelp" }, "The same switches as Extended Diagnostics in Settings. Only the hardware this house has is listed."));
+      greyHardware();
       return el("div", { class: "wnfield", "data-field": "extended-diagnostics" }, fold);
     };
     const files = wn.files || {};
@@ -2750,8 +3012,12 @@ class DeviceSentinelPanel extends HTMLElement {
     // Most severe first; inside a place, lines, then device cards, then
     // the networks' cards, each in the order given (rule REC-01).
     const placed = [
-      ...lines.map((line, i) => ({ rank: rankOf(line.rank), order: i, node: () => drawOne("", () => cards[i]) })),
-      ...devices.map((card, i) => ({ rank: rankOf(card.rank), order: 1000 + i,
+      ...lines.map((line, i) => ({ rank: rankOf(line.rank), order: i, open: !line.acknowledged, key: `line:${line.key}`,
+        node: () => drawOne("", () => cards[i]) })),
+      ...devices.map((card, i) => ({ rank: rankOf(card.rank), order: 1000 + i, kind: card.kind, key: `card:${card.kind}`,
+        // A card that could not be drawn stays under Open, with its note,
+        // though it is not counted: what it holds is not known.
+        open: Boolean(card.failed) || !Array.isArray(card.devices) || this._recCardOpen(card),
         // A card Home Assistant could not build arrives marked failed and
         // shows the same note (rules REC-14, CODE-20).
         node: () => drawOne(card.title, () => {
@@ -2759,20 +3025,43 @@ class DeviceSentinelPanel extends HTMLElement {
           return this._recDeviceCard(card, this._openCards.has(card.kind));
         }) })),
       ...networks.flatMap((row) => row.cards.map((card) => ({ rank: networkRank, card, row })))
-        .map((item, i) => ({ rank: item.rank, order: 2000 + i,
+        .map((item, i) => ({ rank: item.rank, order: 2000 + i, open: !item.card.acknowledged,
+          key: `network:${item.row.key}:${item.card.kind}:${item.card.minute ?? item.card.channel ?? item.card.key ?? i}`,
           node: () => drawOne(item.card.title, () => this._networkCard(item.row, item.card, true)) })),
     ].sort((a, b) => a.rank - b.rank || a.order - b.order);
     // The cards still waiting, as the tab name and the Active
     // Recommendations button count them (rule REC-08).
     const count = this._activeRecs();
+    const closedCount = placed.filter((item) => !item.open).length;
+    // A brief's link to a closed card shows it under All.
+    if (scrollTo && placed.some((item) => item.kind === scrollTo && !item.open)) this._recFilter = "all";
+    const filter = this._recFilter || "open";
+    // Open, Closed and All, as GitHub shows issues (rule REC-08): Open
+    // is what waits, Closed is what was acknowledged, at full strength
+    // so it reads, and All is both, the acknowledged ones faded.
+    // A card ticked or unticked here stays where it is until the chip or
+    // the tab changes, so the person is not moved mid-work (rule REC-11).
+    const shown = placed.filter((item) => filter === "all" || (filter === "open") === item.open || this._recStay.has(item.key));
+    this._recStay = new Set(shown.map((item) => item.key));
+    const chips = el("div", { class: "chips" }, ...[["open", "Open", count], ["closed", "Closed", closedCount],
+      ["all", "All", placed.length]].map(([key, label, n]) => el("button", {
+      class: "chip", type: "button", "aria-pressed": String(key === filter),
+      onclick: () => {
+        this._recFilter = key;
+        this._recStay = new Set();
+        this._paintRecommendations();
+      },
+    }, `${label} ${n}`)));
+    const empty = shown.length ? null : el("p", { class: "muted", style: "margin:0" },
+      filter === "closed" ? "Nothing acknowledged yet." : "Nothing open. Every recommendation is acknowledged.");
     this._keepScroll(() => this._pane.replaceChildren(
       // Ordered by what ignoring each costs, and none is required
       // (rule REC-01).
       el("p", { style: "margin:0" }, count
         ? `${count} ${count === 1 ? "recommendation" : "recommendations"} to help Device Sentinel run better. None of them is required.`
-        // Every card left is acknowledged, shown faded below (rule REC-08).
-        : `Nothing new to recommend. ${placed.length} acknowledged ${placed.length === 1 ? "card" : "cards"} below.`),
-      steps, report, ...placed.map((item) => item.node()),
+        : "Nothing new to recommend."),
+      chips, steps, report, empty,
+      el("div", { class: filter === "closed" ? "reclist recclosed" : "reclist" }, ...shown.map((item) => item.node())),
       el("p", { class: "muted small", style: "margin:0;line-height:1.5" }, closing)));
     const target = scrollTo ? [...this._pane.querySelectorAll("article.rec")].find((a) => a.dataset.kind === scrollTo) : null;
     // A scroll is a nicety; a browser without one still shows the tab.
