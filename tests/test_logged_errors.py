@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_logged_errors.py, Version: 0.31.3 (2026-12-10)
+# File: tests/test_logged_errors.py, Version: 0.31.9 (2026-12-14)
 
 """Logged Errors under Extended Diagnostics (rule STACK-23).
 
@@ -87,8 +87,11 @@ async def _stop(coord) -> None:
     coord._errors_detach()
 
 
-async def test_offered_on_every_house(hass: HomeAssistant):
-    assert STUDIABLE[ERRORS_KEY] in _studiable(hass)
+async def test_the_switch_runs_it_on_every_house_with_no_box(hass: HomeAssistant):
+    from custom_components.device_sentinel.study import studied_domains
+
+    assert STUDIABLE[ERRORS_KEY] not in _studiable(hass)
+    assert ERRORS_KEY in studied_domains({"extended_diagnostics": True})
 
 
 async def test_nothing_is_caught_unless_chosen(hass: HomeAssistant):

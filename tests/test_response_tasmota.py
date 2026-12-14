@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_response_tasmota.py, Version: 0.31.7 (2026-12-13)
+# File: tests/test_response_tasmota.py, Version: 0.31.9 (2026-12-14)
 
 """Tasmota's commands heard leaving Home Assistant (rule SIG-27): each
 device announces where it takes its commands, and the message on that
@@ -125,6 +125,15 @@ async def test_an_empty_announcement_takes_the_device_away(hass: HomeAssistant):
     house.coord._resp_on_tasmota_command("cmnd/pump/", SimpleNamespace(topic=None))
 
 
+@pytest.fixture
+def tasmota_not_proven(monkeypatch):
+    """Tasmota as it was before a house proved it: heard for the study only."""
+    from custom_components.device_sentinel import response_times
+
+    monkeypatch.setattr(response_times, "RESPONSE_PROVEN", frozenset({"mqtt"}))
+
+
+@pytest.mark.usefixtures("tasmota_not_proven")
 async def test_topics_are_heard_only_while_the_study_wants_them(hass: HomeAssistant):
     subscribed: list[str] = []
     dropped: list[str] = []
@@ -150,6 +159,7 @@ async def test_topics_are_heard_only_while_the_study_wants_them(hass: HomeAssist
         assert house.coord._resp_state()["tasmota_subs"] == {}
 
 
+@pytest.mark.usefixtures("tasmota_not_proven")
 async def test_a_house_without_the_study_subscribes_to_no_tasmota_topic(hass: HomeAssistant):
     subscribed: list[str] = []
 

@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_problem_sensors_and_polling.py, Version: 0.30.13 (2026-11-28)
+# File: tests/test_problem_sensors_and_polling.py, Version: 0.31.9 (2026-12-14)
 
 """Problem sensors and polled integrations under Extended Diagnostics,
 recorded and never judged (rule STACK-14).
@@ -68,8 +68,11 @@ def _in_step(coord, fleet, gap=354.0, heard=NOW):
     coord._grace_until = 0.0
 
 
-def test_the_choice_is_offered_on_every_house(hass: HomeAssistant):
-    assert CHOICE in _studiable(hass)
+def test_the_switch_runs_it_on_every_house_with_no_box(hass: HomeAssistant):
+    from custom_components.device_sentinel.study import studied_domains
+
+    assert CHOICE not in _studiable(hass)
+    assert "problem_polling" in studied_domains({"extended_diagnostics": True})
 
 
 def test_lockstep_finds_a_polled_integration_and_nothing_else():

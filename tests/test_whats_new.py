@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_whats_new.py, Version: 0.31.0 (2026-12-07)
+# File: tests/test_whats_new.py, Version: 0.31.9 (2026-12-14)
 
 """The What's New tab (rules DASH-21, REL-18).
 
@@ -266,7 +266,9 @@ async def test_only_hardware_this_house_has_is_offered(hass: HomeAssistant, hass
     study = (await _call(client, type="device_sentinel/whats_new"))["result"]["study"]
     labels = [row["label"] for row in study]
     assert "Tado" in labels
-    assert "Problem Sensors and Polling" in labels
+    # Problem Sensors and Polling is run by the Extended Diagnostics
+    # switch, not offered as a box.
+    assert "Problem Sensors and Polling" not in labels
     assert "Sonos" not in labels
 
 
@@ -274,6 +276,9 @@ async def test_a_switch_on_the_page_is_the_setting(hass: HomeAssistant, hass_ws_
     MockConfigEntry(domain="tado").add_to_hass(hass)
     coord = await setup_coordinator(hass)
     client = await hass_ws_client(hass)
+    reply = await _call(client, type="device_sentinel/whats_new_switch", extended=True)
+    assert reply["success"], reply
+    await hass.async_block_till_done()
     reply = await _call(client, type="device_sentinel/whats_new_switch", study="Tado", on=True)
     assert reply["success"], reply
     await hass.async_block_till_done()

@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_study.py, Version: 0.29.8 (2026-11-20)
+# File: tests/test_study.py, Version: 0.31.9 (2026-12-14)
 
 """Volunteered hardware study (rule STACK-11).
 
@@ -102,7 +102,8 @@ async def test_only_the_volunteered_integration_is_watched(
     hass.states.async_set(theirs, "not_home", AWAY)
     await hass.async_block_till_done()
 
-    assert coord.studied == {"unifi"}
+    # The switch also runs Problem Sensors and Polling and Logged Errors.
+    assert coord.studied == {"unifi", "problem_polling", "logged_errors"}
     assert len(_shapes(coord)) == 1
     assert _shapes(coord, "netgear") == []
 

@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: test_settings_heal.py, Version: 0.30.15 (2026-11-30)
+# File: test_settings_heal.py, Version: 0.31.9 (2026-12-14)
 
 """Settings saved in a form Device Sentinel never writes, put right at
 each start (rule STOR-25).
@@ -186,7 +186,9 @@ async def test_a_list_setting_saved_as_text_reads_as_the_list(hass: HomeAssistan
     elif key == const.CONF_WIFI_NETWORKS:
         assert coord.wifi_networks() == ["Home"] if callable(coord.wifi_networks) else coord.wifi_networks == ["Home"]
     elif key == const.CONF_STUDY_HARDWARE:
-        assert studied_domains(entry.options) == {next(iter(STUDIABLE))}
+        # A house that never set Enable Extended Diagnostics is on when a
+        # box is ticked, so the two studies the switch runs come too.
+        assert studied_domains(entry.options) == {next(iter(STUDIABLE)), "problem_polling", "logged_errors"}
     elif kind == "muted":
         assert device.id in coord._muted_devices
     else:

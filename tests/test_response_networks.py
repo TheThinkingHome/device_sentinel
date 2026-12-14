@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_response_networks.py, Version: 0.31.8 (2026-12-13)
+# File: tests/test_response_networks.py, Version: 0.31.9 (2026-12-14)
 
 """Following commands on every listed network (rule SIG-27): each
 network's limit, what each adds to the study, and a network switched on
@@ -11,6 +11,7 @@ once a house proves it."""
 
 from __future__ import annotations
 
+import pytest
 from homeassistant.core import HomeAssistant
 from pytest_homeassistant_custom_component.common import async_fire_time_changed
 
@@ -22,14 +23,14 @@ from custom_components.device_sentinel.const import (
     RESPONSE_PROVEN,
 )
 
-from .response_house import STUDY, answer, command, response_house, study_log
+from .response_house import STUDY, answer, command, response_house, study_log, zha_not_proven  # noqa: F401
 
 
 def test_the_list_holds_every_network_a_house_can_prove():
     assert set(RESPONSE_NETWORKS) == {
         "mqtt", "zha", "zwave_js", "matter", "esphome", "lutron_caseta", "motion_blinds", "tasmota", "shelly",
     }
-    assert RESPONSE_PROVEN == {"mqtt"}
+    assert RESPONSE_PROVEN == {"mqtt", "tasmota", "motion_blinds", "zha", "zwave_js", "matter", "esphome"}
     assert RESPONSE_NETWORKS["zha"] == 120.0
     assert all(RESPONSE_NETWORKS[name] == 60.0 for name in RESPONSE_NETWORKS if name != "zha")
 
@@ -113,6 +114,7 @@ async def test_a_network_proven_later_is_timed_and_counted(hass: HomeAssistant, 
     assert (today["n"], today["ok"]) == (1, 1)
 
 
+@pytest.mark.usefixtures("zha_not_proven")
 async def test_a_command_to_several_networks_follows_each(hass: HomeAssistant):
     house = await response_house(hass, STUDY)
     await command(hass, "light", "turn_on", {"entity_id": [house.porch_light, house.hall_light, house.lamp_light]})

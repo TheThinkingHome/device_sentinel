@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/response_house.py, Version: 0.31.7 (2026-12-13)
+# File: tests/response_house.py, Version: 0.31.9 (2026-12-14)
 
 """A house with a device on each network whose response times are built,
 and one on a network that is not, for the response time tests.
@@ -13,6 +13,8 @@ answer is the state Home Assistant writes with the command's context.
 """
 
 from __future__ import annotations
+
+import pytest
 
 from types import SimpleNamespace
 
@@ -58,6 +60,17 @@ def _device(hass, source, identifier, name, entities, connections=None):
     return device, ids
 
 
+@pytest.fixture
+def zha_not_proven(monkeypatch):
+    """The proven list as it was before ZHA, Z-Wave, Matter and ESPHome
+    joined it, for a test of a network not proven (rule SIG-27)."""
+    from custom_components.device_sentinel import response_networks, response_times
+
+    before = frozenset({"mqtt", "tasmota", "motion_blinds"})
+    monkeypatch.setattr(response_times, "RESPONSE_PROVEN", before)
+    monkeypatch.setattr(response_networks, "RESPONSE_PROVEN", before)
+
+
 async def response_house(hass: HomeAssistant, options: dict | None = None) -> SimpleNamespace:
     mqtt = _entry(hass, "mqtt")
     zha = _entry(hass, "zha")
@@ -65,6 +78,7 @@ async def response_house(hass: HomeAssistant, options: dict | None = None) -> Si
     matter = _entry(hass, "matter")
     tasmota = _entry(hass, "tasmota", {"discovery_prefix": "tasmota/discovery"})
     hue = _entry(hass, "hue")
+    blinds = _entry(hass, "motion_blinds")
 
     hall, (hall_light,) = _device(
         hass, mqtt, ("mqtt", "zigbee2mqtt_0x00bb"), "Hall Light",
@@ -104,8 +118,13 @@ async def response_house(hass: HomeAssistant, options: dict | None = None) -> Si
         hass, hue, ("hue", "lamp-1"), "Lamp",
         [("light", "hue", "lamp-1-light", "lamp", {})],
     )
+    shade, (shade_cover,) = _device(
+        hass, blinds, ("motion_blinds", "f008d1aabbcc"), "Study Shade",
+        [("cover", "motion_blinds", "f008d1aabbcc-cover", "study_shade", {})],
+    )
     for eid in (hall_light, porch_light, den_light, garage_signal, office_plug, pump_one, pump_two, lamp_light):
         hass.states.async_set(eid, "off")
+    hass.states.async_set(shade_cover, "closed", {"current_position": 0})
     hass.states.async_set(door_lock, "locked")
     hass.states.async_set(den_status, "alive")
     hass.states.async_set(door_status, "alive")
@@ -121,6 +140,8 @@ async def response_house(hass: HomeAssistant, options: dict | None = None) -> Si
             hass.services.async_register(domain, service, _service)
     for service in ("lock", "unlock"):
         hass.services.async_register("lock", service, _service)
+    for service in ("open_cover", "close_cover", "set_cover_position"):
+        hass.services.async_register("cover", service, _service)
 
     events = record_events(hass, "device_sentinel_response")
     entry = await setup_entry(hass, options)
@@ -128,7 +149,7 @@ async def response_house(hass: HomeAssistant, options: dict | None = None) -> Si
     coord._grace_until = 0.0
     for device, domain in (
         (hall, "mqtt"), (porch, "zha"), (den, "zwave_js"), (garage, "zwave_js"), (door, "zwave_js"),
-        (office, "matter"), (pump, "tasmota"), (lamp, "hue"),
+        (office, "matter"), (pump, "tasmota"), (lamp, "hue"), (shade, "motion_blinds"),
     ):
         coord._watched[device.id] = domain
     reader = Z2MBridgeReader(hass, BASE)
@@ -136,10 +157,11 @@ async def response_house(hass: HomeAssistant, options: dict | None = None) -> Si
     coord._bridge_readers[STACK_Z2M] = reader
     return SimpleNamespace(
         coord=coord, entry=entry, calls=calls, events=events,
-        hall=hall, porch=porch, den=den, garage=garage, door=door, office=office, pump=pump, lamp=lamp,
+        hall=hall, porch=porch, den=den, garage=garage, door=door, office=office, pump=pump, lamp=lamp, shade=shade,
         hall_light=hall_light, porch_light=porch_light, den_light=den_light, den_status=den_status,
         garage_signal=garage_signal, door_lock=door_lock, door_status=door_status,
         office_plug=office_plug, pump_one=pump_one, pump_two=pump_two, lamp_light=lamp_light,
+        shade_cover=shade_cover,
     )
 
 

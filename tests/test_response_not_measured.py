@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_response_not_measured.py, Version: 0.31.8 (2026-12-13)
+# File: tests/test_response_not_measured.py, Version: 0.31.9 (2026-12-14)
 
 """Why a device's commands are not timed, on its page and its
 integration's page (rule SIG-28)."""
@@ -18,7 +18,7 @@ from homeassistant.helpers import entity_registry as er
 from custom_components.device_sentinel.const import CONF_MEASURE_RESPONSE, RESPONSE_HELP_LINK
 from custom_components.device_sentinel.response_networks import note_kind
 
-from .response_house import _device, _entry, response_house
+from .response_house import _device, _entry, response_house, zha_not_proven  # noqa: F401
 
 
 @pytest.mark.parametrize(
@@ -26,8 +26,10 @@ from .response_house import _device, _entry, response_house
     [
         ("mqtt", "local_push", True, None),
         ("mqtt", "local_push", False, "not_built"),
-        ("zha", "local_polling", True, "not_proven"),
-        ("zwave_js", "local_push", True, "not_proven"),
+        ("zha", "local_polling", True, None),
+        ("zwave_js", "local_push", True, None),
+        ("matter", "local_push", True, None),
+        ("esphome", "local_push", True, None),
         ("lutron_caseta", "local_push", True, "not_proven"),
         ("hue", "local_push", True, "not_built"),
         ("shelly", "local_push", True, "not_proven"),
@@ -42,6 +44,7 @@ def test_each_kind_of_integration_has_its_reason(platform, iot, z2m, kind):
     assert note_kind(platform, iot, zigbee2mqtt=z2m) == kind
 
 
+@pytest.mark.usefixtures("zha_not_proven")
 async def test_a_device_on_a_network_not_proven_invites_help(hass: HomeAssistant):
     house = await response_house(hass)
     note = house.coord.response_note(house.porch.id)
@@ -94,6 +97,7 @@ async def test_no_note_for_a_device_that_takes_no_commands(hass: HomeAssistant):
     assert house.coord.response_note(sensor.id) is None
 
 
+@pytest.mark.usefixtures("zha_not_proven")
 async def test_the_integration_page_carries_the_line(hass: HomeAssistant):
     house = await response_house(hass)
     assert house.coord.response_integration_note("zha")["kind"] == "not_proven"
@@ -103,6 +107,7 @@ async def test_the_integration_page_carries_the_line(hass: HomeAssistant):
     assert house.coord.response_integration_note("nothing_here") is None
 
 
+@pytest.mark.usefixtures("zha_not_proven")
 async def test_the_pages_carry_the_note(hass: HomeAssistant):
     house = await response_house(hass)
     page = house.coord.dashboard_device(house.porch.id)

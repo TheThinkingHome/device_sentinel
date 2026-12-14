@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_response_study.py, Version: 0.31.7 (2026-12-13)
+# File: tests/test_response_study.py, Version: 0.31.9 (2026-12-14)
 
 """The Response Times study (rule STACK-24): each command step by step
 in the diagnostics download, and a count a day of what was followed
@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 
+import pytest
 from homeassistant.core import HomeAssistant
 from pytest_homeassistant_custom_component.common import async_fire_time_changed
 
@@ -29,9 +30,10 @@ from custom_components.device_sentinel.const import (
 from custom_components.device_sentinel.diagnostics import async_get_config_entry_diagnostics
 from custom_components.device_sentinel.response_study import clean_study, trim_study
 
-from .response_house import STUDY, answer, command, response_house, study_counts, study_log
+from .response_house import STUDY, answer, command, response_house, study_counts, study_log, zha_not_proven  # noqa: F401
 
 
+@pytest.mark.usefixtures("zha_not_proven")
 async def test_a_network_not_proven_is_followed_only_for_the_study(hass: HomeAssistant, freezer):
     """A ZHA light: no event and no count, but every step in the log."""
     house = await response_house(hass, STUDY)
@@ -56,6 +58,7 @@ async def test_a_network_not_proven_is_followed_only_for_the_study(hass: HomeAss
     assert entry["service"] == "light.turn_on"
 
 
+@pytest.mark.usefixtures("zha_not_proven")
 async def test_without_the_study_a_network_not_proven_is_not_followed(hass: HomeAssistant):
     house = await response_house(hass)
     await command(hass, "light", "turn_on", {"entity_id": house.porch_light})
@@ -247,6 +250,7 @@ async def test_the_study_is_kept_across_a_restart(hass: HomeAssistant):
     assert entry["integration"] == "zha" and entry["outcome"] == "confirmed"
 
 
+@pytest.mark.usefixtures("zha_not_proven")
 async def test_the_study_goes_when_its_choice_is_taken_off(hass: HomeAssistant):
     house = await response_house(hass, STUDY)
     await command(hass, "light", "turn_on", {"entity_id": house.porch_light})

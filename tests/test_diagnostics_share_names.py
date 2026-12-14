@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_diagnostics_share_names.py, Version: 0.29.8 (2026-11-19)
+# File: tests/test_diagnostics_share_names.py, Version: 0.31.9 (2026-12-14)
 
 """Share Names in Diagnostics (rule STOR-21).
 
@@ -109,7 +109,8 @@ async def test_share_names_is_offered_first_on_by_default_and_saved(hass: HomeAs
         result["flow_id"], {"next_step_id": "extended"}
     )
     fields = [str(key) for key in result["data_schema"].schema]
-    assert fields[0] == CONF_SHARE_NAMES
+    # Enable Extended Diagnostics comes first, Share Names after it.
+    assert fields[:2] == ["extended_diagnostics", CONF_SHARE_NAMES]
     assert result["data_schema"]({})[CONF_SHARE_NAMES] is True
     await hass.config_entries.options.async_configure(
         result["flow_id"], {CONF_SHARE_NAMES: False, "study_hardware": []}
