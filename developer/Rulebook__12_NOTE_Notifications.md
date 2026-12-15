@@ -1,6 +1,6 @@
 # Device Sentinel Rulebook: Notifications (NOTE)
 
-*Version: rulebook, 15 December 2026, on Device Sentinel 0.31.10. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
+*Version: rulebook, 15 December 2026, on Device Sentinel 0.31.11. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
 
 This section covers how Device Sentinel tells people and automations about the Problem List: phone pushes, the two priority tiers, quiet hours, the persistent card, the bus events, and the words they share with the Daily Brief. What reaches the Problem List, and when a change counts as new or as a recovery, is under [LIST](Rulebook__11_LIST_Problem_List.md). The Daily Brief itself, its targets and its email are under [BRIEF](Rulebook__13_BRIEF_Daily_Brief.md). The push for an upstream outage is under [UP](Rulebook__07_UP_Upstream_Outages.md). Repairs cards are under [REP](Rulebook__16_REP_Repairs.md).
 
@@ -120,13 +120,13 @@ This section covers how Device Sentinel tells people and automations about the P
 - **`device_sentinel_recovered`** when the worst kind on a line clears, with how long it lasted and what ended it. The next kind fires in turn when it clears. A device that has stopped reporting recovers only when it reports again: frozen giving way to unavailable, or unavailable to frozen, while it stays silent fires no recovery. The event means the worst thing is no longer wrong, not that the device is well.
 - **`device_sentinel_acknowledged`** when a person ticks the item. Unticking has no event of its own; the fault fires again, renewed.
 - **`device_sentinel_withdrawn`** when a line leaves without a recovery, with its kinds and the reason: set_aside, muted, removed, or gap_grew, a frozen device whose wait grew past its silence (since 0.30.12; [FRZ-26](Rulebook__05_FRZ_Freeze.md#frz-26-a-wait-that-grows-past-a-silence)).
-- **`device_sentinel_upstream_down` and `device_sentinel_upstream_restored`** for an outage (see [UP](Rulebook__07_UP_Upstream_Outages.md)).
+- **`device_sentinel_upstream_down` and `device_sentinel_upstream_restored`** for an outage (see [UP](Rulebook__07_UP_Upstream_Outages.md)). Since 0.31.11 both carry `device_ids`, the watched devices the outage covers by registry id, the ones `devices` counts, sorted (James, 15 December 2026, for Latency Sentinel): a device behind an outage gets no event of its own ([UP-05](Rulebook__07_UP_Upstream_Outages.md)). The restored names the devices its down named; one owed after a restart names the devices the outage covers as that run sees them.
 - **`device_sentinel_brief_sent`** (since 0.30.2) when a Daily Brief is sent, on its schedule or from the dashboard's menu ([BRIEF-18](Rulebook__13_BRIEF_Daily_Brief.md#brief-18-send-brief-from-the-dashboard)), with `on_demand`, `from` and `to` (the hours it covers), `targets` and `sent`. Never the brief's text.
 - **`device_sentinel_response`** (since 0.31.6) when a measured command to an entity ends, with its times and outcome ([SIG-26](Rulebook__10_SIG_Signal.md#sig-26-the-response-event)). It is a measurement, so it is sent inside the startup grace too.
 
 **Quiet Hours never hold an event.** Nothing fires inside the startup grace, except a withdrawal, a restore owed to an outage announced before the restart, a brief sent, and a response. A device that really reports inside the grace leaves the Problem List at once, and its recovery event is held and fired when the grace closes (see [WATCH-10](Rulebook__02_WATCH_What_Is_Watched.md#watch-10-the-startup-grace)).
 
-*Proof:* [`test_todo.py`](../tests/test_todo.py), [`test_set_aside_silent.py`](../tests/test_set_aside_silent.py), [`test_upstream_reporting.py`](../tests/test_upstream_reporting.py), [`test_events_hostile.py`](../tests/test_events_hostile.py).
+*Proof:* [`test_todo.py`](../tests/test_todo.py), [`test_set_aside_silent.py`](../tests/test_set_aside_silent.py), [`test_upstream_reporting.py`](../tests/test_upstream_reporting.py), [`test_events_hostile.py`](../tests/test_events_hostile.py), [`test_upstream_device_ids.py`](../tests/test_upstream_device_ids.py).
 
 ### NOTE-13 A Message Says Where the Device Is
 
