@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: custom_components/device_sentinel/answers_store.py, Version: 0.31.3 (2026-12-10)
+# File: custom_components/device_sentinel/answers_store.py, Version: 0.31.10 (2026-12-15)
 
 """The one file that holds what the owner set with a pencil (rule STOR-20).
 
@@ -59,6 +59,7 @@ from homeassistant.helpers.storage import Store
 
 from homeassistant.util import dt as dt_util
 
+from .big_numbers import fit_numbers
 from .backup import _read_storage_file, keep_as_last_good
 from .const import BACKUP_LAST_GOOD_SUFFIX, LOGGER, TRIM_BACKUP_DIR
 from .power_source import power_words
@@ -178,6 +179,7 @@ async def _load(store: Store[dict[str, Any]], key: str) -> dict[str, Any] | None
     """
     try:
         payload = await store.async_load()
+        fit_numbers(payload, key)
     except (
         HomeAssistantError, ValueError, OSError, KeyError, TypeError, AttributeError, NotImplementedError
     ) as err:

@@ -12,6 +12,10 @@
   "discussion": "https://github.com/TheThinkingHome/device_sentinel/discussions/55",
   "releases": [
     {
+      "version": "0.31.10",
+      "line": "**A faster Settings page, and Lutron response times.** The Settings page opens at once, where it took about five seconds. Save is in colour when you have a change waiting and reads \"Saving…\" when you press it, and each section shows what Configure says above it, such as what excluding a device deletes. Lutron Caséta devices now show how fast they answer, and a Matter lock is timed to when it locks, not to when Home Assistant shows it locking. Press Refresh twice quickly to keep the dashboard live, as on Latency Sentinel's page. A setting typed by hand far out of range no longer stops Device Sentinel starting."
+    },
+    {
       "version": "0.31.9",
       "line": "**A Settings page, and Open and Closed recommendations.** Settings in the ⋮ menu opens a page on the dashboard with the settings you change most, each heading opened with a click and saved with one press. The Recommendations tab opens on the cards you haven't acknowledged, with Closed and All a click away. House Name, under Notifications, names your alerts and Daily Brief, one switch turns Extended Diagnostics on or off, and Tasmota, Motion Blinds, ZHA, Z-Wave, Matter and ESPHome devices show how fast they answer."
     },

@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: history_file.py, Version: 0.31.5 (2026-12-12)
+# File: history_file.py, Version: 0.31.10 (2026-12-15)
 
 """The history file: the older part of the learned history, kept apart.
 
@@ -50,6 +50,7 @@ from homeassistant.helpers.json import json_bytes, json_bytes_sorted
 from homeassistant.helpers.storage import STORAGE_DIR, Store
 from homeassistant.util import dt as dt_util
 
+from .big_numbers import fit_numbers
 from .const import (
     BACKUP_LAST_GOOD_SUFFIX,
     DATA_DEVICES,
@@ -421,6 +422,7 @@ async def read_copy(hass: HomeAssistant, last_good: bool) -> tuple[Any, str | No
         return None, "missing"
     if not isinstance(data, dict):
         return None, "not a history file"
+    fit_numbers(data, "the history file")
     return data, None
 
 

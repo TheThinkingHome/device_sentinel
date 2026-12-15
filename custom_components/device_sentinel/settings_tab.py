@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: custom_components/device_sentinel/settings_tab.py, Version: 0.31.9 (2026-12-14)
+# File: custom_components/device_sentinel/settings_tab.py, Version: 0.31.10 (2026-12-15)
 
 """The dashboard's Settings page (rule DASH-22).
 
@@ -17,6 +17,10 @@ the page's too, and nothing is written twice.
 A field Configure keeps and the page leaves out (the tuning and the
 Data Trim tool) is submitted with the value the screen already holds,
 exactly as pressing Submit on Configure without touching it would.
+
+The page opens and saves the screens with the Wi-Fi screen offering the
+networks Device Sentinel's own last scan heard: a live scan waits about
+five seconds for the Supervisor, and the page opens every screen.
 """
 
 from __future__ import annotations
@@ -31,6 +35,7 @@ from homeassistant.helpers import selector
 from homeassistant.helpers.translation import async_get_translations
 
 from .const import DOMAIN
+from .wifi import LAST_SCAN_ONLY
 
 # Each heading, and each field it shows as (screen, section, field).
 # A section's name is said above its fields; a field of no section
@@ -221,10 +226,14 @@ async def async_settings_page(hass: Any, entry: Any, language: str | None = None
         key=lambda option: option["label"].casefold(),
     )
     screens: dict[str, dict[str, Any]] = {}
-    for screen in SCREENS:
-        result = await _open_screen(hass, entry, screen)
-        _end(hass, result["flow_id"])
-        screens[screen] = result
+    quiet = LAST_SCAN_ONLY.set(True)
+    try:
+        for screen in SCREENS:
+            result = await _open_screen(hass, entry, screen)
+            _end(hass, result["flow_id"])
+            screens[screen] = result
+    finally:
+        LAST_SCAN_ONLY.reset(quiet)
     headings = []
     for heading, title, rows in LAYOUT:
         groups: list[dict[str, Any]] = []
@@ -235,7 +244,20 @@ async def async_settings_page(hass: Any, entry: Any, language: str | None = None
             where = f"{base}.sections.{part}" if part else base
             group = words.get(f"{base}.sections.{part}.name") if part else None
             if not groups or groups[-1]["title"] != group:
-                groups.append({"title": group, "fields": []})
+                # What Configure says above the section, or above the
+                # screen when the heading is the screen's own: the
+                # warnings live there, such as what excluding deletes.
+                if part:
+                    said = words.get(f"{base}.sections.{part}.description")
+                elif screen == heading and not groups:
+                    said = words.get(f"{base}.description")
+                else:
+                    said = None
+                groups.append({
+                    "title": group,
+                    "description": _fill(said or "", result.get("description_placeholders")),
+                    "fields": [],
+                })
             groups[-1]["fields"].append({
                 "id": field_id(screen, part, name),
                 "label": words.get(f"{where}.data.{name}") or name,
@@ -262,6 +284,16 @@ async def async_save_settings(hass: Any, entry: Any, values: Mapping[str, Any], 
             fid = field_id(screen, part, name)
             if fid in values:
                 wanted.setdefault(screen, {})[(part, name)] = values[fid]
+    quiet = LAST_SCAN_ONLY.set(True)
+    try:
+        return await _save_screens(hass, entry, wanted, words)
+    finally:
+        LAST_SCAN_ONLY.reset(quiet)
+
+
+async def _save_screens(
+    hass: Any, entry: Any, wanted: Mapping[str, Mapping[tuple[str | None, str], Any]], words: Mapping[str, str]
+) -> dict[str, Any]:
     saved: list[str] = []
     refused: dict[str, str] = {}
     for screen in SCREENS:
@@ -297,10 +329,10 @@ async def async_save_settings(hass: Any, entry: Any, values: Mapping[str, Any], 
                 continue
             if after.get("type") is FlowResultType.FORM and after.get("errors"):
                 said = [
-                    words.get(f"component.{DOMAIN}.options.error.{code}") or code
+                    words.get(f"component.{DOMAIN}.options.error.{code}") or UNNAMED_REFUSAL
                     for code in after["errors"].values()
                 ]
-                refused[heading] = " ".join(said)
+                refused[heading] = " ".join(dict.fromkeys(said))
                 continue
             saved.append(screen)
         finally:
@@ -316,21 +348,36 @@ def _heading_of(screen: str, changed: Mapping[tuple[str | None, str], Any]) -> s
     return screen
 
 
+UNNAMED_REFUSAL = "A setting under this heading has a value that is not allowed, so nothing under it was saved."
+
+
+def _label(screen: str, parts: list[str], words: Mapping[str, str]) -> str | None:
+    """A field's name in Configure's words, or None for none it shows."""
+    base = f"component.{DOMAIN}.options.step.{screen}"
+    name = parts[-1]
+    if len(parts) > 1:
+        said = words.get(f"{base}.sections.{parts[0]}.data.{name}")
+        if said:
+            return said
+    return words.get(f"{base}.data.{name}")
+
+
 def _refusal(screen: str, err: Exception, words: Mapping[str, str]) -> str:
-    """Home Assistant's refusal, naming the setting in Configure's words."""
+    """Home Assistant's refusal, naming the setting in Configure's words.
+
+    A refusal that names no field shown, such as one Home Assistant
+    files under "base", says so in a sentence rather than in its code.
+    """
     where = getattr(err, "schema_errors", None)
+    paths: list[list[str]] = []
     if isinstance(where, Mapping) and where:
-        base = f"component.{DOMAIN}.options.step.{screen}"
-        names = []
-        for path in where:
-            parts = [str(part) for part in (path if isinstance(path, (list, tuple)) else str(path).split("."))]
-            name = parts[-1]
-            label = words.get(f"{base}.sections.{parts[0]}.data.{name}") if len(parts) > 1 else None
-            names.append(label or words.get(f"{base}.data.{name}") or name)
-        return f"{', '.join(names)}: this value is not allowed, so it was not saved."
-    path = getattr(err, "path", None)
-    if path:
-        name = str(path[-1])
-        label = words.get(f"component.{DOMAIN}.options.step.{screen}.data.{name}") or name
-        return f"{label}: this value is not allowed, so it was not saved."
-    return "Home Assistant refused this change, so it was not saved."
+        paths = [
+            [str(part) for part in (path if isinstance(path, (list, tuple)) else str(path).split("."))]
+            for path in where
+        ]
+    elif getattr(err, "path", None):
+        paths = [[str(part) for part in err.path]]  # type: ignore[attr-defined]
+    names = [label for label in (_label(screen, parts, words) for parts in paths if parts) if label]
+    if names:
+        return f"{', '.join(dict.fromkeys(names))}: this value is not allowed, so it was not saved."
+    return UNNAMED_REFUSAL

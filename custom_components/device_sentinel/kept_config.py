@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: custom_components/device_sentinel/kept_config.py, Version: 0.30.12 (2026-11-27)
+# File: custom_components/device_sentinel/kept_config.py, Version: 0.31.10 (2026-12-15)
 
 """Keep only the config entry's options across an opted-in removal (STOR-24)."""
 
@@ -17,6 +17,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.storage import Store
 
+from .big_numbers import fit_numbers
 from .const import (
     CONF_KEEP_CONFIG_ON_REMOVAL,
     CONF_TRIM_DEVICES,
@@ -43,6 +44,7 @@ def _settings(options: Mapping[str, Any]) -> dict[str, Any]:
 async def _async_read(hass: HomeAssistant) -> dict[str, Any] | None:
     try:
         payload = await _store(hass).async_load()
+        fit_numbers(payload, KEPT_CONFIG_KEY)
     except (
         HomeAssistantError, ValueError, OSError, KeyError, TypeError,
         AttributeError, NotImplementedError,

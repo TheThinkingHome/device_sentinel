@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: stand_ins.py, Version: 0.29.8 (2026-11-19)
+# File: stand_ins.py, Version: 0.31.10 (2026-12-15)
 
 """The numbers that stand in for names in the diagnostics download.
 
@@ -32,6 +32,8 @@ from typing import Any
 
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.storage import Store
+
+from .big_numbers import fit_numbers
 
 STAND_INS_KEY = "device_sentinel.stand_ins"
 STAND_INS_VERSION = 1
@@ -156,6 +158,7 @@ async def async_load_book(hass: HomeAssistant) -> StandInBook:
     Home Assistant sets an unreadable file aside on its own."""
     try:
         data = await _store(hass).async_load()
+        fit_numbers(data, STAND_INS_KEY)
     except Exception:  # noqa: BLE001 - a download must still arrive
         data = None
     return StandInBook(data)

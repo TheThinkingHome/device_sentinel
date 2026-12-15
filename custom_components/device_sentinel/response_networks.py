@@ -3,15 +3,16 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: custom_components/device_sentinel/response_networks.py, Version: 0.31.7 (2026-12-13)
+# File: custom_components/device_sentinel/response_networks.py, Version: 0.31.10 (2026-12-15)
 
 """What differs from one network to the next in following a command
 (rules SIG-27, SIG-28).
 
 Every listed integration writes an entity's state from the device's own
-answer, with the exceptions read here: two Z-Wave commands whose state
-Home Assistant writes at the moment it sends them, and Z-Wave devices
-that sleep and hold a command until they wake. Tasmota's commands are
+answer, with the exceptions read here: three Z-Wave commands whose state
+Home Assistant writes at the moment it sends them, a Matter lock shown
+moving the moment it is sent, and Z-Wave devices that sleep and hold a
+command until they wake. Tasmota's commands are
 heard leaving Home Assistant on MQTT, as Zigbee2MQTT's are, so its
 topics are worked out here from what each device announces.
 
@@ -40,9 +41,17 @@ TASMOTA = "tasmota"
 # Z-Wave's Barrier Operator command class: its signalling switches are
 # written as soon as they are sent.
 _BARRIER_CLASS = "102"
+# Z-Wave's Multilevel Switch command class: a fan on it turned on with
+# no speed is set to its previous speed and written at once.
+_MULTILEVEL_CLASS = "38"
+# The keys that ask a fan for a speed.
+_SPEED_KEYS = frozenset({"percentage", "preset_mode"})
+MATTER = "matter"
 # The keys that ask a light for a brightness. A Z-Wave light asked to
 # turn on without one is set to its previous value and written at once.
 _BRIGHTNESS_KEYS = frozenset({"brightness", "brightness_pct", "brightness_step", "brightness_step_pct"})
+# What a lock shows while it moves.
+_LOCK_MOVING = frozenset({"locking", "unlocking", "opening"})
 # What Z-Wave's node status sensor reads for a device that sleeps
 # between wake-ups.
 _SLEEPING = frozenset({"asleep", "awake"})
@@ -57,9 +66,9 @@ def at_once(platform: str, domain: str, service: str, data: Any, unique_id: str,
     """Whether Home Assistant writes the state the moment it sends the
     command, so the state says nothing of the device (rule SIG-27).
 
-    Only Z-Wave does: a light turned on with no brightness asked is set
-    to its previous value and written at once, and a barrier's
-    signalling switch is written at once.
+    Only Z-Wave does: a light turned on with no brightness asked, or a
+    fan with no speed asked, is set to its previous value and written
+    at once, and a barrier's signalling switch is written at once.
     """
     if platform != ZWAVE:
         return False
@@ -67,11 +76,31 @@ def at_once(platform: str, domain: str, service: str, data: Any, unique_id: str,
         asks = data if isinstance(data, dict) else {}
         turning_on = service == "turn_on" or (service == "toggle" and current != "on")
         return turning_on and not (_BRIGHTNESS_KEYS & set(asks))
+    value_id = str(unique_id or "").split(".", 1)[-1]
+    parts = value_id.split("-")
+    if domain == "fan":
+        asks = data if isinstance(data, dict) else {}
+        turning_on = service == "turn_on" or (service == "toggle" and current != "on")
+        return (
+            turning_on and not (_SPEED_KEYS & set(asks))
+            and len(parts) > 1 and parts[1] == _MULTILEVEL_CLASS
+        )
     if domain == "switch":
-        value_id = str(unique_id or "").split(".", 1)[-1]
-        parts = value_id.split("-")
         return len(parts) > 1 and parts[1] == _BARRIER_CLASS
     return False
+
+
+def device_answer(platform: str, domain: str, want: dict[str, Any] | None) -> dict[str, Any] | None:
+    """The want with any state Home Assistant writes itself taken out,
+    so only the device's own report answers it (rule SIG-27).
+
+    A Matter lock is shown locking, unlocking or opening the moment the
+    command is sent; the lock answers with locked, unlocked or open.
+    """
+    if want is None or platform != MATTER or domain != "lock" or not want.get("states"):
+        return want
+    final = [state for state in want["states"] if state not in _LOCK_MOVING]
+    return {**want, "states": final} if final else None
 
 
 def zwave_sleeps(status: str | None) -> bool:

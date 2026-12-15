@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: config_flow.py, Version: 0.31.9 (2026-12-14)
+# File: config_flow.py, Version: 0.31.10 (2026-12-15)
 
 """Config and options flows for the Device Sentinel integration.
 
@@ -61,7 +61,7 @@ from . import migrate_options
 from .kept_config import async_load_kept_options
 from .naming import display_name
 from .notifier import notify_platform
-from .wifi import pick_adapter, scan_networks, wireless_interfaces
+from .wifi import LAST_SCAN_ONLY, last_heard_names, pick_adapter, scan_networks, wireless_interfaces
 
 from .study_aqara import aqara_present
 from .house_name import clean_house_name
@@ -2154,7 +2154,10 @@ class DeviceSentinelOptionsFlow(OptionsFlow):
         and telling them that is the only useful thing the screen can
         say.
 
-        The picker offers what the radio can currently hear. A
+        The picker offers what the radio can currently hear, scanned
+        live. Opened by the dashboard's Settings page it offers what
+        Device Sentinel's own last scan heard instead, since a live scan
+        waits seconds for the Supervisor (rule DASH-22). A
         network already chosen stays selected even when it cannot be
         heard, because a network that is down at the moment somebody
         opens this screen must not quietly unselect itself; the
@@ -2167,7 +2170,9 @@ class DeviceSentinelOptionsFlow(OptionsFlow):
         chosen = list(options.get(CONF_WIFI_NETWORKS) or [])
         adapter = pick_adapter(await wireless_interfaces(self.hass))
         heard: list[str] = []
-        if adapter is not None:
+        if adapter is not None and LAST_SCAN_ONLY.get():
+            heard = last_heard_names(getattr(self.config_entry, "runtime_data", None))
+        elif adapter is not None:
             points = await scan_networks(
                 self.hass, adapter.get("interface") or ""
             )

@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: coordinator.py, Version: 0.31.9 (2026-12-14)
+# File: coordinator.py, Version: 0.31.10 (2026-12-15)
 
 """Coordinator for the Device Sentinel integration.
 
@@ -81,6 +81,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from . import trim
+from .big_numbers import fit_numbers
 from .normalise import (
     damaged_rows,
     fill_missing_row_fields,
@@ -1283,6 +1284,7 @@ class DeviceSentinelCoordinator(
         await self.async_load_answers()
         try:
             loaded = await self._store.async_load()
+            fit_numbers(loaded, STORAGE_KEY)
         except (HomeAssistantError, ValueError, KeyError, TypeError, AttributeError, RecursionError, NotImplementedError) as err:
             # RecursionError: a document nested deeper than Python can
             # walk, written by hand or by another tool (rule STOR-08).
@@ -1699,6 +1701,7 @@ class DeviceSentinelCoordinator(
             # is intact and the merge already handles a missing companion.
             try:
                 hot_payload = await self._clock_store.async_load()
+                fit_numbers(hot_payload, STORAGE_CLOCKS_KEY)
                 if hot_payload is not None and not isinstance(hot_payload, dict):
                     raise ValueError("not a clocks document")
             except (HomeAssistantError, ValueError, KeyError, TypeError, AttributeError, RecursionError, NotImplementedError) as err:

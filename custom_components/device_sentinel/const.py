@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: const.py, Version: 0.31.9 (2026-12-14)
+# File: const.py, Version: 0.31.10 (2026-12-15)
 
 """Constants for the Device Sentinel integration."""
 
@@ -3948,7 +3948,7 @@ RESPONSE_NETWORKS: dict[str, float] = {
 # integration is followed only for the Response Times study, which
 # counts nothing and sends no event, until a house proves it (rule
 # SIG-27), which says where each was proven.
-RESPONSE_PROVEN = frozenset({"mqtt", "tasmota", "motion_blinds", "zha", "zwave_js", "matter", "esphome"})
+RESPONSE_PROVEN = frozenset({"mqtt", "tasmota", "motion_blinds", "zha", "zwave_js", "matter", "esphome", "lutron_caseta"})
 # How a device that is not timed is explained on its page (rule SIG-28).
 RESPONSE_NOTE_NOT_PROVEN = "not_proven"
 RESPONSE_NOTE_NOT_BUILT = "not_built"

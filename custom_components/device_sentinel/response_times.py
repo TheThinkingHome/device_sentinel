@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: custom_components/device_sentinel/response_times.py, Version: 0.31.8 (2026-12-13)
+# File: custom_components/device_sentinel/response_times.py, Version: 0.31.10 (2026-12-15)
 
 """How fast each device carries out a command (rules SIG-22 to SIG-26).
 
@@ -95,6 +95,7 @@ from .response_networks import (
     TASMOTA,
     ZWAVE,
     at_once,
+    device_answer,
     mac_key,
     note_kind,
     tasmota_command,
@@ -589,7 +590,7 @@ class ResponseTimesMixin:
                 # command, so the state says nothing of the device.
                 self._resp_study_seen(platform, RESPONSE_SKIP_AT_ONCE)  # type: ignore[attr-defined]
                 continue
-            want = want_for(domain, service, data, current)
+            want = device_answer(str(platform), domain, want_for(domain, service, data, current))
             if want is None:
                 # Nothing new to carry out, so nothing to time (rule SIG-22).
                 self._resp_study_seen(platform, RESPONSE_SKIP_UNCHANGED)  # type: ignore[attr-defined]

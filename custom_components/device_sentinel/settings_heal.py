@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: settings_heal.py, Version: 0.31.9 (2026-12-14)
+# File: settings_heal.py, Version: 0.31.10 (2026-12-15)
 
 """Settings put right at each start (rule STOR-25).
 
@@ -23,8 +23,11 @@ writes it in, and only a value in a form it never writes is changed:
   and otherwise removed, so its default applies;
 - text saved as anything else is removed, so its default applies.
 
-A value in the right form is never changed, even one outside today's
-range, which its reader keeps within range. A setting this release does
+- a number outside the range its settings screen allows is brought to
+  the nearest end of that range: a hand-typed 1e308 days of history once
+  stopped Device Sentinel starting, since no reader checks the range.
+
+A value in the right form and within range is never changed. A setting this release does
 not know is left as it is. Nothing is written when nothing is wrong, so
 a second start writes nothing. Before anything is written, the settings
 as found are copied to trim_backups.
@@ -167,6 +170,28 @@ SETTING_FORMS: dict[str, str] = {
     CONF_REMINDER_TIME: TEXT,
 }
 
+# The range each number's settings screen allows. A test holds this to
+# the screens' own limits.
+SETTING_RANGES: dict[str, tuple[float, float]] = {
+    CONF_BADDAY_BASELINE_DAYS: (4, 14),
+    CONF_BADDAY_DROP_LQI: (10, 60),
+    CONF_BADDAY_DROP_RSSI: (3, 15),
+    CONF_BADDAY_SENSITIVITY: (2, 8),
+    CONF_BATTERY_DAYS: (7, 30),
+    CONF_COALESCE_MINUTES: (1, 60),
+    CONF_FREEZE_DELTA_HIGH: (4, 12),
+    CONF_FREEZE_DELTA_LOW: (1, 8),
+    CONF_LOW_THRESHOLD: (1, 99),
+    CONF_LOW_THRESHOLD_ALKALINE: (1, 99),
+    CONF_LOW_THRESHOLD_LITHIUM: (1, 99),
+    CONF_LOW_THRESHOLD_RECHARGEABLE: (1, 99),
+    CONF_MAINTENANCE_MINUTES: (5, 60),
+    CONF_REPEAT_FLOOR: (1, 4),
+    CONF_RETENTION_DAYS: (30, 360),
+    CONF_SHORT_DROP_LIMIT: (10, 60),
+    CONF_WIFI_CONFIRM_SECONDS: (30, 120),
+}
+
 _TRUE = {"true", "on", "yes"}
 _FALSE = {"false", "off", "no"}
 
@@ -222,6 +247,15 @@ def _text(value: Any) -> tuple[Any, str | None]:
 _FORMS = {LIST: _list, NUMBER: _number, SWITCH: _switch, TEXT: _text}
 
 
+def _in_range(value: float, limits: tuple[float, float]) -> tuple[float, str | None]:
+    low, high = limits
+    if low <= value <= high:
+        return value, None
+    edge = low if value < low else high
+    edge = int(edge) if float(edge).is_integer() else edge
+    return edge, f"was outside {int(low)} to {int(high)} and is now {edge}"
+
+
 def heal_settings(options: Mapping[str, Any]) -> tuple[dict[str, Any], list[str]]:
     """The settings put right, and one line for each one changed, in the
     order they are stored. The settings come back as they were, and no
@@ -236,6 +270,10 @@ def heal_settings(options: Mapping[str, Any]) -> tuple[dict[str, Any], list[str]
         fixed, change = _FORMS[form](value)
         if change is not None:
             changes.append(f"{key} {change}")
+        if form == NUMBER and fixed is not _REMOVE and key in SETTING_RANGES:
+            fixed, ranged = _in_range(fixed, SETTING_RANGES[key])
+            if ranged is not None:
+                changes.append(f"{key} {ranged}")
         if fixed is not _REMOVE:
             healed[key] = fixed
     return healed, changes

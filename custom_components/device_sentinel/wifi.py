@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: wifi.py, Version: 0.31.4 (2026-12-10)
+# File: wifi.py, Version: 0.31.10 (2026-12-15)
 
 """Is the WiFi network up? Asked of the host's own radio.
 
@@ -41,6 +41,7 @@ system `router_ties.py` keeps its own trigger (rule UP-12).
 
 from __future__ import annotations
 
+from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import Any
 
@@ -191,6 +192,23 @@ async def read_board(hass) -> str | None:
         return None
     board = getattr(info, "board", None)
     return board if isinstance(board, str) and board else None
+
+
+# Set while the dashboard's Settings page opens Configure's screens: the
+# Wi-Fi screen then offers the networks Device Sentinel's own last scan
+# heard, instead of asking for a live scan that takes seconds.
+LAST_SCAN_ONLY: ContextVar[bool] = ContextVar("device_sentinel_last_scan_only", default=False)
+
+
+def last_heard_names(coordinator: Any) -> list[str]:
+    """The network names Device Sentinel's own last scan heard."""
+    rows = getattr(coordinator, "_air", None)
+    if not isinstance(rows, list):
+        return []
+    return sorted({
+        row["ssid"] for row in rows
+        if isinstance(row, dict) and isinstance(row.get("ssid"), str) and row["ssid"]
+    })
 
 
 async def scan_networks(hass, interface: str) -> list[Any] | None:
