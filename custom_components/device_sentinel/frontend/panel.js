@@ -2,13 +2,14 @@
 // Licensed under GPL-3.0-or-later. See the LICENSE file in this repository.
 // Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 //   Repository: https://github.com/TheThinkingHome/device_sentinel
-// File: panel.js, Version: 0.31.9 (2026-12-14)
+// File: panel.js, Version: 0.31.10 (2026-12-15)
 //
 // The Device Sentinel dashboard. One plain custom element: no framework,
 // no build step. Data comes from the integration's WebSocket commands
 // when the page opens and when Refresh is pressed, never on a timer, so
-// nothing moves while a person reads. The change marker is the one live
-// thing: when it moves past the snapshot on screen, Refresh lights up.
+// nothing moves while a person reads, unless they keep it live with two
+// presses of Refresh. The change marker is the one live thing: when it
+// moves past the snapshot on screen, Refresh lights up.
 // Colours are Home Assistant's theme variables, so the page follows
 // light, dark and custom themes. Every name is set as text, never as
 // markup, because names come from a person's own registry.
@@ -397,6 +398,11 @@ const STATUS_WORDS = {
   set_aside: ["Set aside", "var(--disabled-text-color, #888)"],
 };
 const LIVE_SECONDS = 60;
+// Two presses of Refresh this close keep the page live; while live the
+// page reads again at most this often (rule DASH-02), as Latency
+// Sentinel's does.
+const KEEP_LIVE_DOUBLE_PRESS_MS = 500;
+const KEEP_LIVE_EVERY_MS = 5000;
 const PANEL_ELEMENT = "device-sentinel-panel";
 const UPDATED_EVENT = "device-sentinel-updated";
 // The hash in the address this copy was loaded from, read from
@@ -946,6 +952,9 @@ const STYLE = `
     background: var(--card-background-color); color: var(--primary-text-color); border: 1px solid var(--divider-color); }
   .pill:disabled { opacity: 0.6; cursor: default; }
   .pill.new { background: var(--primary-color); color: var(--text-primary-color, #fff); border-color: var(--primary-color); }
+  .pill.refresh { touch-action: manipulation; }
+  .pill.reading { opacity: 0.6; }
+  .pill.live::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 4px; margin-right: 6px; background: var(--success-color, #43a047); }
   .modes { display: inline-flex; gap: 0; }
   .modes .pill.mode { border-radius: 0; }
   .modes .pill.mode:first-child { border-radius: 22px 0 0 22px; }
@@ -982,6 +991,9 @@ const STYLE = `
   .setlabel { font-weight: 500; }
   .sethelp { line-height: 1.5; white-space: pre-line; }
   .setnumber { width: 7em; }
+  .setdirty { color: var(--primary-color); }
+  button.chip.setsave:not(:disabled) { background: var(--primary-color); border-color: var(--primary-color); color: var(--text-primary-color, #fff); }
+  button.chip.setsave:disabled { opacity: 0.45; cursor: default; color: var(--secondary-text-color, #6b6b6b); }
   .maint { display: flex; align-items: center; border: 1px solid var(--divider-color); border-radius: 22px;
     background: var(--card-background-color); }
   .maint .pill { border: 0; background: transparent; }
@@ -1378,6 +1390,14 @@ class DeviceSentinelPanel extends HTMLElement {
     this._tableOpen = false;
     this._briefDay = null;
     this._liveTimer = null;
+    // Kept live: off at every start; two presses of Refresh turn it on
+    // (rule DASH-02). Apart from the device page's own minute timer.
+    this._keepLive = false;
+    this._lastPress = 0;
+    this._keepLiveTimer = null;
+    this._keepLiveAt = 0;
+    this._keepLiveHeld = false;
+    this._reading = false;
     this._started = false;
     this._snapshot = null;
     this._shownMarker = null;
@@ -1681,6 +1701,7 @@ class DeviceSentinelPanel extends HTMLElement {
       clearInterval(this._liveTimer);
       this._liveTimer = null;
     }
+    this._setKeepLive(false);
     if (this._unsubscribe) {
       this._unsubscribe();
       this._unsubscribe = null;
@@ -1698,6 +1719,7 @@ class DeviceSentinelPanel extends HTMLElement {
           this._noteServed(event.panel);
           this._latestMarker = event.marker;
           this._paintRefresh();
+          this._keepLiveRead();
         },
         { type: "device_sentinel/subscribe_changes" },
       );
@@ -1896,10 +1918,16 @@ class DeviceSentinelPanel extends HTMLElement {
     const more = el("div", { class: "more" }, this._moreButton, this._moreMenu);
     root.addEventListener("click", () => this._toggleMore(false));
     root.addEventListener("keydown", (ev) => { if (ev.key === "Escape") this._toggleMore(false); });
+    // A live read held while someone typed runs once they leave the box.
+    root.addEventListener("focusout", () => {
+      if (!this._keepLiveHeld) return;
+      this._keepLiveHeld = false;
+      setTimeout(() => this._keepLiveRead(), 0);
+    });
     root.append(el("div", { class: "toolbar" }, this._menu, "Device Sentinel", this._moreNote, printer, more));
 
     this._statusRow = el("section", { class: "status", "aria-label": "Status" });
-    this._refreshButton = el("button", { class: "pill", type: "button", onclick: () => this._refresh() }, "Refresh");
+    this._refreshButton = el("button", { class: "pill refresh", type: "button", onclick: () => this._pressRefresh() }, "Refresh");
     this._maintButton = el("button", { class: "pill", type: "button", onclick: () => this._maintenance() }, "Start Maintenance Mode");
     this._minutes = el("select", { "aria-label": "Maintenance length" });
     this._asOf = el("span", { class: "asof" });
@@ -2001,7 +2029,10 @@ class DeviceSentinelPanel extends HTMLElement {
   }
 
   async _refresh() {
-    this._refreshButton.disabled = true;
+    // Reading: greyed, but still pressable, so a second press can keep
+    // the page live and a press while live always stops it (rule DASH-02).
+    this._reading = true;
+    this._refreshButton.classList.add("reading");
     this._areaChoices = null;
     try {
       const askedDay = this._briefDay;
@@ -2046,7 +2077,8 @@ class DeviceSentinelPanel extends HTMLElement {
     } catch (err) {
       this._pane.replaceChildren(el("p", { class: "error" }, `Device Sentinel did not answer: ${err.message || err.code || err}`));
     } finally {
-      this._refreshButton.disabled = false;
+      this._reading = false;
+      this._refreshButton.classList.remove("reading");
       this._paintRefresh();
     }
   }
@@ -2081,8 +2113,83 @@ class DeviceSentinelPanel extends HTMLElement {
 
   _paintRefresh() {
     const fresh = this._latestMarker !== null && this._shownMarker !== null && this._latestMarker > this._shownMarker;
-    this._refreshButton.classList.toggle("new", fresh);
-    this._refreshButton.textContent = fresh ? "Refresh: new data" : "Refresh";
+    this._refreshButton.classList.toggle("new", fresh && !this._keepLive);
+    this._refreshButton.classList.toggle("live", this._keepLive);
+    this._refreshButton.textContent = this._keepLive ? "Live" : fresh ? "Refresh: new data" : "Refresh";
+    this._refreshButton.title = this._keepLive
+      ? "Live: this page reads new figures as they come. Press to stop."
+      : this._pastDay() ? "Press to read the figures again." : "Press twice to keep this page live.";
+  }
+
+  // A past day of the Daily Brief never changes, so it is never live.
+  _pastDay() {
+    return Boolean(this._briefDay) && this._tab === "Daily Brief" && !this._view;
+  }
+
+  // One press reads the page again; a second within half a second keeps
+  // it live, and a press while live stops it (rule DASH-02).
+  _pressRefresh() {
+    const now = Date.now();
+    if (this._keepLive) {
+      this._setKeepLive(false);
+      return;
+    }
+    if (now - this._lastPress < KEEP_LIVE_DOUBLE_PRESS_MS && !this._pastDay()) {
+      this._lastPress = 0;
+      this._setKeepLive(true);
+      return;
+    }
+    this._lastPress = now;
+    // A single press while a read is under way waits for that read.
+    if (!this._reading) this._refresh();
+  }
+
+  _setKeepLive(on) {
+    this._keepLive = Boolean(on);
+    this._keepLiveHeld = false;
+    if (this._keepLiveTimer) {
+      clearTimeout(this._keepLiveTimer);
+      this._keepLiveTimer = null;
+    }
+    if (this._keepLive) {
+      this._keepLiveAt = Date.now();
+      this._keepLiveRead();
+    }
+    if (this._refreshButton) this._paintRefresh();
+  }
+
+  // Someone typing in a box on the page: a live read waits until they
+  // leave it, so nothing typed is drawn over.
+  _typing() {
+    const at = this.shadowRoot && this.shadowRoot.activeElement;
+    if (!at) return false;
+    if (at.tagName === "TEXTAREA" || at.tagName === "SELECT") return true;
+    return at.tagName === "INPUT" && !["checkbox", "radio", "button", "submit"].includes(at.type);
+  }
+
+  // While live, the page reads again when Device Sentinel has kept
+  // something new, at most once every 5 seconds.
+  _keepLiveRead() {
+    if (!this._keepLive || this._keepLiveTimer) return;
+    if (this._latestMarker === null || this._shownMarker === null || this._latestMarker <= this._shownMarker) return;
+    const wait = Math.max(0, KEEP_LIVE_EVERY_MS - (Date.now() - this._keepLiveAt));
+    this._keepLiveTimer = setTimeout(async () => {
+      this._keepLiveTimer = null;
+      if (!this._keepLive) return;
+      // A read already under way brings the page up to date itself.
+      if (this._reading) {
+        this._keepLiveAt = Date.now();
+        this._keepLiveRead();
+        return;
+      }
+      if (this._typing()) {
+        this._keepLiveHeld = true;
+        return;
+      }
+      this._keepLiveAt = Date.now();
+      await this._refresh();
+      this._keepLiveRead();
+    }, wait);
   }
 
   _paintStatus() {
@@ -2263,6 +2370,8 @@ class DeviceSentinelPanel extends HTMLElement {
   }
 
   _paintPane() {
+    // Pointing at Refresh says what a press does on this view.
+    if (this._refreshButton) this._paintRefresh();
     // The device page reads at one size (rule DASH-06); every other view keeps
     // its own.
     this._pane.classList.toggle("devpage", Boolean(this._view && this._view.kind === "device"));
@@ -2309,7 +2418,10 @@ class DeviceSentinelPanel extends HTMLElement {
     const marks = {};
     const dirty = () => Object.keys(this._settingsDraft).length > 0;
     const sayDirty = () => {
-      for (const button of saveButtons) button.disabled = !dirty() || this._settingsSaving;
+      for (const button of saveButtons) {
+        button.disabled = !dirty() || this._settingsSaving;
+        button.textContent = this._settingsSaving ? "Saving\u2026" : "Save";
+      }
       for (const [id, mark] of Object.entries(marks)) {
         mark.hidden = !Object.keys(this._settingsDraft).some((fid) => fields[fid] && fields[fid].heading === id);
       }
@@ -2338,11 +2450,14 @@ class DeviceSentinelPanel extends HTMLElement {
       holders[field.id] = node;
       return node;
     };
+    // Only what was changed on this page is sent, so a change made in
+    // Configure after the page opened is never put back.
     const save = async () => {
+      if (this._settingsSaving || !dirty()) return;
       this._settingsSaving = true;
       sayDirty();
       const values = {};
-      for (const id of Object.keys(fields)) values[id] = valueOf(id);
+      for (const id of Object.keys(this._settingsDraft)) if (fields[id]) values[id] = this._settingsDraft[id];
       let result = null;
       try {
         result = await this._call({ type: "device_sentinel/settings_save", values,
@@ -2368,9 +2483,9 @@ class DeviceSentinelPanel extends HTMLElement {
       await this._refresh();
     };
     const headings = page.headings.map((heading) => {
-      const mark = el("span", { class: "muted small", hidden: "" }, " Not saved yet");
+      const mark = el("span", { class: "small setdirty", hidden: "" }, " Not saved yet");
       marks[heading.id] = mark;
-      const button = el("button", { class: "chip", type: "button", onclick: save }, "Save");
+      const button = el("button", { class: "chip setsave", type: "button", onclick: save }, "Save");
       saveButtons.push(button);
       const said = this._settingsSaid[heading.id];
       return el("details", { class: "setheading", "data-heading": heading.id, ...(this._settingsOpen.has(heading.id) ? { open: "" } : {}),
@@ -2379,6 +2494,7 @@ class DeviceSentinelPanel extends HTMLElement {
       el("div", { class: "setbody" },
         ...heading.groups.map((group) => el("div", { class: "setgroup" },
           group.title ? el("h4", {}, group.title) : null,
+          group.description ? el("div", { class: "muted small sethelp setdesc" }, ...this._helpWords(group.description)) : null,
           ...group.fields.map(drawField))),
         said ? el("p", { class: "actnote refused" }, said) : null,
         el("div", { class: "actrow" }, button,
@@ -2386,7 +2502,7 @@ class DeviceSentinelPanel extends HTMLElement {
     });
     const node = el("div", { class: "settingspage" },
       el("div", { class: "pagehead" }, el("h2", {}, "Settings")),
-      el("p", { style: "margin:0" }, "The settings people change most, the same as in Configure. Any Save saves every change on this page. ",
+      el("p", { style: "margin:0" }, "The settings people change most, the same as in Configure. Any Save saves every change made on this page. ",
         "The fine tuning and the Data Trim tool are in ", this._link("Configure", SETTINGS_PATH), "."),
       this._settingsSaid._all ? el("p", { class: "actnote refused" }, this._settingsSaid._all) : null,
       ...headings);
@@ -4799,8 +4915,10 @@ class DeviceSentinelPanel extends HTMLElement {
 
   async _briefGo(day) {
     // Stepping to another day asks for that day only; the rest of the
-    // snapshot stays as it was.
+    // snapshot stays as it was. A past day is never live.
     this._briefDay = day;
+    if (day) this._setKeepLive(false);
+    else this._paintRefresh();
     try {
       const brief = await this._call({ type: "device_sentinel/brief", ...(day ? { day } : {}) });
       // An older step's reply never overwrites the day now chosen.
