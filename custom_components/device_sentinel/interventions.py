@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: interventions.py, Version: 0.30.15 (2026-11-30)
+# File: interventions.py, Version: 0.31.11 (2026-12-15)
 
 """Interventions and upstreams: the broker, the bridges and the integrations
 above the devices, their outages and recoveries, a person's hand on a
@@ -90,6 +90,7 @@ from .const import (
     SYS_INTEGRATION_DOWN,
     SYS_INTEGRATION_UP,
     UPSTREAM_INTEGRATION,
+    UPSTREAM_WIFI,
     WIFI_KEY,
     UPSTREAM_BRIDGE,
     UPSTREAM_BROKER,
@@ -919,6 +920,7 @@ class InterventionMixin:
             self._upstream_held[key] = (kind, stack, since, devices, name)
             return
         self._upstream_said[key] = (kind, stack, since, devices)
+        ids = self._upstream_ids[key] = self._outage_device_ids(kind, stack, key)
         self.fire_upstream_down(
             kind,
             name,
@@ -929,6 +931,7 @@ class InterventionMixin:
             if devices is None
             else devices,
             confirmed=confirmed,
+            device_ids=ids,
         )
         self._note_upstream_told(key)
 
@@ -1013,10 +1016,15 @@ class InterventionMixin:
         key = key or name
         self._upstream_held.pop(key, None)
         said = self._upstream_said.pop(key, None)
+        ids = self._upstream_ids.pop(key, None)
         owed = key in self._upstream_owed
         self._upstream_owed.discard(key)
         if said is None:
             return
+        # The devices its down named; after a restart in the middle,
+        # the devices it covers as this run sees them.
+        if ids is None:
+            ids = self._outage_device_ids(kind, stack, key)
         # The pair must agree about what it was about, so the count
         # comes from the failure rather than from a fleet that may
         # have changed while the upstream was gone.
@@ -1034,6 +1042,7 @@ class InterventionMixin:
             else devices,
             max(0.0, now - began),
             owed=owed,
+            device_ids=ids,
         )
 
     def _sample_integrations(self, now: float) -> None:
@@ -1058,17 +1067,7 @@ class InterventionMixin:
         behind: dict[str, int] = {}
         carried: dict[str, str] = {}
         for device_id in self._watched:
-            if self._stack_for_device(device_id) is not None:
-                continue
-            # A watched hub, and the devices it controls, are judged by
-            # the hub (rule STACK-10): a hub whose integration cannot
-            # start reads down itself, one row, so its entry is not
-            # watched here as well. With no watched hub, the integration
-            # rule covers them. A muted hub keeps its entry and is silent,
-            # with its devices muted with it.
-            if self.hub_takes_over(device_id):  # type: ignore[attr-defined]
-                continue
-            entry_id = self._entry_of_device.get(device_id)
+            entry_id = self._watched_entry(device_id)
             if entry_id is None:
                 continue
             # A device muted for unavailable still counts: an integration
@@ -1231,6 +1230,35 @@ class InterventionMixin:
                 continue
             if entry is not None and self._integration_new(entry_id):
                 self._integration_gone(entry, first, behind[entry_id])
+
+    def _watched_entry(self, device_id: str) -> str | None:
+        """The config entry whose outage covers this watched device, or
+        None where a bridge or a hub speaks for it."""
+        if self._stack_for_device(device_id) is not None:
+            return None
+        # A watched hub, and the devices it controls, are judged by
+        # the hub (rule STACK-10): a hub whose integration cannot
+        # start reads down itself, one row, so its entry is not
+        # watched here as well. With no watched hub, the integration
+        # rule covers them. A muted hub keeps its entry and is silent,
+        # with its devices muted with it.
+        if self.hub_takes_over(device_id):  # type: ignore[attr-defined]
+            return None
+        return self._entry_of_device.get(device_id)
+
+    def _outage_device_ids(self, kind: str, stack: str | None, key: str) -> list[str]:
+        """The watched devices an outage covers, as the bus names them
+        (rule NOTE-12): the devices its count counts, kind by kind."""
+        if kind == UPSTREAM_WIFI:
+            ids = list(self._wifi_ties)  # type: ignore[attr-defined]
+        elif kind == UPSTREAM_INTEGRATION:
+            entry_id = key.partition("|")[2]
+            ids = [d for d in self._watched if self._watched_entry(d) == entry_id]
+        elif stack is None:
+            ids = [d for d in self._watched if self._rides_the_broker(d)]
+        else:
+            ids = [d for d in self._watched if self._stack_for_device(d) == stack]
+        return sorted(ids)
 
     def _resume_integration_outages(self, behind: dict[str, int]) -> None:
         """Take back, once a run, the entry outages still open in the

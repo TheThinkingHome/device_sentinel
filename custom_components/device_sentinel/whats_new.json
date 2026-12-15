@@ -12,6 +12,10 @@
   "discussion": "https://github.com/TheThinkingHome/device_sentinel/discussions/55",
   "releases": [
     {
+      "version": "0.31.11",
+      "line": "**The devices behind an outage, for automations and Latency Sentinel.** When a broker, bridge, integration or Wi-Fi network goes down, the outage events now name each device it covers in `device_ids`, so an automation or Latency Sentinel can mark each one."
+    },
+    {
       "version": "0.31.10",
       "line": "**A faster Settings page, and Lutron response times.** The Settings page opens at once, where it took about five seconds. Save is in colour when you have a change waiting and reads \"Saving…\" when you press it, and each section shows what Configure says above it, such as what excluding a device deletes. Lutron Caséta devices now show how fast they answer, and a Matter lock is timed to when it locks, not to when Home Assistant shows it locking. Press Refresh twice quickly to keep the dashboard live, as on Latency Sentinel's page. A setting typed by hand far out of range no longer stops Device Sentinel starting."
     },

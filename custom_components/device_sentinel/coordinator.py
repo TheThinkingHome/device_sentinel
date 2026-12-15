@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: coordinator.py, Version: 0.31.10 (2026-12-15)
+# File: coordinator.py, Version: 0.31.11 (2026-12-15)
 
 """Coordinator for the Device Sentinel integration.
 
@@ -906,6 +906,9 @@ class DeviceSentinelCoordinator(
         self._upstream_said: dict[
             str, tuple[str, str | None, float, int | None]
         ] = {}
+        # The devices each announced outage covers, sent with its down
+        # and again with its restored (rule NOTE-12).
+        self._upstream_ids: dict[str, list[str]] = {}
         # Which config entry owns each device, rebuilt on every
         # registry walk, and when each entry was first seen in any
         # state other than loaded. An integration is called down only

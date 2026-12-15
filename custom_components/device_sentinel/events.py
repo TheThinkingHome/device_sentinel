@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: events.py, Version: 0.30.2 (2026-11-22)
+# File: events.py, Version: 0.31.11 (2026-12-15)
 
 """What Device Sentinel says on the Home Assistant bus.
 
@@ -273,6 +273,7 @@ class EventMixin:
     def fire_upstream_down(
         self, kind: str, name: str, since: str, devices: int,
         confirmed: int | None = None,
+        device_ids: list[str] | None = None,
     ) -> None:
         """One event when the thing carrying a house's devices stops.
 
@@ -300,6 +301,11 @@ class EventMixin:
         # every other kind amends nothing.
         if confirmed is not None:
             payload["confirmed"] = confirmed
+        # The devices it covers, by registry id, so a listener can mark
+        # each one (rule NOTE-12). Added to the contract, never in place
+        # of a field.
+        if device_ids is not None:
+            payload["device_ids"] = list(device_ids)
         self._fire(EVENT_UPSTREAM_DOWN, payload)
 
     @callback
@@ -307,6 +313,7 @@ class EventMixin:
         self, kind: str, name: str, since: str, devices: int,
         for_seconds: float,
         owed: bool = False,
+        device_ids: list[str] | None = None,
     ) -> None:
         """The closing half of the pair.
 
@@ -322,6 +329,7 @@ class EventMixin:
                 "since": since,
                 "devices": devices,
                 "for_seconds": round(float(for_seconds), 1),
+                **({"device_ids": list(device_ids)} if device_ids is not None else {}),
             },
             owed=owed,
         )
