@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_battery_watch.py, Version: 0.30.4 (2026-11-23)
+# File: tests/test_battery_watch.py, Version: 0.31.10 (2026-12-15)
 
 """Two warning levels for a falling battery, and a time left that runs to
 the low threshold (rules BAT-14, BAT-13).
@@ -27,8 +27,8 @@ from custom_components.device_sentinel.const import (
 
 from .helpers import register_device, registry_settled, setup_coordinator, thresholds
 
-# A straight half point a day for six weeks, ending at 40.
-STEADY = [round(61.0 - 0.5 * day, 1) for day in range(43)]
+# A straight half point a day for six weeks, ending at 25.
+STEADY = [round(46.0 - 0.5 * day, 1) for day in range(43)]
 # A recorded cell, moved down to end at 21.5 percent: steady, then
 # speeding up.
 S63 = [73.5, 74.0, 74.0, 74.0, 74.5, 74.5, 75.0, 74.5, 74.5, 74.5, 74.5, 74.5,
@@ -39,7 +39,7 @@ SPEEDING = [round(level - 36.0, 1) for level in S63]
 
 
 async def _house(hass: HomeAssistant, series: list[float]):
-    coord = await setup_coordinator(hass, {**thresholds(15), CONF_BATTERY_DAYS: 365})
+    coord = await setup_coordinator(hass, {**thresholds(15), CONF_BATTERY_DAYS: 30})
     device, _ = register_device(hass, "watch1", "Back Door")
     await registry_settled(hass)
     record = coord.data["devices"][device.id]
@@ -66,11 +66,11 @@ async def test_a_battery_speeding_up_gets_the_full_warning(hass: HomeAssistant):
 
 
 async def test_the_time_left_runs_to_the_threshold(hass: HomeAssistant):
-    """At 40 percent losing half a point a day, 0 is about 80 days away
-    and 15 percent about 50: the range is to 15."""
+    """At 25 percent losing half a point a day, 0 is about 50 days away
+    and 15 percent about 20: the range is to 15."""
     coord, device = await _house(hass, STEADY)
     row = coord.battery_watch_rows()[0]
-    assert 35 <= row["days"] <= 65, row["days"]
+    assert 12 <= row["days"] <= 28, row["days"]
 
 
 def test_a_battery_under_the_threshold_runs_to_empty():

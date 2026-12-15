@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_response_networks.py, Version: 0.31.9 (2026-12-14)
+# File: tests/test_response_networks.py, Version: 0.31.10 (2026-12-15)
 
 """Following commands on every listed network (rule SIG-27): each
 network's limit, what each adds to the study, and a network switched on
@@ -30,7 +30,7 @@ def test_the_list_holds_every_network_a_house_can_prove():
     assert set(RESPONSE_NETWORKS) == {
         "mqtt", "zha", "zwave_js", "matter", "esphome", "lutron_caseta", "motion_blinds", "tasmota", "shelly",
     }
-    assert RESPONSE_PROVEN == {"mqtt", "tasmota", "motion_blinds", "zha", "zwave_js", "matter", "esphome"}
+    assert RESPONSE_PROVEN == {"mqtt", "tasmota", "motion_blinds", "zha", "zwave_js", "matter", "esphome", "lutron_caseta"}
     assert RESPONSE_NETWORKS["zha"] == 120.0
     assert all(RESPONSE_NETWORKS[name] == 60.0 for name in RESPONSE_NETWORKS if name != "zha")
 

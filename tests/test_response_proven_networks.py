@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_response_proven_networks.py, Version: 0.31.9 (2026-12-14)
+# File: tests/test_response_proven_networks.py, Version: 0.31.10 (2026-12-15)
 
 """Tasmota and Motion Blinds are timed like Zigbee2MQTT (rule SIG-27).
 
@@ -20,10 +20,11 @@ from unittest.mock import patch
 
 import pytest
 from homeassistant.core import HomeAssistant
+from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.device_sentinel.const import CONF_MEASURE_RESPONSE
 
-from .response_house import answer, command, response_house, zha_not_proven  # noqa: F401
+from .response_house import _device, answer, command, response_house, zha_not_proven  # noqa: F401
 
 ANNOUNCED = {"ip": "192.168.1.50", "dn": "Pump", "hn": "pump-1234", "mac": "AABBCCDDEE01", "t": "pump",
              "ft": "%prefix%/%topic%/", "tp": ["cmnd", "stat", "tele"], "rl": [1, 1]}
@@ -118,3 +119,24 @@ async def test_a_network_not_proven_still_sends_nothing(hass: HomeAssistant, fre
     answer(hass, house, house.porch_light, "on")
     await hass.async_block_till_done()
     assert house.events == []
+
+
+async def test_a_lutron_caseta_command_is_counted(hass: HomeAssistant, freezer):
+    """Lutron Caséta writes each state from its hub's report (rule SIG-27)."""
+    house = await response_house(hass)
+    lutron = MockConfigEntry(domain="lutron_caseta", data={})
+    lutron.add_to_hass(hass)
+    device, (dimmer,) = _device(
+        hass, lutron, ("lutron_caseta", "12345678"), "Kitchen Dimmer",
+        [("light", "lutron_caseta", "12345678", "kitchen_dimmer", {})],
+    )
+    house.coord._watched[device.id] = "lutron_caseta"
+    house.coord._rebuild_registry_view()
+    hass.states.async_set(dimmer, "off")
+    await hass.async_block_till_done()
+    await command(hass, "light", "turn_on", {"entity_id": dimmer, "brightness": 128})
+    freezer.tick(0.12)
+    answer(hass, house, dimmer, "on", brightness=128)
+    await hass.async_block_till_done()
+    (event,) = house.events
+    assert (event["integration"], event["outcome"]) == ("lutron_caseta", "confirmed")

@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_settings_page.py, Version: 0.31.9 (2026-12-14)
+# File: tests/test_settings_page.py, Version: 0.31.10 (2026-12-15)
 
 """The dashboard's Settings page (rule DASH-22).
 
@@ -186,3 +186,29 @@ async def test_a_non_admin_is_refused(hass: HomeAssistant, hass_ws_client, hass_
         reply = await _call(reader, **message)
         assert not reply["success"]
         assert reply["error"]["code"] == "unauthorized"
+
+
+async def test_each_section_says_what_configure_says_above_it(hass: HomeAssistant, hass_ws_client):
+    """Excluding deletes what was recorded at midnight: the page says so."""
+    await setup_entry(hass)
+    client = await hass_ws_client(hass)
+    page = await _page(hass, client)
+    groups = {(h["id"], g["title"]): g["description"] for h in page["headings"] for g in h["groups"]}
+    assert "discarded at the next local midnight" in groups[("muting", "Integrations and Devices to Exclude")]
+    assert "broad to narrow" in groups[("muting", "Battery Muting")]
+    assert groups[("battery", None)].startswith("Device Sentinel watches each battery it finds by default.")
+    assert "[Wi-Fi on the wiki](https://" in groups[("wifi", None)]
+    # A section Configure says nothing above says nothing here.
+    assert groups[("notifications", "Quiet Hours")] == ""
+
+
+async def test_a_refusal_that_names_no_setting_says_so_in_words(hass: HomeAssistant):
+    import voluptuous as vol
+
+    from custom_components.device_sentinel.settings_tab import UNNAMED_REFUSAL, _refusal
+
+    assert _refusal("notifications", vol.Invalid("bad", path=["base"]), {}) == UNNAMED_REFUSAL
+    assert _refusal("notifications", vol.Invalid("bad"), {}) == UNNAMED_REFUSAL
+    words = {"component.device_sentinel.options.step.notifications.sections.quiet.data.quiet_hours_start": "Start"}
+    err = vol.Invalid("bad", path=["quiet", "quiet_hours_start"])
+    assert _refusal("notifications", err, words) == "Start: this value is not allowed, so it was not saved."

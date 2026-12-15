@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: test_settings_heal.py, Version: 0.31.9 (2026-12-14)
+# File: test_settings_heal.py, Version: 0.31.10 (2026-12-15)
 
 """Settings saved in a form Device Sentinel never writes, put right at
 each start (rule STOR-25).
@@ -79,14 +79,59 @@ def test_a_list_setting(value, healed, changed):
     [("30", 30), (" 12.5 ", 12.5), ("thirty", None), (True, None), (float("nan"), None), (None, None)],
 )
 def test_a_number_saved_in_the_wrong_form(value, healed):
-    result, changes = heal_settings({CONF_RETENTION_DAYS: value})
-    assert result.get(CONF_RETENTION_DAYS) == healed and changes
+    result, changes = heal_settings({"low_threshold_alkaline": value})
+    assert result.get("low_threshold_alkaline") == healed and changes
 
 
-def test_a_number_out_of_range_is_left_as_it_is():
-    """Its reader keeps it within range; it is not saved over (rule STOR-25)."""
-    assert heal_settings({CONF_RETENTION_DAYS: 99999, "freeze_delta_low": 0.0}) == (
-        {CONF_RETENTION_DAYS: 99999, "freeze_delta_low": 0.0}, [])
+@pytest.mark.parametrize(
+    ("key", "value", "healed"),
+    [
+        (CONF_RETENTION_DAYS, 1e308, 360),
+        (CONF_RETENTION_DAYS, 99999, 360),
+        (CONF_RETENTION_DAYS, -1e308, 30),
+        (CONF_RETENTION_DAYS, 10**20, 360),
+        ("freeze_delta_low", 0.0, 1),
+        ("low_threshold_alkaline", 500, 99),
+        (CONF_RETENTION_DAYS, "1e308", 360),
+    ],
+)
+def test_a_number_out_of_range_comes_to_the_nearest_end(key, value, healed):
+    """No reader checks the range: 1e308 days of history once stopped the
+    start (rule STOR-25)."""
+    result, changes = heal_settings({key: value})
+    assert result[key] == healed
+    assert changes and changes[-1].endswith(f"is now {healed}")
+
+
+def test_a_number_within_range_is_left_as_it_is():
+    options = {CONF_RETENTION_DAYS: 30, "freeze_delta_low": 2.5, "wifi_confirm_seconds": 120}
+    assert heal_settings(options) == (options, [])
+
+
+async def test_every_range_is_its_screens_own(hass: HomeAssistant):
+    from homeassistant.helpers import selector
+
+    from custom_components.device_sentinel.settings_heal import NUMBER, SETTING_RANGES
+    from custom_components.device_sentinel.settings_tab import _end, _fields, _open_screen
+
+    entry = await setup_entry(hass)
+    found = {}
+    for screen in ("battery", "signal", "freeze", "wifi", "advanced"):
+        result = await _open_screen(hass, entry, screen)
+        for (_part, name), (_key, field) in _fields(result["data_schema"]).items():
+            if isinstance(field, selector.NumberSelector):
+                found[name] = (field.config["min"], field.config["max"])
+        _end(hass, result["flow_id"])
+    assert {key: SETTING_RANGES[key] for key in found} == found
+    numbers = {key for key, form in SETTING_FORMS.items() if form == NUMBER}
+    # Every number has a range; the one no screen shows is the old single threshold.
+    assert set(SETTING_RANGES) == numbers and numbers - set(found) == {"low_threshold"}
+
+
+async def test_a_history_of_1e308_days_starts(hass: HomeAssistant):
+    entry = await setup_entry(hass, options={CONF_RETENTION_DAYS: 1e308})
+    assert entry.state.value == "loaded"
+    assert entry.options[CONF_RETENTION_DAYS] == 360
 
 
 @pytest.mark.parametrize(
