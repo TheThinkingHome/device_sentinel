@@ -3,11 +3,11 @@
 // Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 //   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 //   Repository: https://github.com/TheThinkingHome/device_sentinel
-// File: tools/panel_checks/check_settings_page.js, Version: 0.31.9 (2026-12-14)
+// File: tools/panel_checks/check_settings_page.js, Version: 0.31.10 (2026-12-15)
 //
 // The Settings page (rule DASH-22): opened from the ⋮ menu, Configure's
 // screens under six headings, each closed until clicked, each with a
-// Save that saves every change on the page. The page is the real one
+// Save that saves every change made on the page, and only those. The page is the real one
 // the server sends (settings_page.json, captured from a test house).
 // Run with: LC_ALL=en_US.UTF-8 node check_settings_page.js [path/to/panel.js]
 const fs = require("fs");
@@ -96,12 +96,24 @@ async function open({ saveAnswer = () => ({ saved: ["notifications"], refused: {
     [...muting.querySelectorAll("h4")].map((h) => h.textContent));
   const save = () => head("notifications").querySelector(".actrow button.chip");
   check("Save waits for a change", save().disabled === true);
+  const css = root.querySelector("style").textContent;
+  check("a Save with nothing to save is greyed and faded",
+    save().classList.contains("setsave") && /button\.chip\.setsave:disabled \{[^}]*opacity: 0\.45/.test(css));
+  check("a Save with a change waiting is in the dashboard's colour",
+    /button\.chip\.setsave:not\(:disabled\) \{[^}]*background: var\(--primary-color\)/.test(css));
+  const excluded = muting.querySelector(".setdesc");
+  check("each section says what Configure says above it, such as what excluding deletes",
+    excluded && excluded.textContent.includes("discarded at the next local midnight"), excluded && excluded.textContent);
+  check("a heading of one screen says what the screen says",
+    head("battery").querySelector(".setdesc").textContent.startsWith("Device Sentinel watches each battery it finds by default."));
+  check("with the screen's wiki link", [...head("wifi").querySelectorAll(".setdesc a")].some((a) => a.textContent === "Wi-Fi on the wiki"));
 
   console.log("\nA change, then Save");
   const box = house.querySelector("input");
   box.value = "Lake House";
   box.dispatchEvent(new window.Event("input"));
-  check("the heading says it is not saved yet", !head("notifications").querySelector("summary .muted").hidden);
+  check("the heading says it is not saved yet, in the dashboard's colour",
+    !head("notifications").querySelector("summary .setdirty").hidden && /\.setdirty \{ color: var\(--primary-color\)/.test(css));
   check("every Save is ready", [...root.querySelectorAll(".pane details .actrow button.chip")].every((b) => !b.disabled));
   const time = field("notifications.quiet.quiet_hours_start").querySelector("input");
   time.value = "23:30";
@@ -110,9 +122,13 @@ async function open({ saveAnswer = () => ({ saved: ["notifications"], refused: {
   panel._paintPane();
   check("a live update leaves the page as typed", field("notifications.house_name").querySelector("input").value === "Lake House");
   head("battery").querySelector(".actrow button.chip").click();
+  check("pressed, every Save says it is saving and waits", [...root.querySelectorAll(".pane details .actrow button.chip")]
+    .every((b) => b.disabled && b.textContent === "Saving\u2026"));
   await settle(); await settle(); await settle();
   const sent = calls.filter((c) => c.type === "device_sentinel/settings_save").pop();
-  check("any Save sends every setting on the page", sent && Object.keys(sent.values).length === 42, sent && Object.keys(sent.values).length);
+  check("any Save sends what was changed on the page, and nothing else", sent
+    && Object.keys(sent.values).sort().join(",") === "notifications.house_name,notifications.quiet.quiet_hours_start",
+    sent && Object.keys(sent.values));
   check("with the change", sent && sent.values["notifications.house_name"] === "Lake House");
   check("a time keeps Configure's own form, with seconds", sent && sent.values["notifications.quiet.quiet_hours_start"] === "23:30:00",
     sent && sent.values["notifications.quiet.quiet_hours_start"]);
