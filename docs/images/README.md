@@ -230,7 +230,7 @@ An automation built on Device Sentinel's events. When a presence sensor is repor
 
 ### device-sentinel-banner.svg
 
-The Device Sentinel banner the README shows. It turns dark or light with the reader's browser or system setting, on GitHub and on its Marketplace page (its HACS page before Home Assistant 2026.11).
+The Device Sentinel banner the overview shows. It turns dark or light with the reader's browser or system setting, on GitHub and on its Marketplace page (its HACS page before Home Assistant 2026.11). The README shows the same banner from xeazy.com.
 
 ![device-sentinel-banner](./device-sentinel-banner.svg)
 
@@ -245,3 +245,32 @@ The Device Sentinel banner, light version.
 The Device Sentinel banner, dark version.
 
 ![device-sentinel-banner-dark](./device-sentinel-banner-dark.png)
+
+## Other Pictures
+
+Kept because the wiki, the dashboard, the Home Assistant forum or xeazy.com may link to them.
+
+| File | What it shows |
+|---|---|
+| `Dashboard Detail Plug Master - Unavailable.png` | A plug's device page while it is unavailable. |
+| `Device Detail Motion Bath - Frozen.png` | A motion sensor's device page while it is frozen. |
+| `Device Detail Motion Bath - Good.png` | The same motion sensor's page while it reports normally. |
+| `Device Detail Motion Bath - Trouble.png` | The same motion sensor's page in Advanced, with its rhythm charts. |
+| `Door Laundry - What Happened.png` | The Daily Brief's What Happened table on 21 November 2026, as the laundry door came back after a Zigbee2MQTT bridge outage and a pairing window. |
+| `HA Network - Step 1 Choose the Wi-Fi Interface.png` | Home Assistant's Network settings, choosing the Wi-Fi adapter. |
+| `HA Network - Step 2 Open Wi-Fi.png` | Opening the adapter's Wi-Fi settings. |
+| `HA Network - Step 3 Search Networks.png` | Searching for Wi-Fi networks. |
+| `HA Network - Step 4 Set a Static Address.png` | Giving the adapter a static address. |
+| `HA Network - Step 5 Choose the Network in Device Sentinel.png` | Choosing the network to watch in Device Sentinel's Wi-Fi settings. |
+| `Signal Failing - Temperature Living Room.png` | A sensor's radio link against its own normal and its bad-day line. |
+| `Text sizes compared - A and D.png` | Batteries With Problems at two text sizes, A (12 and 14 pixels) and D (13 and 15), from the review that chose the larger text. |
+| `Z2M Availability Settings.png` | Zigbee2MQTT's Availability settings. |
+| `device-sentinel-footer-dark.png` | The footer banner, dark version. |
+| `device-sentinel-footer-light.png` | The footer banner, light version. |
+| `latest_light_bars.png` | The What's New tab in 0.30.20, light, with its breaking changes and scroll bars. |
+| `plan_now_1400.png` | The What's New tab in 0.30.19, dark. |
+| `usb_wifi_adapter.png` | A USB Wi-Fi adapter of the kind the Networks tab suggests for a server without one. |
+| `whats-new-mockup.png` | The What's New tab's mock-up. |
+| `whats_new_0_30_21_dark.png` | The What's New tab in 0.30.21, dark. |
+| `whats_new_0_30_21_light.png` | The What's New tab in 0.30.21, light. |
+| `whats_new_0_30_21_phone.png` | The What's New tab in 0.30.21, on a phone. |
