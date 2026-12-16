@@ -19,7 +19,7 @@ Data from these is wanted most:
 
 It takes about ten minutes to set up, then a few days of using your house normally.
 
-1. Open Device Sentinel's settings, choose **Extended Diagnostics**, and turn on the hardware you'd like supported. It changes nothing about how Device Sentinel behaves; it only records.
+1. Open Device Sentinel's settings, choose **Extended Diagnostics**, turn on **Enable Extended Diagnostics**, then tick the hardware you'd like supported under **Hardware to Study**. Nothing can be ticked until Enable Extended Diagnostics is on. It changes nothing about how Device Sentinel behaves; it only records. The same switches are on the dashboard's What's New tab, under **Talk to the Developers**, **Contribute my house's data**.
 2. Use your house normally for a few days.
 3. Run three short tests and note the time of each: unplug a device for ten minutes, take a battery out until the device reads frozen, and unplug your hub for ten minutes.
 4. Collect two things:
@@ -47,9 +47,9 @@ If you'd rather not post your files publicly at all, open the issue without them
 
 If you run a hub or integration that Device Sentinel doesn't support yet, open an issue titled "Extend support for *name* integration" or "Extend support for *name* hub". Say what it is, what Device Sentinel does with its devices today, and what you'd like it to do.
 
-## Tell Me What You Think
+## Tell Us What You Think
 
-Run it for a week or two, then tell me how it went. What do you like? What don't you like? What confused you, and what did you expect it to do that it didn't? Open an issue titled "Review" and say it plainly. A short honest review is worth more than a long polite one.
+Run it for a week or two, then tell us how it went. What do you like? What don't you like? What confused you, and what did you expect it to do that it didn't? Say it plainly in [Discussion & Reviews](https://github.com/TheThinkingHome/device_sentinel/discussions/63). A short honest review is worth more than a long polite one.
 
 ## Something Not Working?
 

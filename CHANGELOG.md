@@ -2,6 +2,12 @@
 
 Device Sentinel is under active development. These are the releases published as Latest, newest first, followed by the last release of each early version. Each version links to its full release notes, and the pre-releases from 0.28 on are on the [releases page](https://github.com/TheThinkingHome/device_sentinel/releases).
 
+## [0.31.12](https://github.com/TheThinkingHome/device_sentinel/releases/tag/0.31.12), December 2026
+
+Device Sentinel now measures device latency, on Zigbee2MQTT, ZHA, Z-Wave, Matter, ESPHome, Lutron Caséta, Motion Blinds and Tasmota, and tells you when one is slower than usual, on its detail page, on Signal Trends, in the Daily Brief and on the Networks tab. Settings in the ⋮ menu opens a Settings page on the dashboard, House Name tells the alerts of two Home Assistants apart, and pressing Refresh twice keeps the dashboard live. A new install gets its recommendations in steps over its first 14 days, the Recommendations tab has Open, Closed and All chips, and every card shows in both Simple and Advanced. A rechargeable battery's charge is recorded without a question, and a device can have its own low battery threshold. A paused Home Assistant no longer sets off false alerts, a Wi-Fi outage counts only when your server's radio was listening, and phone alerts give the time the problem started. Outage events name the devices behind them in `device_ids`, for automations and Latency Sentinel.
+
+Co-authored with @EcoHeliGuy, [Walter MacVane](https://github.com/EcoHeliGuy), @tplas, [Tim Plas](https://github.com/tplas), @Reifircax, [Reifircax](https://github.com/Reifircax) and @ChrisJ60, [Chris Jenkins](https://github.com/ChrisJ60).
+
 ## [0.30.23](https://github.com/TheThinkingHome/device_sentinel/releases/tag/0.30.23), December 6, 2026
 
 Two fixes to 0.30.21. On some ZHA houses, one unusual device stopped the Recommendations tab, the Networks tab, device pages and the diagnostics download from opening. They open again, and a device that can't be read no longer stops a whole page. A change in Home Assistant 2026.12 stopped the Wi-Fi watch, the radio chart and the Wi-Fi network picker after each restart, until the Network settings page was opened. They work from the first minute again.

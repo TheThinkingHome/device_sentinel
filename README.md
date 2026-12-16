@@ -30,6 +30,7 @@ Home Assistant can't tell a quiet device from a dead one: a door sensor with a d
 | **Never reported** | A device that has never sent a reading. |
 | **Low or falling battery** | A battery under the threshold for its type, a 3 V lithium cell whose voltage is falling, or a battery draining fast enough to reach its threshold soon. |
 | **Weak or stuck signal** | A radio link weaker than normal, or a reading stuck at one value. |
+| **Slow to respond** | A device that takes longer than its normal to carry out a command from Home Assistant. |
 
 When a Zigbee coordinator, the MQTT broker, your Wi-Fi network, or a Tado or Lightwave hub goes down, Device Sentinel reports that one failure, not each of its devices individually.
 
@@ -59,7 +60,7 @@ To reinstall later without setting Device Sentinel up again, see [Remove Device 
 
 Device Sentinel works with its defaults at the start. It begins learning your house during the first two weeks.
 
-1. **Day one.** Open the integration settings and set up **Notifications and Daily Brief**. Leave High-Priority targets empty for now, set Quiet Hours, and choose where to send the Daily Brief. Then open the **Recommendations** tab on the Device Sentinel dashboard and turn on any Last Seen, Battery or Z-Wave status sensors it lists as switched off. With Last Seen on, a frozen device is caught in minutes rather than hours.
+1. **Day one.** Open **Settings** in the ⋮ menu at the top right of the Device Sentinel dashboard, or the integration settings, and set up **Notifications and Daily Brief**. Leave High-Priority targets empty for now, set Quiet Hours, and choose where to send the Daily Brief. Then open the **Recommendations** tab on the Device Sentinel dashboard and turn on any Last Seen, Battery or Z-Wave status sensors it lists as switched off. With Last Seen on, a frozen device is caught in minutes rather than hours.
 2. **Week one: clear out the noise.** While Device Sentinel learns, you may see things that aren't hardware, such as ping trackers, phone apps or a wall tablet. On the **Exclusions and Muting** screen in settings, or the dashboard's Integrations or Devices tab, exclude what isn't hardware, and mute what you don't mind going quiet. 
 3. **Week two: frozen devices are reported.** From day 7, a device that stays quiet longer than its own usual is reported frozen. Expect a few false alarms. Mute devices that come and go by nature, such as a car sensor that leaves the driveway, or a device that becomes unavailable when switched off, like most TVs. By day 14, you can trust a frozen report.
 4. **After that.** Signal baselines settle after three weeks, and a battery is judged falling after four weeks of readings.
@@ -73,6 +74,7 @@ The [wiki](https://github.com/TheThinkingHome/device_sentinel/wiki) explains eac
 - [Installation and Setup](https://github.com/TheThinkingHome/device_sentinel/wiki/Installation-and-Setup)
 - [The Dashboard](https://github.com/TheThinkingHome/device_sentinel/wiki/The-Dashboard)
 - [The Daily Brief](https://github.com/TheThinkingHome/device_sentinel/wiki/The-Daily-Brief)
+- [Response Times](https://github.com/TheThinkingHome/device_sentinel/wiki/Response-Times)
 - [FAQ and Troubleshooting](https://github.com/TheThinkingHome/device_sentinel/wiki/FAQ-and-Troubleshooting)
 - [Screenshots](https://github.com/TheThinkingHome/device_sentinel/wiki/Screenshots)
 
@@ -88,7 +90,7 @@ The [wiki](https://github.com/TheThinkingHome/device_sentinel/wiki) explains eac
 You don't need to write code to help. Device Sentinel learns from real houses.
 
 - **Your hardware:** if your hub, integration or router isn't fully supported, turn on Extended Diagnostics and send the files. [CONTRIBUTING.md](CONTRIBUTING.md) walks through it.
-- **Your opinion:** run Device Sentinel for a week or two, then open an issue titled "Review" and tell me what worked and what didn't.
+- **Your opinion:** run Device Sentinel for a week or two, then tell us what worked and what didn't in [Discussion & Reviews](https://github.com/TheThinkingHome/device_sentinel/discussions/63).
 - **Code:** read [CONTRIBUTING.md](CONTRIBUTING.md) first. Device Sentinel's rules are in the [`developer`](developer/Main__Rulebook.md) folder, and the code refers to them by name.
 
 The hardware that has already run on real houses is listed in [TESTED_HARDWARE.md](docs/TESTED_HARDWARE.md). The integrations checked for how they report after a restart are listed in [TRUSTED_INTEGRATIONS.md](docs/TRUSTED_INTEGRATIONS.md), and the makes and models in [UNTRUSTED_DEVICES.md](docs/UNTRUSTED_DEVICES.md).
@@ -101,6 +103,7 @@ The hardware that has already run on real houses is listed in [TESTED_HARDWARE.m
 | **Freeze Detection** | Stable | Frozen and unavailable devices, and short drop-outs, each judged against its own rhythm. |
 | **Battery** | Stable | A threshold for each battery type, and batteries falling or speeding up, predicting their time left. |
 | **Signal** | Experimental | Weak links shown on the dashboard; stuck readings alert. |
+| **Response Times** | Working | How long each device takes to carry out a command, on Zigbee2MQTT, ZHA, Z-Wave, Matter, ESPHome, Lutron Caséta, Motion Blinds and Tasmota, with a slow device shown on its page, on Signal Trends and in the Daily Brief. |
 | **Storage** | Hardened | Survives power cuts and restores itself from a backup. |
 | **Zigbee2MQTT** | Working | A bridge outage is one alert, and your re-pairs are never mistaken for faults. Each bridge is watched on its own, whatever its base topic. |
 | **MQTT** | Working | A broker outage is one alert, not one per device. |
@@ -109,7 +112,7 @@ The hardware that has already run on real houses is listed in [TESTED_HARDWARE.m
 | **Z-Wave** | Working | A node Z-Wave JS reports dead makes its device unavailable. |
 | **Matter** | Working | A device paired straight to Home Assistant is judged by checking in, so a quiet button or sensor is not reported frozen. Thread roles are shown on the Networks tab. |
 | **Tado and Lightwave** | Working | A hub that goes down is one alert, and its devices get 30 minutes to reconnect when it comes back. |
-| **Lutron Caséta** | Experimental | Devices are judged by their hub: a hub that goes down is one alert. |
+| **Lutron Caséta** | Working | Devices are judged by their hub: a hub that goes down is one alert. |
 
 Each Latest release is listed in the [changelog](CHANGELOG.md) and on the [releases page](https://github.com/TheThinkingHome/device_sentinel/releases).
 
