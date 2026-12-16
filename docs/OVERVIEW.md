@@ -60,6 +60,7 @@ If a battery is projected to reach empty inside your chosen horizon, say thirty 
 | **Never reported** | Devices that have never sent a reading, including ones that died before you installed Device Sentinel. |
 | **Low or falling battery** | Warned while you can still act, before it reaches your low threshold. |
 | **Weak or stuck signal** | Links degrade before they fail. |
+| **Slow to respond** | A light that takes five seconds to come on is a device in trouble or a weak mesh, often before it stops reporting. |
 
 ![A door sensor's battery over 132 days: falling about 1.5 points a week, now under its 15% threshold, with about 5 to 7 weeks left](https://raw.githubusercontent.com/TheThinkingHome/device_sentinel/main/docs/images/Battery%20Chart%20-%20Below%20Threshold.png)
 
@@ -80,6 +81,9 @@ When a coordinator, broker, hub or Wi-Fi network goes down, every device that de
 
 **A Dashboard in Your Sidebar**
 The daily brief, the problem list, battery and signal trends, and each device's own page, one click apart. Every device has a type, such as Leak Sensor, Plug or Camera, so you can look at all your door sensors at once, and a recommendations tab lists what you can set right there. After each update, a What's New tab shows what changed, breaking changes first, and lets you report a problem or share your house's data without leaving Home Assistant. Administrators only.
+
+**How Fast Your Devices Answer**
+Device Sentinel times how long each device takes to carry out a command from Home Assistant, on Zigbee2MQTT, ZHA, Z-Wave, Matter, ESPHome, Lutron Caséta, Motion Blinds and Tasmota, learns its normal, and tells you when one is slow: on its page, on Signal Trends, in the Daily Brief and on the Networks tab. Each command also sends an event your automations can use.
 
 **Alerts That Respect Your Evening**
 Live push notifications are sent for real faults, and quiet hours keep your phone silent overnight. A daily brief, delivered by email or push on your schedule, summarizes what happened and highlights devices that keep failing for no clear reason.
@@ -109,7 +113,7 @@ Device Sentinel is in the Home Assistant Marketplace, and in HACS before Home As
 ### First Steps
 
 Device Sentinel works with its defaults from the start. Two steps on day one make it far more useful:
-1. Open the integration settings and configure **Notifications and Daily Brief**.
+1. Open **Settings** in the ⋮ menu on the Device Sentinel dashboard, or the integration settings, and configure **Notifications and Daily Brief**.
 2. Open the Recommendations tab on the Device Sentinel dashboard. Where a card lists a device whose Battery, Last Seen or Z-Wave status sensor is switched off, turn it on so the integration has data to learn from. Signal and battery voltage sensors are listed when you switch the dashboard to Advanced.
 
 ![The Device Sentinel device page in Home Assistant, with its controls and sensors](https://raw.githubusercontent.com/TheThinkingHome/device_sentinel/main/docs/images/Device%20Page%20Full.png)
@@ -118,24 +122,24 @@ It takes time to learn your house. Freeze detection arms after a week, signal ba
 
 ## Settings
 
-Device Sentinel's settings are designed to be set once and forgotten. For complete details, see the [Wiki Configuration Guide](https://github.com/TheThinkingHome/device_sentinel/wiki).
+Device Sentinel's settings are designed to be set once and forgotten. The ones you change most are also on the dashboard, under **Settings** in the ⋮ menu. For complete details, see the [wiki](https://github.com/TheThinkingHome/device_sentinel/wiki).
 
 ![Device Sentinel's configuration menu in Home Assistant](https://raw.githubusercontent.com/TheThinkingHome/device_sentinel/main/docs/images/Integration%20Settings%20Main.png)
 
 | Section | What it controls |
 |---|---|
-| **[Notifications and Daily Brief](https://github.com/TheThinkingHome/device_sentinel/wiki/Notifications-and-Daily-Brief)** | Where your instant alerts go, your quiet hours, when the Daily Brief is generated and sent, and whether device names in the daily brief open their pages on the dashboard. |
+| **[Notifications and Daily Brief](https://github.com/TheThinkingHome/device_sentinel/wiki/Notifications-and-Daily-Brief)** | House Name, which names your alerts and Daily Brief, where your instant alerts go, your quiet hours, when the Daily Brief is generated and sent, and whether device names in the daily brief open their pages on the dashboard. |
 | **[Exclusions and Muting](https://github.com/TheThinkingHome/device_sentinel/wiki/Exclusions-and-Muting)** | Manage the hardware you want ignored. *Exclude* integrations that provide useless data (like mobile apps). *Mute* devices to stop alerts while keeping their history. |
 | **[Low Battery](https://github.com/TheThinkingHome/device_sentinel/wiki/Low-Battery)** | Set the low threshold for each battery type (alkaline, lithium and other, rechargeable), and your "Days Till Low Warning" horizon. |
 | **[Signal Strength](https://github.com/TheThinkingHome/device_sentinel/wiki/Signal-Strength)** | Define what constitutes a "bad signal day" by adjusting how far a signal must drop below its own normal baseline. |
 | **[Freeze and Unavailable Detection](https://github.com/TheThinkingHome/device_sentinel/wiki/Freeze-Detection)** | Set how much grace a device gets beyond its own rhythm before Device Sentinel reports it frozen, and which devices are muted for freeze or for unavailable. |
 | **[Wi-Fi](https://github.com/TheThinkingHome/device_sentinel/wiki/WiFi)** | Configure the integration to watch your server's wireless adapter to detect home-wide Wi-Fi outages. |
-| **[Advanced](https://github.com/TheThinkingHome/device_sentinel/wiki/Advanced)** | Storage, history and maintenance-window settings, whether the dashboard opens in Simple or Advanced, whether What's New appears after an update, Keep Settings After Removal, and the Data Trim tool. |
-| **[Extended Diagnostics](https://github.com/TheThinkingHome/device_sentinel/wiki/Extended-Diagnostics)** | Whether names are shared in your diagnostics download, and hardware data you volunteer to help build support for new routers and coordinators. |
+| **[Advanced](https://github.com/TheThinkingHome/device_sentinel/wiki/Advanced)** | Storage, history and maintenance-window settings, whether the dashboard opens in Simple or Advanced, whether What's New appears after an update, Measure Response Times, Keep Settings After Removal, and the Data Trim tool. |
+| **[Extended Diagnostics](https://github.com/TheThinkingHome/device_sentinel/wiki/Extended-Diagnostics)** | Enable Extended Diagnostics, which turns it all on or off, whether names are shared in your diagnostics download, and the hardware, response times and logged errors you volunteer to record, to help build support for new hubs, routers and networks. |
 
 ## AI Disclosure
 
-Device Sentinel was built with AI assistance under my direction. Every design decision is mine, and nothing reaches this repository without my review and a full test gate, with detection proven on real hardware. [AI_DISCLOSURE.md](../AI_DISCLOSURE.md) explains exactly what the AI did and how every release is checked.
+Device Sentinel was built with AI assistance under our direction. Every design decision is ours, and nothing reaches this repository without our review and a full test gate, with detection proven on real hardware. [AI_DISCLOSURE.md](../AI_DISCLOSURE.md) explains exactly what the AI did and how every release is checked.
 
 ## From The Thinking Home
 

@@ -46,7 +46,7 @@ The people:
 | TP-Link Router, with a wireless adapter in the Home Assistant server | @TheThinkingHome |
 | UniFi Network | @tplas |
 
-**What was tested:** the Wi-Fi network switched off and back on, on both houses. A Wi-Fi outage is one alert, dated from when the network went, and devices that come back on their own are not reported one by one. Wi-Fi support is experimental.
+**What was tested:** the Wi-Fi network switched off and back on, on both houses. A Wi-Fi outage is one alert, dated from when the network went, and devices that come back on their own are not reported one by one.
 
 ## Z-Wave
 
@@ -86,7 +86,7 @@ The people:
 |---|---|
 | Lutron Caséta hub, with Lutron lights, switches, Pico remotes and Serena shades | @Ranger2959, @EcoHeliGuy |
 
-**What was built from it:** Device Sentinel judges Lutron devices by their hub, so a light nobody uses is not a fault, and a Pico press counts as the remote reporting. A hub that goes down is one alert. Lutron support is experimental.
+**What was built from it:** Device Sentinel judges Lutron devices by their hub, so a light nobody uses is not a fault, and a Pico press counts as the remote reporting. A hub that goes down is one alert.
 
 ## Alarm.com
 
@@ -119,6 +119,21 @@ The people:
 | Philips Hue Bridge with Hue lamps; SmartThings Hub v3 with CentraLite sensors; Tuya Wi-Fi dimmers and temperature and humidity sensors | a friend of @tplas |
 
 **What was seen:** each hub's devices report on their own. A light that reports only when it is used can be listed as stopped reporting after a long quiet spell, as on Lightwave. Home Assistant lists each Tuya device twice; Device Sentinel watches it once and sets the empty copy aside.
+
+## Response Times
+
+| Network | Tested by | What was seen |
+|---|---|---|
+| Zigbee2MQTT | @TheThinkingHome | 152 commands answered in one day, on 15 December 2026 |
+| Tasmota | @TheThinkingHome, @tplas | 5 of 5 and 6 of 6 commands answered |
+| Motion Blinds | @TheThinkingHome | 15 of 15 commands answered |
+| ZHA | @tplas | 6 of 6 commands answered, on three devices |
+| Z-Wave | @tplas | 2 of 2 commands answered, on one device |
+| ESPHome | @tplas | 8 of 8 commands answered, on two devices |
+| Matter over Thread | @tplas, @ChrisJ60 | 2 of 2 on a plug and 5 of 5 on a blind |
+| Lutron Caséta | @EcoHeliGuy | 14 of 14 commands answered, on four dimmers, each in under a fifth of a second |
+
+**What was tested:** each network's devices carried out ordinary commands from Home Assistant, and each answer was written from the device's own report, never from Home Assistant's guess. A network is timed for everyone only after a house like these proves it. Shelly is built and waits for a house to check it.
 
 ## Home Assistant in Docker
 
