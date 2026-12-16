@@ -1,6 +1,6 @@
 # Device Sentinel Rulebook: Muting and Exclusion (MUTE)
 
-*Version: rulebook, 7 December 2026, on Device Sentinel 0.31.0. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
+*Version: rulebook, 16 December 2026, on Device Sentinel 0.31.12 Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
 
 A person makes two choices about what Device Sentinel reports. Excluding stops the watching; muting stops only the reporting. What else sets a device aside is under [WATCH](Rulebook__02_WATCH_What_Is_Watched.md). A hub's mute covering the devices it controls is under [STACK](Rulebook__08_STACK_Stacks.md). Battery mutes are also in [BAT](Rulebook__09_BAT_Battery.md), and the brief leaving out what a device is muted for is under [BRIEF](Rulebook__13_BRIEF_Daily_Brief.md).
 
@@ -43,7 +43,7 @@ A person makes two choices about what Device Sentinel reports. Excluding stops t
 
 **The Integrations tab, in Simple and Advanced alike, lists each integration with five buttons on its row: Exclude, Mute everything, Mute freeze, Mute battery and Mute signal. One press sets it, with no question, and a second press undoes it.**
 - **Lit buttons:** a button that is on is lit and reads with "✓ ". Mute everything lights the three single mutes and holds them, and an excluded integration's mutes rest.
-- **No Mute unavailable:** there is no Mute unavailable, which is never set by integration ([MUTE-06](#mute-06-the-freeze-mute-and-the-unavailable-mute)), and an excluded integration is not muted.
+- **No Mute unavailable:** there is no Mute unavailable, which is never set by integration ([MUTE-06](#mute-06-the-freeze-mute-and-the-unavailable-mute)), and an excluded integration is not muted. A mute asked of one anyway is refused in words: "That integration is excluded, so it can't be muted." (since 0.31.12, James, 16 December 2026).
 - **What a press writes:** each press writes the list Settings writes and clears nothing narrower, so a second press undoes it exactly. A Settings save settles the ladder ([MUTE-04](#mute-04-the-ladder)).
 - **In the brief:** each press is recorded as one row: "ZHA: muted for freeze, from the Integrations tab, at 9:14 AM."
 - **Hovering Excluded:** the lit Excluded button says that the history is deleted at midnight and that pressing it again before then keeps it.
