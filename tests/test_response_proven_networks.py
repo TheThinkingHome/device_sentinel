@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_response_proven_networks.py, Version: 0.31.10 (2026-12-15)
+# File: tests/test_response_proven_networks.py, Version: 0.31.12 (2026-12-16)
 
 """Tasmota and Motion Blinds are timed like Zigbee2MQTT (rule SIG-27).
 
@@ -140,3 +140,26 @@ async def test_a_lutron_caseta_command_is_counted(hass: HomeAssistant, freezer):
     await hass.async_block_till_done()
     (event,) = house.events
     assert (event["integration"], event["outcome"]) == ("lutron_caseta", "confirmed")
+
+
+async def test_a_shelly_command_is_counted(hass: HomeAssistant, freezer):
+    """Shelly writes each state from the device's own status (rule SIG-27),
+    as Chris Jenkins's switches answered 20 commands of 20."""
+    house = await response_house(hass)
+    shelly = MockConfigEntry(domain="shelly", data={})
+    shelly.add_to_hass(hass)
+    device, (relay,) = _device(
+        hass, shelly, ("shelly", "ecda3b000005"), "Middle Room Switch",
+        [("switch", "shelly", "ecda3b000005-switch:0", "middle_room_switch", {})],
+    )
+    house.coord._watched[device.id] = "shelly"
+    house.coord._rebuild_registry_view()
+    hass.services.async_register("switch", "turn_on", lambda call: house.calls.append(call))
+    hass.states.async_set(relay, "off")
+    await hass.async_block_till_done()
+    await command(hass, "switch", "turn_on", {"entity_id": relay})
+    freezer.tick(0.07)
+    answer(hass, house, relay, "on")
+    await hass.async_block_till_done()
+    (event,) = house.events
+    assert (event["integration"], event["outcome"]) == ("shelly", "confirmed")
