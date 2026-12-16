@@ -132,8 +132,9 @@ The people:
 | ESPHome | @tplas | 8 of 8 commands answered, on two devices |
 | Matter over Thread | @tplas, @ChrisJ60 | 2 of 2 on a plug and 5 of 5 on a blind |
 | Lutron Caséta | @EcoHeliGuy | 14 of 14 commands answered, on four dimmers, each in under a fifth of a second |
+| Shelly | @ChrisJ60 | 20 of 20 commands answered, on two switches, each in under a tenth of a second |
 
-**What was tested:** each network's devices carried out ordinary commands from Home Assistant, and each answer was written from the device's own report, never from Home Assistant's guess. A network is timed for everyone only after a house like these proves it. Shelly is built and waits for a house to check it.
+**What was tested:** each network's devices carried out ordinary commands from Home Assistant, and each answer was written from the device's own report, never from Home Assistant's guess. A network is timed for everyone only after a house like these proves it.
 
 ## Home Assistant in Docker
 

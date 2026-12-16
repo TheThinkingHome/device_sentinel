@@ -83,7 +83,7 @@ When a coordinator, broker, hub or Wi-Fi network goes down, every device that de
 The daily brief, the problem list, battery and signal trends, and each device's own page, one click apart. Every device has a type, such as Leak Sensor, Plug or Camera, so you can look at all your door sensors at once, and a recommendations tab lists what you can set right there. After each update, a What's New tab shows what changed, breaking changes first, and lets you report a problem or share your house's data without leaving Home Assistant. Administrators only.
 
 **How Fast Your Devices Answer**
-Device Sentinel times how long each device takes to carry out a command from Home Assistant, on Zigbee2MQTT, ZHA, Z-Wave, Matter, ESPHome, Lutron Caséta, Motion Blinds and Tasmota, learns its normal, and tells you when one is slow: on its page, on Signal Trends, in the Daily Brief and on the Networks tab. Each command also sends an event your automations can use.
+Device Sentinel times how long each device takes to carry out a command from Home Assistant, on Zigbee2MQTT, ZHA, Z-Wave, Matter, ESPHome, Lutron Caséta, Motion Blinds, Tasmota and Shelly, learns its normal, and tells you when one is slow: on its page, on Signal Trends, in the Daily Brief and on the Networks tab. Each command also sends an event your automations can use.
 
 **Alerts That Respect Your Evening**
 Live push notifications are sent for real faults, and quiet hours keep your phone silent overnight. A daily brief, delivered by email or push on your schedule, summarizes what happened and highlights devices that keep failing for no clear reason.
