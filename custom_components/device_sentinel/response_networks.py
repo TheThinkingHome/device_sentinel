@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: custom_components/device_sentinel/response_networks.py, Version: 0.31.10 (2026-12-15)
+# File: custom_components/device_sentinel/response_networks.py, Version: 0.31.12 (2026-12-16)
 
 """What differs from one network to the next in following a command
 (rules SIG-27, SIG-28).
@@ -46,6 +46,13 @@ _BARRIER_CLASS = "102"
 _MULTILEVEL_CLASS = "38"
 # The keys that ask a fan for a speed.
 _SPEED_KEYS = frozenset({"percentage", "preset_mode"})
+# Z-Wave's Window Covering command class. A cover on it, or on the
+# Multilevel Switch class, is shown opening or closing once its
+# controller takes the command, before the cover answers.
+_WINDOW_COVERING_CLASS = "106"
+# The cover commands that move it to a position. Tilt is written only
+# when the cover reports it, and a barrier only when it reports moving.
+_COVER_TRAVEL = frozenset({"open_cover", "close_cover", "set_cover_position", "toggle"})
 MATTER = "matter"
 # The keys that ask a light for a brightness. A Z-Wave light asked to
 # turn on without one is set to its previous value and written at once.
@@ -68,7 +75,9 @@ def at_once(platform: str, domain: str, service: str, data: Any, unique_id: str,
 
     Only Z-Wave does: a light turned on with no brightness asked, or a
     fan with no speed asked, is set to its previous value and written
-    at once, and a barrier's signalling switch is written at once.
+    at once, a barrier's signalling switch is written at once, and a
+    cover sent to open, close or a position is shown opening or closing
+    as soon as its controller takes the command.
     """
     if platform != ZWAVE:
         return False
@@ -87,6 +96,11 @@ def at_once(platform: str, domain: str, service: str, data: Any, unique_id: str,
         )
     if domain == "switch":
         return len(parts) > 1 and parts[1] == _BARRIER_CLASS
+    if domain == "cover":
+        return (
+            service in _COVER_TRAVEL
+            and len(parts) > 1 and parts[1] in (_MULTILEVEL_CLASS, _WINDOW_COVERING_CLASS)
+        )
     return False
 
 

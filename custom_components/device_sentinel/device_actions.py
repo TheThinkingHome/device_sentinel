@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: custom_components/device_sentinel/device_actions.py, Version: 0.31.3 (2026-12-10)
+# File: custom_components/device_sentinel/device_actions.py, Version: 0.31.12 (2026-12-16)
 
 """Acting from the device page (rule DASH-09).
 
@@ -753,7 +753,7 @@ class DeviceActionsMixin:
         if kind not in MUTE_KINDS or not MUTE_KINDS[kind][0]:
             raise ValueError(f"no integration mute {kind}")
         if on and domain in self.excluded_integrations:  # type: ignore[attr-defined]
-            raise ValueError("the integration is excluded")
+            raise ValueError("That integration is excluded, so it can't be muted.")
         key = MUTE_KINDS[kind][0]
         current = [d for d in self.entry.options.get(key, []) or [] if isinstance(d, str)]
         if on and domain not in current:

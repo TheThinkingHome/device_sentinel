@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: whats_new.py, Version: 0.31.9 (2026-12-14)
+# File: whats_new.py, Version: 0.31.12 (2026-12-16)
 
 """The What's New tab (rule DASH-21).
 
@@ -14,7 +14,9 @@ lines in whats_new.json inside the integration; nothing is fetched.
 After an update the tab shows every release the house has not seen,
 one line each, newest first, from the last release whose page it
 opened. An update to a Latest shows that Latest's own summary lines and
-breaking changes instead, whatever version the house came from. Ticking "Hide this page until the next update" removes the tab
+the line's breaking changes instead, whatever version the house came
+from. A Latest's summary list is never read as its own release's
+breaking changes, and the same change is never listed twice. Ticking "Hide this page until the next update" removes the tab
 until the installed version changes; the What's New setting turns it
 off permanently. A new install sees a welcome instead of the
 changelog. Kept per house in storage, so one tick is every admin's.
@@ -115,7 +117,7 @@ def note_version(store: Any, came_from: Any, running: str, had_devices: bool) ->
 
 def latest_summary(lines: dict[str, Any], running: str) -> dict[str, list[str]] | None:
     """The running release's own summary when it is a Latest: its lines and
-    its breaking changes, or None (rule REL-18)."""
+    the whole line's breaking changes, or None (rule REL-18)."""
     for row in lines.get("releases") or []:
         if not isinstance(row, dict) or row.get("version") != running or row.get("latest") is not True:
             continue
@@ -124,7 +126,7 @@ def latest_summary(lines: dict[str, Any], running: str) -> dict[str, list[str]] 
             return None
         return {
             "lines": texts,
-            "breaking": [text for text in row.get("breaking") or [] if isinstance(text, str)],
+            "breaking": [text for text in row.get("summary_breaking") or [] if isinstance(text, str)],
         }
     return None
 
@@ -171,11 +173,23 @@ class WhatsNewMixin:
                 continue
             if isinstance(row.get("line"), str):
                 releases.append({"version": row["version"], "line": row["line"]})
+            # Only what changed in this release itself: a Latest's summary
+            # list restates its line, which the house has already been
+            # shown release by release (rule DASH-21).
             for text in row.get("breaking") or []:
                 if isinstance(text, str):
                     breaking.append({"version": row["version"], "text": text})
         releases.sort(key=lambda row: version_tuple(row["version"]), reverse=True)
         breaking.sort(key=lambda row: version_tuple(row["version"]), reverse=True)
+        # The same change is listed once, under the newest release that
+        # names it (rule DASH-21).
+        said: set[str] = set()
+        once = []
+        for row in breaking:
+            if row["text"] not in said:
+                said.add(row["text"])
+                once.append(row)
+        breaking = once
         # An update to a Latest shows the Latest's own summary, one set of
         # lines for the whole line, whatever version the house came from
         # (rules DASH-21, REL-18).

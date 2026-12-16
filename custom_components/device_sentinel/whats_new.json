@@ -1,16 +1,34 @@
 {
-  "_about": "What's New, shipped with each release and never fetched (rule DASH-21). One line per release, written and settled at each release (rule REL-18). A Latest also carries its own summary lines and breaking changes, shown instead of the release lines to anyone updating to it.",
+  "_about": "What's New, shipped with each release and never fetched (rule DASH-21). One line per release, written and settled at each release (rule REL-18). A Latest also carries its own summary lines and the line's breaking changes (summary_breaking), shown instead of the release lines to anyone updating to it; its breaking list holds only what changed in that release itself.",
   "welcome": "Welcome to Device Sentinel. This page will show you what changed after you install an update. It highlights breaking changes so that you are not caught off guard. And it is a way for you to reach the developers with a problem you may be having, or if you wish to contribute to the project. Nobody working on Device Sentinel runs every integration or owns every sensor or device, so sharing your data with the team is a way for you to improve the project for all users.\n\nDevice Sentinel is learning your house: in about a week it will have learned each of your devices' [freeze rhythms](https://github.com/TheThinkingHome/device_sentinel/wiki/Freeze-Detection), in about a month it will be able to predict when your [batteries](https://github.com/TheThinkingHome/device_sentinel/wiki/Low-Battery) will reach your low threshold, and in about three weeks it will know enough about your devices' [signal strengths](https://github.com/TheThinkingHome/device_sentinel/wiki/Signal-Strength) to give you advice on how to improve their performance.\n\nYour job in the first week is to remove the integrations and devices that are not physical hardware in your home by [excluding and muting](https://github.com/TheThinkingHome/device_sentinel/wiki/Exclusions-and-Muting) them.",
   "help_title": "From the Developers",
-  "help_intro": "Help make Device Sentinel better. Here are four easy things you can do today.",
+  "help_intro": "Device Sentinel is nearing 1.0 and will soon be out of beta. Before it is, we want to hear from you.",
   "looking_for": [
-    "**Star the project on GitHub.** If you find Device Sentinel valuable, show your support by giving it a [star on GitHub](https://github.com/TheThinkingHome/device_sentinel).",
-    "**Share your house's data.** None of us on the team own every device or use every Home Assistant integration. In **Talk to the Developers**, choose \"Contribute my house's data\" so we can better support the hardware and integrations that matter to you.",
-    "**Join the discussion** over on GitHub and tell us what you think of Device Sentinel. [Discussion & Reviews](https://github.com/TheThinkingHome/device_sentinel/discussions/55).",
-    "**Give Bearded Tinker's video a thumbs up.** His YouTube review of version 0.27.17, [Home Assistant Says It's Connected… But Is It Really?](https://www.youtube.com/watch?v=kxAn1-Um4Dk), led directly to two big improvements: better Matter handling and a cleaner Recommendations experience for new users."
+    "**Tell us what you think.** What works, what doesn't, and what you would change. Suggestions and critiques are both welcome in [Discussion & Reviews](https://github.com/TheThinkingHome/device_sentinel/discussions/63).",
+    "**Star the project on GitHub.** If you use Device Sentinel and find it valuable, a [star on GitHub](https://github.com/TheThinkingHome/device_sentinel) helps other Home Assistant users find it.",
+    "**Share your house's data.** None of us on the team own every device or use every integration. In **Talk to the Developers**, choose \"Contribute my house's data\" so we can support the hardware you own.",
+    "**A second project is coming.** Device Sentinel watches your devices. Its companion, Latency Sentinel, detects what is slowing your Home Assistant down and causing latency. We will tell you more here when it is ready."
   ],
-  "discussion": "https://github.com/TheThinkingHome/device_sentinel/discussions/55",
+  "discussion": "https://github.com/TheThinkingHome/device_sentinel/discussions/63",
   "releases": [
+    {
+      "version": "0.31.12",
+      "latest": true,
+      "line": "**Fixed.** What's New no longer repeats breaking changes you have already seen. Z-Wave covers are no longer timed, because Home Assistant shows them opening before the cover answers. And a device that reports with nothing switched on gets a card naming the one sensor to turn on so that it can be watched.",
+      "lines": [
+        "**Device Latency Now Measured.** Device Sentinel times how long each device takes to carry out a command on Zigbee2MQTT, ZHA, Z-Wave, Matter, ESPHome, Lutron Caséta, Motion Blinds and Tasmota, and shows a slow device on Signal Trends, in the Daily Brief, and on the Networks tab.",
+        "**Dashboard Enhancements.** Settings in the ⋮ menu opens a page with the settings you change most. House Name, under Notifications, names your alerts and Daily Brief, and pressing Refresh twice keeps the dashboard live.",
+        "**Fewer False Alerts.** A host that pauses Home Assistant, as a backup can, no longer sets off a burst of alerts, a Wi-Fi outage counts only when your server's radio was listening, and phone alert times match the Problem List.",
+        "**Recommendations in Steps.** For new users, recommendations come one step at a time over the first 14 days. The tab opens on the cards you haven't acknowledged. This is in answer to feedback from users overwhelmed by the number of recommendations they see when they first install the integration.",
+        "**Better Battery Detection.** A rechargeable battery's charge is recorded without needing confirmation, and each device can have its own low battery threshold set on the dashboard.",
+        "**Optimizations for Latency Sentinel.** Device Sentinel sends an event each time a device answers a command, and an outage names each device behind it in `device_ids`.",
+        "**Fixed.** What's New no longer repeats breaking changes you have already seen. Z-Wave covers are no longer timed, because Home Assistant shows them opening before the cover answers. And a device that reports with nothing switched on gets a card naming the one sensor to turn on so that it can be watched."
+      ],
+      "breaking": [],
+      "summary_breaking": [
+        "**More Recommendations in Simple Mode:** If your dashboard is set to Simple, cards you weren't shown before, such as No Area Assigned and Power Not Set, will begin appearing on the Recommendations tab. Act on the ones you want, and tick Acknowledged on the rest. The Recommendations tab has three filtering chips: Open, Closed and All."
+      ]
+    },
     {
       "version": "0.31.11",
       "line": "**The devices behind an outage, for automations and Latency Sentinel.** When a broker, bridge, integration or Wi-Fi network goes down, the outage events now name each device it covers in `device_ids`, so an automation or Latency Sentinel can mark each one."
@@ -79,7 +97,8 @@
         "**Fixed: Recommendations that would not load.** On some ZHA houses, one unusual device stopped the Recommendations tab and the diagnostics download.",
         "**Fixed: Wi-Fi watching after a restart.** On Home Assistant 2026.12, the Wi-Fi watch and the radio chart stopped after each restart until the Network settings page was opened."
       ],
-      "breaking": [
+      "breaking": [],
+      "summary_breaking": [
         "**Battery thresholds:** the one low-battery threshold became three, one per battery type. An automation that read `low_threshold` needs to be updated to read `low_thresholds` instead.",
         "**A falling 3 V lithium cell** shows as \"Battery: falling\", not \"Battery: low\" as its event.",
         "**When you see a \"Recovered\" alert, it really means it came back:** a device that is removed from the Problem List because its hub went down or its usual wait grew at midnight sends `device_sentinel_withdrawn` instead of `device_sentinel_recovered`. A low battery only counts as recovered when you replace or recharge it."
@@ -97,7 +116,8 @@
         "**Read and manage your dashboard more easily**, with larger text, scrolling tables, faster Recommendations cleanup, clearer signal charts, and a cleaner Daily Brief.",
         "**Fixed: Recommendations that would not load.** On some ZHA houses, one unusual device stopped the Recommendations tab and the diagnostics download."
       ],
-      "breaking": [
+      "breaking": [],
+      "summary_breaking": [
         "**Battery thresholds:** the one low-battery threshold became three, one per battery type. An automation that read `low_threshold` needs to be updated to read `low_thresholds` instead.",
         "**A falling 3 V lithium cell** shows as \"Battery: falling\", not \"Battery: low\" as its event.",
         "**When you see a \"Recovered\" alert, it really means it came back:** a device that is removed from the Problem List because its hub went down or its usual wait grew at midnight sends `device_sentinel_withdrawn` instead of `device_sentinel_recovered`. A low battery only counts as recovered when you replace or recharge it."
@@ -114,7 +134,8 @@
         "**Fewer false alarms on quiet Matter devices**, keeping directly paired devices off the Problem List and showing your Thread network at a glance.",
         "**Read and manage your dashboard more easily**, with larger text, scrolling tables, faster Recommendations cleanup, clearer signal charts, and a cleaner Daily Brief."
       ],
-      "breaking": [
+      "breaking": [],
+      "summary_breaking": [
         "**Battery thresholds:** the one low-battery threshold became three, one per battery type. An automation that read `low_threshold` needs to be updated to read `low_thresholds` instead.",
         "**A falling 3 V lithium cell** shows as \"Battery: falling\", not \"Battery: low\" as its event.",
         "**When you see a \"Recovered\" alert, it really means it came back:** a device that is removed from the Problem List because its hub went down or its usual wait grew at midnight sends `device_sentinel_withdrawn` instead of `device_sentinel_recovered`. A low battery only counts as recovered when you replace or recharge it."
