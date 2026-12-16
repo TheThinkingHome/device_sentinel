@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_integrations_tab.py, Version: 0.31.0 (2026-12-07)
+# File: tests/test_integrations_tab.py, Version: 0.31.12 (2026-12-16)
 
 """The Integrations tab excludes and mutes whole integrations (rules
 MUTE-02, MUTE-03, MUTE-04, MUTE-06, BRIEF-07, DASH-16).
@@ -129,6 +129,8 @@ async def test_an_excluded_integration_is_not_muted(hass: HomeAssistant, hass_ws
     client = await hass_ws_client(hass)
     reply = await _ws(client, type="device_sentinel/integration_mute", domain="test", kind="freeze", on=True)
     assert reply["error"]["code"] == "refused"
+    # The dashboard shows this refusal as it stands, so it reads as words.
+    assert reply["error"]["message"] == "That integration is excluded, so it can't be muted."
     assert entry.options.get(CONF_FREEZE_MUTED_INTEGRATIONS, []) == []
 
 

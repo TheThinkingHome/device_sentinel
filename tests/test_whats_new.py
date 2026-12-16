@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_whats_new.py, Version: 0.31.9 (2026-12-14)
+# File: tests/test_whats_new.py, Version: 0.31.12 (2026-12-16)
 
 """The What's New tab (rules DASH-21, REL-18).
 
@@ -138,7 +138,7 @@ async def test_an_update_to_a_latest_shows_its_summary_from_any_version(hass: Ho
         view = coord.whats_new_view(lines)
         assert view["latest"] is True, came_from
         assert [r["line"] for r in view["releases"]] == row["lines"], came_from
-        assert [b["text"] for b in view["breaking"]] == row["breaking"], came_from
+        assert [b["text"] for b in view["breaking"]] == row["summary_breaking"], came_from
         assert view["since"] == came_from
 
 
@@ -152,8 +152,36 @@ def test_the_fix_release_carries_the_latest_summary_unchanged():
     assert fix["latest"] is True
     assert fix["lines"][:-1] == before["lines"]
     assert fix["lines"][-1].startswith("**Fixed: Recommendations that would not load.**")
-    assert fix["breaking"] == before["breaking"]
+    assert fix["summary_breaking"] == before["summary_breaking"]
+    assert fix["breaking"] == []
     assert fix["line"] == fix["lines"][-1]
+
+
+def test_the_0_31_line_latest_carries_its_summary():
+    """0.31.12 goes Latest with its seven lines, its own fix line last,
+    and the line's one breaking change in its summary list, none of its
+    own (rules DASH-21, REL-18)."""
+    rows = {r["version"]: r for r in load_whats_new()["releases"]}
+    latest = rows["0.31.12"]
+    assert latest["latest"] is True
+    assert len(latest["lines"]) == 7
+    assert latest["line"] == latest["lines"][-1] and latest["line"].startswith("**Fixed.**")
+    assert latest["breaking"] == []
+    assert [text.split(":**")[0] for text in latest["summary_breaking"]] == ["**More Recommendations in Simple Mode"]
+
+
+async def test_an_update_to_the_0_31_latest_shows_one_breaking_change(hass: HomeAssistant):
+    """From the 0.30 Latest or any 0.31 pre-release, the same seven lines
+    and the one breaking change (rules DASH-21, REL-18)."""
+    coord = await setup_coordinator(hass)
+    lines = load_whats_new()
+    coord.version = "0.31.12"
+    for came_from in ("0.30.21", "0.30.23", "0.31.4", "0.31.11"):
+        coord.data[DATA_WHATS_NEW] = {WHATS_NEW_FROM: came_from}
+        view = coord.whats_new_view(lines)
+        assert view["latest"] is True, came_from
+        assert len(view["releases"]) == 7, came_from
+        assert len(view["breaking"]) == 1, came_from
 
 
 def test_the_second_fix_release_adds_its_own_line_last():
@@ -165,7 +193,8 @@ def test_the_second_fix_release_adds_its_own_line_last():
     assert fix["latest"] is True
     assert fix["lines"][:-1] == before["lines"]
     assert fix["lines"][-1].startswith("**Fixed: Wi-Fi watching after a restart.**")
-    assert fix["breaking"] == before["breaking"]
+    assert fix["summary_breaking"] == before["summary_breaking"]
+    assert fix["breaking"] == []
     assert fix["line"] == fix["lines"][-1]
 
 
@@ -185,18 +214,56 @@ async def test_a_pre_release_keeps_its_release_lines(hass: HomeAssistant):
     lines = _lines("0.30.20", "0.30.22")
     lines["releases"].append({
         "version": "0.30.21", "latest": True, "line": "**Latest.**",
-        "lines": ["**One.**", "**Two.**"], "breaking": ["Break."],
+        "lines": ["**One.**", "**Two.**"], "breaking": [], "summary_breaking": ["Break."],
     })
     coord.version = "0.30.22"
     coord.data[DATA_WHATS_NEW] = {WHATS_NEW_FROM: "0.30.20"}
     view = coord.whats_new_view(lines)
     assert view["latest"] is False
     assert [r["line"] for r in view["releases"]] == ["**Line 0.30.22.**", "**Latest.**"]
+    # The Latest's summary list is not its own release's change.
+    assert view["breaking"] == []
     coord.version = "0.30.21"
     view = coord.whats_new_view(lines)
     assert view["latest"] is True
     assert [r["line"] for r in view["releases"]] == ["**One.**", "**Two.**"]
     assert view["breaking"] == [{"version": "0.30.21", "text": "Break."}]
+
+
+async def test_a_pre_release_after_latests_lists_each_change_once(hass: HomeAssistant):
+    """A house that last opened the page on 0.30.21, 0.30.22 or 0.30.23
+    and updates to 0.31.11 sees only the one breaking change of the 0.31
+    line, from 0.31.4. The Latests' summary lists restate the 0.30 line it
+    was already shown, so they are not listed again, twice over (rules
+    DASH-21, REL-18)."""
+    coord = await setup_coordinator(hass)
+    lines = load_whats_new()
+    coord.version = "0.31.11"
+    for came_from, versions in (
+        ("0.30.21", ["0.31.4"]),
+        ("0.30.22", ["0.31.4"]),
+        ("0.30.23", ["0.31.4"]),
+        ("0.31.7", []),
+    ):
+        coord.data[DATA_WHATS_NEW] = {WHATS_NEW_FROM: came_from}
+        view = coord.whats_new_view(lines)
+        assert view["latest"] is False, came_from
+        assert [row["version"] for row in view["breaking"]] == versions, came_from
+
+
+async def test_a_change_named_by_two_releases_is_listed_once(hass: HomeAssistant):
+    """The same words in two releases show once, under the newer (rule
+    DASH-21)."""
+    coord = await setup_coordinator(hass)
+    lines = _lines("0.30.16", "0.30.17", "0.30.18", "0.30.19")
+    lines["releases"][1]["breaking"] = ["Same."]
+    lines["releases"][3]["breaking"] = ["Same.", "Other."]
+    coord.version = "0.30.19"
+    coord.data[DATA_WHATS_NEW] = {WHATS_NEW_FROM: "0.30.16"}
+    view = coord.whats_new_view(lines)
+    assert [(row["version"], row["text"]) for row in view["breaking"]] == [
+        ("0.30.19", "Same."), ("0.30.19", "Other."), ("0.30.18", "Break 0.30.18."),
+    ]
 
 
 async def test_a_new_install_of_a_latest_sees_the_welcome(hass: HomeAssistant):
@@ -316,8 +383,10 @@ def test_every_line_is_one_line_with_a_bold_lead():
         assert re.fullmatch(r"\d+\.\d+\.\d+", row["version"]), row
         assert row["line"].startswith("**") and "\n" not in row["line"], row
         assert "—" not in row["line"], row
-        for text in row.get("breaking") or []:
+        for text in [*(row.get("breaking") or []), *(row.get("summary_breaking") or [])]:
             assert "—" not in text, row
+        if not row.get("latest"):
+            assert "summary_breaking" not in row, row
         for text in row.get("lines") or []:
             assert text.startswith("**") and "\n" not in text and "—" not in text, row
         if row.get("latest"):
@@ -432,15 +501,14 @@ def test_every_link_in_the_shipped_lines_opens_a_published_wiki_page():
     lines = load_whats_new(WHATS_NEW_FILE)
     texts = [lines["welcome"], lines.get("help_intro") or "", *lines["looking_for"]]
     for row in lines["releases"]:
-        texts += [row["line"], *(row.get("breaking") or [])]
+        texts += [row["line"], *(row.get("breaking") or []), *(row.get("summary_breaking") or [])]
     links = [url for text in texts for url in re.findall(r"\]\((https://[^)\s]+)\)", text)]
     assert links, "the welcome links the wiki"
-    # The help card may also link the repository itself and the review
-    # it thanks, each written out here so a slip in either is caught.
+    # The help card may also link the repository itself and its review
+    # discussion, each written out here so a slip in either is caught.
     outside = {
         "https://github.com/TheThinkingHome/device_sentinel",
-        "https://github.com/TheThinkingHome/device_sentinel/discussions/55",
-        "https://www.youtube.com/watch?v=kxAn1-Um4Dk",
+        "https://github.com/TheThinkingHome/device_sentinel/discussions/63",
     }
     for url in links:
         if url in outside:
@@ -454,8 +522,17 @@ def test_the_help_card_ships_its_title_sentence_and_four_items():
     with a release without touching the page (rule DASH-21)."""
     lines = load_whats_new(WHATS_NEW_FILE)
     assert lines["help_title"] == "From the Developers"
-    assert lines["help_intro"].startswith("Help make Device Sentinel better.")
+    assert lines["help_intro"].startswith("Device Sentinel is nearing 1.0")
     assert len(lines["looking_for"]) == 4
-    assert "four easy things" in lines["help_intro"]
     assert all(text.startswith("**") for text in lines["looking_for"])
-    assert lines["discussion"] == "https://github.com/TheThinkingHome/device_sentinel/discussions/55"
+    assert lines["discussion"] == "https://github.com/TheThinkingHome/device_sentinel/discussions/63"
+    # Discussion & Reviews is the help card's own link, and the help link
+    # under it opens the same discussion.
+    assert f"]({lines['discussion']})" in lines["looking_for"][0]
+
+
+def test_the_latency_sentinel_item_names_no_repository():
+    """The second project is named without a link to its repository."""
+    lines = load_whats_new(WHATS_NEW_FILE)
+    item = next(text for text in lines["looking_for"] if "Latency Sentinel" in text)
+    assert "](" not in item and "latency_sentinel" not in item
