@@ -103,7 +103,7 @@ The hardware that has already run on real houses is listed in [TESTED_HARDWARE.m
 | **Freeze Detection** | Stable | Frozen and unavailable devices, and short drop-outs, each judged against its own rhythm. |
 | **Battery** | Stable | A threshold for each battery type, and batteries falling or speeding up, predicting their time left. |
 | **Signal** | Experimental | Weak links shown on the dashboard; stuck readings alert. |
-| **Response Times** | Working | How long each device takes to carry out a command, on Zigbee2MQTT, ZHA, Z-Wave, Matter, ESPHome, Lutron Caséta, Motion Blinds and Tasmota, with a slow device shown on its page, on Signal Trends and in the Daily Brief. |
+| **Response Times** | Working | How long each device takes to carry out a command, on Zigbee2MQTT, ZHA, Z-Wave, Matter, ESPHome, Lutron Caséta, Motion Blinds, Tasmota and Shelly, with a slow device shown on its page, on Signal Trends and in the Daily Brief. |
 | **Storage** | Hardened | Survives power cuts and restores itself from a backup. |
 | **Zigbee2MQTT** | Working | A bridge outage is one alert, and your re-pairs are never mistaken for faults. Each bridge is watched on its own, whatever its base topic. |
 | **MQTT** | Working | A broker outage is one alert, not one per device. |
