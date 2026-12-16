@@ -16,7 +16,7 @@
       "latest": true,
       "line": "**Fixed.** What's New no longer repeats breaking changes you have already seen. Z-Wave covers are no longer timed, because Home Assistant shows them opening before the cover answers. And a device that reports with nothing switched on gets a card naming the one sensor to turn on so that it can be watched.",
       "lines": [
-        "**Device Latency Now Measured.** Device Sentinel times how long each device takes to carry out a command on Zigbee2MQTT, ZHA, Z-Wave, Matter, ESPHome, Lutron Caséta, Motion Blinds and Tasmota, and shows a slow device on Signal Trends, in the Daily Brief, and on the Networks tab.",
+        "**Device Latency Now Measured.** Device Sentinel times how long each device takes to carry out a command on Zigbee2MQTT, ZHA, Z-Wave, Matter, ESPHome, Lutron Caséta, Motion Blinds, Tasmota and Shelly, and shows a slow device on Signal Trends, in the Daily Brief, and on the Networks tab.",
         "**Dashboard Enhancements.** Settings in the ⋮ menu opens a page with the settings you change most. House Name, under Notifications, names your alerts and Daily Brief, and pressing Refresh twice keeps the dashboard live.",
         "**Fewer False Alerts.** A host that pauses Home Assistant, as a backup can, no longer sets off a burst of alerts, a Wi-Fi outage counts only when your server's radio was listening, and phone alert times match the Problem List.",
         "**Recommendations in Steps.** For new users, recommendations come one step at a time over the first 14 days. The tab opens on the cards you haven't acknowledged. This is in answer to feedback from users overwhelmed by the number of recommendations they see when they first install the integration.",
