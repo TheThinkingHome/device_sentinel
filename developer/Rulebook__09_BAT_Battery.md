@@ -1,6 +1,6 @@
 # Device Sentinel Rulebook: Battery (BAT)
 
-*Version: rulebook, 18 December 2026, on Device Sentinel 0.32.0*
+*Version: rulebook, 18 December 2026, on Device Sentinel 0.32.1*
 
 This section covers how Device Sentinel reads a battery, says when it is low, judges where it is heading, and keeps what a better forecast will need. What powers a device (the Power row and its answers) is under [DEV](Rulebook__04_DEV_Device_Identity.md). Battery mutes are in [BAT-04](#bat-04-battery-mutes), and muting in general is under [MUTE](Rulebook__03_MUTE_Muting_and_Exclusion.md).
 
@@ -128,6 +128,7 @@ This section covers how Device Sentinel reads a battery, says when it is low, ju
 - **Otherwise:** its page and Battery Trends row show the level and the weekly averages, and say nothing more.
 - **Coarse batteries:** are judged by the low threshold alone, and the page reads "Coarse", never steady or falling.
 - **Low:** low ([BAT-03](#bat-03-low-battery)) is judged whatever the history.
+- **A reading of 0 (since 0.32.1; James, 18 December 2026):** is judged as every other reading is. A battery near its end sags to 0 under load and climbs back; it is empty only when its device stops reporting ([BAT-15](#bat-15-forecasts-are-kept-and-scored)). The range keeps starting at the end of the smoothed line, never under 0.
 
 *Proof:* [`test_battery_ceiling.py`](../tests/test_battery_ceiling.py), [`test_battery_trend.py`](../tests/test_battery_trend.py).
 
@@ -166,7 +167,7 @@ This section covers how Device Sentinel reads a battery, says when it is low, ju
 - **To empty:** a battery already under the threshold, or one that has been low and not yet replaced, runs to empty and reads "empty in about …". Empty is when the device stops reporting ([BAT-15](#bat-15-forecasts-are-kept-and-scored)).
 - **Units:** each end is said in its own unit. A near end under 13 weeks is said in weeks, and so is a far end beside it that rounds to under four months.
 - **The caution:** where a time left shows, Device Sentinel says many devices stop working before 0 percent.
-- **A battery below its threshold with no forecast (since 0.30.13; James, 28 November 2026):** Batteries With Problems' TIME LEFT reads "empty" at 0%, nothing while its device is unavailable, "learning" with under four weeks heard, its "empty in" once it is measurably falling, and "not falling" otherwise.
+- **A battery below its threshold (since 0.30.13; James, 28 November 2026; changed in 0.32.1):** Batteries With Problems' TIME LEFT reads "empty" once its device has been unavailable or frozen for two days or more, nothing while it has been unavailable for less, its "empty in" once it is measurably falling, a reading of 0 included, "learning" with under four weeks heard, and "not falling" otherwise. Before 0.32.1 it read "empty" at any reading of 0.
 
 *Proof:* [`test_battery_projection.py`](../tests/test_battery_projection.py).
 
@@ -187,6 +188,8 @@ This section covers how Device Sentinel reads a battery, says when it is low, ju
 
 **At each midnight, each judged, falling battery with a time left ([BAT-13](#bat-13-how-long-a-battery-has-left)) gains one forecast row.** Nothing here changes a judgment.
 - **What a row holds:** the day, its level, whether it was speeding up, the target and the range.
+- **Not while the device is down (since 0.32.1):** no row is written for a device that is unavailable or frozen: it gave no reading, and may be the battery's end.
+- **Taken as empty (since 0.32.1):** a device unavailable or frozen for two days or more has its battery taken as empty everywhere it is shown. Its device page says "Stopped reporting for two days or more, so the battery is taken as empty and no time left is offered.", with no range, no Future chart and no reading beyond "Below the threshold"; Batteries With Problems says "empty".
 - **Scoring to the threshold:** when the battery reaches the threshold, its open rows are scored inside, earlier or later. A row whose far end passes first is later at once. A battery replaced first scores its rows replaced.
 - **Scoring to empty (since 0.32.0; James, 18 December 2026):** a battery is empty only when its device stops reporting. A forecast to empty closes when the device has been unavailable or frozen for two days or more, or went silent that long before its battery was replaced, on the day it was last heard: earlier, inside or later. It also closes when the battery is replaced while the device still reports, on that day: every replacement ends that battery, at any level. A replacement before the near end counts as changed early; inside or after the range it is counted apart from a device that stopped. A reading of 0% closes nothing: it is a sag under load. A forecast to empty stays open past its far end until one of those comes, and Earlier Forecasts reads "Still working past the range."
 - **The tally to empty:**
