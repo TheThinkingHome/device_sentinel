@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: networks.py, Version: 0.31.6 (2026-12-12)
+# File: networks.py, Version: 0.32.0 (2026-12-18)
 
 """The Networks tab and each network's page (rule DASH-17).
 
@@ -703,7 +703,8 @@ class NetworksMixin:
         if slow is None:
             return []
         return [{
-            "title": f"{slow['slow']} of its {slow['measured']} measured devices were slow to respond yesterday.",
+            "title": f"{slow['slow']} of its {slow['measured']} measured devices "
+            f"{'was' if slow['slow'] == 1 else 'were'} slow to respond yesterday.",
             "words": (
                 "When many devices on one network are slow together, the cause is usually the "
                 "network rather than the devices: the coordinator, interference on its channel, "

@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: dashboard.py, Version: 0.31.7 (2026-12-13)
+# File: dashboard.py, Version: 0.32.0 (2026-12-18)
 
 """What the dashboard reads from the coordinator.
 
@@ -42,6 +42,7 @@ from .report_battery import (
     battery_heard_days,
     battery_month_drop,
     battery_sentence,
+    battery_words,
     battery_trend,
 )
 from . import stacks
@@ -615,7 +616,7 @@ class IntegrationViewMixin:
         ("stopped reporting", TODO_KIND_FROZEN),
         ("unknown", TODO_KIND_UNKNOWN),
         ("signal", TODO_KIND_RAILED_SIGNAL),
-        ("decay is accelerating", TODO_KIND_FALLING_BATTERY),
+        ("speeding up", TODO_KIND_FALLING_BATTERY),
         ("voltage is falling", TODO_KIND_FALLING_BATTERY),
         ("empty in", TODO_KIND_FALLING_BATTERY),
         ("reaches", TODO_KIND_FALLING_BATTERY),
@@ -2037,6 +2038,7 @@ class DeviceViewMixin:
         # A coarse cell is never read as falling (rule BAT-10).
         falling = bool(trend["reading"] and trend["pace"]) and not page["coarse"]
         target = self.battery_target(current, record, device_id)  # type: ignore[attr-defined]
+        low = bool(record.get(DEV_BATTERY_LOW))
         days = (current - target) / (trend["pace"] / BATTERY_WEEK_DAYS) if falling else None
         # The range a falling cell reaches the low threshold in; the
         # near end decides Days Till Low, as on the Problem List (rules
@@ -2048,10 +2050,9 @@ class DeviceViewMixin:
         page.update({
             "weeks": trend["weeks"],
             "reading": trend["reading"],
-            # The straight line, for a falling cell only: an accelerating
-            # one has none, its curve is the time left's (rule BAT-12).
-            "fit": trend["fit"] if falling else None,
-            "sentence": battery_sentence(trend, projection),
+            # Every part of the reading said together (rule BAT-12).
+            "words": battery_words(trend, low, current <= page["threshold"]),
+            "sentence": battery_sentence(trend, projection, page["threshold"], low),
             "falling": falling,
             "left": self.battery_time_left_range(days, far) if days is not None else None,
             "left_soon": days is not None and days <= self._battery_days(),
@@ -2611,6 +2612,9 @@ class TrendsViewMixin:
                     "lithium": lithium,
                     # The others of its model, as context (rule BAT-16).
                     "model_pace": paces.get(row["device_id"]) if isinstance(row.get("device_id"), str) else None,
+                    # Every part of the reading said together (rule BAT-12).
+                    "words": row.get("reading_words") or "",
+                    "swing": bool(row.get("swing")),
                 }
                 if falling:
                     item.update({

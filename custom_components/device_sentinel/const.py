@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: const.py, Version: 0.31.12 (2026-12-16)
+# File: const.py, Version: 0.32.0 (2026-12-18)
 
 """Constants for the Device Sentinel integration."""
 
@@ -1604,6 +1604,18 @@ FORECAST_EARLIER = "earlier"
 FORECAST_LATER = "later"
 FORECAST_REPLACED = "replaced"
 FORECAST_OUTCOMES = (FORECAST_INSIDE, FORECAST_EARLIER, FORECAST_LATER, FORECAST_REPLACED)
+# A forecast to empty ends when the device stops reporting, counted as
+# earlier, inside or later, or when its battery is replaced: before the
+# near end it was changed early (counted as replaced), and inside or after
+# the range it is counted apart, under these (rule BAT-15).
+FORECAST_REPLACED_INSIDE = "replaced_inside"
+FORECAST_REPLACED_LATER = "replaced_later"
+EMPTY_TALLY_COUNTS = FORECAST_OUTCOMES + (FORECAST_REPLACED_INSIDE, FORECAST_REPLACED_LATER)
+# One-shot marker for forecasts to empty that a 0% reading closed going back
+# to open, and out of the tally: a 0% reading on a battery still in use is a
+# sag, not its end (rules BAT-15, STOR-19).
+DATA_BATTERY_ZERO_REOPENED = "battery_zero_reopened"
+BATTERY_ZERO_REOPENED_MARK = "0.32.0"
 BATTERY_COARSE_STEP = 5.0
 BATTERY_COARSE_CONFIRM = 2
 BATTERY_STEPS_SMOOTH = "smooth"
@@ -3802,52 +3814,42 @@ MODEL_GROUP_WINDOW_DAYS = 30
 MODEL_GROUP_NOT_GIVEN = "not given"
 
 
-# Battery trends by the week (rule BAT-11). A seven-day slope calls a
-# cell falling at 0.05 points a day, smaller than the half-point steps
-# most cells report in, so a cell wobbling by half a point would read as
-# falling and as accelerating, and cells near full would be listed as
-# "over a year" while going nowhere.
-#
-# A week's average level is the measure instead: the ups and downs of a
-# wobble cancel inside it. A cell is falling when its last seven days
-# average at least a point below the seven before.
+# Battery trends by the week (rule BAT-11). The last five weeks' average
+# levels are shown beside each cell, and what each week lost beneath it:
+# the ups and downs of a wobble cancel inside a week.
 BATTERY_WEEK_DAYS = 7
 BATTERY_WEEKS_SHOWN = 5
-BATTERY_FALLING_WEEK_DROP = 1.0
-# And, once four weeks are held, the six-week fitted line must be going
-# down at least this many points a week. One week can dip a point by
-# chance on a cell that flips between two levels, such as 84 and 80.5 by
-# turns, so a single week is not trusted; the fitted line is the longer
-# look (rule BAT-11).
+# A cell is falling when the orange line, the smoothed line the device
+# page draws (rule BAT-17), falls at least this many points a week at
+# the faster of its two paces (rule BAT-11).
 BATTERY_FALLING_MIN_PACE = 0.5
-# Six weeks of history are fitted, with a straight line and with a
-# curve, for the falling test, the accelerating test and the time
-# left, and nothing is fitted until four weeks of them were heard.
+# Six weeks of history are read, and nothing is judged until four weeks
+# of them were heard (rule BAT-10).
 BATTERY_FIT_WINDOW_DAYS = 42
 BATTERY_FIT_MIN_DAYS = 28
-# One test for accelerating (rule BAT-12): the same six-week curve the
-# time left reads (rule BAT-13), so the word, the sentence and the range
-# agree.
-#
-# The curve passes when it bends down and fits clearly better than the
-# line (an F of BATTERY_CURVE_MIN_F or more); it is still falling today,
-# with no floor on the pace; and the heard days among the newest
-# BATTERY_CURVE_RECENT_DAYS hold at least BATTERY_CURVE_MIN_FALLS
-# day-to-day drops, so one step down is not a curve. Without the drops,
-# steady cells read accelerating on hundreds of days. Measured against
-# 28, 56 and 84 days, 28 missed a real bend and called steady cells, and
-# the longer ones only came later. The time left uses this same test to
-# choose the curve.
-BATTERY_CURVE_MIN_F = 10.0
-BATTERY_CURVE_RECENT_DAYS = 14
-BATTERY_CURVE_MIN_FALLS = 3
-# The curve must also fit better by a measurable amount, at least one
-# square point over the six weeks. A perfectly straight fall leaves the
-# curve no error at all, so the F test would divide by nothing and the
-# straight line would read accelerating. The smallest gain on any real
-# accelerating day is far above this floor, so it changes no real call
+# The orange line: at each day a straight line through the readings this
+# many days either side, the nearer weighing more, split where more than
+# BATTERY_ORANGE_GAP_DAYS went unheard (rule BAT-17).
+BATTERY_ORANGE_HALF_DAYS = 15
+BATTERY_ORANGE_GAP_DAYS = 4
+# The two paces, the line's fall over these days; the faster is used, so
+# the time left errs early (rule BAT-13).
+BATTERY_PACE_SHORT_DAYS = 14
+BATTERY_PACE_LONG_DAYS = 28
+# Speeding up: the short pace at least this many times the long one
 # (rule BAT-12).
-BATTERY_CURVE_MIN_GAIN = 1.0
+BATTERY_SPEEDING_FACTOR = 1.5
+# The bounce, the spread of the readings around the line, over this many
+# days, and never from fewer heard days than this (rule BAT-13).
+BATTERY_BOUNCE_DAYS = 14
+BATTERY_BOUNCE_MIN_DAYS = 7
+# The line's low side, the level one reading in ten falls under: the line
+# less this many times the bounce (rule BAT-13).
+BATTERY_BOUNCE_LOW_Z = 1.28
+# A wide, widening swing: a bounce at least this share of the level, and
+# wider than this many days before (rule BAT-12).
+BATTERY_SWING_SHARE = 0.2
+BATTERY_SWING_BEFORE_DAYS = 56
 READING_ACCELERATING = "accelerating"
 READING_FALLING = "falling"
 

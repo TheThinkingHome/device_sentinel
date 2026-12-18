@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: report_brief.py, Version: 0.31.9 (2026-12-14)
+# File: report_brief.py, Version: 0.32.0 (2026-12-18)
 
 """The daily brief: the one report written for a person.
 
@@ -206,7 +206,7 @@ def _markdown_unescaped(text: str) -> str:
 # threshold crossing (rule BRIEF-09).
 _REPEAT_NOUNS = {
     TODO_KIND_LOW_BATTERY: "low-battery alarm",
-    TODO_KIND_FALLING_BATTERY: "accelerating-battery alarm",
+    TODO_KIND_FALLING_BATTERY: "speeding-up battery alarm",
 }
 
 # The author's own wording, printed verbatim beneath the Repeat
@@ -414,7 +414,7 @@ class BriefMixin:
             TODO_KIND_UNAVAILABLE: hub[0] if hub else "became unavailable",
             TODO_KIND_UNKNOWN: "went unknown",
             TODO_KIND_RAILED_SIGNAL: "signal railed",
-            TODO_KIND_FALLING_BATTERY: "battery decay is accelerating",
+            TODO_KIND_FALLING_BATTERY: "battery falling and speeding up",
         }
         return wording.get(kind, kind)
 
@@ -443,7 +443,7 @@ class BriefMixin:
         for row in self.battery_falling_list:
             if row.get("device_id") == device_id:
                 return f"battery {row['words']}{self._brief_power(device_id)}"
-        return f"battery decay is accelerating{self._brief_power(device_id)}"
+        return f"battery falling and speeding up{self._brief_power(device_id)}"
 
     def _brief_now_rows(
         self,
@@ -2364,7 +2364,7 @@ class BriefMixin:
         if kind == TODO_KIND_FALLING_BATTERY and opened.get(INC_VOLTS) is not None:
             return "battery voltage began falling", "voltage falling"
         if kind == TODO_KIND_FALLING_BATTERY:
-            return "battery decay began accelerating", "accelerating"
+            return "battery began falling and speeding up", "speeding up"
         # A device with short drop-outs reports between its drops, so
         # the silence verbs would say the opposite (rule SIG-17).
         if kind == TODO_KIND_FLAPPING:
@@ -2418,7 +2418,7 @@ class BriefMixin:
             else "had a signal railed" if kind == TODO_KIND_RAILED_SIGNAL
             else "had battery voltage falling"
             if kind == TODO_KIND_FALLING_BATTERY and members[0][0].get(INC_VOLTS) is not None
-            else "had battery decay accelerating" if kind == TODO_KIND_FALLING_BATTERY
+            else "had a battery falling and speeding up" if kind == TODO_KIND_FALLING_BATTERY
             else self._EVENT_WORDING.get(kind, kind)
         )
         # From when the first of them went, as the table dates them.
@@ -3064,7 +3064,7 @@ class BriefMixin:
                 f"{row['name']} ({self.battery_until_words(row)})"
                 for row in fallers[:5]
             )
-            battery_lines.append(f"Battery decay accelerating: {named}.")
+            battery_lines.append(f"Falling, speeding up: {named}.")
         # A coin cell whose voltage is falling, near its end whatever
         # its percentage says (rule BAT-03).
         volts_rows = [row for row in self.battery_falling_list if row.get("volts")]

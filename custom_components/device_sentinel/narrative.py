@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: narrative.py, Version: 0.31.3 (2026-12-10)
+# File: narrative.py, Version: 0.32.0 (2026-12-18)
 
 """How to say what happened: the composer.
 
@@ -212,7 +212,7 @@ class NarrativeMixin:
         # Present tense, because nothing happened to the device: what
         # changed is what the readings now say about where it is
         # heading (rule LIST-02).
-        TODO_KIND_FALLING_BATTERY: "battery decay is accelerating",
+        TODO_KIND_FALLING_BATTERY: "battery is falling and speeding up",
     }
 
     # Each kind carries its own duration template rather than sharing
@@ -242,8 +242,8 @@ class NarrativeMixin:
         # not the interesting number; how long the cell has is, and
         # the brief's own falling line carries that.
         TODO_KIND_FALLING_BATTERY: (
-            "battery decay is accelerating",
-            "battery decay is accelerating",
+            "battery is falling and speeding up",
+            "battery is falling and speeding up",
         ),
     }
 
@@ -315,7 +315,7 @@ class NarrativeMixin:
 
         In these words: "Soil Irrigation (Monstera) was marked
         unavailable from frozen at 3:43 AM", and "Door 2nd Bedroom's
-        battery was marked low (18%) from accelerating" (rule LIST-07).
+        battery was marked low (18%) from speeding up" (rule LIST-07).
         The form follows where the clause lands: after the name in a
         sentence, alone in a table cell whose row already names the
         device, or after "N devices" in a flood.

@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: normalise.py, Version: 0.31.8 (2026-12-13)
+# File: normalise.py, Version: 0.32.0 (2026-12-18)
 
 """Check every stored record against its expected shape, and name
 what is wrong so the storage boundary can repair it (rule STOR-09).
@@ -165,6 +165,7 @@ from .const import (
     DATA_SETUP_COUNT,
     DATA_SIGNAL_DAY_REPAIR,
     DATA_BATTERY_DAILY_HIGHS,
+    DATA_BATTERY_ZERO_REOPENED,
     DATA_SIGNAL_WEIGHTING,
     BACKUP_TAKEN_KEY,
     DATA_ASIDE_SEEN,
@@ -1218,6 +1219,7 @@ SCALARS: dict[str, str] = {
     DATA_SIGNAL_DAY_REPAIR: TEXT,
     DATA_SIGNAL_WEIGHTING: TEXT,
     DATA_BATTERY_DAILY_HIGHS: TEXT,
+    DATA_BATTERY_ZERO_REOPENED: TEXT,
     # Written at every clean stop and read once at the next load, and
     # the value decides whether the restart was clean. A non-boolean
     # here reads as false and every device's clock resets.

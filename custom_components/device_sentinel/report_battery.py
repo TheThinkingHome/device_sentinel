@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: report_battery.py, Version: 0.30.12 (2026-11-28)
+# File: report_battery.py, Version: 0.32.0 (2026-12-18)
 
 """Which cells are going to be low: the rows, rates and forecast.
 
@@ -26,14 +26,11 @@ from typing import Any
 
 
 from .battery_level import level_text
-from .records import SERIES_MEMO_SIZE, series_key
-from .battery_projection import accelerating_pace, battery_projection, time_left_range
+from .battery_projection import battery_projection, battery_reading, time_left_range
 from homeassistant.util import dt as dt_util
 
 from .daily_dates import FAMILY_BATTERY, on_calendar
 from .const import (
-    BATTERY_FALLING_MIN_PACE,
-    BATTERY_FALLING_WEEK_DROP,
     BATTERY_FIT_MIN_DAYS,
     BATTERY_FIT_WINDOW_DAYS,
     BATTERY_WEEK_DAYS,
@@ -46,6 +43,7 @@ from .const import (
     BATTERY_READABLE_MAX,
     BATTERY_REPORT_CEILING_FACTOR,
     CONF_BATTERY_DAYS,
+    DATA_DEVICES,
     DEFAULT_BATTERY_DAYS,
     DEV_BATTERY_DAILY,
     DEV_BATTERY_FIRST_LOW,
@@ -76,94 +74,6 @@ def battery_weeks(series: list[float | None], count: int = BATTERY_WEEKS_SHOWN) 
         end -= BATTERY_WEEK_DAYS
     weeks.reverse()
     return weeks
-
-
-def _least_squares(columns: list[list[float]], y: list[float]) -> tuple[list[float], float] | None:
-    """Solve the normal equations for a small fit; return the terms
-    and the sum of squared residuals, or None when they are singular.
-
-    Two or three terms and at most six weeks of days, so a direct
-    solve is exact enough and keeps the integration free of numpy.
-    """
-    k = len(columns)
-    matrix = [
-        [sum(a * b for a, b in zip(columns[i], columns[j])) for j in range(k)]
-        + [sum(a * b for a, b in zip(columns[i], y))]
-        for i in range(k)
-    ]
-    for col in range(k):
-        pivot = max(range(col, k), key=lambda row: abs(matrix[row][col]))
-        if abs(matrix[pivot][col]) < 1e-12:
-            return None
-        matrix[col], matrix[pivot] = matrix[pivot], matrix[col]
-        for row in range(k):
-            if row != col:
-                factor = matrix[row][col] / matrix[col][col]
-                matrix[row] = [a - factor * b for a, b in zip(matrix[row], matrix[col])]
-    terms = [matrix[i][k] / matrix[i][i] for i in range(k)]
-    residual = sum(
-        (sum(terms[i] * columns[i][n] for i in range(k)) - y[n]) ** 2
-        for n in range(len(y))
-    )
-    return terms, residual
-
-
-def battery_line(series: list[float]) -> dict[str, Any] | None:
-    """The six-week straight line for a series, worked out once per
-    series.
-
-    A cell's daily series changes only at the midnight fold or a
-    replacement, but its line is asked for every minute: twice by the
-    problem list, again by the notification card, and by every report
-    and screen, which on a house with a year of history per device is
-    most of the minute check. Kept by the series' values, so any change
-    to them is a new entry; the caller gets its own copy.
-    """
-    key = series_key(series)
-    found = _LINE_MEMO.get(key)
-    if found is None and key not in _LINE_MEMO:
-        found = _battery_line_of(tuple(series))
-        _LINE_MEMO[key] = found
-        while len(_LINE_MEMO) > SERIES_MEMO_SIZE:
-            _LINE_MEMO.pop(next(iter(_LINE_MEMO)))
-    return dict(found) if found is not None else None
-
-
-# The line memo: a fingerprint and its answer, oldest dropped first.
-_LINE_MEMO: dict[tuple[Any, ...], dict[str, Any] | None] = {}
-
-
-def _battery_line_of(series: tuple[float, ...]) -> dict[str, Any] | None:
-    """Fit the last six weeks with one straight line.
-
-    The pace is in points a week, positive for a fall. Returns None
-    for fewer than BATTERY_FIT_MIN_DAYS heard days. The result carries
-    the drawn line as two [days ago, level] points, so the page draws
-    what was fitted rather than fitting again. The curve, not this
-    line, decides accelerating (rule BAT-12).
-    """
-    window = series[-BATTERY_FIT_WINDOW_DAYS:]
-    # Only the days the device was heard are fitted, each at its own day,
-    # because a fall from 84 to 81 across three silent days is a fall
-    # over four days, not one (rule BAT-05).
-    span = len(window)
-    pairs = [
-        (float(i), float(v)) for i, v in enumerate(window)
-        if isinstance(v, (int, float)) and not isinstance(v, bool)
-    ]
-    if len(pairs) < BATTERY_FIT_MIN_DAYS:
-        return None
-    t = [p[0] for p in pairs]
-    values = [p[1] for p in pairs]
-    single = _least_squares([[1.0] * len(pairs), t], values)
-    if single is None:
-        return None
-    (a1, b1), _ = single
-    last = span - 1
-    return {
-        "pace": -b1 * BATTERY_WEEK_DAYS,
-        "line": [[last, a1], [0, a1 + b1 * last]],
-    }
 
 
 def battery_calendar(record: dict[str, Any]) -> list[Any]:
@@ -215,44 +125,53 @@ def battery_trend(
     the last 42 days, because a shorter history gives a new battery a
     time left from two weeks of readings (rule BAT-10).
 
-    Falling: the last week averages at least a point below the week
-    before, and the six-week fitted line is going down at least half a
-    point a week (rule BAT-11). Accelerating: the six-week curve the
-    time left reads passes its guarded test (`accelerating_pace`), so
-    the reading, the sentence and the range agree (rule BAT-12).
-    Either needs a cell that reports in small steps (a coarse cell is
-    judged against the low threshold alone) with charge left, and at
-    or under the ceiling, three times the low threshold: above it the
-    weeks are kept and nothing is judged (rule BAT-10). The pace is
-    the curve's fall today for an accelerating cell, the line's for a
-    falling one.
+    Read from the orange line (`battery_reading`): falling when it falls
+    at least half a point a week at the faster of its 14-day and 28-day
+    paces (rule BAT-11); speeding up, the reading "accelerating", when
+    the 14-day pace is at least half as fast again as the 28-day one
+    (rule BAT-12); level otherwise. Either needs a cell that reports in
+    small steps (a coarse cell is judged against the low threshold
+    alone) with charge left, and at or under the ceiling, three times
+    the low threshold: above it the weeks are kept and nothing is judged
+    (rule BAT-10). The pace is the faster one, for every reading.
     """
     weeks = battery_weeks(series)
-    line = battery_line(series) if smooth else None
     trend: dict[str, Any] = {
         "weeks": weeks,
+        # Today's reading, for the words that say which side of the line
+        # it is on (rule BAT-12).
+        "now": level,
         "reading": "",
         "pace": None,
         "fit": None,
+        # Judged, and level: neither falling nor speeding up.
+        "level": False,
+        # The readings' swing wide and widening (rule BAT-12), and its
+        # size now and eight weeks before, in points.
+        "swing": False,
+        "bounce": None,
+        "bounce_before": None,
     }
-    # A week the device was never heard has no average; the comparison
-    # steps over it to the nearest weeks that have one.
-    averaged = [w for w in weeks if w is not None]
-    if not smooth or level <= 0 or len(averaged) < 2:
+    if not smooth or level <= 0:
         return trend
     if ceiling is not None and level > ceiling:
         return trend
     if battery_heard_days(series) < BATTERY_FIT_MIN_DAYS:
         return trend
-    week_drop = averaged[-2] - averaged[-1]
-    today = accelerating_pace(series)
-    if today is not None:
-        trend.update(reading=READING_ACCELERATING, pace=today)
-    elif week_drop >= BATTERY_FALLING_WEEK_DROP and (
-        line is None or line["pace"] >= BATTERY_FALLING_MIN_PACE
-    ):
-        pace = line["pace"] if line is not None else week_drop
-        trend.update(reading=READING_FALLING, pace=pace, fit=line)
+    read = battery_reading(series)
+    if read is None:
+        return trend
+    trend.update(
+        swing=bool(read["swing"]),
+        bounce=read["bounce"],
+        bounce_before=read["before"],
+    )
+    if read["speeding"]:
+        trend.update(reading=READING_ACCELERATING, pace=read["faster"] * BATTERY_WEEK_DAYS)
+    elif read["falling"]:
+        trend.update(reading=READING_FALLING, pace=read["faster"] * BATTERY_WEEK_DAYS)
+    else:
+        trend["level"] = True
     return trend
 
 
@@ -268,27 +187,89 @@ def battery_month_drop(series: list[float]) -> float | None:
     return averaged[0] - averaged[-1]
 
 
+def battery_words(trend: dict[str, Any], low: bool, below: bool = True) -> str:
+    """A cell's reading in a few words, every part that was found said
+    together (rule BAT-12): "Falling", "Falling, speeding up", "Level",
+    "Below the threshold and falling", "Below the threshold, falling and
+    speeding up", "Below the threshold but level". A low cell that has
+    climbed back over the line says "Crossed the threshold" in their
+    place, since it stays low until it is replaced (rule BAT-03). A cell
+    not judged says only that part, or nothing."""
+    reading = trend.get("reading")
+    lead = ("Below the threshold" if below else "Crossed the threshold") if low else ""
+    if reading == READING_ACCELERATING:
+        return f"{lead}, falling and speeding up" if lead else "Falling, speeding up"
+    if reading == READING_FALLING:
+        return f"{lead} and falling" if lead else "Falling"
+    if trend.get("level"):
+        return f"{lead} but level" if lead else "Level"
+    return lead
+
+
+def _points(value: float, other: float | None = None) -> str:
+    """A swing in points, whole unless it would read the same as the
+    other swing beside it."""
+    whole = round(value)
+    if other is not None and round(other) == whole:
+        return f"{value:.1f} points"
+    return "1 point" if whole == 1 else f"{whole} points"
+
+
 def battery_sentence(
     trend: dict[str, Any],
     projection: dict[str, Any] | None = None,
+    threshold: float | None = None,
+    low: bool = False,
 ) -> str:
-    """One sentence under the device page's table, saying what the
-    weeks show; empty for a cell that is not falling.
+    """What the device page says under its table (rule BAT-12): the
+    reading with its pace, why a wide, widening swing matters, and when
+    the battery is expected to reach its target. Empty for a cell that
+    is neither falling nor below its threshold.
 
-    A fall that is speeding up is said at the curve's pace today, so
-    the sentence agrees with the range beside it and never reads "at
-    a steady pace" beside a curved range (rule BAT-17). An
-    accelerating cell is always said so, and so is a falling one whose
-    time left follows a curve (rule BAT-12).
+    "Battery charge is below the 10% threshold and falling, about 2.1
+    points a week and speeding up. Its readings swing about 3 points
+    from average, up from about 1 point eight weeks ago. A battery near
+    its end does this: it holds its charge at rest but sags each time
+    the device is active. Expected empty in about 1 to 3 weeks."
     """
-    if trend.get("reading") == READING_ACCELERATING and trend.get("pace"):
-        return f"Battery decay is accelerating, about {trend['pace']:.1f} points a week today."
-    if trend.get("reading") == READING_FALLING and trend.get("pace"):
-        pace = (projection or {}).get("pace")
-        if (projection or {}).get("curved") and isinstance(pace, (int, float)) and pace > 0:
-            return f"Battery decay is accelerating, about {pace:.1f} points a week today."
-        return f"Battery charge is falling at a steady pace, about {trend['pace']:.1f} points a week."
-    return ""
+    reading = trend.get("reading")
+    pace = trend.get("pace")
+    falling = reading in (READING_ACCELERATING, READING_FALLING) and isinstance(pace, (int, float))
+    if not falling and not (low and trend.get("level")):
+        return ""
+    shown = None
+    if isinstance(threshold, (int, float)):
+        shown = int(threshold) if float(threshold).is_integer() else threshold
+    line = f"the {shown}% threshold" if shown is not None else "the threshold"
+    # A low cell back over the line crossed it, and stays low until it is
+    # replaced (rule BAT-03).
+    under = isinstance(threshold, (int, float)) and isinstance(trend.get("now"), (int, float)) \
+        and trend["now"] > threshold
+    below = f"crossed {line} and is" if under else f"is below {line}"
+    if not falling:
+        return f"Battery charge crossed {line} and is level." if under else f"Battery charge is below {line} but level."
+    rate = f"about {pace:.1f} points a week"
+    if reading == READING_ACCELERATING:
+        rate += " and speeding up"
+    lead = (f"Battery charge {below} falling" if under else f"Battery charge {below} and falling") if low \
+        else "Battery charge is falling"
+    parts = [f"{lead}, {rate}."]
+    bounce, before = trend.get("bounce"), trend.get("bounce_before")
+    if trend.get("swing") and isinstance(bounce, (int, float)) and isinstance(before, (int, float)):
+        parts.append(
+            f"Its readings swing about {_points(bounce, before)} from average, "
+            f"up from about {_points(before, bounce)} eight weeks ago. A battery near its end does this: "
+            "it holds its charge at rest but sags each time the device is active."
+        )
+    if projection:
+        left = time_left_range(projection["near"], projection.get("far"))
+        target = projection.get("target")
+        if isinstance(target, (int, float)) and target > 0:
+            aim = int(target) if float(target).is_integer() else target
+            parts.append(f"Expected to reach {aim}% in {left}.")
+        else:
+            parts.append(f"Expected empty in {left}.")
+    return " ".join(parts)
 
 
 class BatteryReportMixin:
@@ -376,6 +357,12 @@ class BatteryReportMixin:
             row["weeks"] = trend["weeks"]
             row["reading"] = trend["reading"]
             row["fit"] = trend["fit"]
+            # Every part of the reading said together, and whether its
+            # readings swing wide and widening (rule BAT-12).
+            row["reading_words"] = battery_words(
+                trend, row["low"], row["level"] <= self.threshold_for(device_id)  # type: ignore[attr-defined]
+            )
+            row["swing"] = trend["swing"]
             if trend["reading"] and trend["pace"]:
                 # The Problem List's forecast item and the Battery:
                 # Falling sensor read a rate per day and days left. The
@@ -428,6 +415,22 @@ class BatteryReportMixin:
             "reading": trend["reading"],
             "pace_per_week": round(trend["pace"], 2) if trend["pace"] else None,
         }
+
+    def battery_reading_words(self, device_id: str) -> tuple[str, bool]:
+        """A cell's reading words, and whether its readings swing wide and
+        widening, as the device page says them (rule BAT-12). ("", False)
+        for a device with no readable battery."""
+        record = self.data[DATA_DEVICES].get(device_id) or {}  # type: ignore[attr-defined]
+        level = record.get(DEV_BATTERY_VALUE)
+        if not isinstance(level, (int, float)) or isinstance(level, bool) or not 0 <= level <= BATTERY_READABLE_MAX:
+            return "", False
+        trend = battery_trend(
+            battery_calendar(record), float(level),
+            self.battery_steps(record) == BATTERY_STEPS_SMOOTH,  # type: ignore[attr-defined]
+            self.battery_ceiling_for(device_id),
+        )
+        below = float(level) <= self.threshold_for(device_id)  # type: ignore[attr-defined]
+        return battery_words(trend, bool(record.get(DEV_BATTERY_LOW)), below), bool(trend["swing"])
 
     def battery_target(
         self, level: float, record: dict[str, Any] | None = None, device_id: str | None = None

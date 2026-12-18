@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: battery_forecasts.py, Version: 0.27.10 (2026-10-27)
+# File: battery_forecasts.py, Version: 0.32.0 (2026-12-18)
 
 """Each battery forecast kept, and scored when the battery gets there.
 
@@ -23,12 +23,17 @@ scored row also counts once in a tally for the house that never
 expires, so months of evidence outlive the History setting.
 
 A cell judged low gets forecasts to empty, from its first low until a
-new battery goes in. Few devices are seen reaching 0 percent, because
-most stop reporting first. So a forecast to empty closes on the first
-reading of 0, or, when the device went silent for at least
-FORECAST_SILENT_DAYS before its battery was replaced, on the day it
-was last heard, the day it gave out; otherwise as replaced. Forecasts
-to empty are counted in a tally of their own (rules BAT-13, BAT-15).
+new battery goes in. A battery is empty only when its device stops
+reporting: a reading of 0 is a sag under load, and closes nothing. So a
+forecast to empty closes when the device has been unavailable or frozen
+for at least FORECAST_SILENT_DAYS, or went silent that long before its
+battery was replaced, on the day it was last heard; or when the battery
+is replaced while still reporting, on that day, which ends the battery
+at any level. A replacement before the near end was changed early;
+inside or after the range it is counted apart from a device that
+stopped. A forecast to empty stays open past its far end until one of
+those comes. Forecasts to empty are counted in a tally of their own
+(rules BAT-13, BAT-15).
 
 Nothing here changes how a battery is judged. The tallies are there to
 set the width of the range later.
@@ -53,13 +58,20 @@ from .const import (
     DEV_BATTERY_LOW,
     DEV_BATTERY_REPLACED_AT,
     DEV_BATTERY_SINCE,
+    DEV_FROZEN_CATEGORY,
+    DEV_FROZEN_SINCE,
+    EMPTY_TALLY_COUNTS,
     FORECAST_EARLIER,
     FORECAST_INSIDE,
     FORECAST_KEEP_ROWS,
     FORECAST_LATER,
     FORECAST_OUTCOMES,
     FORECAST_REPLACED,
+    FORECAST_REPLACED_INSIDE,
+    FORECAST_REPLACED_LATER,
     FORECAST_SILENT_DAYS,
+    FREEZE_CATEGORY_FROZEN,
+    FREEZE_CATEGORY_UNAVAILABLE,
     READING_ACCELERATING,
 )
 
@@ -84,28 +96,94 @@ def _first_low_stands(record: dict[str, Any]) -> bool:
     return first is not None and (replaced is None or first >= replaced)
 
 
+def _against(row: list[Any], made: date, when: date) -> str:
+    """Where a day falls against a forecast's range."""
+    took = (when - made).days
+    if took < float(row[ROW_NEAR]):
+        return FORECAST_EARLIER
+    far = row[ROW_FAR]
+    if far is not None and took > float(far):
+        return FORECAST_LATER
+    return FORECAST_INSIDE
+
+
 def score_row(row: list[Any], arrived: date | None, today: date, replaced: date | None) -> str | None:
-    """The outcome of one open forecast, or None while it is still open.
+    """The outcome of one open forecast to the threshold, or None while
+    it is still open.
 
     arrived is the first day after the forecast the battery read at or
     under its target; replaced, the day a new battery went in."""
     made = _day(row[ROW_DAY])
     if made is None:
         return None
-    near = float(row[ROW_NEAR])
-    far = row[ROW_FAR]
     if arrived is not None and arrived > made:
-        took = (arrived - made).days
-        if took < near:
-            return FORECAST_EARLIER
-        if far is not None and took > float(far):
-            return FORECAST_LATER
-        return FORECAST_INSIDE
+        return _against(row, made, arrived)
     if replaced is not None and replaced > made:
         return FORECAST_REPLACED
+    far = row[ROW_FAR]
     if far is not None and (today - made).days > float(far):
         return FORECAST_LATER
     return None
+
+
+def score_empty_row(row: list[Any], stopped: date | None, replaced: date | None) -> tuple[str, str] | None:
+    """The outcome of one open forecast to empty and the tally count it
+    adds to, or None while it is still open (rule BAT-15).
+
+    stopped is the day the device was last heard before it stopped
+    reporting; replaced, the day a new battery went in while it still
+    reported. A 0% reading is neither."""
+    made = _day(row[ROW_DAY])
+    if made is None:
+        return None
+    if stopped is not None and stopped >= made:
+        outcome = _against(row, made, stopped)
+        return outcome, outcome
+    if replaced is not None and replaced > made:
+        outcome = _against(row, made, replaced)
+        if outcome == FORECAST_EARLIER:
+            # Changed early: the battery was put out of use before the range.
+            return FORECAST_REPLACED, FORECAST_REPLACED
+        return outcome, FORECAST_REPLACED_INSIDE if outcome == FORECAST_INSIDE else FORECAST_REPLACED_LATER
+    return None
+
+
+def reopen_zero_closed(data: dict[str, Any]) -> int:
+    """Forecasts to empty that a 0% reading closed, on a battery still in
+    use, go back to open and out of the house's tally, once (rules BAT-15,
+    STOR-19). Returns how many."""
+    tally = data.get(DATA_BATTERY_EMPTY_TALLY)
+    devices = data.get(DATA_DEVICES)
+    count = 0
+    if not isinstance(devices, dict):
+        return 0
+    for record in devices.values():
+        if not isinstance(record, dict):
+            continue
+        rows = record.get(DEV_BATTERY_FORECASTS)
+        if not isinstance(rows, list):
+            continue
+        replaced = _day(record.get(DEV_BATTERY_REPLACED_AT))
+        for row in rows:
+            if not isinstance(row, list) or len(row) <= ROW_ARRIVED:
+                continue
+            made = _day(row[ROW_DAY])
+            outcome = row[ROW_OUTCOME]
+            if (
+                made is None or row[ROW_ARRIVED] is None
+                or not isinstance(row[ROW_TARGET], (int, float)) or row[ROW_TARGET] > 0
+                or outcome not in (FORECAST_EARLIER, FORECAST_INSIDE, FORECAST_LATER)
+                or (replaced is not None and made < replaced)
+            ):
+                continue
+            # The battery the forecast was about is still in: the only
+            # thing that closed it was a reading of 0.
+            row[ROW_OUTCOME] = None
+            row[ROW_ARRIVED] = None
+            count += 1
+            if isinstance(tally, dict) and isinstance(tally.get(outcome), int) and not isinstance(tally.get(outcome), bool):
+                tally[outcome] = max(0, tally[outcome] - 1)
+    return count
 
 
 class BatteryForecastMixin:
@@ -119,7 +197,10 @@ class BatteryForecastMixin:
         target today closes the rows before it. A forecast to the
         threshold and one to empty are written the same way and counted
         in separate tallies (rule BAT-15)."""
-        tallies = {False: self._forecast_tally(DATA_BATTERY_FORECAST_TALLY), True: self._forecast_tally(DATA_BATTERY_EMPTY_TALLY)}
+        tallies = {
+            False: self._forecast_tally(DATA_BATTERY_FORECAST_TALLY),
+            True: self._forecast_tally(DATA_BATTERY_EMPTY_TALLY, EMPTY_TALLY_COUNTS),
+        }
         devices = self.data[DATA_DEVICES]  # type: ignore[attr-defined]
         for record in devices.values():
             if not isinstance(record, dict):
@@ -173,6 +254,22 @@ class BatteryForecastMixin:
         first = current[0][0] if current and previous else None
         replaced = min((when for when in (first, noticed) if when is not None), default=None)
         last_heard = previous[-1][0] if previous else None
+        # The old battery gave out when its device went silent long enough
+        # before the replacement; otherwise the replacement ended it.
+        old_stopped = (
+            last_heard if last_heard is not None and replaced is not None
+            and (replaced - last_heard).days >= FORECAST_SILENT_DAYS else None
+        )
+        # The battery in now gave out when its device has been unavailable
+        # or frozen long enough, from the day it stopped (rule BAT-15).
+        since = record.get(DEV_FROZEN_SINCE)
+        down = (
+            dt_util.as_local(dt_util.utc_from_timestamp(float(since))).date()
+            if record.get(DEV_FROZEN_CATEGORY) in (FREEZE_CATEGORY_UNAVAILABLE, FREEZE_CATEGORY_FROZEN)
+            and isinstance(since, (int, float)) and not isinstance(since, bool)
+            else None
+        )
+        now_stopped = down if down is not None and (day - down).days >= FORECAST_SILENT_DAYS else None
         for row in rows:
             if row[ROW_OUTCOME] is not None:
                 continue
@@ -182,32 +279,38 @@ class BatteryForecastMixin:
             target = float(row[ROW_TARGET])
             # A forecast made before the last replacement is about the
             # old cell, read from its history; one made after, the new.
-            cell = previous if replaced is not None and made < replaced else current
+            old = replaced is not None and made < replaced
+            if target <= 0:
+                scored = score_empty_row(
+                    row, old_stopped if old else now_stopped, replaced if old else None
+                )
+                if scored is None:
+                    continue
+                outcome, counted = scored
+                ended = (old_stopped if old and old_stopped is not None and old_stopped >= made
+                         else replaced if old else now_stopped)
+                row[ROW_OUTCOME] = outcome
+                row[ROW_ARRIVED] = ended.isoformat() if ended is not None else None
+                tallies[True][counted] = tallies[True].get(counted, 0) + 1
+                continue
+            cell = previous if old else current
             arrived = next((when for when, level in cell if when > made and level <= target), None)
-            if (
-                arrived is None and target <= 0 and cell is previous
-                and last_heard is not None and replaced is not None and last_heard >= made
-                and (replaced - last_heard).days >= FORECAST_SILENT_DAYS
-            ):
-                # The device went silent before its battery was replaced,
-                # so it gave out on the day it was last heard (rule BAT-15).
-                arrived = last_heard
             outcome = score_row(row, arrived, day, replaced)
             if outcome is None:
                 continue
             row[ROW_OUTCOME] = outcome
             row[ROW_ARRIVED] = arrived.isoformat() if arrived is not None and outcome != FORECAST_REPLACED else None
-            tally = tallies[target <= 0]
+            tally = tallies[False]
             if outcome in tally:
                 tally[outcome] += 1
 
-    def _forecast_tally(self, key: str) -> dict[str, int]:
+    def _forecast_tally(self, key: str, counts: tuple[str, ...] = FORECAST_OUTCOMES) -> dict[str, int]:
         """A running tally of the house's, made whole if it is missing a count."""
         tally = self.data.get(key)  # type: ignore[attr-defined]
         if not isinstance(tally, dict):
             tally = {}
             self.data[key] = tally  # type: ignore[attr-defined]
-        for outcome in FORECAST_OUTCOMES:
+        for outcome in counts:
             if not isinstance(tally.get(outcome), int) or isinstance(tally.get(outcome), bool):
                 tally[outcome] = 0
         return tally
@@ -250,6 +353,9 @@ class BatteryForecastMixin:
                 "accelerating": bool(row[ROW_ACCELERATING]),
                 "target": row[ROW_TARGET],
                 "left": self.battery_time_left_range(row[ROW_NEAR], row[ROW_FAR]),  # type: ignore[attr-defined]
+                # The far end in days, so an open forecast to empty past it
+                # says the battery is still working (rule BAT-15).
+                "far": row[ROW_FAR],
                 "outcome": row[ROW_OUTCOME],
                 "arrived": row[ROW_ARRIVED],
             }

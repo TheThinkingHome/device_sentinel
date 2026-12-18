@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: problem_list.py, Version: 0.31.5 (2026-12-11)
+# File: problem_list.py, Version: 0.32.0 (2026-12-18)
 
 """The problem list: the single memory every channel renders.
 
@@ -129,14 +129,14 @@ _FAULT_LINE = {
     ),
     TODO_KIND_FALLING_BATTERY: (
         "{name} battery {left}",
-        "{name} battery decay is accelerating",
+        "{name} battery is falling and speeding up",
     ),
 }
 _RECOVERY_LINE = {
     TODO_KIND_FLAPPING: "{name} no longer has short drop-outs",
     # A low battery ends only with a new or recharged cell (rule BAT-03).
     TODO_KIND_LOW_BATTERY: "{name} battery replaced or recharged",
-    TODO_KIND_FALLING_BATTERY: "{name} battery decay has slowed",
+    TODO_KIND_FALLING_BATTERY: "{name} battery is no longer speeding up",
 }
 
 # The faults held for their notification debounce when the file was
@@ -435,7 +435,7 @@ class ProblemListMixin:
             since = row.get("since")
             since_dt = dt_util.parse_datetime(since) if since else None
             entry["kinds"][TODO_KIND_FALLING_BATTERY] = since_dt.timestamp() if since_dt else None
-            # The whole clause after "battery": "decay is accelerating,
+            # The whole clause after "battery": "falling and speeding up,
             # reaches 15% in about 2 weeks" (rules BAT-13, BAT-14), or
             # "voltage is falling, 2.6 V (new 3.0, spent 2.0)" (rule
             # BAT-03).
@@ -497,7 +497,7 @@ class ProblemListMixin:
             # The noun is carried, because the item may say this and
             # nothing else, and a low cell is never listed falling too
             # (rules BAT-03, BAT-14).
-            return f"battery {left}" if left else "battery decay is accelerating"
+            return f"battery {left}" if left else "battery falling and speeding up"
         # The rest in the Daily Brief's words, as its Right Now table
         # says them: "stopped reporting", "signal railed" (rule LIST-02).
         if kind in BRIEF_STATE_WORDS:
@@ -849,9 +849,18 @@ class ProblemListMixin:
                     if level is not None
                     else None
                 )
+                # Every part of the reading said together, and a wide,
+                # widening swing, as the device page says them (rule BAT-12).
+                reading, swing = (
+                    self.battery_reading_words(device_id)  # type: ignore[attr-defined]
+                    if device_id is not None else ("", False)
+                )
+                state = f"{reading[:1].lower()}{reading[1:]}" if reading else ""
                 lines.append(
                     f"Battery crossed the threshold{f' on {when}' if when else ''}."
-                    + (f" Its current level is {shown}." if shown else "")
+                    + (f" Its current level is {shown}" if shown else "")
+                    + (f", {state}." if shown and state else "." if shown else "")
+                    + (" Its readings swing widely." if swing else "")
                     + " Replace or recharge it."
                 )
                 continue

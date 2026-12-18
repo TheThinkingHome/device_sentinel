@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: notifier.py, Version: 0.31.9 (2026-12-14)
+# File: notifier.py, Version: 0.32.0 (2026-12-18)
 
 """The event notification engine: per-family pushes and the card.
 
@@ -528,7 +528,7 @@ class NotifierMixin:
                     continue
                 name = self._with_area(row.get("device_id"), row.get("name") or row.get("device_id"))
                 # As every surface says it (rules BAT-03, BAT-14).
-                clause = f"battery {row.get('words') or 'decay is accelerating'}"
+                clause = f"battery {row.get('words') or 'falling and speeding up'}"
                 key = _key(row, len(rows))
                 if key in rows:
                     rank, since, said = rows[key]

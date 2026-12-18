@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: coordinator.py, Version: 0.31.11 (2026-12-15)
+# File: coordinator.py, Version: 0.32.0 (2026-12-18)
 
 """Coordinator for the Device Sentinel integration.
 
@@ -146,7 +146,7 @@ from .device_recommendations import DeviceRecommendationsMixin
 from .recommendation_steps import RecommendationStepsMixin, new_steps_record
 from .battery_curves import BatteryCurvesMixin
 from .battery_evidence import BatteryEvidenceMixin
-from .battery_forecasts import BatteryForecastMixin
+from .battery_forecasts import BatteryForecastMixin, reopen_zero_closed
 from .battery_replacement import BatteryReplacementMixin
 from .history_file import fold_line
 from .store import _version_tuple as _store_version_tuple
@@ -225,6 +225,8 @@ from .const import (
     DATA_SIGNAL_DAY_REPAIR,
     DATA_BATTERY_DAILY_HIGHS,
     BATTERY_DAILY_HIGHS_MARK,
+    DATA_BATTERY_ZERO_REOPENED,
+    BATTERY_ZERO_REOPENED_MARK,
     DATA_SIGNAL_WEIGHTING,
     DATA_BRIEF_CLOSED_DAY,
     DATA_LAST_VERSION,
@@ -1882,6 +1884,17 @@ class DeviceSentinelCoordinator(
                         "Storage upgrade: the daily battery levels of %d device(s) "
                         "now read each day's highest level",
                         raised,
+                    )
+            # Forecasts to empty that a 0% reading closed go back to open,
+            # once: a battery still in use did not run out (rule BAT-15).
+            if loaded.get(DATA_BATTERY_ZERO_REOPENED) != BATTERY_ZERO_REOPENED_MARK:
+                reopened = reopen_zero_closed(loaded)
+                loaded[DATA_BATTERY_ZERO_REOPENED] = BATTERY_ZERO_REOPENED_MARK
+                if reopened:
+                    LOGGER.info(
+                        "Storage upgrade: %d battery forecast(s) closed by a reading of 0 percent "
+                        "are open again, since the battery is still in use",
+                        reopened,
                     )
             repair = loaded.get(DATA_SIGNAL_DAY_REPAIR) != SIGNAL_DAY_REPAIR_MARK
             converted, day_reset = self._migrate_signal_accumulators(

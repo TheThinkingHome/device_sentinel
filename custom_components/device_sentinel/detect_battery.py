@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: detect_battery.py, Version: 0.31.3 (2026-12-10)
+# File: detect_battery.py, Version: 0.32.0 (2026-12-18)
 
 """Battery: the level threshold and what is tracked.
 
@@ -1258,7 +1258,7 @@ class BatteryMixin:
                 "volts": False,
                 "since": None,
                 # Every surface says it after "battery" (rule BAT-14).
-                "words": "decay is accelerating" + (f", {clause}" if clause else ""),
+                "words": "falling and speeding up" + (f", {clause}" if clause else ""),
             })
         # A coin cell whose voltage is falling joins the count, with no
         # time left until there is data to forecast from. An

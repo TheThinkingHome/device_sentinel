@@ -12,6 +12,13 @@
   "discussion": "https://github.com/TheThinkingHome/device_sentinel/discussions/63",
   "releases": [
     {
+      "version": "0.32.0",
+      "line": "**Battery forecasts from the smoothed line.** A battery's time left starts where the smoothed line on its chart ends and runs at the faster of its two-week and four-week falls, so a battery near its end reads \"about 1 to 3 weeks\" where it read \"about 3 to 14 weeks\". Its reading says everything found together, such as \"Below the threshold, falling and speeding up\", and its page tells you when its readings swing wider, as a battery near its end does. A reading of 0% on a busy day no longer ends a forecast; a device that stops reporting, or a battery you replace, does. Battery Trends counts devices, not cells, and Talk to the Developers is a button of its own at the foot of each tab.",
+      "breaking": [
+        "**New battery words:** \"battery decay is accelerating\" reads \"battery falling and speeding up\" on the Problem List, in phone alerts and in the Daily Brief, and the Batteries With Problems chip reads \"Speeding Up\". Change any automation that looks for the old words."
+      ]
+    },
+    {
       "version": "0.31.12",
       "latest": true,
       "line": "**Fixed.** What's New no longer repeats breaking changes you have already seen. Z-Wave covers are no longer timed, because Home Assistant shows them opening before the cover answers. And a device that reports with nothing switched on gets a card naming the one sensor to turn on so that it can be watched.",
