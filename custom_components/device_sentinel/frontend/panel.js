@@ -2,7 +2,7 @@
 // Licensed under GPL-3.0-or-later. See the LICENSE file in this repository.
 // Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 //   Repository: https://github.com/TheThinkingHome/device_sentinel
-// File: panel.js, Version: 0.32.0 (2026-12-18)
+// File: panel.js, Version: 0.32.1 (2026-12-18)
 //
 // The Device Sentinel dashboard. One plain custom element: no framework,
 // no build step. Data comes from the integration's WebSocket commands
@@ -5453,7 +5453,7 @@ class DeviceSentinelPanel extends HTMLElement {
     const lowLeft = (row) => {
       if (row.state === "volts") return row.left || "not yet predicted";
       if (row.state !== "low") return row.left || "";
-      if (row.level === 0) return "empty";
+      if (row.stopped) return "empty";
       if (row.unavailable) return "";
       if (row.left) return row.left;
       return row.learning ? "learning" : "not falling";
@@ -5481,9 +5481,10 @@ class DeviceSentinelPanel extends HTMLElement {
         simpleView ? null : el("td", { class: "num" }, fourWeeks(row)),
         el("td", {}, row.since ? moment(row.since) : ""),
         // A falling voltage has no time left until there is data to
-        // forecast from (rule BAT-03); a low cell shows its empty in once
-        // it is measurably falling, "empty" at 0%, nothing while its
-        // device is unavailable, "learning" under four weeks, and "not
+        // forecast from (rule BAT-03); a low cell reads "empty" once its
+        // device has stopped reporting for two days, nothing while it is
+        // unavailable for less, its empty in once it is measurably falling,
+        // 0% readings included, "learning" under four weeks, and "not
         // falling" otherwise (rule BAT-13).
         el("td", {}, lowLeft(row)))) : [el("tr", {},
         el("td", { colspan: "9", class: "muted" }, this._batteryFilter === "all" ? "No battery has a problem." : "None."))]))));
@@ -8177,6 +8178,8 @@ class DeviceSentinelPanel extends HTMLElement {
       // A coarse cell is judged by the low threshold alone (rule BAT-10).
       const meaning = el("p", { class: "small", style: "margin:0;line-height:1.5" },
         b.coarse ? "Coarse: this battery reports its level in large steps, so only your low threshold is judged and no time left is offered."
+        // Down two days or more: the battery is taken as empty (rule BAT-15).
+        : b.stopped ? "Stopped reporting for two days or more, so the battery is taken as empty and no time left is offered."
         : b.sentence ? `${b.sentence}${reaches}` : (above
           // Judged only near the threshold, and with four weeks of
           // readings (rule BAT-10): nothing is said.
