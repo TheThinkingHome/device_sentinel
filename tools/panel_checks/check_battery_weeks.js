@@ -1,4 +1,4 @@
-// File: tools/panel_checks/check_battery_weeks.js, Version: 0.32.0 (2026-12-18)
+// File: tools/panel_checks/check_battery_weeks.js, Version: 0.32.1 (2026-12-18)
 // Panel checks: battery trends by the week on a device's
 // page and on Battery Trends.
 // A model's pace is the slowest to the fastest of the other cells of
@@ -149,6 +149,11 @@ const trends = {
     device: (page) => { steady.device(page); page.battery.words = "Level"; return page; },
   });
   check("a level cell says why no time left is offered", text(levelPage.root).includes("Level: the smoothed line is falling less than half a point a week"));
+  const stoppedPage = await open(`${PREFIX}/device/${DEVICE}`, {
+    device: (page) => { steady.device(page); Object.assign(page.battery, { words: "Below the threshold", stopped: true, left: "empty" }); return page; },
+  });
+  check("a device stopped for two days says its battery is taken as empty",
+    text(stoppedPage.root).includes("Stopped reporting for two days or more, so the battery is taken as empty"));
   check("no fitted line is drawn", ![...calm.root.querySelectorAll("svg polyline")].some((p) => p.getAttribute("stroke-dasharray") === "7 5"));
   check("and no knee", calm.root.querySelectorAll("svg circle").length === 0);
 
@@ -362,6 +367,28 @@ const trends = {
   const swungCells = rowCells(swung.root, "Door Swing").map((td) => td.textContent);
   check("STATE says every part, and that the readings swing widely",
     swungCells.includes("Below the threshold, falling and speeding upIts readings swing widely"), swungCells);
+  // TIME LEFT: a reading of 0 from a device still reporting keeps its
+  // range; "empty" only once the device has stopped reporting for two
+  // days; nothing while it has been unavailable for less (rules BAT-13,
+  // BAT-15).
+  const base = { type: null, steps: "Smooth", days: 60, month_drop: 4, cell: null, lithium: null, model_pace: null,
+    state: "low", words: "Below the threshold" };
+  const ends = await open(`${PREFIX}/battery-trends`, {
+    battery_trends: (page) => {
+      trends.battery_trends(page);
+      page.problems = [
+        { ...base, device_id: "z1", name: "Sags To Nought", level: 0, left: "empty in about 1 to 3 weeks", stopped: false },
+        { ...base, device_id: "z2", name: "Stopped Long Ago", level: 0, left: null, stopped: true, unavailable: true },
+        { ...base, device_id: "z3", name: "Down An Hour", level: 4, left: "empty in about 2 weeks", stopped: false, unavailable: true },
+      ];
+      return page;
+    },
+  });
+  const lastCell = (name) => { const cells = rowCells(ends.root, name); return cells.length ? cells[cells.length - 1].textContent : null; };
+  check("a reading of 0 from a device still reporting keeps its range", lastCell("Sags To Nought") === "empty in about 1 to 3 weeks",
+    lastCell("Sags To Nought"));
+  check("a device stopped for two days reads empty", lastCell("Stopped Long Ago") === "empty", lastCell("Stopped Long Ago"));
+  check("a device down for less shows nothing", lastCell("Down An Hour") === "", lastCell("Down An Hour"));
   const shut = await open(`${PREFIX}/battery-trends`, trends);
   check("Other Cells can be shut again", (() => {
     const button = [...shut.root.querySelectorAll(".otherbox button")].find((b) => b.textContent === "Hide");
@@ -385,7 +412,8 @@ const trends = {
     battery_trends: (page) => {
       trends.battery_trends(page);
       page.problems = [
-        lowCell({ device_id: "e", name: "Empty Cell", level: 0 }),
+        lowCell({ device_id: "e", name: "Empty Cell", level: 0, unavailable: true, stopped: true }),
+        lowCell({ device_id: "s", name: "Sagging Cell", level: 0 }),
         lowCell({ device_id: "u", name: "Gone Cell", level: 4, unavailable: true }),
         lowCell({ device_id: "l", name: "New Cell", level: 7, learning: true }),
         lowCell({ device_id: "n", name: "Flat Cell", level: 9 }),
@@ -399,7 +427,9 @@ const trends = {
     },
   });
   const leftOf = (name) => { const c = rowCells(words.root, name).map((td) => td.textContent); return c[c.length - 1]; };
-  check("0% reads empty", leftOf("Empty Cell") === "empty", leftOf("Empty Cell"));
+  check("a device stopped for two days reads empty", leftOf("Empty Cell") === "empty", leftOf("Empty Cell"));
+  check("a reading of 0 from a device still reporting is not called empty", leftOf("Sagging Cell") === "not falling",
+    leftOf("Sagging Cell"));
   check("an unavailable device's cell reads nothing", leftOf("Gone Cell") === "", leftOf("Gone Cell"));
   check("under four weeks reads learning", leftOf("New Cell") === "learning", leftOf("New Cell"));
   check("no measurable fall reads not falling", leftOf("Flat Cell") === "not falling", leftOf("Flat Cell"));
