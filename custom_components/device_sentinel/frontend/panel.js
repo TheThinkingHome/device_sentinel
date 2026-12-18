@@ -2,7 +2,7 @@
 // Licensed under GPL-3.0-or-later. See the LICENSE file in this repository.
 // Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 //   Repository: https://github.com/TheThinkingHome/device_sentinel
-// File: panel.js, Version: 0.31.10 (2026-12-15)
+// File: panel.js, Version: 0.32.0 (2026-12-18)
 //
 // The Device Sentinel dashboard. One plain custom element: no framework,
 // no build step. Data comes from the integration's WebSocket commands
@@ -1011,7 +1011,13 @@ const STYLE = `
   .more .menu button:disabled { color: var(--disabled-text-color, #888); cursor: default; }
   .more .menu .why { padding: 0 16px 8px; font-size: 13px; color: var(--secondary-text-color); }
   /* The release running, at the foot of every view (rule DASH-15). */
-  .release { margin: 12px 4px 0; font-size: 13px; color: var(--secondary-text-color); text-align: center; }
+  .release { margin: 12px 4px 0; font-size: 13px; color: var(--secondary-text-color);
+    display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  /* Talk to the Developers is a button of its own, apart from the version
+     (rule DASH-15). */
+  .release .wntalklink { display: inline-flex; align-items: center; min-height: 32px; padding: 0 14px;
+    border: 1px solid var(--primary-color); border-radius: 16px; color: var(--primary-color); text-decoration: none; }
+  .release .wntalklink:hover { background: var(--primary-color); color: var(--text-primary-color, #fff); }
   /* The What's New tab (rule DASH-21): one screen with the same layout
      each time. Two columns reach the bottom of the window; a box whose
      words run past its space scrolls inside it, with "More" at its foot. */
@@ -2241,9 +2247,10 @@ class DeviceSentinelPanel extends HTMLElement {
         if (this._tab === "What's New" && !this._view) this._paintWhatsNew();
         else this._navigate(this._tabPath("What's New"));
       } }, "Talk to the Developers");
-    this._release.replaceChildren(...(!words ? [] : url
+    // The version alone on the left, the button on the right (rule DASH-15).
+    this._release.replaceChildren(el("span", { class: "releaseword" }, ...(!words ? [] : url
       ? [el("a", { href: url, target: "_blank", rel: "noopener noreferrer" }, words)]
-      : [words]), ...(words ? [" · "] : []), talk);
+      : [words])), talk);
   }
 
   // The recommendations this view shows: the same in Simple and
@@ -5348,27 +5355,27 @@ class DeviceSentinelPanel extends HTMLElement {
       learn.day, learn.need) : null;
     const rest = steadyAll.length - steadyCount;
     const summary = el("p", { style: "margin:0;line-height:1.5" },
-      `${cellCount} ${cellCount === 1 ? "cell reports" : "cells report"} a level. ${stateCount("low")} crossed the threshold, `
-      + `${stateCount("volts")} voltage falling, ${stateCount("accelerating")} accelerating, `
-      + `${steadyCount} charge falling at a steady pace, `
-      + (learn ? `${rest} not yet judged. Device Sentinel needs four weeks of readings to judge a cell.`
-        : `${rest} not judged or steady. ${noBattery} watched ${noBattery === 1 ? "device reports" : "devices report"} no battery at all.`)
+      `${cellCount} ${cellCount === 1 ? "device reports" : "devices report"} a battery level. ${stateCount("low")} crossed the threshold, `
+      + `${stateCount("volts")} voltage falling, ${stateCount("accelerating")} falling and speeding up, `
+      + `${steadyCount} falling, `
+      + (learn ? `${rest} not yet judged. Device Sentinel needs four weeks of readings to judge a battery.`
+        : `${rest} level or not judged. ${noBattery} watched ${noBattery === 1 ? "device reports" : "devices report"} no battery at all.`)
       // Said only when there is one to say (rule BAT-18).
       + (unreadableRows.length
         ? ` ${unreadableRows.length} ${unreadableRows.length === 1 ? "reports" : "report"} a reading that is not a percentage.` : ""));
     // The bank.
     const top = Math.max(...bankCounts, 1);
     const bank = el("div", {},
-      el("div", { class: "bank", role: "img", "aria-label": "How many cells sit in each ten percent band" },
+      el("div", { class: "bank", role: "img", "aria-label": "How many devices sit in each ten percent band of charge" },
         ...bankCounts.map((count, index) => el("div", {
           class: "band",
-          title: `${count} cell${count === 1 ? "" : "s"} between ${index * 10}% and ${index * 10 + 10}%`,
+          title: `${count} device${count === 1 ? "" : "s"} between ${index * 10}% and ${index * 10 + 10}%`,
         },
         el("div", { class: "count" }, count ? String(count) : ""),
-        // An empty band draws nothing: a sliver reads as one cell.
+        // An empty band draws nothing: a sliver reads as one device.
         el("div", { style: `height:${count ? Math.max(3, (count / top) * 100) : 0}%` })))),
       el("div", { class: "statusline small" }, el("span", {}, "0%"),
-        el("span", {}, "cells by charge remaining"), el("span", {}, "100%")));
+        el("span", {}, "devices by state of charge"), el("span", {}, "100%")));
     // Every model, with the types of its cells: one type as a link, a
     // model split between types as each type and its count.
     const typeCell = (row) => {
@@ -5386,17 +5393,17 @@ class DeviceSentinelPanel extends HTMLElement {
       typical: (row) => row.typical,
       lowest: (row) => row.lowest,
     });
-    // Simple leaves out TYPICAL LEVEL, LOWEST CELL and WHICH ONE (rule DASH-04).
+    // Simple leaves out TYPICAL LEVEL, LOWEST LEVEL and WHICH ONE (rule DASH-04).
     const fewer = simpleView;
     const modelTable = el("table", { "data-shares": "battery", "data-base": BATTERY_BASE },
       el("thead", {}, el("tr", {},
         this._sortHead(this._modelSort, "MAKER AND MODEL", "name", again),
         this._sortHead(this._modelSort, "TYPE", "type", again),
-        this._sortHead(this._modelSort, "CELLS", "cells", again, "num"),
+        this._sortHead(this._modelSort, "DEVICES", "cells", again, "num"),
         this._sortHead(this._modelSort, "TYPICAL RATE", "rate", again, "num"),
         ...(fewer ? [] : [
           this._sortHead(this._modelSort, "TYPICAL LEVEL", "typical", again, "num"),
-          this._sortHead(this._modelSort, "LOWEST CELL", "lowest", again, "num"),
+          this._sortHead(this._modelSort, "LOWEST LEVEL", "lowest", again, "num"),
           el("th", {}, "WHICH ONE")]))),
       el("tbody", {}, ...models.map((row) => el("tr", {},
         // A device that names no product is a row of its own: it is
@@ -5425,8 +5432,11 @@ class DeviceSentinelPanel extends HTMLElement {
       : this._notSet("power", row.device_id, { name: row.name }));
     // Batteries With Problems, worst first: crossed the threshold, then
     // accelerating, then voltage falling (rule BAT-18).
-    const STATES = [["all", "All"], ["low", "Crossed the Threshold"], ["accelerating", "Accelerating"], ["volts", "Voltage Falling"]];
-    const STATE_WORDS = { low: "crossed the threshold", accelerating: "decay accelerating", volts: "voltage falling" };
+    const STATES = [["all", "All"], ["low", "Crossed the Threshold"], ["accelerating", "Speeding Up"], ["volts", "Voltage Falling"]];
+    // Every part of the reading said together, as the device page says it
+    // (rule BAT-12); a coin cell's voltage has its own words.
+    const STATE_WORDS = { low: "Crossed the threshold", accelerating: "Falling, speeding up", volts: "Voltage falling" };
+    const stateWords = (row) => (row.state === "volts" ? STATE_WORDS.volts : row.words || STATE_WORDS[row.state]);
     const STATE_RANK = { low: 0, accelerating: 1, volts: 2 };
     this._batteryFilter = this._batteryFilter || "all";
     const chosenProblems = problemsAll.filter((row) => this._batteryFilter === "all" || row.state === this._batteryFilter);
@@ -5464,7 +5474,7 @@ class DeviceSentinelPanel extends HTMLElement {
         el("td", {}, this._nameLink(row.name, row.device_id)),
         el("td", {}, this._typeLink(row.type, row.device_id, pick)),
         el("td", { style: row.state === "volts" ? "color:var(--warning-color, #ff9800)" : "color:var(--error-color, #db4437)" },
-          STATE_WORDS[row.state]),
+          stateWords(row), row.swing ? el("div", { class: "small" }, "Its readings swing widely") : ""),
         el("td", { class: "num" }, levelText(row.level)),
         voltsCell(row),
         el("td", {}, cellWords(row)),
@@ -5485,16 +5495,17 @@ class DeviceSentinelPanel extends HTMLElement {
       el("strong", {}, "Voltage falling:"),
       " a 3 V lithium cell has dropped under 2.9 V. For most of its life, a 3 V lithium cell can deliver a steady 3.0 V, then drops quickly, "
       + "and Energizer says it is fully discharged at 2.0 V. When a 3 V lithium cell's voltage falls below 2.9 V, it is near its end, "
-      + "whatever its percentage shows. ", el("strong", {}, "Battery decay accelerating:"),
-      " when a battery's charge drops faster each week, this curve predicts a battery near its end. ",
-      el("strong", {}, "Charge falling at a steady pace:"),
-      " a battery's charge drops about the same each week. A cell's charge is judged, and given a time left, only at or "
-      + "under three times its type's threshold.");
+      + "whatever its percentage shows. ", el("strong", {}, "Falling, speeding up:"),
+      " the smoothed line fell at least half as fast again over the last two weeks as over the last four, as a battery near its end does. ",
+      el("strong", {}, "Falling:"),
+      " the smoothed line falls at least half a point a week. ", el("strong", {}, "Its readings swing widely:"),
+      " the readings stray far from the smoothed line, further than eight weeks ago. A battery near its end holds its charge at rest "
+      + "but sags each time the device is active. A battery is judged, and given a time left, only at or under three times its type's threshold.");
     // A cell not judged says why, in its own type's number: it is above
     // three times its threshold (rule BAT-18).
-    const OTHER_WORDS = { steady: "charge falling at a steady pace", holding: "holding its charge", not_judged: "not judged" };
+    const OTHER_WORDS = { steady: "Falling", holding: "Level", not_judged: "Not judged" };
     const otherReading = (row) => (row.state === "not_judged" && typeof row.ceiling === "number"
-      ? `above ${levelText(row.ceiling)}` : OTHER_WORDS[row.state] || "");
+      ? `Above ${levelText(row.ceiling)}` : row.words || OTHER_WORDS[row.state] || "");
     // TIME LEFT only when a cell has one: a cell above its threshold and
     // not falling needs none (rule BAT-18).
     const anyLeft = steadyAll.some((row) => row.left);
@@ -5534,13 +5545,13 @@ class DeviceSentinelPanel extends HTMLElement {
         el("td", {}, cellWords(row)),
         // How fast the others of its model fall (rule BAT-16).
         simpleView ? null : el("td", { class: "num" }, modelPaceRange(row.model_pace) || "\u2013"))))));
-    // Other Cells in a box across the page, shut until opened (rule BAT-18).
+    // Other Devices in a box across the page, shut until opened (rule BAT-18).
     this._otherCellsOpen = !!this._otherCellsOpen;
     const othersBox = el("div", { class: "otherbox" },
       el("div", { class: "otherhead" },
-        el("span", { class: "othertitle" }, "Other Cells"),
+        el("span", { class: "othertitle" }, "Other Devices"),
         el("span", { class: "small muted" },
-          `${steadyAll.length} ${steadyAll.length === 1 ? "cell that is" : "cells that are"} not low, not falling by voltage and not accelerating`),
+          `${steadyAll.length} ${steadyAll.length === 1 ? "device that is" : "devices that are"} not low, not falling by voltage and not speeding up`),
         el("button", { class: "chip", type: "button", "aria-expanded": String(this._otherCellsOpen),
           onclick: () => { this._otherCellsOpen = !this._otherCellsOpen; again(); } },
         this._otherCellsOpen ? "Hide" : "Show")),
@@ -5550,7 +5561,7 @@ class DeviceSentinelPanel extends HTMLElement {
         steadyAll.some((row) => row.lithium) ? el("p", { class: "small", style: "margin:6px 0 0;line-height:1.5" },
           "A 3 V lithium cell holds its level near full until close to its end, so its four weeks say little about how long it has left.") : null,
         !simpleView && steadyAll.some((row) => modelPaceRange(row.model_pace)) ? el("p", { class: "small", style: "margin:6px 0 0;line-height:1.5" },
-          "MODEL, A WEEK is how many points the other cells of the same model lose a week, slowest to fastest: context, not this cell's time left.") : null,
+          "MODEL, A WEEK is how many points the other devices of the same model lose a week, slowest to fastest: context, not this device's time left.") : null,
         !simpleView && steadyAll.some((row) => !row.cell) ? el("p", { class: "small", style: "margin:6px 0 0;line-height:1.5" },
           "Not Set: no battery type is known for the device. Press Not Set to choose it; one answer covers every device of the same model.") : null,
       ].filter((part) => part) : []));
@@ -5572,15 +5583,15 @@ class DeviceSentinelPanel extends HTMLElement {
     this._pane.replaceChildren(...[learnBox, summary,
       el("div", { class: "actrow" }, this._typePicker(types, chosen, pick)),
       this._typeShowing(chosen, pick),
-      el("h3", { class: "section" }, "The Bank"), bank,
+      el("h3", { class: "section" }, "Devices by State of Charge"), bank,
       el("h3", { class: "section" }, "Batteries With Problems"), chips, problemTable,
       el("div", { style: "margin-top:12px" }, howTo),
       el("h3", { class: "section" }, "By Model ",
         el("span", { class: "small" }, modelRows.length
-          ? `${modelRows.length} ${modelRows.length === 1 ? "model" : "models"}, ${cellTotal} ${cellTotal === 1 ? "cell" : "cells"}${chosen ? "" : ", all of them"}`
+          ? `${modelRows.length} ${modelRows.length === 1 ? "model" : "models"}, ${cellTotal} ${cellTotal === 1 ? "device" : "devices"}${chosen ? "" : ", all of them"}`
           : "No models yet")),
       el("p", { class: "small", style: "margin:0;line-height:1.5" },
-        "Which of your models eat batteries, and which do not. The rate is the middle of that model's cells: points lost a week over the last four weeks, from weekly averages. Mains-powered devices are absent: they report no battery."),
+        "Which of your models eat batteries, and which do not. The rate is the middle of that model's devices: points lost a week over the last four weeks, from weekly averages. Mains-powered devices are absent: they report no battery."),
       el("div", { class: "scroll" }, modelTable),
       othersBox,
       unreadable ? el("h3", { class: "section" }, "Not a Percentage") : null, unreadable].filter((part) => part));
@@ -7634,9 +7645,9 @@ class DeviceSentinelPanel extends HTMLElement {
             el("span", { class: "small" }, b.now != null ? `${levelText(b.now)} now` : "")),
           // The time left whenever there is one (rule DASH-04): the chart
           // draws and words the fall ahead only when it is soon.
-          b.sentence ? el("p", { class: "small", style: "margin:0;line-height:1.5" }, `${b.sentence}${
-            !b.left || b.left_soon ? "" : typeof b.target === "number" && b.target > 0
-              ? ` It reaches your ${b.target}% in ${b.left}.` : ` Empty in ${b.left}.`}`) : null,
+          // The reading, its pace, its swing and its time left, in one
+          // sentence (rule BAT-12).
+          b.sentence ? el("p", { class: "small", style: "margin:0;line-height:1.5" }, b.sentence) : null,
           b.lithium && !b.reading ? el("p", { class: "small", style: "margin:0;line-height:1.5" }, lithiumWords(b.lithium)) : null,
           this._batteryFutureChart(b, { future: "simple" }))
         : null;
@@ -7742,7 +7753,11 @@ class DeviceSentinelPanel extends HTMLElement {
     // today's reading. The newest stretch runs into it, and today's
     // reading is a dot of its own (rule BAT-17).
     const from = proj && typeof proj.start === "number" ? proj.start : level;
-    if (from !== null && n > 0) {
+    // The fall starts where the orange line ends, on its newest heard day,
+    // not at today's reading, which can sit far above or below it (rule
+    // BAT-17). A server before this one gives no day: it starts today.
+    const startAt = proj && typeof proj.from_ago === "number" ? Math.max(0, n - proj.from_ago) : n;
+    if (from !== null && n > 0 && startAt === n) {
       // Joined to today only where the newest stretch reaches it: not
       // across days with no reading, nor up to a battery put in today
       // (rule BAT-17).
@@ -7774,16 +7789,16 @@ class DeviceSentinelPanel extends HTMLElement {
       // Each end drawn until it reaches its floor, and no further: the two
       // lines never run together along it (rule BAT-17).
       const run = (fn) => {
-        const line = [[n, from]];
-        for (let d = 1; d <= ahead; d += 1) {
+        const line = [[startAt, from]];
+        for (let d = 1; d <= ahead + n - startAt; d += 1) {
           const v = fn(d);
           if (v <= floor) {
             const before = fn(d - 1);
             const at = d - 1 + (before <= floor ? 0 : (before - floor) / (before - v));
-            line.push([n + at, floor]);
-            return { line, zero: n + at };
+            line.push([startAt + at, floor]);
+            return { line, zero: startAt + at };
           }
-          line.push([n + d, v]);
+          line.push([startAt + d, v]);
         }
         return { line, zero: null };
       };
@@ -8149,7 +8164,7 @@ class DeviceSentinelPanel extends HTMLElement {
         const cells = [
           el("td", {}, percent ? levelText(b.now) : `${b.now}`),
           ...weeks.map((w, i) => el("td", {}, `${w.toFixed(1)}${unit}`, el("div", { class: "small" }, change(i)))),
-          el("td", {}, b.coarse ? "coarse" : (b.reading || (above ? "" : "steady"))),
+          el("td", {}, b.coarse ? "coarse" : (b.words || "")),
           el("td", b.left_soon ? { style: "color:var(--error-color, #db4437)" } : {}, b.left || "\u2013"),
         ];
         figures = el("div", { class: "scroll" }, el("table", { class: "figures" },
@@ -8158,7 +8173,7 @@ class DeviceSentinelPanel extends HTMLElement {
       }
       // The time left ends at the threshold (rule BAT-13), said once with why.
       const reaches = b.sentence && b.left && typeof b.target === "number" && b.target > 0
-        ? ` It reaches your ${b.target}% in ${b.left}. Many devices stop working before their battery reaches 0%.` : "";
+        ? " Many devices stop working before their battery reaches 0%." : "";
       // A coarse cell is judged by the low threshold alone (rule BAT-10).
       const meaning = el("p", { class: "small", style: "margin:0;line-height:1.5" },
         b.coarse ? "Coarse: this battery reports its level in large steps, so only your low threshold is judged and no time left is offered."
@@ -8166,20 +8181,25 @@ class DeviceSentinelPanel extends HTMLElement {
           // Judged only near the threshold, and with four weeks of
           // readings (rule BAT-10): nothing is said.
           ? ""
-          : weeks.length < 2
-          ? "Steady: two whole weeks of history are needed before a fall can be judged."
-          : "Steady: no week has fallen a point below the week before, so no time left is offered."));
+          : b.words === "Level"
+          ? "Level: the smoothed line is falling less than half a point a week, so no time left is offered."
+          : "Not judged yet: four weeks of readings in the last six are needed before a fall can be judged."));
       // Earlier Forecasts (rule BAT-15): what was said, and what happened.
       const forecasts = Array.isArray(b.forecasts) ? b.forecasts : [];
       const shortDay = (iso) => fmtDay(new Date(`${iso}T12:00:00`), { local: true });
-      // A forecast to empty (rule BAT-15) closes on a reading of 0, or on the
-      // day a device that then went silent was last heard: it ran out.
-      const reached = (f) => f.target > 0 ? `Reached ${f.target}%` : "Ran out";
+      // A forecast to empty (rule BAT-15) closes when the device stops
+      // reporting or its battery is replaced, never on a reading of 0: the
+      // battery ended that day.
+      const reached = (f) => f.target > 0 ? `Reached ${f.target}%` : "Ended";
+      const pastRange = (f) => typeof f.far === "number"
+        && (new Date() - new Date(`${f.day}T12:00:00`)) / 86400000 > f.far;
       const outcomeWords = (f) => f.outcome === "inside" ? `${reached(f)} on ${shortDay(f.arrived)}, inside the range.`
         : f.outcome === "earlier" ? `${reached(f)} on ${shortDay(f.arrived)}, earlier than the range.`
         : f.outcome === "later" ? (f.arrived ? `${reached(f)} on ${shortDay(f.arrived)}, later than the range.`
           : f.target > 0 ? `Still above ${f.target}% when the range ended.` : "Still working when the range ended.")
-        : f.outcome === "replaced" ? "The battery was replaced first."
+        : f.outcome === "replaced" ? (f.arrived && !(f.target > 0)
+          ? `Changed early, on ${shortDay(f.arrived)}, before the range.` : "The battery was replaced first.")
+        : !(f.target > 0) && pastRange(f) ? "Still working past the range."
         : "Not there yet.";
       const said = (f) => f.target > 0 ? `reaches ${f.target}% in ${f.left}` : `empty in ${f.left}`;
       const earlier = forecasts.length ? el("details", { class: "forecasts" },
@@ -8395,7 +8415,7 @@ class DeviceSentinelPanel extends HTMLElement {
       const words = resp.learning
         ? "Device Sentinel is still learning how fast this device usually carries out a command."
         : resp.slow_days_7
-          ? `A slow day has three commands over its slow line, or one the device did not carry out. ${resp.slow_days_7} of the last ${resp.days_7} days were slow.`
+          ? `A slow day has three commands over its slow line, or one the device did not carry out. ${resp.slow_days_7} of the last ${resp.days_7} days ${resp.slow_days_7 === 1 ? "was" : "were"} slow.`
           : "No slow day in the last week: it carried out commands at its usual speed.";
       responseCard = card("Response", "how long it takes to carry out a command from Home Assistant", figures,
         el("p", { class: "small", style: "margin:0;line-height:1.5" }, words), figuresOnly, chartPart,
