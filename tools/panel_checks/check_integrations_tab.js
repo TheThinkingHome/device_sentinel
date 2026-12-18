@@ -1,4 +1,4 @@
-// File: tools/panel_checks/check_integrations_tab.js, Version: 0.30.16 (2026-12-01)
+// File: tools/panel_checks/check_integrations_tab.js, Version: 0.32.0 (2026-12-18)
 // Panel checks: the Integrations tab excludes and mutes whole
 // integrations, one press each (rules MUTE-02, MUTE-03, MUTE-09,
 // DASH-16), and Simple's Battery Trends and Devices leave columns out
@@ -236,7 +236,7 @@ const named = (tr, words) => buttonsOf(tr).find((b) => b.textContent.replace("âœ
   check("a short table ends short of the edge", parseFloat(tables[0].style.width) < 100, tables[0].style.width);
   ({ root } = await open({ __mode: "advanced", __path: "/battery-trends" }));
   text = root.querySelector(".pane").textContent;
-  check("Advanced keeps them", /TYPICAL LEVEL/.test(text) && /LOWEST CELL/.test(text) && /WHICH ONE/.test(text));
+  check("Advanced keeps them", /TYPICAL LEVEL/.test(text) && /LOWEST LEVEL/.test(text) && /WHICH ONE/.test(text));
   check("Advanced keeps the measuring columns", /DAYS RECORDED/.test(text) && /STEPS/.test(text) && /MODEL, A WEEK/.test(text));
   ({ root } = await open({ __mode: "simple", __path: "/devices" }));
   let heads = [...root.querySelectorAll(".pane thead th")].map((th) => th.textContent);

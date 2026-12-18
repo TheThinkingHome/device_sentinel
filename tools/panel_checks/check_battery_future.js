@@ -1,4 +1,4 @@
-// File: tools/panel_checks/check_battery_future.js, Version: 0.30.12 (2026-11-28)
+// File: tools/panel_checks/check_battery_future.js, Version: 0.32.0 (2026-12-18)
 // Panel checks: the device page's Future view (rules BAT-13, BAT-17).
 // Run with: LC_ALL=en_US.UTF-8 node check_battery_future.js [path/to/panel.js]
 // The Future chart's scale fits what it draws (rule BAT-17): read its
@@ -156,7 +156,7 @@ const lowLine = (root) => [...root.querySelectorAll(".futurechart line")].some((
   });
   const t = await open(`${PREFIX}/device/${DEVICE}`, toLow);
   check("the page says where the time left ends, and why", text(t.root).includes(
-    "Battery decay is accelerating, about 3.1 points a week today. It reaches your 15% in about 4 to 5 weeks. Many devices stop working before their battery reaches 0%."),
+    "Battery decay is accelerating, about 3.1 points a week today. Many devices stop working before their battery reaches 0%."),
     text(t.root).slice(-900));
   button(t.root, "Future").click();
   await settle();
@@ -190,7 +190,7 @@ const lowLine = (root) => [...root.querySelectorAll(".futurechart line")].some((
   const em = await open(`${PREFIX}/device/${DEVICE}`, toEmpty);
   const emptyItems = [...em.root.querySelectorAll("details.forecasts li")].map((li) => li.textContent);
   check("a forecast to empty reads as one", emptyItems.length === 2
-    && emptyItems[0].includes("at 9%: empty in about 2 to 3 weeks. Ran out on ") && emptyItems[0].endsWith(", inside the range.")
+    && emptyItems[0].includes("at 9%: empty in about 2 to 3 weeks. Ended on ") && emptyItems[0].endsWith(", inside the range.")
     && emptyItems[1].endsWith("Still working when the range ended.")
     && !emptyItems.join(" ").includes("0%"), emptyItems);
 
@@ -283,6 +283,26 @@ const lowLine = (root) => [...root.querySelectorAll(".futurechart line")].some((
   const apart = Math.abs(Number(spLabel.getAttribute("y")) - Number(spWord.getAttribute("y")));
   check("the reading is not written over the word", !sameSide || apart >= 14,
     [spWord.getAttribute("text-anchor"), spLabel.getAttribute("text-anchor"), apart]);
+
+  // The range starts where the orange line ends, on the newest day heard,
+  // never at today's reading (rules BAT-13, BAT-17).
+  console.log("The range starts at the end of the orange line");
+  const oe = await open(`${PREFIX}/device/${DEVICE}`, withBattery({ ...JSON.parse(JSON.stringify(door.device({}).battery)),
+    now: 6.5, projection: { ...DOOR_PROJECTION, curved: false, start: 16.9, from_ago: 1, target: 0,
+      near: 8.2, far: 21.4, near_path: [-1.8, 0], far_path: [-0.75, 0] }, left: "about 1 to 3 weeks", left_soon: true }));
+  button(oe.root, "Future").click();
+  await settle();
+  const oeToday = Number(oe.root.querySelector(".futurechart line[stroke='var(--secondary-text-color)']").getAttribute("x1"));
+  const oeHistory = [...oe.root.querySelectorAll(".futurechart polyline")].filter((l) => !l.classList.contains("futureline"));
+  const oeLast = oeHistory[oeHistory.length - 1].getAttribute("points").split(" ").pop().split(",").map(Number);
+  const oeFirsts = [...oe.root.querySelectorAll(".futurechart polyline.futureline")]
+    .map((l) => l.getAttribute("points").split(" ")[0].split(",").map(Number));
+  const oeY = (v) => 190 - (v / topOf(oe.root)) * 170;
+  check("both lines start on the line's last day, before today", oeFirsts.length === 2
+    && oeFirsts.every(([x]) => Math.abs(x - oeLast[0]) < 0.2 && x < oeToday - 1), [oeFirsts, oeLast, oeToday]);
+  check("at the line's end, not at today's reading", oeFirsts.every(([, y]) => Math.abs(y - oeY(16.9)) < 0.2), oeFirsts);
+  check("the history is not stretched to today", oeLast[0] < oeToday - 1, oeLast);
+
   console.log(`\n${passed} passed, ${failed} failed`);
   process.exit(failed ? 1 : 0);
 })();

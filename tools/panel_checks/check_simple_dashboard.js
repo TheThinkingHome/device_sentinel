@@ -1,4 +1,4 @@
-// File: tools/panel_checks/check_simple_dashboard.js, Version: 0.31.0 (2026-12-07)
+// File: tools/panel_checks/check_simple_dashboard.js, Version: 0.32.0 (2026-12-18)
 // Panel checks: Simple and Advanced (rules DASH-03, DASH-04, BAT-17, MUTE-09).
 // The setting opens the dashboard; the switch holds while the page is
 // open, through a hidden tab, and saves the setting for an admin, with
@@ -199,19 +199,21 @@ const buttons = (cell) => (cell ? [...cell.querySelectorAll("button")].map((b) =
   check("the battery chart with its expected fall", !!root.querySelector(".futurechart polygon"));
   check("in words", text(root).includes("Expected empty in about 4 to 6 weeks."));
   check("and only once", text(root).split("about 4 to 6 weeks").length === 2, text(root).match(/.{0,30}about 4 to 6 weeks.{0,10}/g));
-  // A falling cell whose time left is not soon: Simple says it in words
-  // under the sentence (rule BAT-17).
+  // A falling cell whose time left is not soon: the sentence carries it,
+  // said once (rule BAT-12).
   ({ root } = await open({ __mode: "simple" }, (p) => {
     withBattery(p); p.status.category = "reporting";
-    Object.assign(p.battery, { now: 40, sentence: "Falling about 1.6 points a week, at a steady pace.", left: "about 8 to 11 weeks", left_soon: false, target: 0 });
+    Object.assign(p.battery, { now: 40, sentence: "Battery charge is falling, about 1.6 points a week. Expected empty in about 8 to 11 weeks.", left: "about 8 to 11 weeks", left_soon: false, target: 0 });
   }));
-  check("a time left that is not soon is said under the sentence", text(root).includes("at a steady pace. Empty in about 8 to 11 weeks."),
+  check("a time left that is not soon is said in the sentence, once", text(root).includes("about 1.6 points a week. Expected empty in about 8 to 11 weeks.")
+    && text(root).split("about 8 to 11 weeks").length === 2,
     text(root).match(/Falling.{0,80}/));
   ({ root } = await open({ __mode: "simple" }, (p) => {
     withBattery(p); p.status.category = "reporting";
-    Object.assign(p.battery, { now: 40, sentence: "Falling about 1.6 points a week.", left: "about 8 to 11 weeks", left_soon: false, target: 20 });
+    Object.assign(p.battery, { now: 40, sentence: "Battery charge is falling, about 1.6 points a week. Expected to reach 20% in about 8 to 11 weeks.", left: "about 8 to 11 weeks", left_soon: false, target: 20 });
   }));
-  check("or the day it reaches your threshold", text(root).includes("Falling about 1.6 points a week. It reaches your 20% in about 8 to 11 weeks."),
+  check("or the day it reaches your threshold", text(root).includes("Expected to reach 20% in about 8 to 11 weeks.")
+    && !text(root).includes("It reaches your 20%"),
     text(root).match(/Falling.{0,80}/));
   ({ root } = await open({ __mode: "simple" }, (p) => { withBattery(p); p.battery.now = 15.5; p.status.category = "reporting"; }));
   check("Last seen sensor shows while it is switched off", !!rowCell(root, "Last seen sensor"));

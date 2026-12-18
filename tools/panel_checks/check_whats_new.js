@@ -1,4 +1,4 @@
-// File: tools/panel_checks/check_whats_new.js, Version: 0.31.9 (2026-12-14)
+// File: tools/panel_checks/check_whats_new.js, Version: 0.32.0 (2026-12-18)
 // Panel checks: the What's New tab (rule DASH-21). Its place on the tab
 // row after an update, the hide tick and its note, the boxes, the
 // welcome on a new install, the four ways to talk to the developers, the
@@ -356,8 +356,9 @@ const press = async (node) => { node.click(); await settle(); await settle(); };
   {
     const { root, window } = await open({ path: `${PREFIX}/daily-brief`, shown: false });
     const link = root.querySelector(".release .wntalklink");
-    check("the footer says Talk to the Developers beside the release", link && link.textContent === "Talk to the Developers"
-      && root.querySelector(".release").textContent.startsWith("Device Sentinel 0.30.19 · "), root.querySelector(".release") && root.querySelector(".release").textContent);
+    check("the footer has Talk to the Developers as its own button, after the release", link && link.textContent === "Talk to the Developers"
+      && root.querySelector(".release .releaseword").textContent === "Device Sentinel 0.30.19"
+      && root.querySelector(".release").lastElementChild === link, root.querySelector(".release") && root.querySelector(".release").textContent);
     await press(link); await settle();
     check("it opens What's New, hidden or not", window.location.pathname === `${PREFIX}/whats-new` && root.querySelector("#wn-talk"), window.location.pathname);
   }

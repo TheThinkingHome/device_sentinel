@@ -1,4 +1,4 @@
-// File: tools/panel_checks/check_battery_weeks.js, Version: 0.30.16 (2026-12-01)
+// File: tools/panel_checks/check_battery_weeks.js, Version: 0.32.0 (2026-12-18)
 // Panel checks: battery trends by the week on a device's
 // page and on Battery Trends.
 // A model's pace is the slowest to the fastest of the other cells of
@@ -144,7 +144,11 @@ const trends = {
   console.log("A cell that only wobbles, on its page");
   const calm = await open(`${PREFIX}/device/${DEVICE}`, steady);
   const calmText = text(calm.root);
-  check("it reads steady", calmText.includes("Steady: no week has fallen a point below the week before"), calmText.slice(-1200));
+  check("it reads not judged yet without its words", calmText.includes("Not judged yet: four weeks of readings"), calmText.slice(-1200));
+  const levelPage = await open(`${PREFIX}/device/${DEVICE}`, {
+    device: (page) => { steady.device(page); page.battery.words = "Level"; return page; },
+  });
+  check("a level cell says why no time left is offered", text(levelPage.root).includes("Level: the smoothed line is falling less than half a point a week"));
   check("no fitted line is drawn", ![...calm.root.querySelectorAll("svg polyline")].some((p) => p.getAttribute("stroke-dasharray") === "7 5"));
   check("and no knee", calm.root.querySelectorAll("svg circle").length === 0);
 
@@ -160,7 +164,7 @@ const trends = {
   const under = await open(`${PREFIX}/device/${DEVICE}`, {
     device: (page) => { steady.device(page); page.battery.ceiling = 80; return page; },
   });
-  check("under the ceiling a steady cell still reads steady", text(under.root).includes("Steady: no week has fallen"));
+  check("under the ceiling a cell not yet judged says so", text(under.root).includes("Not judged yet:"));
 
   console.log("A cell with under four weeks of readings");
   const short = await open(`${PREFIX}/device/${DEVICE}`, {
@@ -297,7 +301,7 @@ const trends = {
   const coinRow = [...lithiumTab.root.querySelectorAll("tr")].map((tr) => [...tr.children].map((td) => td.textContent))
     .find((cells) => cells[0] === "Door Bath Main");
   check("Other Cells names the cell, CR1632 alone, and its model's pace", coinRow && coinRow.includes("CR1632") && !coinRow.includes("CR1632, lithium") && coinRow.includes("0.8 to 1.6"), coinRow);
-  check("and says what the two columns mean", text(lithiumTab.root).includes("MODEL, A WEEK is how many points the other cells of the same model lose a week, slowest to fastest"));
+  check("and says what the two columns mean", text(lithiumTab.root).includes("MODEL, A WEEK is how many points the other devices of the same model lose a week, slowest to fastest"));
   check("a range whose ends agree reads one number in the column",
     rowCells(cellTab.root, "Door Kitchen").some((td) => td.textContent === "0.4"), rowCells(cellTab.root, "Door Kitchen").map((td) => td.textContent));
   // The summary's parts add up to the cells, each counted once in its
@@ -314,16 +318,16 @@ const trends = {
   });
   const countedLine = (counted.root.querySelector(".pane > p") || {}).textContent || "";
   check("the summary counts each cell once, in its worst state",
-    countedLine.startsWith("4 cells report a level. 2 crossed the threshold, 1 voltage falling, 0 accelerating, 0 charge falling at a steady pace, 1 not judged or steady."),
+    countedLine.startsWith("4 devices report a battery level. 2 crossed the threshold, 1 voltage falling, 0 falling and speeding up, 0 falling, 1 level or not judged."),
     countedLine);
   const chipText = [...counted.root.querySelectorAll(".chips .chip")].map((b) => b.textContent);
-  check("the chips count each state", chipText.join("|") === "All 3|Crossed the Threshold 2|Accelerating 0|Voltage Falling 1", chipText);
+  check("the chips count each state", chipText.join("|") === "All 3|Crossed the Threshold 2|Speeding Up 0|Voltage Falling 1", chipText);
   const coinCells = rowCells(counted.root, "Thermometer").map((td) => td.textContent);
   check("a falling voltage shows the coin cell scale and no time left yet",
-    coinCells.includes("voltage falling") && coinCells.includes("2.6 Vnew 3.0, spent 2.0") && coinCells.includes("not yet predicted"), coinCells);
+    coinCells.includes("Voltage falling") && coinCells.includes("2.6 Vnew 3.0, spent 2.0") && coinCells.includes("not yet predicted"), coinCells);
   const order = [...counted.root.querySelectorAll("tr")].map((tr) => tr.children[2] && tr.children[2].textContent)
-    .filter((t) => ["crossed the threshold", "decay accelerating", "voltage falling"].includes(t));
-  check("worst first: crossed the threshold, then voltage falling", order.join("|") === "crossed the threshold|crossed the threshold|voltage falling", order);
+    .filter((t) => ["Crossed the threshold", "Falling, speeding up", "Voltage falling"].includes(t));
+  check("worst first: crossed the threshold, then voltage falling", order.join("|") === "Crossed the threshold|Crossed the threshold|Voltage falling", order);
   [...counted.root.querySelectorAll(".chips .chip")].find((b) => b.textContent.startsWith("Voltage Falling")).click();
   await settle();
   const filtered = [...counted.root.querySelectorAll("tr")].map((tr) => tr.children[0] && tr.children[0].textContent);
@@ -333,17 +337,31 @@ const trends = {
   const tabHeads = [...tab.root.querySelectorAll("th")].map((th) => th.textContent);
   check("Batteries With Problems has a state, a voltage and a time left",
     ["STATE", "VOLTAGE", "TIME LEFT"].every((h) => tabHeads.some((t) => t.startsWith(h))), tabHeads);
-  check("the order is the chart, the problems, how to read them, By Model, then Other Cells",
-    /The Bank.*Batteries With Problems.*How to read this table.*By Model.*Other Cells/s.test(tabText), tabText.slice(0, 600));
+  check("the order is the chart, the problems, how to read them, By Model, then Other Devices",
+    /Devices by State of Charge.*Batteries With Problems.*How to read this table.*By Model.*Other Devices/s.test(tabText), tabText.slice(0, 600));
   check("How to read this table says where judging starts",
-    tabText.includes("A cell's charge is judged, and given a time left, only at or under three times its type's threshold."), tabText.slice(0, 1600));
+    tabText.includes("A battery is judged, and given a time left, only at or under three times its type's threshold."), tabText.slice(0, 1600));
   check("a steady fall is an other cell with its time left, and no Batteries to Watch section",
-    !tabText.includes("Batteries to Watch") && rowCells(tab.root, "Back Door").some((td) => td.textContent === "charge falling at a steady pace"),
+    !tabText.includes("Batteries to Watch") && rowCells(tab.root, "Back Door").some((td) => td.textContent === "Falling"),
     rowCells(tab.root, "Back Door").map((td) => td.textContent));
   const leftCells = [...tab.root.querySelectorAll("td")].filter((td) => td.textContent.startsWith("reaches 15% in"));
   check("the time left reaches the threshold", leftCells.length === 2, leftCells.map((td) => td.textContent));
-  check("the accelerating cell's state is red",
-    [...tab.root.querySelectorAll("td")].some((td) => td.textContent === "decay accelerating" && (td.getAttribute("style") || "").includes("error-color")));
+  check("the speeding-up cell's state is red",
+    [...tab.root.querySelectorAll("td")].some((td) => td.textContent === "Falling, speeding up" && (td.getAttribute("style") || "").includes("error-color")));
+  // STATE carries the reading words, and a wide, widening swing under them
+  // (rule BAT-18).
+  const swung = await open(`${PREFIX}/battery-trends`, {
+    battery_trends: (page) => {
+      trends.battery_trends(page);
+      page.problems = [{ device_id: "w", name: "Door Swing", type: null, level: 6.5, steps: "Smooth", days: 60,
+        month_drop: 4, cell: null, lithium: null, model_pace: null, state: "low",
+        words: "Below the threshold, falling and speeding up", swing: true, left: "empty in about 1 to 3 weeks" }];
+      return page;
+    },
+  });
+  const swungCells = rowCells(swung.root, "Door Swing").map((td) => td.textContent);
+  check("STATE says every part, and that the readings swing widely",
+    swungCells.includes("Below the threshold, falling and speeding upIts readings swing widely"), swungCells);
   const shut = await open(`${PREFIX}/battery-trends`, trends);
   check("Other Cells can be shut again", (() => {
     const button = [...shut.root.querySelectorAll(".otherbox button")].find((b) => b.textContent === "Hide");
@@ -354,7 +372,7 @@ const trends = {
   await settle();
   check("and then shows no table", !shut.root.querySelector(".otherbox table")
     && [...shut.root.querySelectorAll(".otherbox button")].some((b) => b.textContent === "Show"));
-  check("the other cells are not called steady", tabText.includes("Other Cells") && !/\bSteady\b/.test(tabText), tabText.slice(0, 900));
+  check("the other devices are not called steady", tabText.includes("Other Devices") && !/\bSteady\b/.test(tabText), tabText.slice(0, 900));
   check("the Steady table counts four weeks in points", tabHeads.some((t) => t.startsWith("4 WEEKS")), tabHeads);
   check("the models are read a week at a time", tabText.includes("points lost a week over the last four weeks"), tabText.slice(0, 600));
 
@@ -388,7 +406,7 @@ const trends = {
   check("a forecast reads as given", leftOf("Falling Cell") === "empty in about 3 weeks", leftOf("Falling Cell"));
   check("no row reads not measurably falling", !text(words.root).includes("not measurably falling"));
   const otherRow = rowCells(words.root, "Door Hall").map((td) => td.textContent);
-  check("a cell not judged says above its own type's figure", otherRow.includes("above 60%") && !otherRow.includes("not judged"), otherRow);
+  check("a cell not judged says above its own type's figure", otherRow.includes("Above 60%") && !otherRow.includes("Not judged"), otherRow);
   const otherHeads = [...words.root.querySelectorAll(".otherbox th")].map((th) => th.textContent);
   check("Other Cells has no TIME LEFT column when no row has one", otherHeads.length > 0 && !otherHeads.some((h) => h.startsWith("TIME LEFT")), otherHeads);
   check("a level that never moved reads never changed", otherRow.includes("never changed") || otherRow.includes("Never changed"), otherRow);

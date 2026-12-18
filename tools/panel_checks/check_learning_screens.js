@@ -1,4 +1,4 @@
-// File: tools/panel_checks/check_learning_screens.js, Version: 0.30.16 (2026-12-01)
+// File: tools/panel_checks/check_learning_screens.js, Version: 0.32.0 (2026-12-18)
 // Panel checks: Battery Trends and Signal Trends on a new install
 // (rules BAT-19, SIG-18). While no device has enough days, each tab
 // opens with a box saying when its trends start, why there is a wait,
@@ -134,7 +134,7 @@ const text = (root) => root.querySelector(".pane").textContent.replace(/\s+/g, "
     && /at or under its type's threshold \(10% for alkaline, 20% for lithium and other, 20% for rechargeable\) is reported from the first day: 1 is now\./.test(shown));
   check("Day 7 of 28, 21 days to go", /Day 7 of 28/.test(shown) && /21 days to go/.test(shown));
   check("The headline says only what is known",
-    /2 cells report a level\. 1 crossed the threshold, 0 voltage falling, 0 accelerating, 0 charge falling at a steady pace, 1 not yet judged\. Device Sentinel needs four weeks of readings to judge a cell\./.test(shown), shown.slice(0, 600));
+    /2 devices report a battery level\. 1 crossed the threshold, 0 voltage falling, 0 falling and speeding up, 0 falling, 1 not yet judged\. Device Sentinel needs four weeks of readings to judge a battery\./.test(shown), shown.slice(0, 600));
   const rates = [...root.querySelectorAll(".pane td")].map((td) => td.textContent.trim());
   check("The rate column reads learning", rates.filter((t) => t === "learning").length === 2 && !rates.includes("level"), rates.slice(0, 20));
   check("No null, undefined or NaN", !/null|undefined|NaN/.test(shown));

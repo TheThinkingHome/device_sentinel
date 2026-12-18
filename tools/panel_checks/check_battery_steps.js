@@ -1,4 +1,4 @@
-// File: tools/panel_checks/check_battery_steps.js, Version: 0.30.16 (2026-12-01)
+// File: tools/panel_checks/check_battery_steps.js, Version: 0.32.0 (2026-12-18)
 // Panel checks: how a battery reports, on the device page and on Battery
 // Trends.
 // Run with: LC_ALL=en_US.UTF-8 node check_battery_steps.js [path/to/panel.js]
@@ -119,7 +119,7 @@ const rows = (root) => [...root.querySelectorAll("tr:not(.kvgroup)")].map((tr) =
       ] }),
     });
     const said = text(root);
-    check("the total adds up to its parts", said.includes("2 cells report a level. 0 crossed the threshold, 0 voltage falling, 0 accelerating, 0 charge falling at a steady pace, 2 not judged or steady."), said.slice(0, 600));
+    check("the total adds up to its parts", said.includes("2 devices report a battery level. 0 crossed the threshold, 0 voltage falling, 0 falling and speeding up, 0 falling, 2 level or not judged."), said.slice(0, 600));
   }
   {
     const { root } = await open(`${PREFIX}/battery-trends`, {

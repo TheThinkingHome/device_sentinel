@@ -1,4 +1,4 @@
-// File: tools/panel_checks/check_release_line.js, Version: 0.30.20 (2026-12-03)
+// File: tools/panel_checks/check_release_line.js, Version: 0.32.0 (2026-12-18)
 // Panel checks: the release line at the foot of the dashboard (rule
 // DASH-15). It reads "Device Sentinel"
 // and the version running, in Simple and Advanced alike, on every tab
@@ -72,7 +72,9 @@ async function open({ path = PREFIX, mode = "advanced", release = RELEASE } = {}
 }
 
 const line = (root) => root.querySelector("p.release");
-const TALK = " · Talk to the Developers";
+// The version alone on the left, Talk to the Developers a button on the
+// right, with no separator between them (rule DASH-15).
+const TALK = "Talk to the Developers";
 // The release's own link, not the Talk to the Developers one beside it.
 const notes = (foot) => foot && foot.querySelector("a:not(.wntalklink)");
 
@@ -82,6 +84,9 @@ const notes = (foot) => foot && foot.querySelector("a:not(.wntalklink)");
   let foot = line(root);
   check("It reads Device Sentinel and the version", !!foot && foot.textContent === `Device Sentinel 0.27.0${TALK}`, foot && foot.textContent);
   const link = notes(foot);
+  check("The version and the button are apart, the button last", !!foot
+    && foot.firstElementChild.classList.contains("releaseword")
+    && foot.lastElementChild.classList.contains("wntalklink"), foot && foot.innerHTML);
   check("It links to that release's notes", !!link && link.getAttribute("href") === NOTES, link && link.getAttribute("href"));
   check("In a new tab, telling the page nothing", !!link && link.getAttribute("target") === "_blank"
     && /noopener/.test(link.getAttribute("rel")) && /noreferrer/.test(link.getAttribute("rel")), link && link.outerHTML);
