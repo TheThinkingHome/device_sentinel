@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_battery_forecasts.py, Version: 0.30.0 (2026-11-21)
+# File: tests/test_battery_forecasts.py, Version: 0.32.0 (2026-12-18)
 
 """The forecast log: each battery forecast kept at the midnight fold, and
 scored when the battery reaches its threshold (rule BAT-15).
@@ -86,7 +86,8 @@ async def test_the_fold_keeps_one_forecast_a_day(hass: HomeAssistant):
     rows = record[DEV_BATTERY_FORECASTS]
     assert len(rows) == 1
     day, level, accelerating, target, near, far, outcome, arrived = rows[0]
-    assert day == yesterday.isoformat() and level == 21.5 and accelerating is True
+    # S63 carried down falls at 5.9 points a week, not speeding up (rule BAT-12).
+    assert day == yesterday.isoformat() and level == 21.5 and accelerating is False
     assert target == 15.0 and 0 < near <= (far or near) and outcome is None and arrived is None
     assert check_records({"fc1": record}) == []
     # The device page lists it.

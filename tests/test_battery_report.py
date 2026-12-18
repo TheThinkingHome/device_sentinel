@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: test_battery_report.py, Version: 0.31.3 (2026-12-10)
+# File: test_battery_report.py, Version: 0.32.0 (2026-12-18)
 
 """Which cells are going to be low (rules BAT-11, BAT-13, BAT-14).
 
@@ -41,6 +41,8 @@ from custom_components.device_sentinel.const import (
 from .helpers import registry_settled, register_device, setup_coordinator, thresholds
 from .helpers import write_reports
 
+from tests.battery_histories import SPEEDING_UP
+
 # The dying cell, exactly as recorded: flat, then the sag and rebound,
 # then the fall.
 DYING = [
@@ -50,12 +52,8 @@ DYING = [
 # A healthy cell drifting down at half a point a day.
 HEALTHY = [91.0, 92.0, 92.5, 92.0, 91.5, 92.0, 91.5, 91.0,
            91.0, 91.0, 89.5, 88.5, 87.0, 86.0, 84.0, 82.5]
-# A recorded cell carried down to 21.5 percent: steady, then speeding up.
-SPEEDING = [round(level - 36.0, 1) for level in [
-    73.5, 74.0, 74.0, 74.0, 74.5, 74.5, 75.0, 74.5, 74.5, 74.5, 74.5, 74.5,
-    74.0, 74.0, 74.0, 74.0, 72.5, 73.0, 72.5, 72.5, 72.5, 72.0, 70.5, 70.0,
-    68.5, 67.0, 67.5, 67.5, 65.0, 65.5, 65.0, 64.5, 63.0, 61.5, 60.5, 59.5,
-    58.0, 57.5, 57.5]]
+# Falling and speeding up at 21.5 percent, from a real history (rule BAT-12).
+SPEEDING = list(SPEEDING_UP)
 # A cell that has not moved at all.
 STEADY = [100.0] * 16
 # 20 percent falling 1.5 a day: a little over thirteen days.
@@ -119,21 +117,23 @@ async def test_the_dying_cell_is_first_and_the_healthy_one_is_not(
 
     falling = coord._battery_rows()["falling"]
     assert _names(falling) == ["Door 2nd Bedroom", "Soil Moisture"]
-    # The six-week line's pace, four weeks being always held
-    # (rule BAT-11).
-    assert round(falling[0]["slope"], 3) == -1.031
+    # The faster of the orange line's 14-day and 28-day falls (rule BAT-11).
+    assert round(falling[0]["slope"], 3) == -0.698
     # The near end: the curve's own day less the cell's swings, so earlier
     # than the curve's day (rule BAT-13).
-    assert coord.battery_time_left(falling[0]["days"]) == "under a week"
+    # The range starts where the orange line ends, near 21 percent, not at
+    # the reading of 12 (rule BAT-13).
+    assert coord.battery_time_left(falling[0]["days"]) == "about a month"
     assert falling[0]["days"] < falling[0]["days_far"]
     # Flat, the sag, then the fall: a bend, called accelerating
     # (rule BAT-12).
     assert falling[0]["reading"] == "accelerating"
     # The healthy cell's time left runs to the 49 percent threshold;
     # the dying one, under it, runs to empty (rule BAT-13).
-    # About a month: four weeks held, the line reads the healthy cell's
-    # last fortnight of falling too.
-    assert coord.battery_time_left(falling[1]["days"]) == "about a month"
+    # About three months: the orange line's last fortnight falls 3.5
+    # points a week, slower than the last week's 6, since the fall is
+    # under two weeks old (rule BAT-11).
+    assert coord.battery_time_left(falling[1]["days"]) == "about 3 months"
     assert falling[1]["target"] == 49.0 and falling[0]["target"] == 0.0
 
 
@@ -220,7 +220,7 @@ async def test_the_falling_sensor_is_a_different_set_from_low(
     assert "Already Low" not in names
     # And the sensor agrees with the report and the brief.
     row = coord.battery_falling_list[0]
-    assert row["until"] == "reaches 15% in under a week"
+    assert row["until"] == "reaches 15% in about 1 to 3 weeks"
     assert row["device_id"] == soon.id
 
 
@@ -321,7 +321,7 @@ async def test_the_brief_names_a_cell_that_is_nearly_out(hass: HomeAssistant):
     await write_reports(hass, coord, "manual")
     brief = _brief(hass)
 
-    assert "Battery decay accelerating: Door 2nd Bedroom (reaches 15% in under a week)." in brief
+    assert "Falling, speeding up: Door 2nd Bedroom (reaches 15% in about 1 to 3 weeks)." in brief
     # A steady fall is named to watch, and the pointer is said once,
     # after the last battery line.
     assert ("Batteries to watch: Nearly Out (reaches 15% in under a week). "

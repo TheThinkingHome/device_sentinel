@@ -3,32 +3,32 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_battery_trend.py, Version: 0.30.12 (2026-11-28)
+# File: tests/test_battery_trend.py, Version: 0.32.0 (2026-12-18)
 
-"""The battery trend by the week, and accelerating on a curve
+"""The battery trend by the week, and the reading from the orange line
 (rules BAT-10, BAT-11, BAT-12).
 
-A seven-day slope calls a cell falling at 0.05 points a day, smaller
-than the half-point steps most cells report in, so cells near full read
-as falling, and some as accelerating, while their weekly averages move
-by a few tenths. A cell is falling when its last week averages a point
-below the week before. Accelerating is the six-week curve the time left
-reads, guarded, with no knee.
+A battery is falling when its orange line, the smoothed line the device
+page draws, falls at least half a point a week at the faster of its
+14-day and 28-day paces; speeding up when the 14-day pace is at least
+1.5 times the 28-day one; level otherwise. The weekly averages are still
+shown beside it.
 
-Every series here comes from a real house.
+Every series here comes from a real house, unless it says otherwise.
 """
 
 from __future__ import annotations
 
 from custom_components.device_sentinel.battery_projection import accelerating_pace
 from custom_components.device_sentinel.report_battery import (
-    _least_squares,
-    battery_line,
     battery_month_drop,
     battery_sentence,
     battery_trend,
     battery_weeks,
+    battery_words,
 )
+
+from .battery_histories import DOOR_2ND_BEDROOM, DOOR_2ND_BEDROOM_NOW
 
 # S63: steady for two weeks, then down 2.5, 5.2, 6.4 a week.
 S63 = [73.5, 74.0, 74.0, 74.0, 74.5, 74.5, 75.0, 74.5, 74.5, 74.5, 74.5, 74.5,
@@ -70,22 +70,29 @@ def test_weeks_are_whole_and_counted_back_from_the_newest_day():
     assert battery_weeks([50.0] * 6) == []
 
 
-def test_a_wobbling_cell_is_not_falling():
-    """A cell that wobbles by tenths is not falling (rule BAT-11)."""
-    for series, level in ((DOOR_MASTER_SHOWER, 76.0), (TEMPERATURE_MASTER_SHOWER, 96.0)):
-        trend = battery_trend(series, level, True)
-        assert trend["reading"] == "", series[-7:]
-        assert trend["pace"] is None
+def test_a_wobbling_cell_is_level():
+    """A cell that wobbles by tenths, its weekly averages rising, is level
+    (rule BAT-11)."""
+    trend = battery_trend(DOOR_MASTER_SHOWER, 76.0, True)
+    assert trend["reading"] == "" and trend["pace"] is None and trend["level"] is True
+    assert battery_words(trend, False) == "Level"
 
 
-def test_a_week_a_point_below_the_last_is_falling():
-    # Four weeks heard, the least judged, so the six-week line always
-    # takes part: 0.15 a day is 1.05 a week, 0.14 is 0.98, under the
-    # point (rules BAT-10, BAT-11).
-    falling = [round(80.0 - 0.15 * day, 2) for day in range(28)]
+def test_a_cell_above_its_ceiling_is_not_judged():
+    """At 96 percent a cell slowly losing 0.6 points a week is over three
+    times its threshold, and nothing is said (rule BAT-10)."""
+    trend = battery_trend(TEMPERATURE_MASTER_SHOWER, 96.0, True, 30.0)
+    assert trend["reading"] == "" and trend["level"] is False
+    assert battery_words(trend, False) == ""
+
+
+def test_half_a_point_a_week_is_falling():
+    """Made up: 0.08 points a day is 0.56 a week, falling; 0.07 is 0.49,
+    level (rule BAT-11)."""
+    falling = [round(80.0 - 0.08 * day, 2) for day in range(28)]
     assert battery_trend(falling, falling[-1], True)["reading"] == "falling"
-    nearly = [round(80.0 - 0.14 * day, 2) for day in range(28)]
-    assert battery_trend(nearly, nearly[-1], True)["reading"] == ""
+    nearly = [round(80.0 - 0.07 * day, 2) for day in range(28)]
+    assert battery_trend(nearly, nearly[-1], True)["level"] is True
 
 
 def test_a_history_under_four_weeks_is_not_judged():
@@ -100,81 +107,48 @@ def test_a_history_under_four_weeks_is_not_judged():
     assert battery_trend(gap, falling[-1], True)["reading"] == ""
 
 
-def test_the_cell_that_sped_up_is_accelerating_at_its_pace_today():
-    """S63: the curve's fall today is its pace, and no straight line is
-    kept for it (rule BAT-12)."""
-    trend = battery_trend(S63, 57.0, True)
-    assert trend["reading"] == "accelerating"
-    assert trend["fit"] is None
-    assert 8.0 < trend["pace"] < 9.5
-    assert trend["pace"] == accelerating_pace(S63)
+def test_the_door_sped_up_and_swings_wider_as_it_ran_down():
+    """Door 2nd Bedroom at 6.5 percent: 2.1 points a week over two weeks
+    against 1.2 over four, and its readings swing 2.9 points from the
+    line, up from 1.2 eight weeks before (rule BAT-12)."""
+    trend = battery_trend(DOOR_2ND_BEDROOM, DOOR_2ND_BEDROOM_NOW, True, 30.0)
+    assert trend["reading"] == "accelerating" and round(trend["pace"], 1) == 2.1
+    assert trend["swing"] is True
+    assert round(trend["bounce"], 1) == 2.9 and round(trend["bounce_before"], 1) == 1.2
+    assert battery_words(trend, True) == "Below the threshold, falling and speeding up"
+    assert battery_words(trend, True, False) == "Crossed the threshold, falling and speeding up"
+    assert accelerating_pace(DOOR_2ND_BEDROOM) == trend["pace"]
 
 
-# Door 2nd Bedroom, six weeks: a gradual bend, not a corner. A knee
-# rule reads it as nothing at all at 14.5 percent; the curve reads it
-# accelerating, at about 2.7 points a week today, the pace its time
-# left is drawn on (rule BAT-12).
-DOOR_2ND_BEDROOM = [22.5, 23.0, 23.5, 23.0, 23.0, 23.0, 22.0, 23.0, 22.0, 23.5,
-                    22.5, 23.5, 23.0, 22.0, 22.5, 23.0, 21.0, 21.5, 22.5, 21.5,
-                    21.0, 21.0, 20.5, 20.5, 20.0, 19.5, 19.0, 19.0, 17.0, 19.5,
-                    19.0, 17.0, 17.5, 15.0, 15.0, 18.0, 18.0, 17.5, 16.5, 17.0,
-                    15.0, 14.5]
-# s26, six weeks: a door sensor that reads 77 and 73 by turns and
-# settles at 73. Without the drops guard its single step would read
-# accelerating for seven days (rule BAT-12).
-S26 = [73.0, 77.0, 77.0, 77.0, 77.0, 73.0, 73.0, 73.0, 77.0, 77.0, 77.0, 77.0,
-       77.0, 77.0, 77.0, 77.0, 77.0, 77.0, 77.0, 77.0, 77.0, 77.0, 77.0, 73.0,
-       73.0, 77.0, 77.0, 77.0, 73.0, 73.0, 73.0, 73.0, 73.0, 73.0, 73.0, 73.0]
+def test_s63_sped_up_then_fell_fast():
+    """S63: steady, then down 2.5, 5.2 and 6.4 points a week. It reads
+    speeding up while the fall gathers pace, then falling once the last
+    four weeks are all fast (rules BAT-11, BAT-12)."""
+    days = [battery_trend(S63[:end], S63[end - 1], True)["reading"] for end in range(28, len(S63) + 1)]
+    assert days[:7] == ["accelerating"] * 7 and days[7:] == ["falling"] * 5
+    trend = battery_trend(S63, 57.5, True)
+    assert round(trend["pace"], 1) == 5.9 and battery_words(trend, False) == "Falling"
 
 
-def test_a_gradual_bend_is_accelerating():
-    """Door 2nd Bedroom: the word, the sentence and the range agree."""
-    trend = battery_trend(DOOR_2ND_BEDROOM, 14.5, True)
-    assert trend["reading"] == "accelerating"
-    assert round(trend["pace"], 1) == 2.7
-    assert battery_sentence(trend) == "Battery decay is accelerating, about 2.7 points a week today."
+def test_an_even_fall_is_falling():
+    for series, level, pace in ((S71, 61.0, 3.9), (S91, 90.0, 1.3)):
+        trend = battery_trend(series, level, True)
+        assert trend["reading"] == "falling" and round(trend["pace"], 1) == pace
+        assert accelerating_pace(series) is None
 
 
-def test_one_step_down_is_not_a_curve():
-    """s26: a curve can bend through one step, and the newest two weeks
-    must hold three drops from one heard day to the next."""
-    assert accelerating_pace(S26) is None
-    assert battery_trend(S26, 73.0, True)["reading"] != "accelerating"
-
-
-def test_a_steady_fall_with_a_pause_is_falling_not_accelerating():
-    """S71: a week compared against its pause would read accelerating
-    on one day; the curve reads it falling (rule BAT-12)."""
-    trend = battery_trend(S71, 61.5, True)
-    assert trend["reading"] == "falling"
-    assert [ago for ago, _ in trend["fit"]["line"]] == [38, 0]
-    assert 3.0 < trend["pace"] < 4.0
-
-
-def test_an_even_fall_is_falling_not_accelerating():
-    trend = battery_trend(S91, 90.0, True)
-    assert trend["reading"] == "falling"
-    assert accelerating_pace(S91) is None
-    assert trend["pace"] == trend["fit"]["pace"]
-
-
-def test_one_slow_week_does_not_take_accelerating_off():
-    """The wobble test, replayed day by day: from the first day S63
-    reads accelerating it keeps it every day after, and S71 never
-    reads it on any day with four weeks behind it."""
-    first = next(end for end in range(28, len(S63) + 1)
-                 if battery_trend(S63[:end], S63[end - 1], True)["reading"] == "accelerating")
-    for end in range(first, len(S63) + 1):
-        assert battery_trend(S63[:end], S63[end - 1], True)["reading"] == "accelerating", end
-    for end in range(28, len(S71) + 1):
-        assert battery_trend(S71[:end], S71[end - 1], True)["reading"] != "accelerating", end
-
-
-def test_nothing_is_fitted_before_four_weeks():
-    assert battery_line(S63[-27:]) is None
-    assert battery_line(S63[-28:]) is not None
-    assert accelerating_pace(S63[-27:]) is None
-    assert accelerating_pace(S63[-28:]) is not None
+def test_the_reading_words():
+    """Every part found, said together (rule BAT-12)."""
+    level = {"reading": "", "level": True}
+    falling = {"reading": "falling"}
+    speeding = {"reading": "accelerating"}
+    assert [battery_words(t, False) for t in (falling, speeding, level)] == [
+        "Falling", "Falling, speeding up", "Level"]
+    assert [battery_words(t, True) for t in (falling, speeding, level)] == [
+        "Below the threshold and falling", "Below the threshold, falling and speeding up",
+        "Below the threshold but level"]
+    assert battery_words({"reading": ""}, True) == "Below the threshold"
+    assert battery_words({"reading": ""}, False) == ""
 
 
 def test_a_coarse_cell_and_an_empty_cell_are_not_judged():
@@ -192,40 +166,14 @@ def test_the_month_drop_and_the_sentence():
     # Weekly averages 73.71, 71.21, 66.0, 59.64: 14.07 points in four weeks.
     assert round(battery_month_drop(S63), 2) == 14.07
     assert battery_month_drop([90.0] * 20) is None
-    accelerating = battery_trend(S63, 57.0, True)
-    words = battery_sentence(accelerating)
-    assert words.startswith("Battery decay is accelerating, about 8.")
-    assert words.endswith(" points a week today.")
-    assert battery_sentence(battery_trend(S71, 61.5, True)).startswith("Battery charge is falling at a steady pace, about 3.")
+    assert battery_sentence(battery_trend(S71, 61.0, True)) == "Battery charge is falling, about 3.9 points a week."
     assert battery_sentence(battery_trend(DOOR_MASTER_SHOWER, 76.0, True)) == ""
-
-
-def test_a_singular_fit_returns_nothing():
-    """Guard: a flat column cannot be solved, and must not raise."""
-    assert _least_squares([[0.0] * 5, [0.0] * 5], [1.0] * 5) is None
-
-
-# S57: flat, then one two-point step, and a day at 34 added as the
-# forward simulation's fold adds it.
-S57 = [38.0, 38.0] + [37.0] * 24 + [36.0] * 11 + [34.0, 34.0, 34.0]
-# B01, a button that reads 84 and 80.5 by turns, with a day at 80.5
-# added.
-B01 = [80.5, 80.5, 80.5, 80.5, 80.5, 84.0, 80.5, 84.0, 80.5, 80.5, 80.5, 80.5,
-       80.5, 80.5, 80.5, 80.5, 80.5, 84.0, 84.0, 84.0, 84.0, 80.5, 80.5, 80.5,
-       80.5, 84.0, 84.0, 84.0, 80.5, 80.5, 80.5, 80.5, 84.0, 80.5, 80.5, 84.0,
-       80.5, 80.5, 80.5, 80.5]
-
-
-def test_one_step_is_not_two_fast_weeks():
-    """A single step is not two fast weeks: the curve through it does
-    not read accelerating (rule BAT-12)."""
-    assert battery_trend(S57, 34.0, True)["reading"] != "accelerating"
-
-
-def test_a_cell_flipping_between_two_levels_is_not_falling():
-    """One week can dip a point by chance; the six-week line must also
-    be going down at least half a point a week."""
-    assert battery_trend(B01, 80.5, True)["reading"] == ""
+    # Below the threshold and level: said, with no pace.
+    assert battery_sentence({"reading": "", "level": True, "now": 8.0}, None, 10, True) == (
+        "Battery charge is below the 10% threshold but level.")
+    # A low battery back over the line crossed it.
+    assert battery_sentence({"reading": "falling", "pace": 1.2, "now": 12.0}, None, 10, True) == (
+        "Battery charge crossed the 10% threshold and is falling, about 1.2 points a week.")
 
 
 # ------------------------------------------------ through the coordinator
@@ -243,15 +191,15 @@ from custom_components.device_sentinel.diagnostics import (  # noqa: E402
 
 from .helpers import registry_settled, register_device, setup_coordinator, thresholds  # noqa: E402
 
-# S63's shape carried down to 21.5 percent, so it reaches the low
-# threshold inside a month, which belongs on the Problem List (rule BAT-14).
-S63_LOW = [round(level - 36.0, 1) for level in S63]
+# Door 2nd Bedroom's history 15 points higher: falling and speeding up,
+# ending at 21.5 percent over a threshold of 15, inside a month of it.
+SPEEDING = [round(level + 15.0, 1) for level in DOOR_2ND_BEDROOM]
 
 
-def _seed(coord, device_id, series):
+def _seed(coord, device_id, series, level=None):
     record = coord.data["devices"][device_id]
     record[DEV_BATTERY_DAILY] = list(series)
-    record[DEV_BATTERY_VALUE] = series[-1]
+    record[DEV_BATTERY_VALUE] = series[-1] if level is None else level
     return record
 
 
@@ -261,7 +209,7 @@ async def test_every_surface_reads_the_same_trend(hass: HomeAssistant):
     even, _ = register_device(hass, "bw2", "Radar Presence")
     wobble, _ = register_device(hass, "bw3", "Door Master Shower")
     await registry_settled(hass)
-    _seed(coord, fast.id, S63_LOW)
+    _seed(coord, fast.id, SPEEDING, 21.5)
     _seed(coord, even.id, S91)
     _seed(coord, wobble.id, DOOR_MASTER_SHOWER)
 
@@ -278,43 +226,67 @@ async def test_every_surface_reads_the_same_trend(hass: HomeAssistant):
     rows = {row["name"]: row for row in coord._battery_rows()["falling"]}
     assert set(rows) == {"Garage Door", "Radar Presence"}
     assert rows["Radar Presence"]["reading"] == "falling"
+    hass.config_entries.async_update_entry(
+        coord.entry, options={**coord.entry.options, **thresholds(15)}
+    )
 
-    # The device page: the weeks, the sentence, and no straight line
-    # for a curve; a falling cell gets its line; a steady cell gets none.
+    # The device page: the words and the sentence; no straight line is
+    # drawn any more (rule BAT-17); a level cell says nothing.
     page = coord._page_battery(coord.data["devices"][fast.id])
-    assert page["reading"] == "accelerating" and page["fit"] is None
-    assert page["sentence"].startswith("Battery decay is accelerating, about ")
-    assert len(coord._page_battery(coord.data["devices"][even.id])["fit"]["line"]) == 2
+    assert page["reading"] == "accelerating" and "fit" not in page
+    assert page["words"] == "Falling, speeding up"
+    assert page["sentence"].startswith("Battery charge is falling, about 2.1 points a week and speeding up.")
+    assert page["sentence"].endswith(" Expected to reach 15% in about 1 to 3 weeks.")
     steady = coord._page_battery(coord.data["devices"][wobble.id])
-    assert steady["fit"] is None and steady["sentence"] == "" and len(steady["weeks"]) == 5
+    assert steady["sentence"] == "" and len(steady["weeks"]) == 5
 
-    # Battery Trends: the falling rows carry the weeks and the pace;
-    # a steady cell carries the four weeks' drop in points.
+    # Battery Trends: the falling rows carry the weeks, the pace and the
+    # words; a cell not judged carries the four weeks' drop in points.
     trends = coord.battery_trends()
     falling = {row["name"]: row for row in trends["falling"]}
     assert len(falling["Garage Door"]["weeks"]) == 5
-    assert 8.0 < falling["Garage Door"]["pace"] < 9.5
+    assert round(falling["Garage Door"]["pace"], 1) == 2.1
+    assert falling["Garage Door"]["words"] == "Falling, speeding up"
+    problem = next(row for row in trends["problems"] if row["name"] == "Garage Door")
+    assert problem["state"] == "accelerating"
     steady_row = next(row for row in trends["steady"] if row["name"] == "Door Master Shower")
     assert steady_row["month_drop"] < 0, "its weekly averages rose"
 
-    # The Battery: falling sensor names the accelerating cell inside
-    # the horizon, and the Problem List carries it (rule BAT-14).
+    # The Battery: falling sensor names the cell speeding up inside the
+    # horizon, and the Problem List carries it (rule BAT-14).
     assert [row["name"] for row in coord.battery_falling_list] == ["Garage Door"]
     coord._sync_problem_list()
     item = next(item for item in coord.todo_items if item["device_id"] == fast.id)
-    assert item["summary"].startswith("Garage Door: battery decay is accelerating, empty in")
+    assert item["summary"] == "Garage Door: battery falling and speeding up, reaches 15% in about 1 to 3 weeks"
+
+
+async def test_a_low_items_description_says_its_reading(hass: HomeAssistant):
+    """A battery below its threshold: its Problem List item says the
+    reading words after its level, and that its readings swing widely
+    (rule BAT-14)."""
+    from .test_falling_surfaces import _battery_device
+
+    device, entity_id = _battery_device(hass, "Door 2nd Bedroom", DOOR_2ND_BEDROOM_NOW)
+    coord = await setup_coordinator(hass, {**thresholds(10), CONF_BATTERY_DAYS: 30})
+    coord._grace_until = 0.0
+    _seed(coord, device.id, DOOR_2ND_BEDROOM, DOOR_2ND_BEDROOM_NOW)
+    hass.states.async_set(entity_id, "6.5", {"device_class": "battery", "unit_of_measurement": "%"})
+    await hass.async_block_till_done()
+    coord._sync_problem_list()
+    item = next(i for i in coord.data["todo_items"] if i["device_id"] == device.id)
+    assert "Its current level is 6.5%, below the threshold, falling and speeding up. Its readings swing widely." in (
+        item["description"]), item["description"]
 
 
 async def test_the_diagnostics_carry_each_cells_weeks(hass: HomeAssistant):
     coord = await setup_coordinator(hass)
     fast, _ = register_device(hass, "bw4", "Garage Door")
     await registry_settled(hass)
-    _seed(coord, fast.id, S63_LOW)
+    _seed(coord, fast.id, SPEEDING, 21.5)
     diagnostics = await async_get_config_entry_diagnostics(hass, coord.entry)
     trend = diagnostics["devices"][fast.id]["battery_trend"]
-    assert trend["reading"] == "accelerating"
-    assert "knee_days_ago" not in trend and 8.0 < trend["pace_per_week"] < 9.5
-    assert [round(week, 1) for week in trend["weeks"]] == [38.6, 37.7, 35.2, 30.0, 23.6]
+    assert trend["reading"] == "accelerating" and round(trend["pace_per_week"], 1) == 2.1
+    assert [round(week, 1) for week in trend["weeks"]] == [25.0, 27.9, 26.4, 26.0, 22.4]
 
 
 async def test_the_diagnostics_download_carries_a_week_with_no_average(hass: HomeAssistant):

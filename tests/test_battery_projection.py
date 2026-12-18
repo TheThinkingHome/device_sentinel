@@ -3,30 +3,29 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_battery_projection.py, Version: 0.30.12 (2026-11-28)
+# File: tests/test_battery_projection.py, Version: 0.32.0 (2026-12-18)
 
-"""When a falling cell runs empty, as a range (rule BAT-13).
+"""When a falling battery reaches its target, as a range read from the
+orange line (rule BAT-13), and the sentence that says it (rule BAT-12).
 
-A fall that is speeding up is projected on a curve, a steady one on a
-straight line; the range comes from the cell's own week-to-week
-swings; the near end decides Days Till Low Warning, on the Problem List as
-on the chart; and every days-left figure reads the range in words. The
-sentence above the chart agrees with the range (rule BAT-17).
+The pace is the faster of the line's 14-day and 28-day falls; the far
+end is the line reaching the target at that pace; the near end is the
+line's low side, widened by the bounce and its growth; the range starts
+where the line ends. Every days-left figure reads the range in words.
 """
 
 from __future__ import annotations
 
-import math
-
 from homeassistant.core import HomeAssistant
 
 from custom_components.device_sentinel.battery_projection import (
-    accelerating_pace,
     battery_projection,
-    days_to_empty,
+    battery_reading,
+    last_stretch,
+    orange_at,
     time_left_range,
 )
-from custom_components.device_sentinel.report_battery import battery_sentence
+from custom_components.device_sentinel.report_battery import battery_sentence, battery_trend
 from custom_components.device_sentinel.const import (
     CONF_BATTERY_DAYS,
     DATA_DEVICES,
@@ -34,6 +33,7 @@ from custom_components.device_sentinel.const import (
     DEV_BATTERY_VALUE,
 )
 
+from tests.battery_histories import DOOR_2ND_BEDROOM, DOOR_2ND_BEDROOM_NOW
 from tests.helpers import register_device, setup_coordinator, thresholds
 
 # A real door sensor's last 63 kept days: flat near 25 for weeks, then
@@ -47,56 +47,96 @@ DOOR = [
 ]
 
 
-def _wobble(i: int) -> float:
-    return ((i * 37) % 11 - 5) / 20.0
 
 
-def test_a_fall_that_is_speeding_up_is_projected_on_a_curve():
-    found = battery_projection(DOOR, 16.5)
-    assert found is not None and found["curved"] is True
-    # About a month, not three: the straight pace said about 91 days. The
-    # curve's own day is the far end, and the width comes off it.
-    assert 15 <= found["near"] <= found["centre"] == found["far"] <= 40, found
-    assert time_left_range(found["near"], found["far"]) == "about 3 to 4 weeks"
+# A straight fall of 0.2 points a day from 30, for 60 days.
+STRAIGHT = [30.0 - 0.2 * i for i in range(60)]
 
 
-def test_a_steady_fall_is_projected_on_a_straight_line():
-    steady = [80 - 0.3 * i + _wobble(i) for i in range(60)]
-    found = battery_projection(steady, steady[-1])
-    assert found is not None and found["curved"] is False
-    # From the line's value today, the slot after the newest, and the
-    # fit's own day is the far end.
-    straight = (80 - 0.3 * len(steady)) / 0.3
-    assert found["near"] <= found["far"] and abs(found["far"] - straight) < 0.02 * straight, (found, straight)
+def test_door_2nd_bedroom_reads_one_to_three_weeks():
+    """The battery read "about 3 to 14 weeks" at 6.5%, its readings at 0%
+    on busy days. From the orange line it reads "about 1 to 3 weeks":
+    the faster pace, 2.1 points a week, and a bounce of 2.9 points that
+    grew from 2.3 four weeks before (rule BAT-13)."""
+    found = battery_projection(DOOR_2ND_BEDROOM, DOOR_2ND_BEDROOM_NOW, 0.0)
+    assert found is not None
+    assert time_left_range(found["near"], found["far"]) == "about 1 to 3 weeks"
+    assert 7.0 <= found["near"] <= 10.0 and 19.0 <= found["far"] <= 23.0
+    assert found["pace"] == 2.1 and found["bounce"] == 2.9
 
 
-def test_the_same_history_gives_the_same_range():
-    """Seeded from the history, so a page never changes on a refresh."""
-    first = battery_projection(DOOR, 16.5)
-    from custom_components.device_sentinel import battery_projection as module
+def test_the_range_starts_at_the_end_of_the_orange_line():
+    """Not at today's reading, and not at a straight line's value today:
+    the end of the smoothed line on the newest day heard, one day before
+    today (rules BAT-13, BAT-17)."""
+    found = battery_projection(DOOR_2ND_BEDROOM, DOOR_2ND_BEDROOM_NOW, 0.0)
+    points = last_stretch([(float(i), v) for i, v in enumerate(DOOR_2ND_BEDROOM)])
+    assert found["start"] == round(orange_at(points, points[-1][0]), 2) == 6.72
+    assert found["from_ago"] == 1.0
+    # The near end's path reaches empty on the near day counted from the
+    # line's end, so the chart draws what was worked out.
+    assert round(found["start"] / -found["near_path"][0] - found["from_ago"], 1) == found["near"]
 
-    module._MEMO.clear()
-    assert battery_projection(DOOR, 16.5) == first
+
+def test_the_faster_pace_is_used():
+    """A fall that slowed over the last two weeks is still read at its
+    28-day pace, so the time left errs early (rule BAT-11)."""
+    slowing = [40.0 - 0.4 * i for i in range(46)]
+    slowing += [slowing[-1] - 0.1 * (i + 1) for i in range(14)]
+    read = battery_reading(slowing)
+    assert read["short"] < read["long"]
+    assert read["faster"] == read["long"] and not read["speeding"]
 
 
-def test_a_jumpier_cell_gets_a_wider_range():
-    calm = [80 - 0.3 * i + _wobble(i) for i in range(60)]
-    jumpy = [80 - 0.3 * i + 6 * _wobble(i) for i in range(60)]
-    a = battery_projection(calm, calm[-1])
-    b = battery_projection(jumpy, jumpy[-1])
-    assert (b["far"] - b["near"]) > (a["far"] - a["near"])
+def test_a_wider_bounce_brings_the_near_end_in():
+    """The same fall with readings swinging wider each day: the near end
+    comes in, a wild battery gets an early near end (rule BAT-13)."""
+    calm = battery_projection(STRAIGHT, STRAIGHT[-1], 10.0)
+    wild = [v + ((-1) ** i) * (0.2 + 0.05 * i) for i, v in enumerate(STRAIGHT)]
+    rough = battery_projection(wild, wild[-1], 10.0)
+    assert calm["near"] == calm["far"] == 40.0
+    assert rough["near"] < rough["far"] / 2
+
+
+def test_a_level_or_rising_battery_has_no_range():
+    assert battery_projection([20.0] * 60, 20.0, 10.0) is None
+    assert battery_projection([10.0 + 0.1 * i for i in range(60)], 15.9, 10.0) is None
 
 
 def test_too_few_days_heard_gives_no_range():
-    assert battery_projection([50 - i for i in range(10)], 40.0) is None
+    assert battery_projection(STRAIGHT[-27:], STRAIGHT[-1], 10.0) is None
 
 
-def test_days_to_empty_on_a_curve_and_a_line():
-    assert days_to_empty(30.0, -1.0, 0.0) == 30.0
-    assert days_to_empty(30.0, 0.5, 0.0) is None
-    curved = days_to_empty(30.0, -1.0, -0.01)
-    assert curved is not None and curved < 30.0
-    assert math.isclose(30.0 - curved - 0.01 * curved * curved, 0.0, abs_tol=1e-6)
+def test_a_gap_of_more_than_four_days_starts_the_line_again():
+    """The orange line breaks across more than four days unheard; under
+    14 days after the gap there is no 14-day pace yet (rule BAT-17)."""
+    gap = STRAIGHT[:40] + [None] * 6 + STRAIGHT[46:]
+    assert battery_reading(gap) is None
+    longer = STRAIGHT[:30] + [None] * 6 + STRAIGHT[36:]
+    assert battery_reading(longer) is not None
+
+
+def test_the_sentence_as_james_wrote_it():
+    """Every part found, said together: below the threshold, falling,
+    speeding up, the swing wide and widening, and the time left
+    (rule BAT-12)."""
+    trend = battery_trend(DOOR_2ND_BEDROOM, DOOR_2ND_BEDROOM_NOW, True, 30.0)
+    found = battery_projection(DOOR_2ND_BEDROOM, DOOR_2ND_BEDROOM_NOW, 0.0)
+    assert battery_sentence(trend, found, 10, True) == (
+        "Battery charge is below the 10% threshold and falling, about 2.1 points a week and speeding up. "
+        "Its readings swing about 3 points from average, up from about 1 point eight weeks ago. "
+        "A battery near its end does this: it holds its charge at rest but sags each time the device is active. "
+        "Expected empty in about 1 to 3 weeks."
+    )
+
+
+def test_a_steady_battery_says_its_pace_and_where_it_reaches():
+    trend = battery_trend(STRAIGHT, STRAIGHT[-1], True, 30.0)
+    found = battery_projection(STRAIGHT, STRAIGHT[-1], 10.0)
+    assert battery_sentence(trend, found, 10, False) == (
+        "Battery charge is falling, about 1.4 points a week. Expected to reach 10% in about 6 weeks."
+    )
+    assert battery_sentence(trend) == "Battery charge is falling, about 1.4 points a week."
 
 
 def test_the_words_take_a_range():
@@ -107,33 +147,44 @@ def test_the_words_take_a_range():
     assert time_left_range(400, None) == "over a year"
 
 
+# Door 2nd Bedroom's history 15 points higher: falling and speeding up,
+# its line ending near 21.7% over a threshold of 15.
+SPEEDING = [level + 15.0 for level in DOOR_2ND_BEDROOM]
+
+
 async def test_the_near_end_decides_the_falling_forecast(hass: HomeAssistant):
-    """Door 2nd Bedroom with Days Till Low Warning at 30: the straight
-    pace kept it off the Problem List; the near end of its range puts it
-    on, with the range in words. At 16.5 percent its time left runs to
-    the 15 percent threshold, not to empty (rule BAT-13)."""
+    """A battery falling and speeding up at 21.5 percent with the threshold
+    at 15 and Days Till Low Warning at 30: its time left runs to the
+    threshold and the near end puts it on the Problem List (rules BAT-13,
+    BAT-14)."""
     device, (entity_id,) = register_device(hass, "door", name="Door 2nd Bedroom")
+    coord = await setup_coordinator(hass, {**thresholds(15), CONF_BATTERY_DAYS: 30})
+    record = coord.data[DATA_DEVICES][device.id]
+    record[DEV_BATTERY_DAILY] = list(SPEEDING)
+    record[DEV_BATTERY_VALUE] = 21.5
+    falling = coord.battery_falling_list
+    row = next(r for r in falling if r["device_id"] == device.id)
+    assert row["left"] == "about 1 to 3 weeks"
+    assert row["until"] == "reaches 15% in about 1 to 3 weeks"
+    assert row["words"] == "falling and speeding up, reaches 15% in about 1 to 3 weeks"
+    page = coord._page_battery(record)
+    assert page["left"] == "about 1 to 3 weeks" and page["left_soon"] is True
+    assert page["projection"]["target"] == 15.0 and page["days_setting"] == 30.0
+    assert page["words"] == "Falling, speeding up"
+
+
+async def test_a_battery_falling_evenly_is_watched_not_warned(hass: HomeAssistant):
+    """The door sensor's November history falls 1.6 points a week over
+    two weeks and 1.5 over four: falling, not speeding up, so it is a
+    battery to watch with no Problem List item (rule BAT-14)."""
+    device, _ = register_device(hass, "door", name="Door 2nd Bedroom")
     coord = await setup_coordinator(hass, {**thresholds(15), CONF_BATTERY_DAYS: 30})
     record = coord.data[DATA_DEVICES][device.id]
     record[DEV_BATTERY_DAILY] = list(DOOR)
     record[DEV_BATTERY_VALUE] = 16.5
-    falling = coord.battery_falling_list
-    row = next(r for r in falling if r["device_id"] == device.id)
-    assert row["left"] == "under a week"
-    assert row["until"] == "reaches 15% in under a week"
-    page = coord._page_battery(record)
-    assert page["left"] == "under a week" and page["left_soon"] is True
-    assert page["projection"]["target"] == 15.0
-    assert page["projection"]["curved"] is True and page["days_setting"] == 30.0
-
-
-def test_the_curve_is_used_at_any_level():
-    """A cell is judged only at or under three times the threshold, so a
-    bending fall is curved wherever it is judged, with no other level
-    limit (rules BAT-10, BAT-12)."""
-    high = [v + 70.0 for v in DOOR]
-    assert battery_projection(high, high[-1])["curved"] is True
-    assert battery_projection(DOOR, DOOR[-1])["curved"] is True
+    assert not [r for r in coord.battery_falling_list if r["device_id"] == device.id]
+    assert [r["device_id"] for r in coord.battery_watch_rows()] == [device.id]
+    assert coord._page_battery(record)["words"] == "Falling"
 
 
 def test_each_end_of_the_range_has_its_own_unit():
@@ -176,182 +227,7 @@ async def test_a_forecast_alone_is_not_counted_among_listed_faults(hass: HomeAss
     device, _ = register_device(hass, "door", name="Door 2nd Bedroom")
     coord = await setup_coordinator(hass, {**thresholds(15), CONF_BATTERY_DAYS: 30})
     record = coord.data[DATA_DEVICES][device.id]
-    record[DEV_BATTERY_DAILY] = list(DOOR)
-    record[DEV_BATTERY_VALUE] = 16.5
+    record[DEV_BATTERY_DAILY] = list(SPEEDING)
+    record[DEV_BATTERY_VALUE] = 21.5
     assert device.id in coord._problem_device_ids()
     assert "## Devices With a Fault (0)" in "\n".join(coord._reporting_lines())
-
-
-def test_a_curved_fall_is_said_as_speeding_up():
-    """A curved range says the fall is speeding up, at the curve's pace
-    today, never "at a steady pace" beside it; a straight one keeps the
-    steady sentence (rule BAT-17)."""
-    curved = battery_projection(DOOR, 16.5)
-    assert curved["curved"] is True and curved["pace"] > 0
-    steady = {"reading": "falling", "pace": 1.3, "fit": None}
-    words = battery_sentence(steady, curved)
-    assert words == f"Battery decay is accelerating, about {curved['pace']:.1f} points a week today."
-    assert "steady" not in words
-    straight = dict(curved, curved=False)
-    assert battery_sentence(steady, straight).startswith("Battery charge is falling at a steady pace, ")
-    assert battery_sentence(steady).startswith("Battery charge is falling at a steady pace, ")
-    # The pace today is the fitted path's, faster than the weeks' average.
-    assert curved["pace"] > 1.3
-
-
-def test_a_perfectly_straight_fall_is_not_accelerating():
-    """An exact half point a day leaves the curve no error to divide by,
-    so without the gain floor the F test would read it as speeding up
-    (rule BAT-12)."""
-    straight = [round(61.0 - 0.5 * day, 1) for day in range(43)]
-    assert accelerating_pace(straight) is None
-    assert battery_projection(straight, 40.0, 15.0)["curved"] is False
-
-
-# A real door sensor's last six weeks, ending at 19 percent: a bend of
-# 1.9 points a week today.
-DOOR_AT_19 = [24.5, 24.5, 24.0, 24.0, 24.0, 24.5, 24.0, 23.5, 23.0, 23.0, 23.0,
-              22.5, 23.0, 23.5, 23.0, 23.0, 23.0, 22.0, 23.0, 22.0, 23.5, 22.5,
-              23.5, 23.0, 22.0, 22.5, 23.0, 21.0, 21.5, 22.5, 21.5, 21.0, 21.0,
-              20.5, 20.5, 20.0, 19.5, 19.0, 19.0, 17.0, 19.5, 19.0]
-
-
-def test_a_bend_under_two_points_a_week_is_accelerating():
-    """There is no floor on the pace: a curve that passes its test and
-    is still falling today is accelerating, so a bend of 1.9 points a
-    week counts (rule BAT-12)."""
-    pace = accelerating_pace(DOOR_AT_19)
-    assert pace is not None and 1.8 < pace < 2.0
-    assert battery_projection(DOOR_AT_19, 19.0, 15.0)["curved"] is True
-    # The same history turned upside down, rising faster, is not.
-    rising = [round(48.0 - level, 1) for level in DOOR_AT_19]
-    assert accelerating_pace(rising) is None
-
-
-def test_the_time_left_starts_from_the_line_not_the_reading():
-    """A reading a step off the line, inside the swings the six weeks
-    already held, moves the date by days, not weeks: the time left starts
-    from the fit's value today (rule BAT-13)."""
-    # Swings of up to 3 points a day, as a bouncing cell has.
-    steady = [80 - 0.3 * i + 12 * _wobble(i) for i in range(60)]
-    on_line = battery_projection(steady, 62.0)
-    step_low = battery_projection(steady, 60.0)
-    step_high = battery_projection(steady, 65.0)
-    assert on_line is not None and step_low is not None and step_high is not None
-    assert on_line["near"] == step_low["near"] == step_high["near"]
-    assert on_line["far"] == step_low["far"] == step_high["far"]
-    # The reading is still what the page shows.
-    assert (on_line["level"], step_low["level"]) == (62.0, 60.0)
-    assert abs(on_line["start"] - (80 - 0.3 * 60)) < 1.0, on_line["start"]
-
-
-def test_a_curved_fall_starts_from_the_curve_today():
-    from custom_components.device_sentinel.battery_projection import _fit, _value
-
-    found = battery_projection(DOOR, 16.5)
-    assert found is not None and found["curved"] is True
-    t = [float(i) for i in range(len(DOOR[-42:]))]
-    bend = _fit(t, [float(v) for v in DOOR[-42:]], True)
-    assert bend is not None
-    assert abs(found["start"] - _value(bend, 42.0)) < 0.01
-
-
-def test_a_line_already_under_the_target_starts_from_the_reading():
-    """A reading just over the threshold on a line already under it: the
-    fit has crossed before the battery has, so the reading starts it and
-    the range is a few days, never "reached" with nothing to draw."""
-    steady = [40 - 0.5 * i + _wobble(i) for i in range(60)]
-    found = battery_projection(steady, 16.0, 15.0)
-    assert found is not None and found["start"] == 16.0
-    assert 0.0 < found["near"] <= found["far"] < 7.0, found
-
-
-def test_a_collapse_the_line_has_not_caught_up_with_starts_from_the_reading():
-    """A steady fall near 40 that reads 9 today, under the threshold: the
-    reading is further under the line than any day was, so the time to
-    empty starts a point over 9, weeks rather than months."""
-    steady = [52 - 0.3 * i + _wobble(i) for i in range(42)]
-    found = battery_projection(steady, 9.0, 0.0)
-    assert found is not None and found["start"] == 10.0
-    assert found["near"] < 60, found
-    # A reading inside a point of the line still starts from the line.
-    usual = battery_projection(steady, 39.3, 15.0)
-    assert usual is not None and usual["start"] != 39.3
-
-
-def test_a_warm_day_over_the_line_does_not_hide_a_collapse():
-    """Only days under the line say how far under it a reading may sit:
-    a cell's one high day never lets a reading 10 points under pass as a
-    swing, and the start follows the reading down without a jump."""
-    steady = [52 - 0.3 * i + _wobble(i) for i in range(42)]
-    steady[20] += 10.0
-    line = battery_projection(steady, 39.0, 15.0)["start"]
-    starts = [battery_projection(steady, line - drop, 15.0)["start"] for drop in (0.5, 5.0, 10.0, 10.5)]
-    assert starts[0] == line
-    assert starts[1] < line - 3.0
-    # Each half point lower moves the start by at most half a point.
-    assert abs(starts[3] - starts[2]) <= 0.5 + 1e-9
-
-
-def test_the_start_nears_the_reading_as_the_line_nears_the_target():
-    """A reading a step over a line that is falling to the threshold: the
-    time left shrinks day by day and never drops to nothing while the
-    reading is still over the threshold (rule BAT-13)."""
-    nears = []
-    for today_line in (17.0, 16.0, 15.5, 15.2, 15.0, 14.8):
-        steady = [today_line + 0.3 * (60 - i) + _wobble(i) for i in range(60)]
-        found = battery_projection(steady, today_line + 2.0, 15.0)
-        assert found is not None
-        # The fit, held a point over the threshold (the wobble moves the
-        # fit a few hundredths).
-        assert abs(found["start"] - max(today_line, 16.0)) < 0.1, found
-        nears.append(found["near"])
-    assert all(near > 1.0 for near in nears), nears
-    # No jump where the line crosses the target.
-    assert max(abs(a - b) for a, b in zip(nears, nears[1:])) < 4.0, nears
-
-
-def test_one_stray_day_does_not_hide_a_collapse():
-    """A reconnect that read 10 points low once: the second deepest day
-    sets how far under the line a reading may sit."""
-    steady = [52 - 0.3 * i + _wobble(i) for i in range(42)]
-    steady[25] -= 10.0
-    found = battery_projection(steady, 20.0, 15.0)
-    assert found is not None and found["start"] <= 21.5, found
-
-
-def test_the_far_end_is_the_fits_own_day_and_the_width_comes_off_it():
-    """The fit's day is the longest the battery is likely
-    to last, and the cell's own swings set how much earlier the near end
-    is; the near end's path is the fit's, run faster (rule BAT-13)."""
-    found = battery_projection(DOOR, 16.5)
-    assert found["far"] == found["centre"]
-    assert found["far_path"][0] < 0
-    # The near path reaches empty on the near day.
-    from custom_components.device_sentinel.battery_projection import days_to_empty
-
-    reached = days_to_empty(found["start"], found["near_path"][0], found["near_path"][1])
-    assert abs(reached - found["near"]) < 0.5, (reached, found["near"])
-
-
-
-def test_a_wide_range_never_says_under_a_week_for_a_battery_far_from_its_target():
-    """A slow, noisy fall whose swings are wider than its own day: the near
-    end is held to a quarter of the far end, never today (rule BAT-13)."""
-    import random as _random
-
-    draw = _random.Random(7)
-    noisy = [40 - 0.5 / 7 * i + draw.uniform(-3, 3) for i in range(60)]
-    found = battery_projection(noisy, noisy[-1], 15.0)
-    assert found is not None
-    assert found["near"] >= 0.25 * found["far"] - 0.1, found
-    assert not time_left_range(found["near"], found["far"]).startswith("under a week"), found
-
-
-def test_a_far_end_past_three_years_keeps_a_near_end_past_it_too():
-    """The width is taken on days held to the longest said, as the far end
-    is, so a battery with years left never reads "under a week"."""
-    slow = [62 - 0.04 * i + _wobble(i) for i in range(60)]
-    found = battery_projection(slow, slow[-1], 0.0)
-    assert found is not None and found["far"] == 3 * 365, found
-    assert found["near"] >= 0.25 * found["far"], found

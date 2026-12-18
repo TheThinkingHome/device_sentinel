@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_falling_surfaces.py, Version: 0.30.12 (2026-11-28)
+# File: tests/test_falling_surfaces.py, Version: 0.32.0 (2026-12-18)
 
 """The falling battery on the phone and the card, and the crossing
 (rules LIST-02, NOTE-03, NOTE-10).
@@ -56,6 +56,8 @@ from tests.helpers import card_message, record_events, setup_coordinator, thresh
 # against TODO_KINDS_ALL below, so a kind added without a route to the
 # card fails here rather than showing a person an all-clear while the
 # list says otherwise (rule NOTE-10).
+from tests.battery_histories import SPEEDING_UP
+
 CARD_SOURCE = {
     TODO_KIND_FLAPPING: ("flapping_list", {"since": 1790000000.0, "drops": 3}),
     TODO_KIND_FROZEN: ("frozen_devices_list", {"category": "frozen"}),
@@ -124,7 +126,7 @@ def _seed(coord, device_id: str, level: float):
     record[DEV_EVENT_COUNT] = 500
     record[DEV_FIRST_OBSERVED] = now - 86400 * 40
     record[DEV_LAST_ACTIVITY] = now - 60
-    record[DEV_BATTERY_DAILY] = [round(value - S63[-1] + level, 1) for value in S63]
+    record[DEV_BATTERY_DAILY] = [round(value - SPEEDING_UP[-1] + level, 1) for value in SPEEDING_UP]
 
 
 def _events(coord, later=False) -> list[tuple[str, str, bool]]:
@@ -165,7 +167,7 @@ async def test_the_falling_push_reads_as_a_sentence(hass: HomeAssistant):
     assert recovery is False
     assert "_" not in line
     assert line.endswith(
-        "Door 2nd Bedroom battery decay is accelerating, reaches 18% in under a week."
+        "Door 2nd Bedroom battery falling and speeding up, reaches 18% in under a week to about 3 weeks."
     )
 
 
@@ -187,7 +189,7 @@ async def test_the_falling_recovery_names_the_kind_that_lifted(
         events[0][1]
     ]
     assert events[0][1].endswith(
-        "Door 2nd Bedroom battery decay has slowed."
+        "Door 2nd Bedroom battery is no longer speeding up."
     )
 
 
@@ -255,7 +257,7 @@ async def test_the_card_names_a_falling_cell(hass: HomeAssistant):
     # A card that lists anything ends with a link to the Problem List
     # (rule NOTE-11).
     assert message == (
-        "Battery: Door 2nd Bedroom battery decay is accelerating, reaches 18% in under a week."
+        "Battery: Door 2nd Bedroom battery falling and speeding up, reaches 18% in under a week to about 3 weeks."
         "\n\n[Open the Daily Brief](/device-sentinel?open=today)"
     )
 
@@ -271,7 +273,7 @@ async def test_a_device_with_both_kinds_reads_as_one_clause(
             "device_id": "d1",
             "name": "Door 2nd Bedroom",
             "left": "about 2 weeks",
-            "words": "decay is accelerating, empty in about 2 weeks",
+            "words": "falling and speeding up, empty in about 2 weeks",
         }
     ]
     with patch.object(
@@ -282,7 +284,7 @@ async def test_a_device_with_both_kinds_reads_as_one_clause(
         low.return_value = row_low
         falling.return_value = row_fall
         assert coord._family_summary("battery") == (
-            "Door 2nd Bedroom 16%, decay is accelerating, empty in about 2 weeks."
+            "Door 2nd Bedroom 16%, falling and speeding up, empty in about 2 weeks."
         )
 
 

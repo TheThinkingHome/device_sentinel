@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_dashboard_history.py, Version: 0.27.10 (2026-10-27)
+# File: tests/test_dashboard_history.py, Version: 0.32.0 (2026-12-18)
 
 """The device page's history: the report's figures, worked out once
 (rule FRZ-22).
@@ -110,7 +110,7 @@ async def test_the_battery_figures_are_the_reports_own(hass: HomeAssistant, hass
     assert len(battery["weeks"]) == 5
     assert all(abs(a - b) < 1.0 for a, b in zip(battery["weeks"], battery["weeks"][1:]))
     assert battery["reading"] == ""
-    assert battery["fit"] is None
+    assert "fit" not in battery
     assert battery["left"] is None
     assert battery["sentence"] == ""
     assert device.id not in [row["device_id"] for row in coord._battery_rows()["falling"]]

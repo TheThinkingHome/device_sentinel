@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_battery_watch.py, Version: 0.31.10 (2026-12-15)
+# File: tests/test_battery_watch.py, Version: 0.32.0 (2026-12-18)
 
 """Two warning levels for a falling battery, and a time left that runs to
 the low threshold (rules BAT-14, BAT-13).
@@ -28,6 +28,8 @@ from custom_components.device_sentinel.const import (
 from .helpers import register_device, registry_settled, setup_coordinator, thresholds
 
 # A straight half point a day for six weeks, ending at 25.
+from tests.battery_histories import SPEEDING_UP
+
 STEADY = [round(46.0 - 0.5 * day, 1) for day in range(43)]
 # A recorded cell, moved down to end at 21.5 percent: steady, then
 # speeding up.
@@ -35,9 +37,8 @@ S63 = [73.5, 74.0, 74.0, 74.0, 74.5, 74.5, 75.0, 74.5, 74.5, 74.5, 74.5, 74.5,
        74.0, 74.0, 74.0, 74.0, 72.5, 73.0, 72.5, 72.5, 72.5, 72.0, 70.5, 70.0,
        68.5, 67.0, 67.5, 67.5, 65.0, 65.5, 65.0, 64.5, 63.0, 61.5, 60.5, 59.5,
        58.0, 57.5, 57.5]
-SPEEDING = [round(level - 36.0, 1) for level in S63]
-
-
+# Falling and speeding up at 21.5 percent, from a real history (rule BAT-12).
+SPEEDING = list(SPEEDING_UP)
 async def _house(hass: HomeAssistant, series: list[float]):
     coord = await setup_coordinator(hass, {**thresholds(15), CONF_BATTERY_DAYS: 30})
     device, _ = register_device(hass, "watch1", "Back Door")

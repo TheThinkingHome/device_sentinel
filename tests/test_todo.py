@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: test_todo.py, Version: 0.30.20 (2026-12-04)
+# File: test_todo.py, Version: 0.32.0 (2026-12-18)
 
 """The problem list: one item per device, maintained by the sync
 (rules LIST-01, LIST-03, LIST-05, LIST-06, LIST-07, NOTE-12).
@@ -67,6 +67,8 @@ from tests.helpers import record_events, register_device, settle_parked, setup_c
 
 # A real moment for the fixtures' stamps: the storage check refuses
 # a time before 2020 as impossible (rule STOR-07).
+from tests.battery_histories import SPEEDING_UP
+
 TIME_BASE = 1_780_000_000.0
 
 DOMAIN = "device_sentinel"
@@ -76,12 +78,8 @@ LIST_ENTITY = "todo.device_sentinel_problem_list"
 
 # A recorded battery moved down to end at 21.5 percent: steady, then
 # speeding up.
-SPEEDING = [round(level - 36.0, 1) for level in [
-    73.5, 74.0, 74.0, 74.0, 74.5, 74.5, 75.0, 74.5, 74.5, 74.5, 74.5, 74.5,
-    74.0, 74.0, 74.0, 74.0, 72.5, 73.0, 72.5, 72.5, 72.5, 72.0, 70.5, 70.0,
-    68.5, 67.0, 67.5, 67.5, 65.0, 65.5, 65.0, 64.5, 63.0, 61.5, 60.5, 59.5,
-    58.0, 57.5, 57.5]]
-
+# Falling and speeding up at 21.5 percent, from a real history (rule BAT-12).
+SPEEDING = list(SPEEDING_UP)
 def _register_device(hass, uid: str, name: str, battery: bool = False):
     """A device with a plain sensor and, optionally, a battery entity.
 
@@ -638,7 +636,7 @@ async def test_a_falling_cell_reaches_the_problem_list(
     assert item is not None
     # The time left runs to the 20 percent threshold of a battery whose type is not set (rules BAT-03, BAT-13).
     assert item["summary"] == (
-        "Falling Cell: battery decay is accelerating, reaches 20% in under a week"
+        "Falling Cell: battery falling and speeding up, reaches 20% in under a week"
     )
 
 
@@ -657,10 +655,10 @@ async def test_low_and_falling_read_as_one_line(
         "Dying Cell",
         {TODO_KIND_LOW_BATTERY: None, TODO_KIND_FALLING_BATTERY: None},
         16.0,
-        "decay is accelerating, empty in about 2 weeks",
+        "falling and speeding up, empty in about 2 weeks",
     )
     assert summary == (
-        "Dying Cell: battery 16%, crossed the threshold, decay is accelerating, empty in about 2 weeks, "
+        "Dying Cell: battery 16%, crossed the threshold, falling and speeding up, empty in about 2 weeks, "
         "replace or recharge"
     )
 
@@ -718,18 +716,18 @@ async def test_the_falling_line_says_what_is_empty(
         "Falling Cell",
         {TODO_KIND_FALLING_BATTERY: None},
         None,
-        "decay is accelerating, empty in about 2 weeks",
+        "falling and speeding up, empty in about 2 weeks",
     )
-    assert alone == "Falling Cell: battery decay is accelerating, empty in about 2 weeks"
+    assert alone == "Falling Cell: battery falling and speeding up, empty in about 2 weeks"
 
     both, _ = coord._problem_item_text(
         "Dying Cell",
         {TODO_KIND_LOW_BATTERY: None, TODO_KIND_FALLING_BATTERY: None},
         16.0,
-        "decay is accelerating, empty in about 2 weeks",
+        "falling and speeding up, empty in about 2 weeks",
     )
     assert both == (
-        "Dying Cell: battery 16%, crossed the threshold, decay is accelerating, empty in about 2 weeks, "
+        "Dying Cell: battery 16%, crossed the threshold, falling and speeding up, empty in about 2 weeks, "
         "replace or recharge"
     )
     assert both.count("battery") == 1
@@ -738,7 +736,7 @@ async def test_the_falling_line_says_what_is_empty(
     vague, _ = coord._problem_item_text(
         "Vague Cell", {TODO_KIND_FALLING_BATTERY: None}, None, None
     )
-    assert vague == "Vague Cell: battery decay is accelerating"
+    assert vague == "Vague Cell: battery falling and speeding up"
 
 
 # --------------------------------------------------------- bus events

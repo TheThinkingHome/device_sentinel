@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_escalation_read.py, Version: 0.31.3 (2026-12-10)
+# File: tests/test_escalation_read.py, Version: 0.32.0 (2026-12-18)
 
 """A problem replaced by a worse one is told as the change it is
 (rules LIST-06, LIST-07).
@@ -189,10 +189,10 @@ async def test_a_battery_forecast_coming_true_is_a_change(hass: HomeAssistant):
     in_short = _section(text, "## In Short")
     table = _section(text, "## Last 24 Hours")
     assert (
-        "Door 2nd Bedroom's battery was marked low (14%) from accelerating at"
+        "Door 2nd Bedroom's battery was marked low (14%) from speeding up at"
         in in_short
     )
-    assert "| battery marked low (14%) from accelerating |" in table
+    assert "| battery marked low (14%) from speeding up |" in table
     assert "recovered" not in in_short + table
     assert "1 problem started, 0 ended." in table
 
@@ -207,7 +207,7 @@ async def test_the_level_is_left_out_once_the_cell_reads_full(
     coordinator.data[DATA_DEVICES][device.id][DEV_BATTERY_VALUE] = 100.0
     coordinator.data[DATA_INCIDENTS] = _battery_rows(device.id, now)
     table = _section(await _brief(hass, coordinator), "## Last 24 Hours")
-    assert "| battery marked low from accelerating |" in table
+    assert "| battery marked low from speeding up |" in table
 
 
 def test_a_silence_is_not_a_worse_signal():
