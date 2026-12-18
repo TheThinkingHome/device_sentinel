@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_battery_empty_forecasts.py, Version: 0.32.0 (2026-12-18)
+# File: tests/test_battery_empty_forecasts.py, Version: 0.32.1 (2026-12-18)
 
 """Forecasts to empty after a cell's first low (rules BAT-13, BAT-15).
 
@@ -295,3 +295,61 @@ async def test_a_forecast_after_a_replacement_is_about_the_new_cell(hass: HomeAs
     record[DEV_BATTERY_FORECASTS] = [_row(yesterday - timedelta(days=10), 30, 60, 15.0)]
     coord.battery_forecasts_fold(yesterday)
     assert record[DEV_BATTERY_FORECASTS][0][6] is None
+
+
+async def test_no_forecast_is_written_while_the_device_is_down(hass: HomeAssistant):
+    """A device unavailable or frozen gave no reading, and may be the
+    battery's end: the fold writes no forecast for it (rule BAT-15)."""
+    coord, record = await _cell(hass, [round(level - 40.0, 1) for level in S63])
+    yesterday = _yesterday()
+    record[DEV_FROZEN_CATEGORY] = FREEZE_CATEGORY_UNAVAILABLE
+    record[DEV_FROZEN_SINCE] = _noon(yesterday)
+    coord.battery_forecasts_fold(yesterday)
+    assert not record.get(DEV_BATTERY_FORECASTS)
+    record[DEV_FROZEN_CATEGORY] = None
+    coord.battery_forecasts_fold(yesterday)
+    assert len(record[DEV_BATTERY_FORECASTS]) == 1
+
+
+async def test_batteries_with_problems_says_empty_only_once_the_device_stopped(hass: HomeAssistant):
+    """TIME LEFT reads "empty" for a device down two days or more, and a
+    reading of 0 from a device still reporting keeps its range (rules
+    BAT-13, BAT-15)."""
+    from .battery_histories import DOOR_2ND_BEDROOM
+
+    device, entity_id = _battery_device(hass, "Door 2nd Bedroom", 0.0)
+    coord = await setup_coordinator(hass, thresholds(10))
+    coord._grace_until = 0.0
+    record = coord.data["devices"][device.id]
+    record[DEV_BATTERY_DAILY] = DOOR_2ND_BEDROOM + [0.0]
+    record[DEV_BATTERY_VALUE] = 0.0
+    hass.states.async_set(entity_id, "0", {"device_class": "battery", "unit_of_measurement": "%"})
+    await hass.async_block_till_done()
+    row = next(r for r in coord.battery_trends()["problems"] if r["device_id"] == device.id)
+    assert row["stopped"] is False and row["left"] == "empty in about 1 week"
+    record[DEV_FROZEN_CATEGORY] = FREEZE_CATEGORY_UNAVAILABLE
+    record[DEV_FROZEN_SINCE] = dt_util.utcnow().timestamp() - 86400
+    assert next(r for r in coord.battery_trends()["problems"] if r["device_id"] == device.id)["stopped"] is False
+    record[DEV_FROZEN_SINCE] = dt_util.utcnow().timestamp() - 3 * 86400
+    row = next(r for r in coord.battery_trends()["problems"] if r["device_id"] == device.id)
+    assert row["stopped"] is True and row["words"] == "Below the threshold" and row["swing"] is False
+
+
+async def test_the_device_page_says_empty_once_the_device_stopped(hass: HomeAssistant):
+    """Door 2nd Bedroom's page keeps its range at 0% while it reports, and
+    reads empty, with nothing forecast, once its device has been down two
+    days (rule BAT-15)."""
+    from .battery_histories import DOOR_2ND_BEDROOM
+
+    coord, record = await _cell(hass, DOOR_2ND_BEDROOM + [0.0])
+    record[DEV_BATTERY_VALUE] = 0.0
+    record[DEV_BATTERY_LOW] = True
+    page = coord._page_battery(record)
+    assert page["stopped"] is False and page["projection"] and page["left"].startswith("about")
+    record[DEV_FROZEN_CATEGORY] = FREEZE_CATEGORY_UNAVAILABLE
+    record[DEV_FROZEN_SINCE] = dt_util.utcnow().timestamp() - 3 * 86400
+    page = coord._page_battery(record)
+    assert page["stopped"] is True and page["left"] == "empty"
+    assert page["projection"] is None and page["sentence"] == ""
+    assert page["words"] == "Below the threshold" and page["reading"] == ""
+

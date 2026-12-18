@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_battery_trend.py, Version: 0.32.0 (2026-12-18)
+# File: tests/test_battery_trend.py, Version: 0.32.1 (2026-12-18)
 
 """The battery trend by the week, and the reading from the orange line
 (rules BAT-10, BAT-11, BAT-12).
@@ -151,11 +151,16 @@ def test_the_reading_words():
     assert battery_words({"reading": ""}, False) == ""
 
 
-def test_a_coarse_cell_and_an_empty_cell_are_not_judged():
-    """Guard: coarse steps are judged against the low threshold alone,
-    and a cell at nothing has nothing left to lose (rule BAT-09)."""
+def test_a_coarse_cell_is_not_judged_and_a_reading_of_nought_is():
+    """Coarse steps are judged against the low threshold alone (rule
+    BAT-09). A reading of 0 is judged as every other reading is: a sag under
+    load, and the battery is empty only when its device stops reporting
+    (rule BAT-15)."""
     assert battery_trend(S63, 57.0, False)["reading"] == ""
-    assert battery_trend([5.0] * 7 + [0.0] * 7, 0.0, True)["reading"] == ""
+    assert battery_trend([5.0] * 7 + [0.0] * 7, 0.0, True)["reading"] == ""  # under four weeks
+    trend = battery_trend(DOOR_2ND_BEDROOM + [0.0], 0.0, True, 30.0)
+    assert trend["reading"] == "accelerating" and trend["swing"] is True
+    assert battery_words(trend, True) == "Below the threshold, falling and speeding up"
 
 
 def test_under_two_weeks_nothing_is_said():

@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_battery_projection.py, Version: 0.32.0 (2026-12-18)
+# File: tests/test_battery_projection.py, Version: 0.32.1 (2026-12-18)
 
 """When a falling battery reaches its target, as a range read from the
 orange line (rule BAT-13), and the sentence that says it (rule BAT-12).
@@ -231,3 +231,24 @@ async def test_a_forecast_alone_is_not_counted_among_listed_faults(hass: HomeAss
     record[DEV_BATTERY_VALUE] = 21.5
     assert device.id in coord._problem_device_ids()
     assert "## Devices With a Fault (0)" in "\n".join(coord._reporting_lines())
+
+
+def test_a_reading_of_nought_keeps_its_range():
+    """Door 2nd Bedroom read 0% the afternoon after its line ended near
+    6.7%: a sag, so the range and the sentence stay (rule BAT-15)."""
+    series = DOOR_2ND_BEDROOM + [0.0]
+    found = battery_projection(series, 0.0, 0.0)
+    assert found is not None and found["start"] > 0
+    trend = battery_trend(series, 0.0, True, 30.0)
+    assert trend["reading"] == "accelerating"
+    assert battery_sentence(trend, found, 10, True).startswith(
+        "Battery charge is below the 10% threshold and falling, about")
+
+
+def test_the_line_never_starts_under_nought():
+    """Reading 0 for days, the smoothed line's end runs under 0: the fall
+    starts at 0, said as under a week (rule BAT-13)."""
+    series = DOOR_2ND_BEDROOM + [6.0, 0.0, 5.0, 4.0, 0.0, 3.5, 0.0, 2.0, 0.0, 0.0, 0.0]
+    found = battery_projection(series, 0.0, 0.0)
+    assert found["start"] == 0.0 and found["near"] == found["far"] == 0.0
+    assert time_left_range(found["near"], found["far"]) == "under a week"
