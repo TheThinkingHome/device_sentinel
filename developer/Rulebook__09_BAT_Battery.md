@@ -1,6 +1,6 @@
 # Device Sentinel Rulebook: Battery (BAT)
 
-*Version: rulebook, 13 December 2026, on Device Sentinel 0.31.8*
+*Version: rulebook, 18 December 2026, on Device Sentinel 0.32.0*
 
 This section covers how Device Sentinel reads a battery, says when it is low, judges where it is heading, and keeps what a better forecast will need. What powers a device (the Power row and its answers) is under [DEV](Rulebook__04_DEV_Device_Identity.md). Battery mutes are in [BAT-04](#bat-04-battery-mutes), and muting in general is under [MUTE](Rulebook__03_MUTE_Muting_and_Exclusion.md).
 
@@ -133,54 +133,70 @@ This section covers how Device Sentinel reads a battery, says when it is low, ju
 
 ### BAT-11 Falling
 
-**A judged battery is falling when its last week's average is at least 1 point below the week before's, and the fitted line through its last six weeks falls at least half a point a week.**
+**A judged battery is falling when its orange line falls at least half a point a week at the faster of its two paces (since 0.32.0; James, 18 December 2026).**
+- **The orange line:** the smoothed line the device page draws through the daily readings ([BAT-17](#bat-17-the-battery-on-the-device-page)): at each day, a straight line through the readings 15 days either side, the nearer weighing more, broken where more than four days went unheard. The newest unbroken stretch is read.
+- **The two paces:** how far the line fell over its last 14 days and over its last 28 days, in points a week. The faster is used for every reading and every time left, so they err early.
+- **No data is left out:** the line already smooths the rough days.
+- **Before 0.32.0:** falling needed a week's average a point below the week before and a six-week straight line falling half a point a week.
 
 *Proof:* [`test_battery_trend.py`](../tests/test_battery_trend.py).
 
-### BAT-12 Accelerating
+### BAT-12 The Reading
 
-**A judged battery is accelerating when all of these hold:**
-- **The curve:** a curve through its last six weeks bends down and fits clearly better than a straight line (an F of 10 or more, and at least 1 square point better).
-- **Today:** it is still falling.
-- **Recent drops:** the days it was heard among the last 14 calendar days hold at least three day-to-day drops. So a device with silent days has fewer days to find them in.
-
-One slow week does not take accelerating off. An accelerating battery reads "Battery decay is accelerating, about N points a week today.", and one falling at a steady pace "Battery charge is falling at a steady pace, about N points a week." (since 0.30.12; James, 28 November 2026).
+**A judged battery's reading says every part that was found, together (since 0.32.0; James, 18 December 2026):**
+- **Speeding up:** falling, and the 14-day pace is at least 1.5 times the 28-day pace. Stored as "accelerating".
+- **Level:** judged, and not falling.
+- **The threshold:** a battery at or under its threshold leads with "Below the threshold"; a low battery that has climbed back over it leads with "Crossed the threshold" ([BAT-03](#bat-03-low-battery)).
+- **The words:** "Falling", "Falling, speeding up", "Level", "Below the threshold and falling", "Below the threshold, falling and speeding up", "Below the threshold but level". Battery Trends and the Daily Brief use them.
+- **A wide, widening swing:** the bounce, the spread of the readings around the orange line over the last 14 days, is at least a fifth of the line's level and wider than the bounce eight weeks before. A battery near its end does this: it holds its charge at rest but sags each time the device is active.
+- **The sentence on the device page:** the reading with its pace, the swing when it is wide and widening, and the time left. James's wording: "Battery charge is below the 10% threshold and falling, about 2.1 points a week and speeding up. Its readings swing about 3 points from average, up from about 1 point eight weeks ago. A battery near its end does this: it holds its charge at rest but sags each time the device is active. Expected empty in about 1 to 3 weeks." A steady battery reads "Battery charge is falling, about 1.2 points a week."
+- **Before 0.32.0:** accelerating was a six-week curve that fitted clearly better than a straight line.
 
 *Proof:* [`test_battery_trend.py`](../tests/test_battery_trend.py), [`test_battery_projection.py`](../tests/test_battery_projection.py).
 
 ### BAT-13 How Long a Battery Has Left
 
-**A judged battery is given a time left as a range.** The fit's own day is the far end, the longest the battery is likely to last, since its fall speeds up near the end. The near end is earlier by the battery's own swings: the width between the 10th and 90th percentiles of refitting its last six weeks with its weekly swings reshuffled (since 0.29.3; James, 15 November 2026, 19:26 to 19:50). Before 0.29.3 those two percentiles were the two ends, around the fit's day. Where fewer than nine in ten reshuffles reach the target, the near end is their 10th percentile, never after the fit's day. The far end is held to three years, and so is each day the width is taken from. The near end is never under a quarter of the far end, so a slow, noisy fall whose swings are wider than its own day never reads "under a week" while far from its target. On the chart, the near end's line is the fit's own, run faster to reach the target on the near day.
-- **When it is worked out:** from the history to yesterday and today's reading, so a new reading during the day works it out again.
-- **Where it starts (since 0.29.3):** from the fitted line's value today, not today's reading. A reading a step off the line, as a battery gives from one day to the next, moved the date by weeks when the reading started it. Today's reading still decides the target: a battery reading under the threshold runs to empty.
-- **When the reading moves it:** the start is never further over today's reading than the six weeks' second deepest day under the line, and at least one point, so one stray low day never hides a collapse. A reading further under than that is a collapse the line has not caught up with, and the start follows it down without a jump. When the line is under the reading, the start is held one point over the target while the reading is still over it, so the time left never drops to nothing before the battery has crossed, and there is no jump where the line crosses.
-- **Which line:** the curve of [BAT-12](#bat-12-accelerating) when it passes, the straight line otherwise.
+**A judged, falling battery is given a time left as a range, read from its orange line (since 0.32.0; James, 18 December 2026).**
+- **Where it starts:** the end of the orange line, on the newest day heard, not today's reading. Today's reading can sit far above the line, or at 0% on a busy day. Today's reading still decides the target: a battery reading under the threshold runs to empty.
+- **The far end:** the day the orange line reaches the target at the faster pace ([BAT-11](#bat-11-falling)).
+- **The near end:** the day the line's low side reaches the target. The low side is the level only one reading in ten falls under, the line less 1.28 times the bounce ([BAT-12](#bat-12-the-reading)), and it widens as fast as the bounce has grown over the last four weeks. A battery that swings wildly gets an early near end.
+- **Said from today:** both ends are counted from today, never under nothing, and held to three years.
+- **Why:** the six-week straight line it replaced lagged a fall that had sped up, and its reshuffled range was wider than the time left itself: Door 2nd Bedroom read "about 3 to 14 weeks" at 6.5% with its readings at 0% on 9 of 11 days. The new range reads "about 1 to 3 weeks".
 - **To the threshold:** the time left runs to the low threshold and reads "reaches 10% in about 3 to 5 weeks".
-- **To empty:** a battery already under the threshold, or one that has been low and not yet replaced, runs to empty and reads "empty in about …".
+- **To empty:** a battery already under the threshold, or one that has been low and not yet replaced, runs to empty and reads "empty in about …". Empty is when the device stops reporting ([BAT-15](#bat-15-forecasts-are-kept-and-scored)).
 - **Units:** each end is said in its own unit. A near end under 13 weeks is said in weeks, and so is a far end beside it that rounds to under four months.
 - **The caution:** where a time left shows, Device Sentinel says many devices stop working before 0 percent.
-- **A battery below its threshold with no forecast (since 0.30.13; James, 28 November 2026):** Batteries With Problems' TIME LEFT reads "empty" at 0%, nothing while its device is unavailable, "learning" with under four weeks heard, its "empty in" once it is measurably falling, and "not falling" otherwise. Before, every one read "not measurably falling", at 0% too.
+- **A battery below its threshold with no forecast (since 0.30.13; James, 28 November 2026):** Batteries With Problems' TIME LEFT reads "empty" at 0%, nothing while its device is unavailable, "learning" with under four weeks heard, its "empty in" once it is measurably falling, and "not falling" otherwise.
 
 *Proof:* [`test_battery_projection.py`](../tests/test_battery_projection.py).
 
 ### BAT-14 Warnings
 
 **There are two warning levels. Both are decided by the near end of the time left against Days Till Low Warning (7 to 30 days, default 30).**
-- **Full warning:** an accelerating battery whose near end is inside Days Till Low Warning, and which is not already low, gets an item on the Problem List, a phone push, the Daily Brief and the Battery: falling sensor. It reads "battery decay is accelerating, reaches 15% in about 2 weeks" (since 0.30.12; James, 28 November 2026). Its push says "<name> battery decay is accelerating, …" when it starts and "<name> battery decay has slowed" when it ends.
-- **Batteries to Watch:** a battery falling at a steady pace inside Days Till Low Warning, and not already low, is listed under Batteries to Watch in the Daily Brief, and under Other Cells on Battery Trends with its time left. It gets no push and no Problem List item.
+- **Full warning:** a battery falling and speeding up whose near end is inside Days Till Low Warning, and which is not already low, gets an item on the Problem List, a phone push, the Daily Brief and the Battery: falling sensor. It reads "battery falling and speeding up, reaches 15% in about 2 weeks" (since 0.32.0). Its push says "<name> battery is falling and speeding up, …" when it starts and "<name> battery is no longer speeding up" when it ends.
+- **Batteries to Watch:** a battery falling, not speeding up, inside Days Till Low Warning, and not already low, is listed under Batteries to Watch in the Daily Brief, and under Other Devices on Battery Trends with its time left. It gets no push and no Problem List item.
+- **A low battery's item (since 0.32.0):** its description says the reading words after its level, and "Its readings swing widely." when the swing is wide and widening ([BAT-12](#bat-12-the-reading)).
 - **Already low:** a battery already low is left out of both, since it has its own line.
-- **One line:** a device both low and accelerating reads as one line, the level, when it crossed, the direction and then what to do: "battery 16%, crossed the threshold on Nov 24, decay is accelerating, empty in about 2 weeks, replace or recharge".
-- **No time left:** where no time left can be given, the clause reads "battery decay is accelerating".
-- **Voltage falling:** a coin cell whose voltage is falling is counted on the Battery: falling sensor too, with no push ([BAT-03](#bat-03-low-battery)). An accelerating cell is counted once, as accelerating.
+- **One line:** a device both low and speeding up reads as one line, the level, when it crossed, the direction and then what to do: "battery 16%, crossed the threshold on Nov 24, falling and speeding up, empty in about 2 weeks, replace or recharge".
+- **No time left:** where no time left can be given, the clause reads "battery falling and speeding up".
+- **Voltage falling:** a coin cell whose voltage is falling is counted on the Battery: falling sensor too, with no push ([BAT-03](#bat-03-low-battery)). A battery speeding up is counted once, as speeding up.
 
 *Proof:* [`test_battery_watch.py`](../tests/test_battery_watch.py), [`test_battery_report.py`](../tests/test_battery_report.py), [`test_battery_ceiling.py`](../tests/test_battery_ceiling.py), [`test_falling_surfaces.py`](../tests/test_falling_surfaces.py).
 
 ### BAT-15 Forecasts Are Kept and Scored
 
-**At each midnight, each judged battery whose time left comes from the six-week range of [BAT-13](#bat-13-how-long-a-battery-has-left) gains one forecast row.** A time left from the straight pace alone writes none. Nothing here changes a judgment.
-- **What a row holds:** the day, its level, whether it was accelerating, the target and the range. From 0.29.3 a row's far end is the fit's own day, sooner than the 90th percentile older rows hold, so a row is scored later sooner than before; each row is scored against the range it holds, and the house tallies count both kinds.
-- **Scoring:** when the battery reaches the target, its open rows are scored inside, earlier or later. A row whose far end passes first is later at once. A battery replaced first scores its rows replaced.
-- **Forecasts to empty:** a forecast to empty ([BAT-13](#bat-13-how-long-a-battery-has-left)) is scored on a reading of 0, or on the last day heard when the device went silent two days or more before its replacement.
+**At each midnight, each judged, falling battery with a time left ([BAT-13](#bat-13-how-long-a-battery-has-left)) gains one forecast row.** Nothing here changes a judgment.
+- **What a row holds:** the day, its level, whether it was speeding up, the target and the range.
+- **Scoring to the threshold:** when the battery reaches the threshold, its open rows are scored inside, earlier or later. A row whose far end passes first is later at once. A battery replaced first scores its rows replaced.
+- **Scoring to empty (since 0.32.0; James, 18 December 2026):** a battery is empty only when its device stops reporting. A forecast to empty closes when the device has been unavailable or frozen for two days or more, or went silent that long before its battery was replaced, on the day it was last heard: earlier, inside or later. It also closes when the battery is replaced while the device still reports, on that day: every replacement ends that battery, at any level. A replacement before the near end counts as changed early; inside or after the range it is counted apart from a device that stopped. A reading of 0% closes nothing: it is a sag under load. A forecast to empty stays open past its far end until one of those comes, and Earlier Forecasts reads "Still working past the range."
+- **The tally to empty:**
+
+| How the battery ended | Before the near end | Inside the range | After the far end |
+|---|---|---|---|
+| Device stopped reporting | earlier | inside | later |
+| Battery replaced | changed early (`replaced`) | `replaced_inside` | `replaced_later` |
+
+- **Reopened once (0.32.0):** forecasts to empty that a 0% reading closed, on a battery still in use, go back to open at the first start, and out of the house's tally. On James's house, 25 rows closed on 12 December went back.
 - **How many are kept:** each device keeps its newest 400 rows. The house tallies, one for the threshold and one for empty, never expire.
 - **On screen:** Advanced shows the rows as Earlier Forecasts.
 
@@ -189,7 +205,7 @@ One slow week does not take accelerating off. An accelerating battery reads "Bat
 ### BAT-16 Kept for a Better Forecast Later
 
 **These are shown or kept for a better forecast later, and nothing is judged on them:**
-- **Lithium.** A battery whose type starts with CR is a 3 V lithium cell, the one name the dashboard, the settings and the wiki use since 0.30.13 (James, 28 November 2026), where they said "coin cell" and "lithium cell": CR123A and CR2 are cylinders, and a lithium AA or AAA is a 1.5 V lithium cell this does not cover. Its page says "This 3 V lithium cell holds its level near full..." while it is not falling, and Battery Trends says it once under Other Cells. The CELL column reads its type alone, "CR2032", where it read "CR2032, lithium".
+- **Lithium.** A battery whose type starts with CR is a 3 V lithium cell, the one name the dashboard, the settings and the wiki use since 0.30.13 (James, 28 November 2026), where they said "coin cell" and "lithium cell": CR123A and CR2 are cylinders, and a lithium AA or AAA is a 1.5 V lithium cell this does not cover. Its page says "This 3 V lithium cell holds its level near full..." while it is not falling, and Battery Trends says it once under Other Devices. The CELL column reads its type alone, "CR2032", where it read "CR2032, lithium".
 - **Its model's pace.** A battery's page and Battery Trends row show the slowest and fastest weekly fall of the other devices of the same maker and model that have a weekly fall, as "Others of this model lose 0.8 to 1.6 points a week", when at least two qualify. A device with no weekly fall yet is left out, and so is one with no maker or model, or one that stands for none ([DEV-06](Rulebook__04_DEV_Device_Identity.md#dev-06-what-powers-a-device)), since 0.28.11.
 - **Voltage, temperature and messages.** At each midnight, each battery device heard that day keeps its battery voltage, its own temperature and its message count, from its own entities only. Since 0.29.3 the day's lowest and highest voltage, read each moment the device is heard once its message is written, are kept too, in the day's row of [BAT-06](#bat-06-a-new-battery-is-detected), for How Much History to Keep. A voltage outside 0.5 to 15 volts is left out.
 - **Temperature beside the voltage (since 0.30.7; James, 26 November 2026):** each day also keeps the device's own lowest and highest temperature, and its temperature at the moment of the day's lowest and highest voltage, None where it has none; a reading outside -100 to 150 °C is left out. Since 0.30.8 a coin cell's voltage is judged with it, and an AA or AAA pack's shown with it ([BAT-03](#bat-03-low-battery)); no trend reads voltage yet. A day begun before a temperature was read takes the temperature of the next moment heard at the same voltage. A day's row written before 0.30.7, without them, is still read. The rows are kept for the How Much History to Keep setting's days, and Advanced shows the newest day. A battery device whose voltage sensor is switched off is listed on the Battery Voltage Switched Off card (REC).
@@ -199,10 +215,10 @@ One slow week does not take accelerating off. An accelerating battery reads "Bat
 ### BAT-17 The Battery on the Device Page
 
 **The device page shows the five weekly averages with each week's loss, the reading, the time left and one sentence.**
-- **The chart:** draws the daily line in blue, the last five weekly averages in orange, and a fitted line on a falling battery. The weekly bars and the fitted line show at 30 and 14 days only.
+- **The chart:** draws the daily line in blue and the last five weekly averages in orange. The weekly bars show at 30 and 14 days only. The six-week fitted line it drew on a falling battery is gone (since 0.32.0): the reading comes from the smoothed line.
 - **At 90 days and longer (since 0.29.4):** the smoothed line Simple draws, thinner and in the text colour, over the daily line, with the usual bounce shaded around it: at each day, the 10th to the 90th percentile of the readings' distance from the smoothed line, fifteen days either side, weighted by distance as the line is. The legend names them "Smoothed" and "Usual bounce". A reading outside the band is a real dip or jump. The line and the band break across more than three days with no reading, so they never bridge days with no data. Each battery's history starts again when it goes in, found or entered on the device page, so they never run across a change. Since 0.29.5 a rise that was not counted as a new battery, a reading that came back after a dip, stays one line; before, any rise of 15 points from one day to the next broke it. The Future view and Simple's chart break their smoothed line the same way, and join it to where the fall starts only when the newest stretch reaches today: not across more than three days with no reading, nor up to a battery put in today. Today's slot is inside the chart whether or not a fall is drawn.
 - **Line widths (since 0.29.4):** the daily line is 1.5 wide, the weekly bars 3 wide with square ends, the fitted line 1.3 wide. An outage on the device's path is shaded at least 1.5 wide and lighter, on the battery, signal and rhythm charts alike, so a month of restarts does not bar the chart.
-- **Simple, and Advanced's Future range:** draw each kept day as light dots under a smoothed line, and today's reading as a solid dot ringed in white with its level beside it, "today 10%", drawn over the lines. Since 0.29.5 the reading moves below the dot where it would land on the chart's own word "today". Since 0.29.4 the scale runs from empty to the highest kept day, today's reading, the start of the fall or the low line, rounded up to the next 20%, rather than to 100% always. Where a range shows, the smoothed line runs to where the expected fall starts ([BAT-13](#bat-13-how-long-a-battery-has-left)); otherwise to today's reading. The expected fall is two red lines that end where they reach the target, with the range shaded between and the day each reaches it under the axis. The low line shows only where the history or the range reaches it.
+- **Simple, and Advanced's Future range:** draw each kept day as light dots under a smoothed line, and today's reading as a solid dot ringed in white with its level beside it, "today 10%", drawn over the lines. Since 0.29.5 the reading moves below the dot where it would land on the chart's own word "today". Since 0.29.4 the scale runs from empty to the highest kept day, today's reading, the start of the fall or the low line, rounded up to the next 20%, rather than to 100% always. Where a range shows, the expected fall starts where the smoothed line ends, on the newest day heard (since 0.32.0; James, 18 December 2026), so the range never carries the day-to-day swing; otherwise the line runs to today's reading. The expected fall is two red lines that end where they reach the target, with the range shaded between and the day each reaches it under the axis. The low line shows only where the history or the range reaches it.
 - **In Simple:** the expected fall is drawn only when the near end is inside Days Till Low Warning.
 - **Future's limit:** the longer of half the days held and Days Till Low Warning.
 - **Past the limit:** when the near end is past that limit, nothing is drawn and it reads "Reaches 10% after N days." or "Empty after N days.", with N the limit.
@@ -213,14 +229,15 @@ One slow week does not take accelerating off. An accelerating battery reads "Bat
 ### BAT-18 Battery Trends
 
 **Battery Trends reads the same weeks as the device page.**
-- **The order (since 0.30.12; James, 28 November 2026):** the summary, the type picker, The Bank, Batteries With Problems, how to read that table, By Model, then Other Cells.
-- **Batteries With Problems:** every battery that crossed its threshold and is not yet replaced or recharged, accelerating, or with its voltage falling ([BAT-03](#bat-03-low-battery)), each once, worst first in that order. Chips show all or one state, with their counts. Its columns are DEVICE, TYPE, STATE, LEVEL, VOLTAGE (with "new 3.0, spent 2.0" under a 3 V lithium cell's), CELL, 4 WEEKS, SINCE and TIME LEFT. A falling voltage reads "not yet predicted"; a battery below its threshold reads as [BAT-13](#bat-13-how-long-a-battery-has-left) says.
+- **The order (since 0.30.12; James, 28 November 2026):** the summary, the type picker, Devices by State of Charge, Batteries With Problems, how to read that table, By Model, then Other Devices.
+- **Devices, not cells (since 0.32.0; James, 17 December 2026):** a count of devices says devices. The chart is "Devices by State of Charge" (it was "The Bank"), with "devices by state of charge" under it; By Model's columns are DEVICES and LOWEST LEVEL (they were CELLS and LOWEST CELL); the box is Other Devices. "Cell" stays where one cell is meant, such as a 3 V lithium cell.
+- **Batteries With Problems:** every battery that crossed its threshold and is not yet replaced or recharged, falling and speeding up, or with its voltage falling ([BAT-03](#bat-03-low-battery)), each once, worst first in that order. Chips show all or one state, with their counts. Its columns are DEVICE, TYPE, STATE, LEVEL, VOLTAGE (with "new 3.0, spent 2.0" under a 3 V lithium cell's), CELL, 4 WEEKS, SINCE and TIME LEFT. STATE carries the reading words ([BAT-12](#bat-12-the-reading)), with "Its readings swing widely" under them when it applies (since 0.32.0); the chips are All, Crossed the Threshold, Speeding Up and Voltage Falling. A falling voltage reads "not yet predicted"; a battery below its threshold reads as [BAT-13](#bat-13-how-long-a-battery-has-left) says.
 - **Crossed the threshold (since 0.30.16; James, 1 December 2026):** the state, its chip and the summary say "crossed the threshold", never "below the threshold", since a low battery stays low until it is replaced or recharged and a tired cell can read above the line ([BAT-03](#bat-03-low-battery)).
-- **How to read this table:** James's paragraph under it says what crossed the threshold, voltage falling, battery decay accelerating and charge falling at a steady pace mean.
-- **Other Cells:** every other battery, in a box across the page that opens shut, with a Show button: a battery whose charge is falling at a steady pace, with its time left; one holding its charge; and one above three times its threshold, which reads "above 30%", its own type's figure ("not judged" before 0.30.13). TIME LEFT shows only when a row has one (since 0.30.13; James, 28 November 2026): a battery above its threshold and not falling needs none. The page no longer has its own Batteries to Watch or Falling sections.
+- **How to read this table:** James's paragraph under it says what crossed the threshold, voltage falling, falling and speeding up, falling, and a wide swing mean.
+- **Other Devices:** every other battery, in a box across the page that opens shut, with a Show button: a battery falling, with its time left; one level; and one above three times its threshold, which reads "above 30%", its own type's figure ("not judged" before 0.30.13). TIME LEFT shows only when a row has one (since 0.30.13; James, 28 November 2026): a battery above its threshold and not falling needs none. The page no longer has its own Batteries to Watch or Falling sections.
 - **By Model:** shows the points a week for each model. A device with no maker or model, or one that stands for none ([DEV-06](Rulebook__04_DEV_Device_Identity.md#dev-06-what-powers-a-device)), is a row of its own, not pooled with unrelated hardware (since 0.28.11), with a type chosen too. Its maker and model are followed by the device's name, so two such rows can be told apart in Simple, which leaves out WHICH ONE (since 0.29.3).
-- **The summary:** splits the batteries that report a level into parts that add up, each counted once in its worst state: crossed the threshold, voltage falling, accelerating, charge falling at a steady pace, and not judged or steady ("not yet judged" while learning). The clause on readings that are not a percentage is said only when there is one (since 0.30.13).
-- **One count (since 0.30.13; James, 28 November 2026):** The Bank, the type picker and By Model count every battery that reports a level, from its first day, so they agree with the summary and the two tables. Before, they left out a battery with under seven days of history: on a new install the summary said "32 cells report a level" over an empty Bank, "All types 0" and "0 models, 0 cells". With no model to show, By Model reads "No models yet".
+- **The summary:** splits the devices that report a battery level into parts that add up, each counted once in its worst state: crossed the threshold, voltage falling, falling and speeding up, falling, and level or not judged ("not yet judged" while learning). The clause on readings that are not a percentage is said only when there is one (since 0.30.13).
+- **One count (since 0.30.13; James, 28 November 2026):** Devices by State of Charge, the type picker and By Model count every battery that reports a level, from its first day, so they agree with the summary and the two tables. Before, they left out a battery with under seven days of history: on a new install the summary said "32 cells report a level" over an empty Bank, "All types 0" and "0 models, 0 cells". With no model to show, By Model reads "No models yet".
 
 *Proof:* [`test_dashboard_trends.py`](../tests/test_dashboard_trends.py), [`test_coin_cell_voltage_falling.py`](../tests/test_coin_cell_voltage_falling.py), [`tools/panel_checks/check_battery_weeks.js`](../tools/panel_checks/check_battery_weeks.js), `check_type_filters.js`.
 

@@ -1,6 +1,6 @@
 # Device Sentinel Rulebook: Dashboard (DASH)
 
-*Version: rulebook, 16 December 2026, on Device Sentinel 0.31.12*
+*Version: rulebook, 18 December 2026, on Device Sentinel 0.32.0*
 
 This section covers the Device Sentinel dashboard: how it is registered, its top band and tabs, Simple and Advanced, the device page's rows and actions, the Devices tab's filters, the update banner and the footer. The Battery chart and Battery Trends are under [BAT](Rulebook__09_BAT_Battery.md), the rhythm chart and the wait rules under [FRZ](Rulebook__05_FRZ_Freeze.md), and the signal chart under [SIG](Rulebook__10_SIG_Signal.md). The Recommendations tab and its cards are under [REC](Rulebook__15_REC_Recommendations.md), including the cards staying open. What a mute does is under [MUTE](Rulebook__03_MUTE_Muting_and_Exclusion.md). The answers in the Powered by, Type and Battery last replaced rows are under [DEV](Rulebook__04_DEV_Device_Identity.md) and BAT.
 
@@ -160,6 +160,7 @@ This section covers the Device Sentinel dashboard: how it is registered, its top
 
 **"Device Sentinel" and the version running sit at the foot of each tab and page, in Simple and Advanced alike, linked to that release's notes. A version that does not read as a release tag is printed with no link.**
 - **Talk to the Developers (since 0.30.20; Tim Plas and James, 3 December 2026):** beside the version, "Talk to the Developers" opens the What's New page with its form in view, hidden or turned off, so the way to reach the developers stays after the page leaves the tab row ([DASH-21](#dash-21-the-whats-new-tab)).
+- **Its own button (since 0.32.0; Tim Plas and James, 16 December 2026):** the version sits alone on the left and Talk to the Developers is a button on the right, so the two no longer read as one thing.
 
 *Proof:* [`tools/panel_checks/check_release_line.js`](../tools/panel_checks/check_release_line.js), [`test_release_line.py`](../tests/test_release_line.py).
 
