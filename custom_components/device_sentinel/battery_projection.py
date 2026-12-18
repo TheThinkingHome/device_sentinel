@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: custom_components/device_sentinel/battery_projection.py, Version: 0.32.0 (2026-12-18)
+# File: custom_components/device_sentinel/battery_projection.py, Version: 0.32.1 (2026-12-18)
 
 """How a falling cell is read, and when it reaches its target (rules
 BAT-12, BAT-13).
@@ -229,7 +229,9 @@ def _project(series: list[Any], level: float, target: float) -> dict[str, Any] |
     # Only a falling line reaches its target (rule BAT-11).
     if read is None or not read["falling"]:
         return None
-    start = read["level"]
+    # The line can run under 0 at its end on a battery reading 0 for days;
+    # no charge is less than none.
+    start = max(0.0, read["level"])
     pace = read["faster"]
     room = start - target
     # Days from the end of the line to today: the line ends on the newest

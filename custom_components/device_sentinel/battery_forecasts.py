@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: battery_forecasts.py, Version: 0.32.0 (2026-12-18)
+# File: battery_forecasts.py, Version: 0.32.1 (2026-12-18)
 
 """Each battery forecast kept, and scored when the battery gets there.
 
@@ -226,6 +226,10 @@ class BatteryForecastMixin:
             if not isinstance(record, dict) or not projection:
                 continue
             if not isinstance(target, (int, float)) or target < 0:
+                continue
+            # A device unavailable or frozen gave no reading to forecast
+            # from, and may be the battery's end (rule BAT-15).
+            if record.get(DEV_FROZEN_CATEGORY) in (FREEZE_CATEGORY_UNAVAILABLE, FREEZE_CATEGORY_FROZEN):
                 continue
             rows = record.setdefault(DEV_BATTERY_FORECASTS, [])
             if rows and rows[-1][ROW_DAY] == stamp:

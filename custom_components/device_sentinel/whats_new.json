@@ -12,6 +12,10 @@
   "discussion": "https://github.com/TheThinkingHome/device_sentinel/discussions/63",
   "releases": [
     {
+      "version": "0.32.1",
+      "line": "**A reading of 0% keeps its forecast.** A battery near its end sags to 0% when the device is busy and climbs back. It keeps its reading, its time left and its Future chart at 0%. Once the device has stopped reporting for two days or more, its battery is taken as empty: its page and Batteries With Problems say so, and no forecast is kept while a device is down."
+    },
+    {
       "version": "0.32.0",
       "line": "**Battery forecasts from the smoothed line.** A battery's time left starts where the smoothed line on its chart ends and runs at the faster of its two-week and four-week falls, so a battery near its end reads \"about 1 to 3 weeks\" where it read \"about 3 to 14 weeks\". Its reading says everything found together, such as \"Below the threshold, falling and speeding up\", and its page tells you when its readings swing wider, as a battery near its end does. A reading of 0% on a busy day no longer ends a forecast; a device that stops reporting, or a battery you replace, does. Battery Trends counts devices, not cells, and Talk to the Developers is a button of its own at the foot of each tab.",
       "breaking": [

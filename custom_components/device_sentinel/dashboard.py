@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: dashboard.py, Version: 0.32.0 (2026-12-18)
+# File: dashboard.py, Version: 0.32.1 (2026-12-18)
 
 """What the dashboard reads from the coordinator.
 
@@ -41,7 +41,9 @@ from .report_battery import (
     battery_calendar,
     battery_heard_days,
     battery_month_drop,
+    battery_quiet,
     battery_sentence,
+    battery_stopped,
     battery_words,
     battery_trend,
 )
@@ -2040,6 +2042,13 @@ class DeviceViewMixin:
         target = self.battery_target(current, record, device_id)  # type: ignore[attr-defined]
         low = bool(record.get(DEV_BATTERY_LOW))
         days = (current - target) / (trend["pace"] / BATTERY_WEEK_DAYS) if falling else None
+        # A device down two days or more: its battery is taken as empty,
+        # and nothing is forecast for it (rule BAT-15).
+        stopped = battery_stopped(record, dt_util.utcnow().timestamp())
+        if stopped:
+            trend = battery_quiet(trend)
+            falling = False
+            days = None
         # The range a falling cell reaches the low threshold in; the
         # near end decides Days Till Low, as on the Problem List (rules
         # BAT-13, BAT-14).
@@ -2052,9 +2061,10 @@ class DeviceViewMixin:
             "reading": trend["reading"],
             # Every part of the reading said together (rule BAT-12).
             "words": battery_words(trend, low, current <= page["threshold"]),
-            "sentence": battery_sentence(trend, projection, page["threshold"], low),
+            "sentence": "" if stopped else battery_sentence(trend, projection, page["threshold"], low),
             "falling": falling,
-            "left": self.battery_time_left_range(days, far) if days is not None else None,
+            "stopped": stopped,
+            "left": "empty" if stopped else self.battery_time_left_range(days, far) if days is not None else None,
             "left_soon": days is not None and days <= self._battery_days(),
             # Where the time left ends: the low threshold, or 0 (rule BAT-13).
             "target": target if falling else None,
@@ -2647,6 +2657,10 @@ class TrendsViewMixin:
                 # unavailable has no reading to forecast from (rule BAT-13).
                 item["learning"] = battery_heard_days(record.get(DEV_BATTERY_DAILY) or []) < BATTERY_FIT_MIN_DAYS
                 item["unavailable"] = record.get(DEV_FROZEN_CATEGORY) == FREEZE_CATEGORY_UNAVAILABLE
+                # Empty: the device has been unavailable or frozen for two days
+                # or more, as forecasts to empty are scored (rule BAT-15). A
+                # reading of 0 from a device still reporting is not.
+                item["stopped"] = battery_stopped(record, dt_util.utcnow().timestamp())
                 out.append(item)
             return out
 

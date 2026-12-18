@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: report_battery.py, Version: 0.32.0 (2026-12-18)
+# File: report_battery.py, Version: 0.32.1 (2026-12-18)
 
 """Which cells are going to be low: the rows, rates and forecast.
 
@@ -45,6 +45,11 @@ from .const import (
     CONF_BATTERY_DAYS,
     DATA_DEVICES,
     DEFAULT_BATTERY_DAYS,
+    DEV_FROZEN_CATEGORY,
+    DEV_FROZEN_SINCE,
+    FORECAST_SILENT_DAYS,
+    FREEZE_CATEGORY_FROZEN,
+    FREEZE_CATEGORY_UNAVAILABLE,
     DEV_BATTERY_DAILY,
     DEV_BATTERY_FIRST_LOW,
     DEV_BATTERY_LOW,
@@ -131,7 +136,7 @@ def battery_trend(
     the 14-day pace is at least half as fast again as the 28-day one
     (rule BAT-12); level otherwise. Either needs a cell that reports in
     small steps (a coarse cell is judged against the low threshold
-    alone) with charge left, and at or under the ceiling, three times
+    alone), and at or under the ceiling, three times
     the low threshold: above it the weeks are kept and nothing is judged
     (rule BAT-10). The pace is the faster one, for every reading.
     """
@@ -152,7 +157,10 @@ def battery_trend(
         "bounce": None,
         "bounce_before": None,
     }
-    if not smooth or level <= 0:
+    # A reading of 0 is judged as every other reading is: a battery near its end sags
+    # to 0 under load and climbs back, and is empty only when its device
+    # stops reporting (rule BAT-15).
+    if not smooth or level < 0:
         return trend
     if ceiling is not None and level > ceiling:
         return trend
@@ -185,6 +193,24 @@ def battery_month_drop(series: list[float]) -> float | None:
     if len(averaged) < 2:
         return None
     return averaged[0] - averaged[-1]
+
+
+def battery_stopped(record: dict[str, Any], now: float) -> bool:
+    """Whether the device has been unavailable or frozen for two days or
+    more: its battery is taken as empty, as forecasts to empty are scored
+    (rule BAT-15). A reading of 0 from a device still reporting is not."""
+    since = record.get(DEV_FROZEN_SINCE)
+    return (
+        record.get(DEV_FROZEN_CATEGORY) in (FREEZE_CATEGORY_UNAVAILABLE, FREEZE_CATEGORY_FROZEN)
+        and isinstance(since, (int, float)) and not isinstance(since, bool)
+        and now - float(since) >= FORECAST_SILENT_DAYS * 86400
+    )
+
+
+def battery_quiet(trend: dict[str, Any]) -> dict[str, Any]:
+    """A stopped device's trend: its weeks kept, nothing read from them,
+    since its battery is taken as empty (rule BAT-15)."""
+    return {**trend, "reading": "", "pace": None, "level": False, "swing": False}
 
 
 def battery_words(trend: dict[str, Any], low: bool, below: bool = True) -> str:
@@ -354,6 +380,8 @@ class BatteryReportMixin:
                 series, row["level"], row["steps"] == BATTERY_STEPS_SMOOTH,
                 self.battery_ceiling_for(device_id),
             )
+            if battery_stopped(record, dt_util.utcnow().timestamp()):
+                trend = battery_quiet(trend)
             row["weeks"] = trend["weeks"]
             row["reading"] = trend["reading"]
             row["fit"] = trend["fit"]
@@ -429,6 +457,8 @@ class BatteryReportMixin:
             self.battery_steps(record) == BATTERY_STEPS_SMOOTH,  # type: ignore[attr-defined]
             self.battery_ceiling_for(device_id),
         )
+        if battery_stopped(record, dt_util.utcnow().timestamp()):
+            trend = battery_quiet(trend)
         below = float(level) <= self.threshold_for(device_id)  # type: ignore[attr-defined]
         return battery_words(trend, bool(record.get(DEV_BATTERY_LOW)), below), bool(trend["swing"])
 
