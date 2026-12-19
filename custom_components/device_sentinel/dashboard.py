@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: dashboard.py, Version: 0.32.1 (2026-12-18)
+# File: dashboard.py, Version: 0.32.2 (2026-12-18)
 
 """What the dashboard reads from the coordinator.
 
@@ -35,7 +35,7 @@ from datetime import date, timedelta
 from .daily_dates import FAMILY_GAP, FAMILY_SIGNAL, dates_for, on_calendar
 from .device_addresses import addresses, shown
 from .battery_projection import battery_projection
-from .detect_battery import volts_coarse
+from .detect_battery import battery_today, volts_coarse
 from .detect_signal import signal_start
 from .report_battery import (
     battery_calendar,
@@ -1998,6 +1998,8 @@ class DeviceViewMixin:
         page: dict[str, Any] = {
             "daily": battery_calendar(record),
             "now": level,
+            # Today's high and low so far, beside the reading now (rule BAT-17).
+            "today": battery_today(record),
             # Its battery type's low line (rule BAT-03).
             "threshold": self.threshold_for(device_id),  # type: ignore[attr-defined]
             # The level a cell is judged falling at or under (rule BAT-10).
@@ -2560,6 +2562,8 @@ class TrendsViewMixin:
                 "device_id": device_id,
                 "name": self._device_name(device_id),
                 "level": level,
+                # Today's high and low so far, beside the level (rule BAT-17).
+                "today": battery_today(record),
                 # Points a week over the last four weeks, negative for a
                 # fall, as the models table sorts: the
                 # hungriest model first.
@@ -2586,6 +2590,7 @@ class TrendsViewMixin:
                 "rate": _middle([cell["rate"] for cell in cells]),
                 "typical": _middle([cell["level"] for cell in cells]),
                 "lowest": lowest["level"],
+                "lowest_today": lowest["today"],
                 "lowest_name": lowest["name"],
                 "lowest_id": lowest["device_id"],
                 "learning": all(cell["learning"] for cell in cells),
@@ -2613,6 +2618,10 @@ class TrendsViewMixin:
                     "name": row.get("name"),
                     "type": type_of(row.get("device_id")),
                     "level": row.get("level"),
+                    # Today's high and low so far, beside the level (rule BAT-17).
+                    "today": battery_today(
+                        self.data[DATA_DEVICES].get(row["device_id"]) or {}
+                    ) if isinstance(row.get("device_id"), str) else None,
                     "since": row.get("since"),
                     "steps": BATTERY_STEPS_WORDS.get(str(row.get("steps") or ""), ""),
                     # The battery it takes, as its Power row says it, or

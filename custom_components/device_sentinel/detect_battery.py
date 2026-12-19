@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: detect_battery.py, Version: 0.32.0 (2026-12-18)
+# File: detect_battery.py, Version: 0.32.2 (2026-12-18)
 
 """Battery: the level threshold and what is tracked.
 
@@ -300,6 +300,18 @@ def battery_day_range(record: dict[str, Any]) -> tuple[float, float] | None:
     held = [level for level, count in zip(levels, counts, strict=True) if count >= BATTERY_SAMPLE_REPEATS]
     chosen = held or levels
     return min(chosen), max(chosen)
+
+
+def battery_today(record: dict[str, Any]) -> dict[str, float] | None:
+    """Today's highest and lowest level so far, as the dashboard shows
+    them beside the reading now (rule BAT-17): the high as the daily
+    series takes it, the low as the day's range does. None until the
+    device is heard today."""
+    high = battery_day_high(record)
+    span = battery_day_range(record)
+    if high is None or span is None:
+        return None
+    return {"high": round(float(high), 1), "low": round(min(float(span[0]), float(high)), 1)}
 
 
 def battery_day_high(record: dict[str, Any]) -> float | None:
