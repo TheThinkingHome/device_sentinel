@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_battery_day_highest.py, Version: 0.30.8 (2026-11-26)
+# File: tests/test_battery_day_highest.py, Version: 0.32.3 (2026-12-19)
 
 """Battery trends read each day's highest level (rule BAT-05), and each
 day keeps the device's own temperatures (rule BAT-16).
@@ -24,6 +24,7 @@ from homeassistant.util import dt as dt_util
 
 from custom_components.device_sentinel.const import (
     DEV_BATTERY_DAILY,
+    DEV_BATTERY_DAY_SPOKEN,
     DEV_BATTERY_DAY_RANGES,
     DEV_BATTERY_EVIDENCE,
     DEV_BATTERY_TEMP_AT_VOLTS_HIGH,
@@ -35,6 +36,7 @@ from custom_components.device_sentinel.const import (
 )
 from custom_components.device_sentinel.detect_battery import (
     battery_day_high,
+    battery_spoke,
     highs_into_daily,
     note_battery_sample,
     note_battery_volts,
@@ -56,12 +58,15 @@ def test_the_day_high_is_the_highest_level_held():
     assert battery_day_high(record) == 80.0
 
 
-def test_the_level_carried_in_at_midnight_counts_only_when_heard_again():
+def test_the_level_carried_in_at_midnight_counts_only_until_the_battery_reports():
     record = _record()
+    record[DEV_BATTERY_DAY_SPOKEN] = False
     note_battery_sample(record, 80.0)   # carried in at midnight
-    note_battery_sample(record, 77.0)   # the device's one report today
+    note_battery_sample(record, 80.0)   # repeated in the device's other messages
+    assert battery_day_high(record) == 80.0
+    battery_spoke(record, 77.0)         # the battery's one report today
     assert battery_day_high(record) == 77.0
-    note_battery_sample(record, 80.0)   # heard at it again
+    battery_spoke(record, 80.0)         # a later report of 80 is a report
     assert battery_day_high(record) == 80.0
 
 

@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_battery_stray_counted_twice.py, Version: 0.29.3 (2026-11-15)
+# File: tests/test_battery_stray_counted_twice.py, Version: 0.32.3 (2026-12-19)
 
 """A battery value heard at one report is one moment, through Home
 Assistant's state machine (rule BAT-06).
@@ -96,7 +96,11 @@ async def test_one_stray_low_on_the_new_cell_does_not_lose_the_change(hass: Home
         await _set(hass, eids["plain"], value)
     await _set(hass, eids["pct"], "0")
     await _set(hass, eids["pct"], "100")
+    # The rest of the day: the device speaks, a minute and more apart, at
+    # 100. The stray 0 was the battery's first new report, so the level
+    # carried in stepped aside (rule BAT-06); 100 is held again from here.
     for value in ("20.6", "20.7", "20.8"):
+        coord._battery_sampled_at.pop(device.id, None)
         await _set(hass, eids["plain"], value)
     coord._roll_battery(record, device.id)
     assert record[DEV_BATTERY_REPLACED_AT] is not None
