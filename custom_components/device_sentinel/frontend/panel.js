@@ -2,7 +2,7 @@
 // Licensed under GPL-3.0-or-later. See the LICENSE file in this repository.
 // Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 //   Repository: https://github.com/TheThinkingHome/device_sentinel
-// File: panel.js, Version: 0.32.1 (2026-12-18)
+// File: panel.js, Version: 0.32.2 (2026-12-18)
 //
 // The Device Sentinel dashboard. One plain custom element: no framework,
 // no build step. Data comes from the integration's WebSocket commands
@@ -128,6 +128,12 @@ const levelNumber = (v) => {
   return Number.isInteger(tenth) ? String(Math.abs(tenth) === 0 ? 0 : tenth) : tenth.toFixed(1);
 };
 const levelText = (v) => (typeof v === "number" && Number.isFinite(v) ? `${levelNumber(v)}%` : "");
+// Today's lowest and highest level so far, said under a level when the
+// two differ (rule BAT-17): "today 0 to 8%".
+const todayRange = (today) => (today && typeof today.low === "number" && typeof today.high === "number"
+  && today.low !== today.high ? `today ${levelNumber(today.low)} to ${levelText(today.high)}` : "");
+const levelWithToday = (level, today) => [levelText(level),
+  todayRange(today) ? el("div", { class: "small" }, todayRange(today)) : null];
 // The battery's smoothed line (rule BAT-17): a local straight-line fit
 // at each kept day, each neighbour weighted by its distance, fifteen
 // days either side. Simple's chart and Advanced's long views draw the
@@ -5327,7 +5333,7 @@ class DeviceSentinelPanel extends HTMLElement {
         const lowest = group.reduce((a, b) => (b.level < a.level ? b : a));
         return { maker: group[0].maker, model: group[0].model, cells: group.length,
           rate: middle(group.map((c) => c.rate)), typical: middle(group.map((c) => c.level)),
-          lowest: lowest.level, lowest_name: lowest.name, lowest_id: lowest.device_id,
+          lowest: lowest.level, lowest_today: lowest.today, lowest_name: lowest.name, lowest_id: lowest.device_id,
           learning: group.every((c) => c.learning), alone: !!group[0].alone,
           types: [[group[0].type || "", group.length]] };
       }).sort((a, b) => a.rate - b.rate || b.cells - a.cells);
@@ -5417,7 +5423,7 @@ class DeviceSentinelPanel extends HTMLElement {
           : el("td", { class: "num", style: row.rate <= -1 ? "color:var(--error-color, #db4437)" : "" }, perWeek(row.rate)),
         ...(fewer ? [] : [
           el("td", { class: "num" }, pct(row.typical)),
-          el("td", { class: "num" }, pct(row.lowest)),
+          el("td", { class: "num" }, pct(row.lowest), todayRange(row.lowest_today) ? el("div", { class: "small" }, todayRange(row.lowest_today)) : null),
           el("td", {}, this._link(row.lowest_name, this._devicePath(row.lowest_id)))])))));
     const byType = (row) => (row.type || "￿").toLowerCase();
     const byName = (row) => (row.name || "").toLowerCase();
@@ -5475,7 +5481,7 @@ class DeviceSentinelPanel extends HTMLElement {
         el("td", {}, this._typeLink(row.type, row.device_id, pick)),
         el("td", { style: row.state === "volts" ? "color:var(--warning-color, #ff9800)" : "color:var(--error-color, #db4437)" },
           stateWords(row), row.swing ? el("div", { class: "small" }, "Its readings swing widely") : ""),
-        el("td", { class: "num" }, levelText(row.level)),
+        el("td", { class: "num" }, ...levelWithToday(row.level, row.today)),
         voltsCell(row),
         el("td", {}, cellWords(row)),
         simpleView ? null : el("td", { class: "num" }, fourWeeks(row)),
@@ -5531,7 +5537,7 @@ class DeviceSentinelPanel extends HTMLElement {
       el("tbody", {}, ...steadyRows.map((row) => el("tr", {},
         el("td", {}, this._nameLink(row.name, row.device_id)),
         el("td", {}, this._typeLink(row.type, row.device_id, pick)),
-        el("td", { class: "num" }, levelText(row.level)),
+        el("td", { class: "num" }, ...levelWithToday(row.level, row.today)),
         voltsCell(row),
         el("td", { class: "num" }, fourWeeks(row)),
         el("td", {}, otherReading(row)),
@@ -7643,7 +7649,7 @@ class DeviceSentinelPanel extends HTMLElement {
       const batteryChart = (b.daily || []).some((v) => typeof v === "number") && b.readable !== false
         ? el("div", { class: "chart" },
           el("div", { class: "statusline" }, el("strong", {}, "Battery"),
-            el("span", { class: "small" }, b.now != null ? `${levelText(b.now)} now` : "")),
+            el("span", { class: "small" }, b.now != null ? `${levelText(b.now)} now${todayRange(b.today) ? `, ${todayRange(b.today)}` : ""}` : "")),
           // The time left whenever there is one (rule DASH-04): the chart
           // draws and words the fall ahead only when it is soon.
           // The reading, its pace, its swing and its time left, in one
@@ -7720,6 +7726,7 @@ class DeviceSentinelPanel extends HTMLElement {
     const tallest = Math.max(
       ...daily.filter((v) => typeof v === "number" && Number.isFinite(v)),
       level !== null ? level : 0,
+      battery.today && typeof battery.today.high === "number" ? battery.today.high : 0,
       proj && typeof proj.start === "number" ? proj.start : 0,
       typeof battery.threshold === "number" ? battery.threshold : 0,
     );
@@ -7772,13 +7779,22 @@ class DeviceSentinelPanel extends HTMLElement {
       g.append(svg("polyline", { fill: "none", stroke: "var(--primary-color, #03a9f4)", "stroke-width": 2.4,
         points: smooth.map(([i, v]) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(" ") }));
     }
-    // The word "today" sits right of the line, or left of it where the
-    // line is near the right edge, as when no fall is drawn and the
-    // history is long (rule BAT-17).
-    const wordLeft = x(n) + 35 > right + 10;
+    // Today's highest level so far is a dot like every kept day's, and
+    // the day is said in words beside its line: its high, its low and the
+    // reading now (rule BAT-17).
+    const todays = battery.today && typeof battery.today.high === "number" ? battery.today : null;
+    if (todays && n > 0) {
+      g.append(svg("circle", { class: "todayhigh", cx: x(n), cy: y(todays.high), r: 2.2, fill: "var(--primary-color, #03a9f4)", "fill-opacity": 0.28 }));
+    }
+    const todayWords = todays
+      ? `today: high ${levelText(todays.high)}, low ${levelText(todays.low)}${level !== null ? `, now ${levelText(level)}` : ""}`
+      : level !== null ? `today: now ${levelText(level)}` : "today";
+    // Right of the line, or left of it where the words would pass the
+    // right edge, as when no fall is drawn and the history is long.
+    const wordLeft = x(n) + 6.5 * todayWords.length > right + 10;
     g.append(svg("line", { x1: x(n), y1: 20, x2: x(n), y2: 190, stroke: "var(--secondary-text-color)", "stroke-opacity": 0.6 }),
-      svg("text", { x: wordLeft ? x(n) - 4 : x(n) + 4, y: 32, class: "axis",
-        "text-anchor": wordLeft ? "end" : "start" }, "today"));
+      svg("text", { class: "axis todaylabel", x: wordLeft ? x(n) - 4 : x(n) + 4, y: 32,
+        "text-anchor": wordLeft ? "end" : "start" }, todayWords));
     let lowest = points.length ? Math.min(...points.map(([, v]) => v)) : 100;
     // Each zero falls on its own day, said under the axis (rule BAT-17).
     const zeroes = [];
@@ -7850,31 +7866,16 @@ class DeviceSentinelPanel extends HTMLElement {
         svg("text", { x: left + 6, y: y(threshold) - 4, class: "axis", fill: "var(--error-color, #db4437)" },
           `low battery ${threshold}%`));
     }
-    // Today's reading, drawn last so it sits on the lines: solid and
-    // ringed, with its level beside it, so how far it sits from the
-    // line the fall starts from can be seen (rule BAT-17).
-    if (level !== null && n > 0) {
-      g.append(svg("circle", { class: "todaydot", cx: x(n), cy: y(level), r: 4.5,
-        fill: "var(--primary-color, #03a9f4)", stroke: "#fff", "stroke-width": 1.6 }),
-      // Left of the dot, or right of it where the history is too short
-      // to hold the words; moved down, clear of the word "today", where
-      // both sit on one side of the line at its height (rule BAT-17).
-      svg("text", { class: "axis todaylabel", x: x(n) - 8 < left + 80 ? x(n) + 8 : x(n) - 8,
-        y: (() => {
-          const under = Math.min(186, y(level) + 18);
-          const labelLeft = !(x(n) - 8 < left + 80);
-          return labelLeft === wordLeft && Math.abs(under - 32) < 14 ? Math.min(186, 48) : under;
-        })(),
-        "text-anchor": x(n) - 8 < left + 80 ? "start" : "end" },
-        `today ${levelText(level)}`));
-    }
     // Simple says why the fall stops at the threshold (rule BAT-13); Advanced
     // says it in the sentence above its table.
     const why = future === "simple" && floor > 0 ? " Many devices stop working before their battery reaches 0%." : "";
     const words = ahead > 0 && battery.left
       ? (floor > 0 ? `Expected to reach ${floor}% in ${battery.left}.${why}` : `Expected empty in ${battery.left}.`)
       : beyond !== null ? (floor > 0 ? `Reaches ${floor}% after ${beyond} days.` : `Empty after ${beyond} days.`) : "";
-    return el("div", { class: "futurechart" }, g, words ? el("p", { class: "small", style: "margin:4px 0 0" }, words) : null);
+    return el("div", { class: "futurechart" }, g, words ? el("p", { class: "small", style: "margin:4px 0 0" }, words) : null,
+      // What each point is (rule BAT-17).
+      el("p", { class: "small batteryhelp", style: "margin:4px 0 0" },
+        todays ? "Each point is the day's highest reading. Today's point is its highest so far." : "Each point is the day's highest reading."));
   }
 
   _graphs(page) {
@@ -7894,8 +7895,14 @@ class DeviceSentinelPanel extends HTMLElement {
     const end = new Date(`${page.series_end}T12:00:00`);
     const dayOf = (back) => new Date(end.getFullYear(), end.getMonth(), end.getDate() - back);
     const fmt = (d) => fmtDay(d, { local: true });
-    const x = (back) => 44 + (days <= 1 ? 0 : ((days - 1 - back) * 1046) / (days - 1));
-    const step = days <= 1 ? 1046 : 1046 / (days - 1);
+    // One more slot at the right edge for today when the battery chart
+    // has today's high to draw there (rule BAT-17); every chart keeps
+    // the same days under the same places.
+    const todayBattery = page.battery && page.battery.readable !== false && page.battery.today
+      && typeof page.battery.today.high === "number" && !future ? page.battery.today : null;
+    const slots = days - 1 + (todayBattery ? 1 : 0);
+    const x = (back) => 44 + (slots <= 0 ? 0 : ((days - 1 - back) * 1046) / slots);
+    const step = slots <= 0 ? 1046 : 1046 / slots;
     const at = (arr, back) => {
       const i = arr.length - 1 - back;
       return i >= 0 && i < arr.length ? arr[i] : null;
@@ -7912,7 +7919,7 @@ class DeviceSentinelPanel extends HTMLElement {
       const d = dayOf(b);
       if (d.getDate() === 1 && b > 3 && b < days - 4) ticks.push([b, d, "middle"]);
     }
-    ticks.push([0, end, "end"]);
+    ticks.push(todayBattery ? [-1, dayOf(-1), "end"] : [0, end, "end"]);
     // Outages on this device's path, placed at their hour of the day.
     const bands = outages.map((o) => {
       const start = new Date(o.start);
@@ -8048,7 +8055,9 @@ class DeviceSentinelPanel extends HTMLElement {
       const above = (typeof b.ceiling === "number" && typeof b.now === "number" && b.now > b.ceiling)
         || b.short === true;
       const unit = percent ? "%" : "";
-      const shown = battery.filter((v, i) => battery.length - 1 - i < days && v != null);
+      // Today's high is drawn too, so the scale holds it (rule BAT-17).
+      const shown = battery.filter((v, i) => battery.length - 1 - i < days && v != null)
+        .concat(todayBattery ? [todayBattery.high] : []);
       const lowB = Math.max(0, Math.floor(Math.min(...shown)) - 1);
       const highB = percent ? Math.min(100, Math.ceil(Math.max(...shown)) + 1)
         : Math.ceil(Math.max(...shown)) + 1;
@@ -8088,6 +8097,22 @@ class DeviceSentinelPanel extends HTMLElement {
         if (!smoothed.length) smoothed = null;
       }
       bat.g.append(svg("path", { d: pathOf(battery, bat.y), fill: "none", stroke: "var(--primary-color)", "stroke-width": 1.5, "stroke-linejoin": "round" }));
+      // Today's highest level so far, the daily line's last point, and
+      // the day said in words: its high, its low and the reading now
+      // (rule BAT-17).
+      if (todayBattery) {
+        const inside = (v) => bat.y(Math.max(lowAxis, Math.min(highB, v)));
+        const last = battery.length ? battery[battery.length - 1] : null;
+        if (typeof last === "number") {
+          bat.g.append(svg("line", { class: "todayline", x1: x(0), y1: inside(last), x2: x(-1), y2: inside(todayBattery.high),
+            stroke: "var(--primary-color)", "stroke-width": 1.5 }));
+        }
+        bat.g.append(svg("circle", { class: "todayhigh", cx: x(-1), cy: inside(todayBattery.high), r: 2.2, fill: "var(--primary-color)" }),
+          // Under the threshold's words where those sit at the top.
+          svg("text", { class: "axis todaylabel", x: 1086,
+            y: showThreshold && Math.abs(bat.y(b.threshold) - 5 - 32) < 14 ? Math.min(186, bat.y(b.threshold) + 16) : 32, "text-anchor": "end" },
+            `today: high ${levelText(todayBattery.high)}, low ${levelText(todayBattery.low)}${typeof b.now === "number" ? `, now ${levelText(b.now)}` : ""}`));
+      }
       for (const points of smoothed || []) {
         bat.g.append(svg("polyline", { class: "smoothline", points, fill: "none",
           stroke: "var(--primary-text-color)", "stroke-opacity": 0.9, "stroke-width": 1.2 }));
@@ -8163,7 +8188,7 @@ class DeviceSentinelPanel extends HTMLElement {
         };
         const head = ["LEVEL", ...heads, "READING", "LEFT"];
         const cells = [
-          el("td", {}, percent ? levelText(b.now) : `${b.now}`),
+          el("td", {}, ...(percent ? levelWithToday(b.now, b.today) : [`${b.now}`])),
           ...weeks.map((w, i) => el("td", {}, `${w.toFixed(1)}${unit}`, el("div", { class: "small" }, change(i)))),
           el("td", {}, b.coarse ? "coarse" : (b.words || "")),
           el("td", b.left_soon ? { style: "color:var(--error-color, #db4437)" } : {}, b.left || "\u2013"),
@@ -8243,9 +8268,12 @@ class DeviceSentinelPanel extends HTMLElement {
         : null;
       const modelNote = modelPaceWords(b.model_pace)
         ? el("p", { class: "small", style: "margin:4px 0 0;line-height:1.5" }, modelPaceWords(b.model_pace)) : null;
-      batteryCard = card("Battery", b.now != null ? `${percent ? levelText(b.now) : b.now} now` : "", figures, meaning, lithiumNote, restingNote, modelNote, evidenceNote, earlier,
+      batteryCard = card("Battery", b.now != null ? `${percent ? levelText(b.now) : b.now} now${percent && todayRange(b.today) ? `, ${todayRange(b.today)}` : ""}` : "", figures, meaning, lithiumNote, restingNote, modelNote, evidenceNote, earlier,
         future && b.projection ? this._batteryFutureChart(b, { future: "advanced" }) : bat.g,
-        future && b.projection ? null : el("div", { class: "legend" }, ...legend));
+        future && b.projection ? null : el("div", { class: "legend" }, ...legend),
+        // What each point is (rule BAT-17).
+        future && b.projection ? null : el("p", { class: "small batteryhelp", style: "margin:4px 0 0" },
+          todayBattery ? "Each point is the day's highest reading. Today's point is its highest so far." : "Each point is the day's highest reading."));
     }
 
     // ----------------------------------------------------------------- signal
