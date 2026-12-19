@@ -12,6 +12,10 @@
   "discussion": "https://github.com/TheThinkingHome/device_sentinel/discussions/63",
   "releases": [
     {
+      "version": "0.32.3",
+      "line": "**Today starts from what the battery reports.** The level carried over from last night stands in until the battery reports a new level or voltage, then steps aside. Before, a battery that sagged one evening carried that low into the next day, so it could read \"today 0 to 8%\" after reporting only 8%."
+    },
+    {
       "version": "0.32.2",
       "line": "**Today's high, low and reading on the battery charts.** Each point on a battery chart is a day's highest reading, so the charts end at today's highest so far and say the day in words: \"today: high 6.5%, low 0%, now 0%\". A note under each chart says so. Wherever a battery level shows on the dashboard, today's range sits under it: \"today 0 to 6.5%\"."
     },

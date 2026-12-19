@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: normalise.py, Version: 0.32.0 (2026-12-18)
+# File: normalise.py, Version: 0.32.3 (2026-12-19)
 
 """Check every stored record against its expected shape, and name
 what is wrong so the storage boundary can repair it (rule STOR-09).
@@ -75,6 +75,8 @@ from .const import (
     DEV_BATTERY_DAY_COUNTS,
     DEV_BATTERY_VOLTS_TODAY_LOW,
     DEV_BATTERY_VOLTS_TODAY_HIGH,
+    DEV_BATTERY_DAY_SPOKEN,
+    DEV_BATTERY_VOLTS_LAST,
     DEV_BATTERY_TEMP_TODAY_LOW,
     DEV_BATTERY_TEMP_TODAY_HIGH,
     DEV_BATTERY_TEMP_AT_VOLTS_LOW,
@@ -355,6 +357,8 @@ EXPECTED: dict[str, str] = {
     DEV_BATTERY_REPLACED_PENDING: LEVEL,
     DEV_BATTERY_DAY_LEVELS: LEVEL_SERIES,
     DEV_BATTERY_DAY_COUNTS: INT_SERIES,
+    DEV_BATTERY_DAY_SPOKEN: NULLABLE_BOOLEAN,
+    DEV_BATTERY_VOLTS_LAST: VOLTS,
     DEV_BATTERY_VOLTS_TODAY_LOW: VOLTS,
     DEV_BATTERY_VOLTS_TODAY_HIGH: VOLTS,
     DEV_BATTERY_TEMP_TODAY_LOW: DEGREES,

@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: detect_battery.py, Version: 0.32.2 (2026-12-18)
+# File: detect_battery.py, Version: 0.32.3 (2026-12-19)
 
 """Battery: the level threshold and what is tracked.
 
@@ -79,6 +79,8 @@ from .const import (
     DEV_BATTERY_REPLACED_PENDING,
     DEV_BATTERY_DAY_LEVELS,
     DEV_BATTERY_DAY_COUNTS,
+    DEV_BATTERY_DAY_SPOKEN,
+    DEV_BATTERY_VOLTS_LAST,
     DEV_BATTERY_DAY_RANGES,
     DEV_BATTERY_RANGE_HIGHS,
     DEV_BATTERY_RANGE_LOWS,
@@ -289,6 +291,33 @@ def note_battery_sample(record: dict[str, Any], level: Any) -> None:
     record[DEV_BATTERY_DAY_COUNTS] = counts
 
 
+def battery_spoken(record: dict[str, Any]) -> bool:
+    """Whether the battery has reported a new level or voltage today
+    (rule BAT-06). A record from before the flag was kept has spoken once
+    it holds more than the level carried in."""
+    spoken = record.get(DEV_BATTERY_DAY_SPOKEN)
+    if isinstance(spoken, bool):
+        return spoken
+    levels, _counts = _levels_and_counts(record)
+    return len(levels) > 1
+
+
+def battery_spoke(record: dict[str, Any], level: Any) -> None:
+    """The battery's own new report. The day's first sets the level
+    carried in at midnight aside: today's high and low start from it, as
+    a level repeated in the device's other messages says nothing new
+    (rule BAT-06)."""
+    if not _level(level):
+        return
+    if not battery_spoken(record):
+        # The level carried in at midnight is the day's first entry.
+        levels, counts = _levels_and_counts(record)
+        record[DEV_BATTERY_DAY_LEVELS] = levels[1:]
+        record[DEV_BATTERY_DAY_COUNTS] = counts[1:]
+        record[DEV_BATTERY_DAY_SPOKEN] = True
+    note_battery_sample(record, level)
+
+
 def battery_day_range(record: dict[str, Any]) -> tuple[float, float] | None:
     """The day's lowest and highest level, counting only levels the
     device was heard holding at two moments or more, so a value held for
@@ -318,14 +347,17 @@ def battery_day_high(record: dict[str, Any]) -> float | None:
     """The day's highest level for the daily series (rule BAT-05), or None.
 
     The level carried in at midnight starts each day once, before the
-    device has said anything. It counts only once the device is heard at
-    it again, or a device that reports once a day would read yesterday's
-    level as today's high. Of the rest, a level held at two moments or
-    more decides, as the day's range does (rule BAT-06)."""
+    device has said anything. Until the battery reports a new level or
+    voltage it is the day's level, once the device is heard at all, or a
+    device not heard that day would read yesterday's level as today's.
+    The battery's first new report sets it aside (rule BAT-06). Of the
+    levels then, one held at two moments or more decides, as the day's
+    range does."""
     levels, counts = _levels_and_counts(record)
+    spoken = battery_spoken(record)
     heard = [
         (level, count) for index, (level, count) in enumerate(zip(levels, counts, strict=True))
-        if index > 0 or count >= BATTERY_SAMPLE_REPEATS
+        if spoken or index > 0 or count >= BATTERY_SAMPLE_REPEATS
     ]
     if not heard:
         return None
@@ -343,6 +375,13 @@ def note_battery_volts(record: dict[str, Any], volts: Any, celsius: Any = None) 
     if not _level(volts):
         return
     volts = float(volts)
+    # A voltage other than the last one heard is the battery's own
+    # report, even when its percentage stayed the same; the same voltage
+    # repeated in the device's other messages is not (rule BAT-06).
+    last: Any = record.get(DEV_BATTERY_VOLTS_LAST)
+    if _level(last) and float(last) != volts:
+        battery_spoke(record, record.get(DEV_BATTERY_VALUE))
+    record[DEV_BATTERY_VOLTS_LAST] = volts
     low: Any = record.get(DEV_BATTERY_VOLTS_TODAY_LOW)
     high: Any = record.get(DEV_BATTERY_VOLTS_TODAY_HIGH)
     fresh = not _level(low) or not _level(high) or low > high
@@ -490,6 +529,7 @@ def close_battery_day(record: dict[str, Any], day: date, keep: int, *, judge_hea
     record[DEV_BATTERY_DAY_RANGES] = rows
     record[DEV_BATTERY_DAY_LEVELS] = []
     record[DEV_BATTERY_DAY_COUNTS] = []
+    record[DEV_BATTERY_DAY_SPOKEN] = False
     record[DEV_BATTERY_VOLTS_TODAY_LOW] = None
     record[DEV_BATTERY_VOLTS_TODAY_HIGH] = None
     note_battery_sample(record, record.get(DEV_BATTERY_VALUE))
@@ -1078,14 +1118,20 @@ class BatteryMixin:
             # (rule BAT-03).
             self._judge_volts_falling(device_id, record, is_low)
 
-        new_level = record.get(DEV_BATTERY_VALUE) != level
+        previous = record.get(DEV_BATTERY_VALUE)
+        new_level = previous != level
         changed = is_low != was_low or new_level
         record[DEV_BATTERY_VALUE] = level
         if new_level:
             # The battery's own report of a new level is one moment it
-            # was heard holding it; each later moment the device speaks
-            # is another (rule BAT-06).
-            note_battery_sample(record, level)
+            # was heard holding it, and the day's first sets the level
+            # carried in at midnight aside; each later moment the device
+            # speaks is another (rule BAT-06). A first level ever heard
+            # replaces nothing.
+            if _level(previous):
+                battery_spoke(record, level)
+            else:
+                note_battery_sample(record, level)
             # The report is this minute's moment heard (rule BAT-06).
             sampled = getattr(self, "_battery_sampled_at", None)
             if isinstance(sampled, dict):

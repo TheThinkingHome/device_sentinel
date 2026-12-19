@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: const.py, Version: 0.32.0 (2026-12-18)
+# File: const.py, Version: 0.32.3 (2026-12-19)
 
 """Constants for the Device Sentinel integration."""
 
@@ -1432,6 +1432,13 @@ DEV_BATTERY_REPLACED_PENDING = "battery_replaced_pending"
 # device spoke (rule BAT-06).
 DEV_BATTERY_DAY_LEVELS = "battery_day_levels"
 DEV_BATTERY_DAY_COUNTS = "battery_day_counts"
+# Whether the battery has reported a new level or voltage today, so the
+# level carried in at midnight has stepped aside (rule BAT-06). None in an
+# older record: read from the day's levels.
+DEV_BATTERY_DAY_SPOKEN = "battery_day_spoken"
+# The last battery voltage heard, so a new one can be told from the same
+# one repeated (rule BAT-06).
+DEV_BATTERY_VOLTS_LAST = "battery_volts_last"
 # The lowest and highest battery voltage heard today, from the device's
 # own entities, None until one is heard (rule BAT-16).
 DEV_BATTERY_VOLTS_TODAY_LOW = "battery_volts_today_low"
@@ -1916,6 +1923,8 @@ EPOCH_KEPT = (
     DEV_BATTERY_PENDING_HIGH,
     DEV_BATTERY_DAY_LEVELS,
     DEV_BATTERY_DAY_COUNTS,
+    DEV_BATTERY_DAY_SPOKEN,
+    DEV_BATTERY_VOLTS_LAST,
     DEV_BATTERY_VOLTS_TODAY_LOW,
     DEV_BATTERY_VOLTS_TODAY_HIGH,
     DEV_BATTERY_TEMP_TODAY_LOW,
@@ -2013,6 +2022,8 @@ CLOCK_FIELDS = (
     # BAT-06). The day's temperatures beside them likewise (rule BAT-16).
     DEV_BATTERY_DAY_LEVELS,
     DEV_BATTERY_DAY_COUNTS,
+    DEV_BATTERY_DAY_SPOKEN,
+    DEV_BATTERY_VOLTS_LAST,
     DEV_BATTERY_VOLTS_TODAY_LOW,
     DEV_BATTERY_VOLTS_TODAY_HIGH,
     DEV_BATTERY_TEMP_TODAY_LOW,
