@@ -1,4 +1,4 @@
-// File: tools/panel_checks/check_battery_future.js, Version: 0.32.0 (2026-12-18)
+// File: tools/panel_checks/check_battery_future.js, Version: 0.32.2 (2026-12-18)
 // Panel checks: the device page's Future view (rules BAT-13, BAT-17).
 // Run with: LC_ALL=en_US.UTF-8 node check_battery_future.js [path/to/panel.js]
 // The Future chart's scale fits what it draws (rule BAT-17): read its
@@ -100,18 +100,14 @@ const lowLine = (root) => [...root.querySelectorAll(".futurechart line")].some((
   check("the chart with its future", !!chart(a.root));
   check("a shaded range between two lines", band(a.root) === 1
     && a.root.querySelectorAll(".futurechart polyline").length === 3, a.root.querySelectorAll(".futurechart polyline").length);
-  check("every kept day as a light dot", a.root.querySelectorAll(".futurechart circle:not(.todaydot)").length === DOOR.length);
-  check("today's reading as a dot of its own", a.root.querySelectorAll(".futurechart circle.todaydot").length === 1);
-  // The dot stands out and the scale fits what is drawn (rule BAT-17).
-  const todayDot = a.root.querySelector(".futurechart circle.todaydot");
-  check("the dot is solid and ringed", todayDot.getAttribute("r") === "4.5" && todayDot.getAttribute("stroke") === "#fff"
-    && !todayDot.hasAttribute("fill-opacity"));
-  check("drawn last, over the lines", todayDot.ownerSVGElement.querySelector("polyline.futureline")
-    .compareDocumentPosition(todayDot) & 4);
-  check("labelled with today's reading", text(a.root).includes("today 16.5%"));
+  check("every kept day as a light dot", a.root.querySelectorAll(".futurechart circle:not(.todayhigh)").length === DOOR.length);
+  // The reading now is said in words, not drawn as a dot (rule BAT-17).
+  check("no ringed dot for the reading now", !a.root.querySelector(".futurechart circle[stroke='#fff']"));
+  check("today's reading in words", a.root.querySelector(".futurechart text.todaylabel").textContent === "today: now 16.5%",
+    a.root.querySelector(".futurechart text.todaylabel").textContent);
   check("the scale fits the history, not 0 to 100%", topOf(a.root) < 100 && topOf(a.root) % 20 === 0, topOf(a.root));
   check("the highest kept day still fits under the top", (() => {
-    const ys = [...a.root.querySelectorAll(".futurechart circle:not(.todaydot)")].map((c) => Number(c.getAttribute("cy")));
+    const ys = [...a.root.querySelectorAll(".futurechart circle:not(.todayhigh)")].map((c) => Number(c.getAttribute("cy")));
     return ys.length > 0 && Math.min(...ys) >= 20 - 0.01;
   })());
   check("the low battery line, since the range reaches it", lowLine(a.root));
@@ -228,8 +224,7 @@ const lowLine = (root) => [...root.querySelectorAll(".futurechart line")].some((
   const firsts = [...f.root.querySelectorAll(".futurechart polyline.futureline")]
     .map((l) => l.getAttribute("points").split(" ")[0].split(",").map(Number));
   check("both red lines begin there", firsts.length === 2 && firsts.every(([, py]) => Math.abs(py - yAt(18.4)) < 0.2), firsts);
-  const dot = f.root.querySelector(".futurechart circle.todaydot");
-  check("today's reading keeps its dot", !!dot && Math.abs(Number(dot.getAttribute("cy")) - yAt(16.5)) < 0.2);
+  check("today's reading stays in words", f.root.querySelector(".futurechart text.todaylabel").textContent === "today: now 16.5%");
 
   console.log("A cell that is not falling");
   const c = await open(`${PREFIX}/device/${DEVICE}`, flat);
@@ -243,9 +238,7 @@ const lowLine = (root) => [...root.querySelectorAll(".futurechart line")].some((
   const p = await open(`${PREFIX}/device/${DEVICE}`, far);
   button(p.root, "Future").click();
   await settle();
-  const pDot = p.root.querySelector(".futurechart circle.todaydot");
   const pToday = p.root.querySelector(".futurechart line[stroke='var(--secondary-text-color)']");
-  check("today's dot inside the chart", !!pDot && Number(pDot.getAttribute("cx")) + 4.5 <= 1100, pDot && pDot.getAttribute("cx"));
   check("today's line inside the chart", !!pToday && Number(pToday.getAttribute("x1")) <= 1095, pToday && pToday.getAttribute("x1"));
 
   console.log("Days with no reading before today: the line does not bridge them (rule BAT-17)");
@@ -255,7 +248,7 @@ const lowLine = (root) => [...root.querySelectorAll(".futurechart line")].some((
   button(q.root, "Future").click();
   await settle();
   const qLines = [...q.root.querySelectorAll(".futurechart polyline")].filter((l) => !l.classList.contains("futureline"));
-  const qToday = Number(q.root.querySelector(".futurechart circle.todaydot").getAttribute("cx"));
+  const qToday = Number(q.root.querySelector(".futurechart line[stroke='var(--secondary-text-color)']").getAttribute("x1"));
   const qEnd = Math.max(...qLines.map((l) => Number(l.getAttribute("points").split(" ").pop().split(",")[0])));
   check("the smoothed line stops at the last day heard", qEnd < qToday - 20, [qEnd, qToday]);
 
@@ -266,23 +259,19 @@ const lowLine = (root) => [...root.querySelectorAll(".futurechart line")].some((
     left: "over a year", left_soon: false }));
   button(lp.root, "Future").click();
   await settle();
-  const word = [...lp.root.querySelectorAll(".futurechart text.axis")].find((t) => t.textContent === "today");
+  const word = lp.root.querySelector(".futurechart text.todaylabel");
   const wx = Number(word.getAttribute("x"));
   check("anchored to end inside the chart", word.getAttribute("text-anchor") === "end" && wx <= 1100 && wx > 1000,
     [wx, word.getAttribute("text-anchor")]);
 
-  console.log("A short history near the top with a long fall: the reading clears the word today (rule BAT-17)");
+  console.log("A short history near the top with a long fall: one label for today (rule BAT-17)");
   const sp = await open(`${PREFIX}/device/${DEVICE}`, withBattery({ ...JSON.parse(JSON.stringify(door.device({}).battery)),
     daily: [99, 99, 99, 99, 99], now: 99, projection: { ...DOOR_PROJECTION, curved: false, start: 99, level: 99,
       near: 25, far: 60, centre: 40, near_path: [-3.4, 0], far_path: [-1.4, 0] }, left: "about 4 to 9 weeks", left_soon: true }));
   button(sp.root, "Future").click();
   await settle();
-  const spWord = [...sp.root.querySelectorAll(".futurechart text.axis")].find((t) => t.textContent === "today");
-  const spLabel = sp.root.querySelector(".futurechart text.todaylabel");
-  const sameSide = spWord.getAttribute("text-anchor") === spLabel.getAttribute("text-anchor");
-  const apart = Math.abs(Number(spLabel.getAttribute("y")) - Number(spWord.getAttribute("y")));
-  check("the reading is not written over the word", !sameSide || apart >= 14,
-    [spWord.getAttribute("text-anchor"), spLabel.getAttribute("text-anchor"), apart]);
+  check("one label says today", sp.root.querySelectorAll(".futurechart text.todaylabel").length === 1
+    && ![...sp.root.querySelectorAll(".futurechart text.axis")].some((t) => t.textContent === "today"));
 
   // The range starts where the orange line ends, on the newest day heard,
   // never at today's reading (rules BAT-13, BAT-17).
