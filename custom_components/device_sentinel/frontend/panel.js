@@ -5450,7 +5450,7 @@ class DeviceSentinelPanel extends HTMLElement {
       + `${stateCount("volts")} voltage falling, ${stateCount("accelerating")} falling and speeding up, `
       + `${steadyCount} falling, `
       + (learn ? `${rest} not yet judged. Device Sentinel needs four weeks of readings to judge a battery.`
-        : `${rest} level or not judged. ${noBattery} watched ${noBattery === 1 ? "device reports" : "devices report"} no battery at all.`)
+        : `${rest} stable or not judged. ${noBattery} watched ${noBattery === 1 ? "device reports" : "devices report"} no battery at all.`)
       // Said only when there is one to say (rule BAT-18).
       + (unreadableRows.length
         ? ` ${unreadableRows.length} ${unreadableRows.length === 1 ? "reports" : "report"} a reading that is not a percentage.` : ""));
