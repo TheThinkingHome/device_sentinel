@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_battery_today.py, Version: 0.32.2 (2026-12-18)
+# File: tests/test_battery_today.py, Version: 0.32.4 (2026-12-20)
 
 """Today's high, low and reading now beside a battery's level (rule
 BAT-17)."""
@@ -33,6 +33,19 @@ def test_today_is_its_highest_and_lowest_level_so_far():
 def test_a_level_held_for_seconds_decides_neither_end():
     record = {DEV_BATTERY_DAY_LEVELS: [8.0, 6.5, 0.0, 1.0], DEV_BATTERY_DAY_COUNTS: [1, 3, 1, 2]}
     assert battery_today(record) == {"high": 6.5, "low": 1.0}
+
+
+def test_a_reading_now_keeps_its_half_point():
+    """Motion Hall reads 88.5%, kept as 88 for the day: the high and low
+    read 88.5, not under the reading now, as the midnight roll keeps the
+    half point for the high (rule BAT-02)."""
+    record = {DEV_BATTERY_DAY_LEVELS: [88.0], DEV_BATTERY_DAY_COUNTS: [4], DEV_BATTERY_VALUE: 88.5}
+    assert battery_today(record) == {"high": 88.5, "low": 88.5}
+    # Only the end the reading rounds to takes it.
+    record = {DEV_BATTERY_DAY_LEVELS: [90.0, 88.0], DEV_BATTERY_DAY_COUNTS: [3, 4], DEV_BATTERY_VALUE: 88.5}
+    assert battery_today(record) == {"high": 90.0, "low": 88.5}
+    record = {DEV_BATTERY_DAY_LEVELS: [90.0, 88.0], DEV_BATTERY_DAY_COUNTS: [3, 4], DEV_BATTERY_VALUE: 89.0}
+    assert battery_today(record) == {"high": 90.0, "low": 88.0}
 
 
 def test_nothing_heard_today_says_nothing():

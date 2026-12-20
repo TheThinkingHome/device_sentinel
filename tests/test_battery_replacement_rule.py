@@ -552,6 +552,108 @@ async def test_a_bridge_announce_reaches_the_battery_whatever_the_pairing(hass: 
     assert devices[right.id][DEV_BATTERY_JOINED] is None
 
 
+# --------------------------------------------------- an update the same day
+
+
+def _updated(record, day: date) -> None:
+    from custom_components.device_sentinel.const import DEV_FIRMWARE_HISTORY
+
+    record[DEV_FIRMWARE_HISTORY] = [["1.00.69", 1790350744.0], ["1.00.70", _noon(day)]]
+
+
+async def test_a_firmware_update_the_day_it_rose_is_not_counted_by_holding(hass: HomeAssistant):
+    """New firmware that works the level out differently lifts it: the rise
+    holds, but it is asked about, never counted on its own."""
+    coord = await setup_coordinator(hass)
+    record = _record(60.0)
+    _days(coord, record, _week(60.0))
+    _updated(record, FIRST + timedelta(days=6))
+    _days(coord, record, [_held(60.0, 2) + _held(85.0, 4), _held(85.0), _held(85.0), _held(85.0)],
+          first=FIRST + timedelta(days=6))
+    assert record[DEV_BATTERY_REPLACED_AT] is None and _stage(record) == "ask"
+
+
+async def test_an_announce_after_a_firmware_update_is_no_proof(hass: HomeAssistant):
+    """A device updated over the air restarts and announces itself: with
+    the update that day, the announce proves nothing."""
+    coord = await setup_coordinator(hass)
+    record = _record(88.0)
+    _days(coord, record, _week(88.0))
+    _updated(record, FIRST + timedelta(days=6))
+    _joined(record, FIRST + timedelta(days=6), 14)
+    _days(coord, record, [_held(88.0, 2) + _held(100.0, 4)], first=FIRST + timedelta(days=6))
+    assert record[DEV_BATTERY_REPLACED_AT] is None and _stage(record) == "ask"
+
+
+async def test_an_older_firmware_update_changes_nothing(hass: HomeAssistant):
+    coord = await setup_coordinator(hass)
+    record = _record(88.0)
+    _days(coord, record, _week(88.0))
+    _updated(record, FIRST + timedelta(days=3))
+    _joined(record, FIRST + timedelta(days=6), 14)
+    _days(coord, record, [_held(88.0, 2) + _held(100.0, 4)], first=FIRST + timedelta(days=6))
+    assert record[DEV_BATTERY_REPLACED_AT] is not None
+
+
+async def test_an_announce_answering_a_question_after_an_update_brings_it_back(hass: HomeAssistant):
+    """Asked at 88%; the firmware is updated and the device announces
+    itself: the question goes for the moment and comes back at midnight."""
+    coord, record = await _run(hass, 88.0, [*_week(88.0), _held(88.0, 2) + _held(100.0, 4)])
+    _updated(record, FIRST + timedelta(days=7))
+    coord.note_battery_joined("dev-battery", record)
+    assert _stage(record) == "proven"
+    _days(coord, record, [_held(100.0)], first=FIRST + timedelta(days=7))
+    assert record[DEV_BATTERY_REPLACED_AT] is None and _stage(record) == "ask"
+
+
+@pytest.mark.parametrize(("changed", "counted"), [(6, False), (5, False), (2, True), (None, True)])
+async def test_a_zigbee2mqtt_update_the_day_it_rose_is_not_counted_by_holding(hass: HomeAssistant, changed, counted):
+    """Zigbee2MQTT updated the day of the rise or the day before: holding
+    counts nothing. An update days earlier, or none, changes nothing."""
+    coord = await setup_coordinator(hass)
+    when = None if changed is None else _noon(FIRST + timedelta(days=changed))
+    coord.bridge_version_changed_at = lambda _device_id: when
+    record = _record(60.0)
+    _days(coord, record, [*_week(60.0), _held(60.0, 2) + _held(85.0, 4), _held(85.0), _held(85.0)])
+    assert (record[DEV_BATTERY_REPLACED_AT] is not None) is counted
+
+
+async def test_the_bridge_version_and_its_change_are_kept(hass: HomeAssistant):
+    """Through the Zigbee2MQTT bridge reader: the first version heard is no
+    change; a new one is, and when it came is kept for the device's
+    bridge; the same version again changes nothing."""
+    import json
+    from types import SimpleNamespace
+
+    from custom_components.device_sentinel.const import DATA_BRIDGE_SEEN, STACK_Z2M
+    from custom_components.device_sentinel.stack_z2m import Z2MBridgeReader
+
+    from tests.helpers import register_device
+
+    device, _ = register_device(hass, "temp", "Temperature Laundry")
+    coord = await setup_coordinator(hass)
+    coord._watched[device.id] = "mqtt"
+    coord._stack_keys[device.id] = (STACK_Z2M, "0x00000000000000c1")
+    reader = Z2MBridgeReader(coord.hass)
+    reader.set_version_recorder(coord._record_bridge_version)
+    coord._bridge_readers[STACK_Z2M] = reader
+
+    def info(version):
+        reader._on_info(SimpleNamespace(payload=json.dumps({"version": version}), topic="zigbee2mqtt/bridge/info"))
+
+    try:
+        info("2.7.1")
+        assert coord.data[DATA_BRIDGE_SEEN][STACK_Z2M]["version"] == "2.7.1"
+        assert coord.bridge_version_changed_at(device.id) is None
+        info("2.7.2")
+        changed = coord.bridge_version_changed_at(device.id)
+        assert changed is not None
+        info("2.7.2")
+        assert coord.bridge_version_changed_at(device.id) == changed
+    finally:
+        del coord._bridge_readers[STACK_Z2M]
+
+
 # ------------------------------------------------- devices of the same model
 
 

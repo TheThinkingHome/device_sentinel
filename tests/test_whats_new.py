@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_whats_new.py, Version: 0.31.12 (2026-12-16)
+# File: tests/test_whats_new.py, Version: 0.32.4 (2026-12-20)
 
 """The What's New tab (rules DASH-21, REL-18).
 
@@ -536,3 +536,11 @@ def test_the_latency_sentinel_item_names_no_repository():
     lines = load_whats_new(WHATS_NEW_FILE)
     item = next(text for text in lines["looking_for"] if "Latency Sentinel" in text)
     assert "](" not in item and "latency_sentinel" not in item
+
+
+def test_a_removed_card_is_shown_as_a_breaking_change():
+    """The release that took the Confirm Battery Replacement card off
+    Recommendations says so in What's New, where an updater reads it
+    before anything else (rules DASH-21, BAT-07)."""
+    row = next(r for r in load_whats_new(WHATS_NEW_FILE)["releases"] if r["version"] == "0.32.4")
+    assert any("Confirm Battery Replacement card is gone" in text for text in row["breaking"])
