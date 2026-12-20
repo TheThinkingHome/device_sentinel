@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_battery_trend.py, Version: 0.32.1 (2026-12-18)
+# File: tests/test_battery_trend.py, Version: 0.32.4 (2026-12-20)
 
 """The battery trend by the week, and the reading from the orange line
 (rules BAT-10, BAT-11, BAT-12).
@@ -71,11 +71,11 @@ def test_weeks_are_whole_and_counted_back_from_the_newest_day():
 
 
 def test_a_wobbling_cell_is_level():
-    """A cell that wobbles by tenths, its weekly averages rising, is level
+    """A cell that wobbles by tenths, its weekly averages rising, is stable
     (rule BAT-11)."""
     trend = battery_trend(DOOR_MASTER_SHOWER, 76.0, True)
     assert trend["reading"] == "" and trend["pace"] is None and trend["level"] is True
-    assert battery_words(trend, False) == "Level"
+    assert battery_words(trend, False) == "Stable"
 
 
 def test_a_cell_above_its_ceiling_is_not_judged():
@@ -143,10 +143,10 @@ def test_the_reading_words():
     falling = {"reading": "falling"}
     speeding = {"reading": "accelerating"}
     assert [battery_words(t, False) for t in (falling, speeding, level)] == [
-        "Falling", "Falling, speeding up", "Level"]
+        "Falling", "Falling, speeding up", "Stable"]
     assert [battery_words(t, True) for t in (falling, speeding, level)] == [
         "Below the threshold and falling", "Below the threshold, falling and speeding up",
-        "Below the threshold but level"]
+        "Below the threshold but stable"]
     assert battery_words({"reading": ""}, True) == "Below the threshold"
     assert battery_words({"reading": ""}, False) == ""
 
@@ -175,7 +175,7 @@ def test_the_month_drop_and_the_sentence():
     assert battery_sentence(battery_trend(DOOR_MASTER_SHOWER, 76.0, True)) == ""
     # Below the threshold and level: said, with no pace.
     assert battery_sentence({"reading": "", "level": True, "now": 8.0}, None, 10, True) == (
-        "Battery charge is below the 10% threshold but level.")
+        "Battery charge is below the 10% threshold but stable.")
     # A low battery back over the line crossed it.
     assert battery_sentence({"reading": "falling", "pace": 1.2, "now": 12.0}, None, 10, True) == (
         "Battery charge crossed the 10% threshold and is falling, about 1.2 points a week.")

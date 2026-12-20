@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_battery_day_ranges.py, Version: 0.30.15 (2026-11-29)
+# File: tests/test_battery_day_ranges.py, Version: 0.32.4 (2026-12-20)
 
 """Each day's battery low and high, level and voltage, kept as history
 (rules BAT-06, BAT-16, STOR-15, STOR-19).
@@ -50,13 +50,12 @@ from custom_components.device_sentinel.const import (
     STORAGE_KEY,
 )
 from custom_components.device_sentinel.detect_battery import (
-    _ranges,
     close_battery_day,
     mark_raw_battery,
     note_battery_sample,
     note_battery_volts,
-    old_cell_high,
     ranges_from_old_lists,
+    week_before,
 )
 from custom_components.device_sentinel.history_file import SERIES_FIELDS
 from custom_components.device_sentinel.normalise import check_records, day_range_row_ok
@@ -135,8 +134,8 @@ def test_a_device_with_a_voltage_and_no_level_keeps_the_voltage():
     note_battery_volts(record, 3.01)
     close_battery_day(record, DAY, 90)
     assert record[DEV_BATTERY_DAY_RANGES] == [["2026-11-14", None, None, 3.01, 3.01]]
-    # The replacement rule reads only rows with a level.
-    assert _ranges(record) == ([], [])
+    # The rise rule reads only rows with a level.
+    assert week_before(record, DAY + timedelta(days=1), None) is None
 
 
 def test_the_rows_are_kept_for_the_history_setting():
@@ -152,7 +151,7 @@ def test_the_rows_are_kept_for_the_history_setting():
     assert rows[0][0] == (DAY - timedelta(days=30)).isoformat()
 
 
-def test_the_replacement_rule_reads_the_newest_rows():
+def test_the_rise_rule_reads_the_week_before_the_day():
     record = _record()
     record[DEV_BATTERY_DAY_RANGES] = [
         ["2026-11-10", 20.0, 40.0, None, None],
@@ -161,11 +160,14 @@ def test_the_replacement_rule_reads_the_newest_rows():
         ["2026-11-13", 22.0, 25.0, None, None],
         ["2026-11-14", 23.0, 24.0, None, None],
     ]
-    lows, highs = _ranges(record)
-    assert highs == [30.0, 25.0, 24.0]
-    # A rise to full reads the day before; one below full the two days before.
-    assert old_cell_high(record, 100.0) == 24.0
-    assert old_cell_high(record, 80.0) == 25.0
+    # The highest high, the highest low and the highest voltage of the
+    # days with a level before the day judged.
+    assert week_before(record, date(2026, 11, 15), None) == (40.0, 23.0, 3.1)
+    assert week_before(record, date(2026, 11, 14), None) == (40.0, 22.0, 3.1)
+    # Only the days of the cell in the device.
+    assert week_before(record, date(2026, 11, 15), date(2026, 11, 11)) == (30.0, 23.0, 3.1)
+    # Fewer than three days decide nothing.
+    assert week_before(record, date(2026, 11, 15), date(2026, 11, 13)) is None
 
 
 def test_a_voltage_that_is_not_one_is_not_noted():

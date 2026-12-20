@@ -3,16 +3,17 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_battery_last_replaced.py, Version: 0.31.8 (2026-12-13)
+# File: tests/test_battery_last_replaced.py, Version: 0.32.4 (2026-12-20)
 
-"""Battery Last Replaced and a person's answer to a detected one
+"""Battery Last Replaced, and the answers to Device Sentinel's question
 (rules BAT-06, BAT-07).
 
-A battery device's page shows the day. A detected replacement waits on
-a Confirm Battery Replacement card and a Brief line until someone
-confirms it, cancels it or gives the right day, and the battery history
-follows the answer. One entry per device in the answers file holds what
-the row says, written by the latest event (rule STOR-20).
+A battery device's page shows the day. A change found under 85% is counted
+without asking; from 85% up Device Sentinel asks, at the top of Battery
+Trends and on the device page, and Yes or No settles it. The pencil gives
+any day, and the battery history follows. One entry per device in the
+answers file holds what the row says, written by the latest event (rule
+STOR-20).
 """
 
 from __future__ import annotations
@@ -31,7 +32,7 @@ from custom_components.device_sentinel.const import (
     DEV_BATTERY_DAILY,
     DEV_BATTERY_DAILY_PREVIOUS,
     DEV_BATTERY_REPLACED_AT,
-    DEV_BATTERY_REPLACED_PENDING,
+    DEV_BATTERY_RISE,
     DEV_BATTERY_VALUE,
     DEV_LAST_ACTIVITY,
     DEV_LOGNORMAL_DAYS,
@@ -46,8 +47,8 @@ from custom_components.device_sentinel.daily_dates import (
 from tests.helpers import register_device, setup_entry
 
 
-async def _house(hass: HomeAssistant, name: str = "Hall Motion"):
-    device, (entity_id,) = register_device(hass, "hall", name=name)
+async def _house(hass: HomeAssistant, name: str = "Hall Motion", uid: str = "hall"):
+    device, (entity_id,) = register_device(hass, uid, name=name)
     registry = er.async_get(hass)
     registry.async_update_entity(entity_id, original_device_class="battery")
     registry.async_update_entity(entity_id, unit_of_measurement="%")
@@ -75,11 +76,11 @@ def _start() -> date:
 
 
 async def _detected(hass: HomeAssistant, count=33):
-    """Four days falling, then a new cell: the rise on day 5, confirmed
-    at the midnight after day 6."""
+    """Four days falling, then a new cell: the rise on day 5, counted once
+    it has held two whole days, at the midnight after day 7."""
     entry, coord, device, record = await _house(hass)
     record[DEV_LOGNORMAL_DAYS] = count
-    _fold(coord, record, device.id, [40, 39, 38, 37, 100, 100], _start())
+    _fold(coord, record, device.id, [40, 39, 38, 37, 100, 100, 100], _start())
     return entry, coord, device, record
 
 
@@ -87,76 +88,118 @@ def _rise_day() -> str:
     return (_start() + timedelta(days=4)).isoformat()
 
 
-def _card(coord):
-    return next((c for c in coord.device_recommendations() if c["kind"] == "battery_confirm"), None)
+def _cards(coord):
+    return {c["kind"] for c in coord.device_recommendations()}
 
 
-async def test_a_detected_replacement_waits_for_a_person(hass: HomeAssistant):
-    """Used at once, and waiting on a card in Simple and a Brief line
-    naming the device and the day (rule BAT-07)."""
+async def _asked(hass: HomeAssistant):
+    """A week at 88%, then a new cell reading 100: asked about."""
+    entry, coord, device, record = await _house(hass)
+    _fold(coord, record, device.id, [88, 88, 88, 88, 88, 100, 100], _start())
+    return entry, coord, device, record
+
+
+async def test_a_detected_replacement_is_counted_without_asking(hass: HomeAssistant):
+    """Under 85% a change that holds is counted and nothing waits: no card
+    on Recommendations, no line in the Brief (rules BAT-06, BAT-07)."""
     _entry, coord, device, record = await _detected(hass)
     assert record[DEV_BATTERY_DAILY_PREVIOUS] == [40.0, 39.0, 38.0, 37.0]
     assert record[DEV_LOGNORMAL_DAYS] == 0
     view = coord.battery_replacement_view(device.id)
-    assert view["waiting"] is True and view["how"] == "detected" and view["day"] == _rise_day()
+    assert view["how"] == "detected" and view["day"] == _rise_day() and "waiting" not in view
     assert view["words"]["row"] == "Battery last replaced"
-    card = _card(coord)
-    assert card is not None and card["simple"] is True and card["title"] == "Confirm Battery Replacement"
-    assert "Hall Motion, detected" in card["brief"]
-    assert "Hall Motion, detected" in "\n".join(coord._recommendations_section())
+    assert "battery_confirm" not in _cards(coord)
+    assert "Hall Motion" not in "\n".join(coord._recommendations_section())
+    assert coord.battery_question(device.id) is None
 
 
-async def test_confirm_keeps_the_detected_day(hass: HomeAssistant, hass_storage):
-    _entry, coord, device, _record = await _detected(hass)
-    coord.battery_answer(device.id, "confirm")
-    assert _card(coord) is None
+async def test_a_change_from_85_up_is_asked_about(hass: HomeAssistant):
+    """Nothing is counted; the question names the levels and the day, at
+    the top of Battery Trends and on the device page (rule BAT-06)."""
+    _entry, coord, device, record = await _asked(hass)
+    assert record[DEV_BATTERY_REPLACED_AT] is None
+    question = coord.battery_question(device.id)
+    assert question["from"] == 88.0 and question["now"] == 100.0 and question["low"] == 100.0
+    assert question["day"] == (_start() + timedelta(days=5)).isoformat() and question["days"] == 7
+    assert question["charged"] is False and question["name"] == "Hall Motion"
+    assert coord.battery_question_rows() == [question]
+    assert "battery_confirm" not in _cards(coord)
+
+
+async def test_yes_counts_the_new_cell_from_the_day_it_rose(hass: HomeAssistant, hass_storage):
+    _entry, coord, device, record = await _asked(hass)
+    coord.battery_answer(device.id, "yes")
+    rise_day = (_start() + timedelta(days=5)).isoformat()
+    assert record[DEV_BATTERY_RISE] is None
+    assert coord.battery_question(device.id) is None
     view = coord.battery_replacement_view(device.id)
-    assert view == {**view, "day": _rise_day(), "how": "confirmed", "waiting": False}
+    assert view["day"] == rise_day and view["how"] == "entered"
+    assert record[DEV_BATTERY_DAILY] == [100.0, 100.0]
+    assert record[DEV_BATTERY_DAILY_PREVIOUS] == [88.0] * 5
     await coord.async_flush_answers()
     saved = hass_storage[ANSWERS_STORE_KEY]["data"]["battery"][device.id]
-    assert saved["day"] == _rise_day() and saved["how"] == "confirmed" and saved["waiting"] is False
+    assert saved["day"] == rise_day and saved["waiting"] is False
 
 
-async def test_confirm_is_refused_when_nothing_waits(hass: HomeAssistant):
-    """A card left open in a second browser cannot overwrite a day the
-    person entered (rule BAT-07)."""
+async def test_no_leaves_the_history_whole_and_does_not_ask_again(hass: HomeAssistant):
+    _entry, coord, device, record = await _asked(hass)
+    coord.battery_answer(device.id, "no")
+    assert record[DEV_BATTERY_RISE] is None and record[DEV_BATTERY_REPLACED_AT] is None
+    assert record[DEV_BATTERY_DAILY_PREVIOUS] == []
+    assert coord.battery_question(device.id) is None
+    # The next midnight measures against a week that holds the rise.
+    _fold(coord, record, device.id, [100], _start() + timedelta(days=7))
+    assert coord.battery_question(device.id) is None
+
+
+async def test_an_answer_with_nothing_asked_is_refused(hass: HomeAssistant):
     _entry, coord, device, _record = await _detected(hass)
-    given = (_start() + timedelta(days=3)).isoformat()
-    coord.battery_answer(device.id, "date", given)
+    for action in ("yes", "no"):
+        with pytest.raises(ValueError):
+            coord.battery_answer(device.id, action)
     with pytest.raises(ValueError):
         coord.battery_answer(device.id, "confirm")
+
+
+async def test_the_pencil_answers_the_question_too(hass: HomeAssistant):
+    """A day set with the pencil while Device Sentinel asks: the person's
+    day stands and the question goes."""
+    _entry, coord, device, record = await _asked(hass)
+    given = (_start() + timedelta(days=4)).isoformat()
+    coord.battery_answer(device.id, "date", given)
+    assert record[DEV_BATTERY_RISE] is None and coord.battery_question(device.id) is None
     assert coord.battery_replacement_view(device.id)["day"] == given
 
 
-async def test_cancel_joins_the_history_and_leaves_the_count(hass: HomeAssistant):
-    """The cell was never changed, so its history is one again, and the
-    freeze rule's day count stands as it is and regrows as after any
-    detection (rule BAT-07)."""
-    _entry, coord, device, record = await _detected(hass)
-    record[DEV_LOGNORMAL_DAYS] = 2
-    coord.battery_answer(device.id, "cancel")
-    assert record[DEV_BATTERY_DAILY_PREVIOUS] == []
-    assert record[DEV_BATTERY_DAILY] == [40.0, 39.0, 38.0, 37.0, 100.0, 100.0]
-    assert record[DEV_LOGNORMAL_DAYS] == 2
-    assert record[DEV_BATTERY_REPLACED_AT] is None
-    assert _card(coord) is None
-    view = coord.battery_replacement_view(device.id)
-    assert view["day"] is None and view["words"]["none"] == "No battery replacement yet"
+async def test_a_rechargeable_cell_is_asked_if_it_was_charged(hass: HomeAssistant):
+    _entry, coord, device, _record = await _house(hass)
+    coord.page_set_power(device.id, "Rechargeable", 1)
+    record = coord.data[DATA_DEVICES][device.id]
+    _fold(coord, record, device.id, [88, 88, 88, 88, 88, 100, 100], _start())
+    assert coord.battery_question(device.id)["charged"] is True
 
 
-async def test_cancelling_a_second_detection_keeps_the_first(hass: HomeAssistant):
-    """Cancel returns the row to the replacement before, not to none
-    (rule BAT-07)."""
+async def test_the_question_rows_skip_devices_not_watched(hass: HomeAssistant):
+    _entry, coord, device, _record = await _asked(hass)
+    coord.page_set_power(device.id, "Mains Powered", None)
+    assert coord.battery_question(device.id) is None
+    assert coord.battery_question_rows() == []
+
+
+async def test_a_device_muted_for_battery_is_not_asked_about(hass: HomeAssistant, monkeypatch):
+    _entry, coord, device, _record = await _asked(hass)
+    monkeypatch.setattr(coord, "_battery_muted", lambda device_id: device_id == device.id)
+    assert coord.battery_question(device.id) is None and coord.battery_question_rows() == []
+
+
+async def test_an_older_releases_waiting_detection_is_counted_as_it_stands(hass: HomeAssistant):
+    """An older release left a detection waiting for a person; it now counts as it
+    stands, and the pencil still sets its day (rules BAT-06, BAT-07)."""
     _entry, coord, device, record = await _detected(hass)
-    coord.battery_answer(device.id, "confirm")
-    first = coord.battery_replacement_view(device.id)["day"]
-    stamp = record[DEV_BATTERY_REPLACED_AT]
-    _fold(coord, record, device.id, [50, 40, 100, 100], _start() + timedelta(days=6))
-    assert coord.battery_replacement_view(device.id)["waiting"] is True
-    coord.battery_answer(device.id, "cancel")
-    view = coord.battery_replacement_view(device.id)
-    assert view["day"] == first and view["how"] == "confirmed" and view["waiting"] is False
-    assert record[DEV_BATTERY_REPLACED_AT] == stamp
+    coord._battery_answers()[device.id]["waiting"] = True
+    coord._settle_battery_entries()
+    assert coord._battery_answers()[device.id]["waiting"] is False
+    assert coord.battery_replacement_view(device.id)["day"] == _rise_day()
 
 
 async def test_a_day_given_splits_the_history_there(hass: HomeAssistant):
@@ -187,24 +230,23 @@ async def test_a_day_given_stands_however_old(hass: HomeAssistant):
     given = (dt_util.now().date() - timedelta(days=200)).isoformat()
     coord.battery_answer(device.id, "date", given)
     view = coord.battery_replacement_view(device.id)
-    assert view["day"] == given and view["how"] == "entered" and view["waiting"] is False
-    assert _card(coord) is None
+    assert view["day"] == given and view["how"] == "entered"
 
 
-async def test_a_day_given_while_a_rise_waits_ends_it(hass: HomeAssistant):
-    """A day given the morning after a cell is swapped, its rise still
-    waiting for a second night: the next midnight confirms nothing over
-    the person's answer, and the 42-day count does not start again
-    (rules BAT-07, FRZ-05)."""
+async def test_a_day_given_while_a_rise_holds_ends_it(hass: HomeAssistant):
+    """A day given the morning after a cell reading 85 went in, its rise
+    still holding: the next midnights count nothing over the person's
+    answer, and the 42-day count does not start again (rules BAT-07,
+    FRZ-05)."""
     _entry, coord, device, record = await _house(hass)
     record[DEV_LOGNORMAL_DAYS] = 20
-    _fold(coord, record, device.id, [40, 39, 38, 100], _start())
-    assert record[DEV_BATTERY_REPLACED_PENDING] is not None
-    given = (_start() + timedelta(days=3)).isoformat()
+    _fold(coord, record, device.id, [40, 40, 40, 40, 85], _start())
+    _fold(coord, record, device.id, [85], _start() + timedelta(days=5))
+    assert record[DEV_BATTERY_RISE] is not None and record[DEV_BATTERY_RISE]["stage"] == "ask"
+    given = (_start() + timedelta(days=4)).isoformat()
     coord.battery_answer(device.id, "date", given)
-    assert record[DEV_BATTERY_REPLACED_PENDING] is None
-    _fold(coord, record, device.id, [100], _start() + timedelta(days=4))
-    assert _card(coord) is None
+    assert record[DEV_BATTERY_RISE] is None
+    _fold(coord, record, device.id, [85, 85], _start() + timedelta(days=6))
     assert record[DEV_LOGNORMAL_DAYS] == 20
     assert coord.battery_replacement_view(device.id)["day"] == given
 
@@ -218,9 +260,8 @@ async def test_a_day_entered_before_the_new_level_stands(hass: HomeAssistant):
     _fold(coord, record, device.id, [40, 39, 38], _start())
     given = (_start() + timedelta(days=2)).isoformat()
     coord.battery_answer(device.id, "date", given)
-    _fold(coord, record, device.id, [38, 100, 100], _start() + timedelta(days=3))
+    _fold(coord, record, device.id, [38, 100, 100, 100, 100], _start() + timedelta(days=3))
     assert record[DEV_BATTERY_REPLACED_AT] is not None
-    assert _card(coord) is None
     view = coord.battery_replacement_view(device.id)
     assert view["day"] == given and view["how"] == "entered"
 
@@ -229,7 +270,7 @@ async def test_a_confirmed_day_does_not_move_after_the_history_days(hass: HomeAs
     """Once stored, the day is never worked out again, so a cell that
     outlasts the History days keeps its day (rule BAT-07)."""
     _entry, coord, device, record = await _detected(hass)
-    coord.battery_answer(device.id, "confirm")
+    coord._settle_battery_entries()
     record[DEV_BATTERY_DAILY] = [90.0] * coord.retention_days
     assert coord.battery_replacement_view(device.id)["day"] == _rise_day()
 
@@ -245,9 +286,8 @@ async def test_a_replacement_detected_before_0_26_7_counts_as_confirmed(hass: Ho
     record[DEV_BATTERY_REPLACED_AT] = dt_util.as_utc(
         dt_util.start_of_local_day(days[0] + timedelta(days=2)) + timedelta(minutes=5)
     ).isoformat()
-    assert _card(coord) is None
     view = coord.battery_replacement_view(device.id)
-    assert view["day"] == days[0].isoformat() and view["how"] == "confirmed" and view["waiting"] is False
+    assert view["day"] == days[0].isoformat() and view["how"] == "confirmed"
     coord._settle_battery_entries()
     assert coord._battery_answers()[device.id]["day"] == days[0].isoformat()
 
@@ -268,12 +308,11 @@ async def test_a_detection_by_0_26_6_after_a_downgrade_is_dated_once(hass: HomeA
     assert view["day"] == days[0].isoformat() and view["how"] == "confirmed"
 
 
-async def test_a_wired_device_never_waits_on_the_card(hass: HomeAssistant):
-    """A device answered as wired that still reports a rising level is
-    not listed, because there is no row to answer it from (rule BAT-07)."""
+async def test_a_wired_device_has_no_row(hass: HomeAssistant):
+    """A device answered as wired that still reports a rising level has
+    no row to answer from (rule BAT-07)."""
     _entry, coord, device, _record = await _detected(hass)
     coord.page_set_power(device.id, "Mains Powered", None)
-    assert _card(coord) is None
     assert coord.battery_replacement_view(device.id) is None
 
 
@@ -285,15 +324,15 @@ async def test_a_future_day_and_nonsense_are_refused(hass: HomeAssistant):
         coord.battery_answer(device.id, "date", "soon")
     with pytest.raises(ValueError):
         coord.battery_answer(device.id, "cancel")
+    with pytest.raises(ValueError):
+        coord.battery_answer(device.id, "yes")
 
 
 async def test_a_rechargeable_cell_reads_charged(hass: HomeAssistant):
     _entry, coord, device, _record = await _detected(hass)
     coord.page_set_power(device.id, "Rechargeable", 1)
     words = coord.battery_replacement_view(device.id)["words"]
-    assert words["row"] == "Battery last charged" and words["card"] == "Confirm Battery Charge"
-    # A charge is not a question (test_battery_rechargeable.py).
-    assert _card(coord) is None
+    assert words["row"] == "Battery last charged" and words["done"] == "charged"
 
 
 async def test_entries_survive_a_restart_and_a_bad_one_is_dropped(hass: HomeAssistant, hass_storage):
@@ -319,26 +358,25 @@ async def test_the_ws_command_is_admin_only(
 ):
     _entry, _coord, device, _record = await _detected(hass)
     reader = await hass_ws_client(hass, hass_read_only_access_token)
-    await reader.send_json({"id": 1, "type": "device_sentinel/device_battery", "device_id": device.id, "action": "confirm"})
+    day = (_start() + timedelta(days=4)).isoformat()
+    await reader.send_json({"id": 1, "type": "device_sentinel/device_battery", "device_id": device.id,
+                            "action": "date", "day": day})
     assert not (await reader.receive_json())["success"]
     client = await hass_ws_client(hass)
-    await client.send_json({"id": 1, "type": "device_sentinel/device_battery", "device_id": device.id, "action": "confirm"})
+    await client.send_json({"id": 1, "type": "device_sentinel/device_battery", "device_id": device.id,
+                            "action": "date", "day": day})
     assert (await client.receive_json())["success"]
+    # The retired answers are refused by the command itself.
+    await client.send_json({"id": 2, "type": "device_sentinel/device_battery", "device_id": device.id, "action": "confirm"})
+    assert not (await client.receive_json())["success"]
 
 
-async def test_two_cancels_go_back_through_the_history(hass: HomeAssistant):
-    """A confirmed replacement, then two false rises left unanswered:
-    two Cancels come back to the confirmed one (rule BAT-07)."""
-    _entry, coord, device, record = await _detected(hass)
-    coord.battery_answer(device.id, "confirm")
-    first = coord.battery_replacement_view(device.id)["day"]
-    _fold(coord, record, device.id, [50, 40, 100, 100], _start() + timedelta(days=6))
-    _fold(coord, record, device.id, [50, 40, 100, 100], _start() + timedelta(days=10))
-    coord.battery_answer(device.id, "cancel")
-    assert coord.battery_replacement_view(device.id)["waiting"] is True
-    coord.battery_answer(device.id, "cancel")
-    view = coord.battery_replacement_view(device.id)
-    assert view["day"] == first and view["how"] == "confirmed" and view["waiting"] is False
+async def test_the_ws_command_answers_the_question(hass: HomeAssistant, hass_ws_client):
+    _entry, coord, device, record = await _asked(hass)
+    client = await hass_ws_client(hass)
+    await client.send_json({"id": 1, "type": "device_sentinel/device_battery", "device_id": device.id, "action": "no"})
+    assert (await client.receive_json())["success"]
+    assert record[DEV_BATTERY_RISE] is None and record[DEV_BATTERY_REPLACED_AT] is None
 
 
 async def test_an_entry_goes_with_its_device(hass: HomeAssistant):
@@ -351,16 +389,13 @@ async def test_an_entry_goes_with_its_device(hass: HomeAssistant):
     assert device.id not in coord._battery_answers()
 
 
-async def test_a_main_file_older_than_the_entry_shows_no_card(hass: HomeAssistant):
+async def test_a_main_file_older_than_the_entry_shows_no_replacement(hass: HomeAssistant):
     """The main file restored from a copy made before the detection: the
-    record knows no replacement, so nothing waits and the replacement
-    before stands (rule STOR-20)."""
+    record knows no replacement, so the replacement before stands
+    (rule STOR-20)."""
     _entry, coord, device, record = await _detected(hass)
     record[DEV_BATTERY_REPLACED_AT] = None
-    assert _card(coord) is None
     assert coord.battery_replacement_view(device.id)["day"] is None
-    with pytest.raises(ValueError):
-        coord.battery_answer(device.id, "cancel")
 
 
 async def test_nothing_is_taken_while_stopping(hass: HomeAssistant):
@@ -370,7 +405,7 @@ async def test_nothing_is_taken_while_stopping(hass: HomeAssistant):
     coord._stopped = True
     try:
         with pytest.raises(ValueError):
-            coord.battery_answer(device.id, "cancel")
+            coord.battery_answer(device.id, "date", _rise_day())
     finally:
         coord._stopped = False
 
@@ -394,25 +429,26 @@ async def test_an_old_detection_whose_cell_outlasts_the_history_reads_the_old_ce
     assert coord.battery_replacement_view(device.id)["day"] == (old_last + timedelta(days=1)).isoformat()
 
 
-async def test_a_day_entered_before_the_new_level_keeps_the_old_cells_history(hass: HomeAssistant):
-    """The person's day set the old cell's history aside; the rise
-    confirmed after it is the same replacement and adds to that history
-    rather than replacing it (rule BAT-08)."""
+async def test_a_day_entered_ahead_of_the_new_level_stands(hass: HomeAssistant):
+    """The person gives the day ahead of the device reporting its new
+    level: the history splits at their day, and the new cell's own week
+    is too short to count the rise again (rules BAT-06, BAT-08)."""
     _entry, coord, device, record = await _house(hass)
     _fold(coord, record, device.id, [40, 39, 38], _start())
     coord.battery_answer(device.id, "date", (_start() + timedelta(days=3)).isoformat())
+    stamp = record[DEV_BATTERY_REPLACED_AT]
     assert record[DEV_BATTERY_DAILY_PREVIOUS] == [40.0, 39.0, 38.0]
     _fold(coord, record, device.id, [37, 100, 100], _start() + timedelta(days=3))
-    assert record[DEV_BATTERY_DAILY_PREVIOUS] == [40.0, 39.0, 38.0, 37.0]
-    previous_days = dates_for(record, FAMILY_BATTERY_PREVIOUS, 4, dt_util.now().date())
-    assert previous_days == [_start() + timedelta(days=i) for i in range(4)]
+    assert record[DEV_BATTERY_DAILY_PREVIOUS] == [40.0, 39.0, 38.0]
+    assert record[DEV_BATTERY_REPLACED_AT] == stamp
+    view = coord.battery_replacement_view(device.id)
+    assert view["day"] == (_start() + timedelta(days=3)).isoformat() and view["how"] == "entered"
 
 
 async def test_a_trimmed_device_starts_with_no_replacement(hass: HomeAssistant):
     """A trim deletes the device's history; its entry goes with it, so a
     fresh record reads no replacement, not an earlier one (rule CFG-10)."""
     _entry, coord, device, record = await _detected(hass)
-    coord.battery_answer(device.id, "confirm")
     await coord._apply_trim_selection({**coord.entry.options, CONF_TRIM_DEVICES: [device.id]})
     await hass.async_block_till_done()
     assert device.id not in coord._battery_answers()

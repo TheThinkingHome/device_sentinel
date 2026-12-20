@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: test_freeze_rules.py, Version: 0.30.15 (2026-11-29)
+# File: test_freeze_rules.py, Version: 0.32.4 (2026-12-20)
 
 """The freeze wait as the shorter of two rules
 (rules FRZ-03, FRZ-04, FRZ-05).
@@ -178,12 +178,13 @@ def test_a_new_firmware_resets_the_count_and_the_first_sighting_does_not():
 
 
 async def test_a_battery_replacement_resets_the_count(hass: HomeAssistant):
+    from datetime import date
+
+    from tests.test_battery import _roll_levels
+
     coord = await setup_coordinator(hass)
     record = _record(_steady(40))
-    record["battery_daily_value"] = [40.0, 39.0, 38.0]
-    record["battery_value"] = 100.0
-    coord._roll_battery(record)
-    coord._roll_battery(record)
+    _roll_levels(coord, record, [40.0, 39.0, 38.0, 100.0, 100.0, 100.0], first=date(2026, 11, 1), device_id="")
     assert record[DEV_LOGNORMAL_DAYS] == 0
     assert record[DEV_LOGNORMAL_REASON] == "battery"
 

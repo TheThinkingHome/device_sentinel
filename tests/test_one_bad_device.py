@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_one_bad_device.py, Version: 0.30.22 (2026-12-06)
+# File: tests/test_one_bad_device.py, Version: 0.32.4 (2026-12-20)
 
 """One device that cannot be read costs only its own part (rules CODE-20,
 REC-14).
@@ -23,7 +23,6 @@ from homeassistant.core import HomeAssistant
 
 from custom_components.device_sentinel import diagnostics
 from custom_components.device_sentinel.device_recommendations import (
-    KIND_BATTERY_CONFIRM,
     KIND_FIRMWARE,
     KIND_OTHER_POWER,
     KIND_POWER,
@@ -55,7 +54,6 @@ async def _house(hass: HomeAssistant):
 @pytest.mark.parametrize(
     ("method", "kind"),
     [
-        ("battery_confirm_rows", KIND_BATTERY_CONFIRM),
         ("power_other_unasked", KIND_OTHER_POWER),
         ("shared_addresses", KIND_SHARED_ADDRESS),
         ("_slow_reporter", KIND_SLOW),

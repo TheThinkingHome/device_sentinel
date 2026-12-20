@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_recommendation_card_tick.py, Version: 0.29.8 (2026-11-19)
+# File: tests/test_recommendation_card_tick.py, Version: 0.32.4 (2026-12-20)
 
 """A whole recommendation card ticked Acknowledged in one press (rule REC-07).
 
@@ -86,7 +86,7 @@ async def test_untick_brings_the_count_back_as_it_was(hass: HomeAssistant):
 
 async def test_a_card_not_shown_cannot_be_ticked(hass: HomeAssistant):
     coord, _ = await _house(hass)
-    for kind in ("no_such_card", "battery_confirm"):
+    for kind in ("no_such_card", "shared_address"):
         with pytest.raises(ValueError):
             coord.set_recommendation_ack(True, card=kind)
 

@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_battery_lives.py, Version: 0.28.12 (2026-11-11)
+# File: tests/test_battery_lives.py, Version: 0.32.4 (2026-12-20)
 
 """Each battery replaced leaves a row for the battery that ended
 (rule BAT-08).
@@ -70,7 +70,7 @@ async def test_a_first_battery_starts_when_the_device_was_first_seen(hass: HomeA
     200 days ago, so its life was at least 200 days, start not seen."""
     _entry, coord, device, record = await _house(hass)
     seen = _first_seen(record, 200)
-    _fold(coord, record, device.id, [40, 39, 38, 37, 100, 100], _start())
+    _fold(coord, record, device.id, [40, 39, 38, 37, 100, 100, 100], _start())
     row = _lives(coord)[0]
     assert row[START] == seen and row[SEEN] is False
     assert row[FIRST_DAY] == _start().isoformat(), "the first kept day is kept beside it"
@@ -81,25 +81,17 @@ async def test_a_second_battery_starts_on_its_replacement_whatever_was_trimmed(h
     """The second battery's start is the first replacement's day, seen,
     even when the history from then has been trimmed away."""
     _entry, coord, device, record = await _detected(hass)
-    coord.battery_answer(device.id, "confirm")
     _fold(coord, record, device.id, [99, 98], _start() + timedelta(days=6))
     # Retention trims the new battery's first days.
     del record[DEV_BATTERY_DAILY][:2]
-    _fold(coord, record, device.id, [40, 39, 100, 100], _start() + timedelta(days=8))
+    _fold(coord, record, device.id, [40] * 8 + [100, 100, 100], _start() + timedelta(days=8))
     lives = _lives(coord)
     assert len(lives) == 2
     assert lives[1][START] == _rise_day() and lives[1][SEEN] is True
     assert lives[1][FIRST_DAY] > lives[1][START]
 
 
-async def test_cancel_takes_the_row_back(hass: HomeAssistant):
-    _entry, coord, device, _record = await _detected(hass)
-    assert len(_lives(coord)) == 1
-    coord.battery_answer(device.id, "cancel")
-    assert _lives(coord) == []
-
-
-async def test_a_day_given_over_a_waiting_detection_corrects_its_row(hass: HomeAssistant):
+async def test_a_day_given_near_a_detection_corrects_its_row(hass: HomeAssistant):
     _entry, coord, device, _record = await _detected(hass)
     given = (_start() + timedelta(days=2)).isoformat()
     coord.battery_answer(device.id, "date", given)
@@ -121,21 +113,21 @@ async def test_a_day_given_with_nothing_detected_adds_a_row_from_first_seen(hass
 
 
 async def test_a_day_given_before_the_rise_is_one_battery(hass: HomeAssistant):
-    """The person gives the day the evening they swap the cell; the rise
-    confirmed nights later is that same replacement (rule BAT-07), so the
-    battery that ended keeps one row, ending on the person's day, and runs
-    to the old cell's last heard level.
+    """The person gives the day the evening they swap the cell; the new
+    level the device reports later adds no second battery (rules BAT-06,
+    BAT-07), so the battery that ended keeps one row, ending on the
+    person's day, at the last level heard before it.
     """
     _entry, coord, device, record = await _house(hass)
     _fold(coord, record, device.id, [40, 39, 38], _start())
     given = (_start() + timedelta(days=3)).isoformat()
     coord.battery_answer(device.id, "date", given)
     assert len(_lives(coord)) == 1
-    _fold(coord, record, device.id, [37, 100, 100], _start() + timedelta(days=3))
+    _fold(coord, record, device.id, [37, 100, 100, 100], _start() + timedelta(days=3))
     lives = _lives(coord)
     assert len(lives) == 1, lives
     assert lives[0][START] == _start().isoformat() and lives[0][END] == given
-    assert lives[0][LAST_LEVEL] == 37.0 and lives[0][SEEN] is False
+    assert lives[0][LAST_LEVEL] == 38.0 and lives[0][SEEN] is False
 
 
 async def test_the_row_says_when_the_device_was_first_seen(hass: HomeAssistant):
@@ -145,7 +137,7 @@ async def test_the_row_says_when_the_device_was_first_seen(hass: HomeAssistant):
     seen = _first_seen(record, 72)
     view = coord.battery_replacement_view(device.id)
     assert view["day"] is None and view["first_seen"] == seen
-    _fold(coord, record, device.id, [40, 39, 38, 37, 100, 100], _start())
+    _fold(coord, record, device.id, [40, 39, 38, 37, 100, 100, 100], _start())
     view = coord.battery_replacement_view(device.id)
     assert view["day"] == _rise_day() and view["first_seen"] is None
 

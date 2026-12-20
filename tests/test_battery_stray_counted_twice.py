@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_battery_stray_counted_twice.py, Version: 0.32.3 (2026-12-19)
+# File: tests/test_battery_stray_counted_twice.py, Version: 0.32.4 (2026-12-20)
 
 """A battery value heard at one report is one moment, through Home
 Assistant's state machine (rule BAT-06).
@@ -32,7 +32,6 @@ from custom_components.device_sentinel.const import (
     DEV_BATTERY_DAILY,
     DEV_BATTERY_DAY_RANGES,
     DEV_BATTERY_REPLACED_AT,
-    DEV_BATTERY_REPLACED_PENDING,
 )
 from custom_components.device_sentinel.detect_battery import battery_day_range
 
@@ -74,33 +73,37 @@ async def test_a_stray_battery_report_is_not_held_through_the_state_machine(hass
 
 
 async def test_one_stray_low_on_the_new_cell_does_not_lose_the_change(hass: HomeAssistant):
-    """The shipped test of the same name, driven through the state
-    machine instead of note_battery_sample."""
+    """The rule's test of the same name, driven through the state machine
+    instead of note_battery_sample: on the day of the change one reconnect
+    reads 0 for a moment, and with the device starting up again the change
+    still counts that midnight."""
+    from datetime import timedelta
+
+    from homeassistant.util import dt as dt_util
+
+    from custom_components.device_sentinel.daily_dates import FAMILY_BATTERY, set_dates
+
     coord, device, eids = await _device(hass)
     await _set(hass, eids["pct"], "31")
     await _set(hass, eids["pct"], "30")
     record = coord.data[DATA_DEVICES][device.id]
-    # Two whole days of the old cell at 30 are kept.
-    record[DEV_BATTERY_DAILY] = [31.0, 30.0]
-    record[DEV_BATTERY_DAY_RANGES] = [
-        ["2026-07-09", 30.0, 30.0, None, None], ["2026-07-10", 30.0, 30.0, None, None],
-    ]
-    # The change day: the new cell reads 100.
+    # Three whole days of the old cell at 30 are kept, dated before today.
+    today = dt_util.as_local(dt_util.utcnow() - timedelta(minutes=1)).date()
+    days = [today - timedelta(days=3 - i) for i in range(3)]
+    record[DEV_BATTERY_DAILY] = [31.0, 30.0, 30.0]
+    set_dates(record, FAMILY_BATTERY, days)
+    record[DEV_BATTERY_DAY_RANGES] = [[d.isoformat(), 30.0, 30.0, None, None] for d in days]
+    # The change: the new cell reads 100, a reconnect reads 0 once, then
+    # the device speaks at 100, a minute and more apart.
     await _set(hass, eids["pct"], "100")
-    for value in ("20.1", "20.2", "20.3"):
-        await _set(hass, eids["plain"], value)
-    coord._roll_battery(record, device.id)
-    assert record[DEV_BATTERY_REPLACED_PENDING] is not None
-    # The new cell's first whole day: one reconnect reads 0 for a moment.
-    for value in ("20.4", "20.5"):
+    for value in ("20.1", "20.2"):
+        coord._battery_sampled_at.pop(device.id, None)
         await _set(hass, eids["plain"], value)
     await _set(hass, eids["pct"], "0")
     await _set(hass, eids["pct"], "100")
-    # The rest of the day: the device speaks, a minute and more apart, at
-    # 100. The stray 0 was the battery's first new report, so the level
-    # carried in stepped aside (rule BAT-06); 100 is held again from here.
     for value in ("20.6", "20.7", "20.8"):
         coord._battery_sampled_at.pop(device.id, None)
         await _set(hass, eids["plain"], value)
+    coord.note_battery_joined(device.id, record)
     coord._roll_battery(record, device.id)
     assert record[DEV_BATTERY_REPLACED_AT] is not None

@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_recommendation_severity.py, Version: 0.30.7 (2026-11-26)
+# File: tests/test_recommendation_severity.py, Version: 0.32.4 (2026-12-20)
 
 """The Recommendations tab ordered by severity, and counted by answers
 needed (rules REC-01, REC-08).
@@ -44,7 +44,7 @@ def test_every_card_kind_has_a_place():
 def test_the_order_is_as_ruled():
     order = [card_rank(k) for k in (
         recs.KIND_NODE_STATUS_OFF, recs.KIND_LAST_SEEN, recs.KIND_BATTERY_OFF, recs.KIND_HUB_LINK_OFF,
-        recs.KIND_RESTART_CACHED, recs.KIND_RESTART_LIVE, recs.KIND_SHARED_ADDRESS, recs.KIND_BATTERY_CONFIRM,
+        recs.KIND_RESTART_CACHED, recs.KIND_RESTART_LIVE, recs.KIND_SHARED_ADDRESS,
         recs.KIND_OTHER_POWER, recs.KIND_FIRMWARE, recs.KIND_SLOW, recs.KIND_NAMES, recs.KIND_AREA,
         recs.KIND_SIGNAL_OFF, recs.KIND_VOLTAGE_OFF, recs.KIND_POWER, recs.KIND_TYPE, recs.KIND_MIXED_TYPES,
     )]

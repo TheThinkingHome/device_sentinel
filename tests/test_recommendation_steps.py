@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_recommendation_steps.py, Version: 0.31.1 (2026-12-07)
+# File: tests/test_recommendation_steps.py, Version: 0.32.4 (2026-12-20)
 
 """A new install's recommendations in steps (rule REC-16).
 
@@ -74,7 +74,7 @@ def test_each_card_and_line_has_its_step():
     assert step_of_card("power") == 4 and step_of_card("other_power") == 4
     assert {step_of_card(kind) for kind in ("type", "mixed_types", "area", "names")} == {5}
     # A problem is never held back.
-    for kind in ("battery_confirm", "shared_address", "restart_cached", "restart_live", "firmware",
+    for kind in ("shared_address", "restart_cached", "restart_live", "firmware",
                  "never_reported", "slow"):
         assert step_of_card(kind) is None, kind
     for key in ("target:notify.phone", "no_target", "links", "muted:freeze"):

@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_battery.py, Version: 0.30.16 (2026-12-01)
+# File: tests/test_battery.py, Version: 0.32.4 (2026-12-20)
 
 """Battery detection: the low verdict and the daily recorder
 (rules BAT-01, BAT-02, BAT-03, BAT-06).
@@ -16,6 +16,8 @@ a reload. Alongside the verdict, a recorder keeps one level per day in
 a bounded ninety-day series, so the rate of drop can be read and a
 lithium cliff the flat threshold would miss can be caught.
 """
+
+from datetime import date
 
 import homeassistant.util.dt as dt_util
 import pytest
@@ -35,7 +37,6 @@ from custom_components.device_sentinel.const import (
     DEV_BATTERY_DAILY_PREVIOUS,
     DEV_BATTERY_LOW,
     DEV_BATTERY_REPLACED_AT,
-    DEV_BATTERY_REPLACED_PENDING,
     DEV_BATTERY_SINCE,
     DEV_BATTERY_VALUE,
     SYS_BATTERY_REPLACED,
@@ -636,29 +637,40 @@ async def test_a_non_finite_reading_is_not_a_level(hass: HomeAssistant):
 # ------------------------------- a replacement starts day one (rule BAT-06)
 
 
-def _roll_levels(coord, record, levels):
+def _roll_levels(coord, record, levels, first=None, moments: int = 2, device_id: str = "dev-r"):
     """Each level is held through its day, the device heard at it more
-    than once, and read at midnight."""
+    than once, and folded at that day's own midnight."""
+    from datetime import date, timedelta
+
+    from homeassistant.util import dt as dt_util
+
+    from custom_components.device_sentinel.const import DEV_LAST_ACTIVITY
     from custom_components.device_sentinel.detect_battery import note_battery_sample
 
-    for level in levels:
+    first = first or date(2026, 11, 1)
+    for index, level in enumerate(levels):
+        day = first + timedelta(days=index)
+        record[DEV_LAST_ACTIVITY] = dt_util.start_of_local_day(day).timestamp() + 12 * 3600
         record[DEV_BATTERY_VALUE] = level
-        note_battery_sample(record, level)
-        note_battery_sample(record, level)
-        coord._roll_battery(record, "dev-r")
+        for _moment in range(moments):
+            note_battery_sample(record, level)
+        coord._folding_day = day
+        try:
+            coord._roll_battery(record, device_id)
+        finally:
+            coord._folding_day = None
 
 
 async def test_a_large_rise_is_a_replacement(hass: HomeAssistant):
-    """A cell does not climb thirty points overnight."""
+    """A cell does not climb sixty points overnight."""
     coord = await setup_coordinator(hass)
     record = _record()
-    _roll_levels(coord, record, [40.0, 38.0, 36.0, 100.0, 100.0])
+    _roll_levels(coord, record, [40.0, 38.0, 36.0, 100.0, 100.0, 100.0])
 
-    # The rise is confirmed by a second sample, and the day it appeared
-    # is the new cell's first day, so it moves into the fresh series
-    # rather than staying with a history it does not belong to
-    # (rule BAT-06).
-    assert record[DEV_BATTERY_DAILY] == [100.0, 100.0]
+    # Counted once it has held two whole days, from the day it rose, which
+    # is the new cell's first day, so it moves into the fresh series rather
+    # than staying with a history it does not belong to (rule BAT-06).
+    assert record[DEV_BATTERY_DAILY] == [100.0, 100.0, 100.0]
     assert record[DEV_BATTERY_DAILY_PREVIOUS] == [40.0, 38.0, 36.0]
     assert record[DEV_BATTERY_REPLACED_AT] is not None
     kinds = [e["kind"] for e in coord.data[DATA_SYSTEM_EVENTS]]
@@ -668,98 +680,113 @@ async def test_a_large_rise_is_a_replacement(hass: HomeAssistant):
 async def test_a_smaller_rise_that_lands_full_is_a_replacement(
     hass: HomeAssistant,
 ):
-    """A cell changed at eighty reads a hundred: a rise of twenty,
-    which the large-rise test alone would miss."""
+    """A cell changed at eighty reads a hundred: twenty points, over half
+    the room left (nine)."""
     coord = await setup_coordinator(hass)
     record = _record()
-    _roll_levels(coord, record, [82.0, 81.0, 80.0, 100.0, 100.0])
+    _roll_levels(coord, record, [82.0, 81.0, 80.0, 100.0, 100.0, 100.0])
 
-    assert record[DEV_BATTERY_DAILY] == [100.0, 100.0]
+    assert record[DEV_BATTERY_DAILY] == [100.0, 100.0, 100.0]
     assert record[DEV_BATTERY_DAILY_PREVIOUS] == [82.0, 81.0, 80.0]
 
 
 async def test_the_largest_natural_rise_on_record_is_not_a_replacement(
     hass: HomeAssistant,
 ):
-    """A sag to 12 and a recovery to 23.5 the next day: a rise of 11.5
-    that lands nowhere near full (rule BAT-06)."""
+    """A sag to 12 and a recovery to 23.5 the next day: short of half the
+    room left (rule BAT-06)."""
     coord = await setup_coordinator(hass)
     record = _record()
-    _roll_levels(coord, record, [21.0, 12.0, 23.5, 24.0])
+    _roll_levels(coord, record, [21.0, 20.0, 21.0, 12.0, 23.5, 24.0])
 
-    assert record[DEV_BATTERY_DAILY] == [21.0, 12.0, 23.5, 24.0]
+    assert record[DEV_BATTERY_DAILY] == [21.0, 20.0, 21.0, 12.0, 23.5, 24.0]
     assert record[DEV_BATTERY_DAILY_PREVIOUS] == []
     assert record[DEV_BATTERY_REPLACED_AT] is None
 
 
 async def test_a_drift_up_near_full_is_not_a_replacement(hass: HomeAssistant):
-    """A cell drifting from 94 to 99.5 on its own is not new: landing
-    at or over 95 counts only from at or below 90 (rule BAT-06)."""
+    """A cell drifting from 95 to 99.5 on its own is not new."""
     coord = await setup_coordinator(hass)
     record = _record()
-    _roll_levels(coord, record, [95.0, 94.0, 99.5])
+    _roll_levels(coord, record, [95.0, 94.0, 95.0, 99.5])
 
-    assert record[DEV_BATTERY_DAILY] == [95.0, 94.0, 99.5]
+    assert record[DEV_BATTERY_DAILY] == [95.0, 94.0, 95.0, 99.5]
     assert record[DEV_BATTERY_DAILY_PREVIOUS] == []
     assert record[DEV_BATTERY_REPLACED_AT] is None
 
 
-async def test_the_crossing_boundaries_are_inclusive(hass: HomeAssistant):
-    """Landing at exactly 95 having gained exactly 10 is a replacement;
-    gaining 9 is not (rule BAT-06)."""
-    coord = await setup_coordinator(hass)
-    crossing = _record()
-    _roll_levels(coord, crossing, [85.0, 85.0, 95.0, 95.0])
-    assert crossing[DEV_BATTERY_DAILY] == [95.0, 95.0]
+async def test_the_lines_are_inclusive(hass: HomeAssistant):
+    """At 84 a rise to 95 counts once it holds; at exactly 85 it is asked
+    about and holding never counts it; a rise of exactly half the room is
+    a rise (rule BAT-06)."""
+    from custom_components.device_sentinel.const import DEV_BATTERY_RISE
 
-    drifting = _record()
-    _roll_levels(coord, drifting, [86.0, 86.0, 95.0, 95.0])
-    assert drifting[DEV_BATTERY_DAILY] == [86.0, 86.0, 95.0, 95.0]
+    coord = await setup_coordinator(hass)
+    counted = _record()
+    _roll_levels(coord, counted, [84.0, 84.0, 84.0, 95.0, 95.0, 95.0])
+    assert counted[DEV_BATTERY_DAILY] == [95.0, 95.0, 95.0]
+
+    asked = _record()
+    _roll_levels(coord, asked, [85.0, 85.0, 85.0, 95.0, 95.0, 95.0], device_id="dev-asked")
+    assert asked[DEV_BATTERY_REPLACED_AT] is None and asked[DEV_BATTERY_RISE]["stage"] == "ask"
+    assert asked[DEV_BATTERY_RISE]["sure"] is False
+
+    half = _record()
+    _roll_levels(coord, half, [80.0, 80.0, 80.0, 90.0], device_id="dev-half")
+    assert half[DEV_BATTERY_RISE]["stage"] == "ask" and half[DEV_BATTERY_RISE]["sure"] is True
+
+    short = _record()
+    _roll_levels(coord, short, [80.0, 80.0, 80.0, 89.5], device_id="dev-short")
+    assert short[DEV_BATTERY_RISE] is None
 
 
 async def test_a_lone_spike_does_not_erase_a_history(hass: HomeAssistant):
-    """One transient sample taken at the rollover, such as "battery
-    fell to 100% and recovered 0s later, revived by a restart", must
-    not wipe weeks of learning (rule BAT-06)."""
+    """One transient sample, such as "battery fell to 100% and recovered
+    0s later, revived by a restart", is heard at one moment and decides
+    nothing, so it cannot wipe weeks of learning (rule BAT-06)."""
     coord = await setup_coordinator(hass)
     record = _record()
-    _roll_levels(coord, record, [40.0, 38.0, 36.0, 100.0, 34.0])
+    _roll_levels(coord, record, [40.0, 38.0, 36.0])
+    from custom_components.device_sentinel.detect_battery import note_battery_sample
 
-    assert record[DEV_BATTERY_DAILY] == [40.0, 38.0, 36.0, 100.0, 34.0]
+    note_battery_sample(record, 35.0)
+    note_battery_sample(record, 35.0)
+    note_battery_sample(record, 100.0)
+    _roll_levels(coord, record, [35.0, 34.0], first=date(2026, 11, 4), moments=0)
+
     assert record[DEV_BATTERY_DAILY_PREVIOUS] == []
     assert record[DEV_BATTERY_REPLACED_AT] is None
-    assert record[DEV_BATTERY_REPLACED_PENDING] is None
 
 
-async def test_the_pending_rise_is_cleared_after_it_resolves(
+async def test_the_rise_is_cleared_after_it_resolves(
     hass: HomeAssistant,
 ):
-    """Either way it resolves, nothing is left armed: a second spike
-    a week later must be judged on its own."""
+    """Either way it resolves, nothing is left open: a second rise later
+    is judged on its own."""
+    from custom_components.device_sentinel.const import DEV_BATTERY_RISE
+
     coord = await setup_coordinator(hass)
     record = _record()
-    _roll_levels(coord, record, [40.0, 100.0, 38.0])
-    assert record[DEV_BATTERY_REPLACED_PENDING] is None
-    _roll_levels(coord, record, [100.0, 100.0])
-    assert record[DEV_BATTERY_REPLACED_PENDING] is None
+    _roll_levels(coord, record, [40.0, 40.0, 40.0, 70.0, 38.0])
+    assert record[DEV_BATTERY_RISE] is None and record[DEV_BATTERY_REPLACED_AT] is None
+    _roll_levels(coord, record, [38.0, 100.0, 100.0, 100.0], first=date(2026, 11, 6))
+    assert record[DEV_BATTERY_RISE] is None
     assert record[DEV_BATTERY_REPLACED_AT] is not None
 
 
-async def test_the_confirmation_measures_against_the_pre_rise_reading(
+async def test_a_rise_that_lands_under_95_counts_once_it_holds(
     hass: HomeAssistant,
 ):
-    """Not against the rise itself. A cell that jumps and then reads
-    a little differently the next day is still a new cell: 60 to 88
-    to 92 is a gain of thirty-two points, which no cell does. The
-    second sample confirms the rise rather than having to repeat it
-    exactly."""
+    """60 to 88, then 92 and 93: 28 points is over half the room (20), and
+    it holds two whole days, so it counts from the day it rose. The days
+    held confirm the rise rather than having to repeat it exactly."""
     coord = await setup_coordinator(hass)
     record = _record()
-    _roll_levels(coord, record, [60.0, 88.0, 92.0])
+    _roll_levels(coord, record, [60.0, 60.0, 60.0, 88.0, 92.0, 93.0])
 
     assert record[DEV_BATTERY_REPLACED_AT] is not None
-    assert record[DEV_BATTERY_DAILY] == [88.0, 92.0]
-    assert record[DEV_BATTERY_DAILY_PREVIOUS] == [60.0]
+    assert record[DEV_BATTERY_DAILY] == [88.0, 92.0, 93.0]
+    assert record[DEV_BATTERY_DAILY_PREVIOUS] == [60.0, 60.0, 60.0]
 
 
 async def test_a_replacement_clears_a_standing_low(hass: HomeAssistant):
@@ -768,7 +795,7 @@ async def test_a_replacement_clears_a_standing_low(hass: HomeAssistant):
     record = _record()
     record[DEV_BATTERY_LOW] = True
     record[DEV_BATTERY_SINCE] = "2026-09-01T00:00:00+00:00"
-    _roll_levels(coord, record, [12.0, 100.0, 100.0])
+    _roll_levels(coord, record, [12.0, 12.0, 12.0, 100.0, 100.0, 100.0])
 
     assert record[DEV_BATTERY_LOW] is False
     assert record[DEV_BATTERY_SINCE] is None
@@ -879,11 +906,10 @@ async def test_a_battery_change_measures_the_scale_again(hass, freezer):
     coord, device, battery = await _raw_house(hass)
     record = coord.data["devices"][device.id]
     record["battery_raw_scale"] = True
-    record["battery_daily_value"] = [31.0, 30.0, 29.0]
-    record["battery_value"] = 100.0  # the new cell, halved from 200
-    coord._roll_battery(record, device.id)
-    assert record["battery_raw_scale"] is True, "one day's rise is not yet a change"
-    coord._roll_battery(record, device.id)
+    _roll_levels(coord, record, [31.0, 30.0, 29.0], first=date(2026, 9, 25))
+    assert record["battery_raw_scale"] is True
+    # The new cell, halved from 200, counted once it has held two days.
+    _roll_levels(coord, record, [100.0, 100.0, 100.0], first=date(2026, 9, 28))
     assert record["battery_replaced_at"] is not None
     assert record["battery_raw_scale"] is False
     assert record["battery_raw_first_day"] is None

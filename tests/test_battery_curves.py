@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: test_battery_curves.py, Version: 0.30.3 (2026-11-23)
+# File: test_battery_curves.py, Version: 0.32.4 (2026-12-20)
 
 """Keep the curve (rule BAT-20).
 
@@ -103,10 +103,9 @@ async def test_a_battery_that_ran_out_leaves_its_curve(hass: HomeAssistant):
     _first_seen(record, 100)
     first = dt_util.now().date() - timedelta(days=80)
     second = [100.0 - i * 1.5 for i in range(64)]
-    await _run(coord, record, device.id, [40, 39, 38, 37, 100, 100], first)
-    # The person confirms the new battery, so its start is seen.
-    coord.battery_answer(device.id, "confirm")
-    await _run(coord, record, device.id, second, first + timedelta(days=6))
+    await _run(coord, record, device.id, [40, 39, 38, 37, 100, 100, 100], first)
+    # The new battery was found, so its start is seen.
+    await _run(coord, record, device.id, second, first + timedelta(days=7))
     first_curve = coord.data[DATA_BATTERY_CURVES][device.id]
     assert first_curve["good"] is True and first_curve["full"] is False, (
         "a battery whose start was not seen keeps its curve when it reaches back to three times its threshold"
@@ -114,13 +113,13 @@ async def test_a_battery_that_ran_out_leaves_its_curve(hass: HomeAssistant):
     # Silent for three days, then a new cell.
     from .test_battery_last_replaced import _fold
 
-    gone = first + timedelta(days=6 + len(second))
+    gone = first + timedelta(days=7 + len(second))
     for i in range(3):
         # Midnights with nothing heard: the device's last report stays put.
         coord._folding_day = gone + timedelta(days=i)
         coord._roll_battery(record, device.id)
     coord._folding_day = None
-    _fold(coord, record, device.id, [100.0, 100.0], gone + timedelta(days=3))
+    _fold(coord, record, device.id, [100.0, 100.0, 100.0], gone + timedelta(days=3))
     lives = coord.data[DATA_BATTERY_LIVES]
     assert len(lives) == 2
     curve = coord.data[DATA_BATTERY_CURVES].get(device.id)
@@ -134,15 +133,6 @@ async def test_a_battery_that_ran_out_leaves_its_curve(hass: HomeAssistant):
     assert [(m["curves"], m["full"]) for m in view["models"]] == [(1, 1)]
     assert view["models"][0]["levels_before_end"][0][0] == 0, "weeks counted back from the end"
     assert "Hall Motion" not in str(view), "names stay out of the download"
-
-
-async def test_cancel_takes_the_curve_back(hass: HomeAssistant):
-    _entry, coord, device, record = await _house(hass)
-    coord.data.setdefault(DATA_BATTERY_CURVES, {})[device.id] = {"stamp": "2026-11-20T10:00:00+00:00"}
-    coord.battery_curve_withdrawn(device.id, "2026-11-19T10:00:00+00:00")
-    assert device.id in coord.data[DATA_BATTERY_CURVES], "another replacement's curve stays"
-    coord.battery_curve_withdrawn(device.id, "2026-11-20T10:00:00+00:00")
-    assert device.id not in coord.data[DATA_BATTERY_CURVES]
 
 
 def test_the_history_file_keeps_them_whole():
@@ -181,7 +171,7 @@ async def test_a_battery_first_seen_low_keeps_no_curve(hass: HomeAssistant):
     coord.page_set_power(device.id, "AA", 2)
     _first_seen(record, 30)
     first = dt_util.now().date() - timedelta(days=20)
-    await _run(coord, record, device.id, [25, 24, 23, 22, 100, 100], first)
+    await _run(coord, record, device.id, [25, 24, 23, 22, 100, 100, 100], first)
     assert len(coord.data[DATA_BATTERY_LIVES]) == 1
     assert device.id not in (coord.data.get(DATA_BATTERY_CURVES) or {})
 
@@ -208,27 +198,6 @@ async def test_a_full_curve_is_not_given_up_for_a_shorter_one(hass: HomeAssistan
         module.curve_ok = real
 
 
-async def test_a_replacement_taken_back_leaves_no_second_copy_of_its_weeks(hass: HomeAssistant):
-    """A replacement detected and then cancelled: the weeks it started are
-    worked out again under the battery that never left, once each."""
-    _entry, coord, device, record = await _house(hass)
-    coord.page_set_power(device.id, "AAA", 2)
-    first = dt_util.now().date() - timedelta(days=40)
-    await _run(coord, record, device.id, [60.0 - i * 0.2 for i in range(20)], first)
-    from .test_battery_last_replaced import _fold
-
-    # A jump read as a new battery, folded for a while, then cancelled.
-    _fold(coord, record, device.id, [100.0, 100.0], first + timedelta(days=20))
-    coord.battery_weeks_fold()
-    assert len({row[1] for row in coord.data[DATA_BATTERY_WEEKS][device.id]}) == 2
-    coord.battery_answer(device.id, "cancel")
-    coord.battery_weeks_fold()
-    weeks = coord.data[DATA_BATTERY_WEEKS][device.id]
-    starts = [row[0] for row in weeks]
-    assert len(starts) == len(set(starts)), "each week once"
-    assert len({row[1] for row in weeks}) == 1, "one battery"
-
-
 async def test_weeks_of_silence_before_the_replacement_are_its_ending(hass: HomeAssistant):
     """A battery that ran out and sat dead for three weeks before anyone
     changed it: those silent weeks end its curve, they are not gaps in
@@ -237,18 +206,17 @@ async def test_weeks_of_silence_before_the_replacement_are_its_ending(hass: Home
     coord.page_set_power(device.id, "AAA", 2)
     _first_seen(record, 120)
     first = dt_util.now().date() - timedelta(days=100)
-    await _run(coord, record, device.id, [40, 39, 38, 37, 100, 100], first)
-    coord.battery_answer(device.id, "confirm")
+    await _run(coord, record, device.id, [40, 39, 38, 37, 100, 100, 100], first)
     second = [100.0 - i * 1.5 for i in range(64)]
-    await _run(coord, record, device.id, second, first + timedelta(days=6))
-    gone = first + timedelta(days=6 + len(second))
+    await _run(coord, record, device.id, second, first + timedelta(days=7))
+    gone = first + timedelta(days=7 + len(second))
     for i in range(21):
         coord._folding_day = gone + timedelta(days=i)
         coord._roll_battery(record, device.id)
     coord._folding_day = None
     from .test_battery_last_replaced import _fold
 
-    _fold(coord, record, device.id, [100.0, 100.0], gone + timedelta(days=21))
+    _fold(coord, record, device.id, [100.0, 100.0, 100.0], gone + timedelta(days=21))
     curve = coord.data[DATA_BATTERY_CURVES].get(device.id)
     assert curve is not None and curve["good"] and curve["full"] and curve["ended"] == "ran_out"
 

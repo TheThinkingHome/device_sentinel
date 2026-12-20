@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_non_admin.py, Version: 0.28.12 (2026-11-11)
+# File: tests/test_non_admin.py, Version: 0.32.4 (2026-12-20)
 
 """Attacks that must fail: a Home Assistant user who is not an administrator.
 
@@ -64,7 +64,7 @@ COMMANDS = [
     {"type": "device_sentinel/device_label", "device_id": "DEVICE", "label_id": "x", "add": True},
     {"type": "device_sentinel/device_new_area", "device_id": "DEVICE", "name": "Pwned"},
     {"type": "device_sentinel/device_new_label", "device_id": "DEVICE", "name": "Pwned"},
-    {"type": "device_sentinel/device_battery", "device_id": "DEVICE", "action": "confirm"},
+    {"type": "device_sentinel/device_battery", "device_id": "DEVICE", "action": "no"},
     {"type": "device_sentinel/recommendation_ack", "on": True, "kind": "slow"},
     {"type": "device_sentinel/device_turn_on", "device_id": "DEVICE", "kind": "last_seen"},
     {"type": "device_sentinel/device_mute", "device_id": "DEVICE", "kind": "everything", "on": True},

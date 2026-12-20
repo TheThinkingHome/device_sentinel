@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: test_storage_tables.py, Version: 0.32.3 (2026-12-19)
+# File: test_storage_tables.py, Version: 0.32.4 (2026-12-20)
 
 """The shape check reads every table and the clocks file, not only the
 device records (rule STOR-05).
@@ -81,6 +81,11 @@ def _clock(**over):
         # the last voltage heard (rule BAT-06).
         "battery_day_spoken": True,
         "battery_volts_last": 2.9,
+        # The lowest level since the day's high, and whether the device
+        # just came back from an outage (rule BAT-06).
+        "battery_day_after_high": [80.0, 79.0, 1786000000.0],
+        "battery_back": None,
+        "battery_joined": None,
         "battery_volts_today_low": None,
         "battery_volts_today_high": None,
         # The day's temperatures beside the voltage (rule BAT-16).
