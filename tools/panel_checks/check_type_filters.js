@@ -1,4 +1,4 @@
-// File: tools/panel_checks/check_type_filters.js, Version: 0.32.0 (2026-12-18)
+// File: tools/panel_checks/check_type_filters.js, Version: 0.32.4 (2026-12-20)
 // Panel checks: types on Battery Trends, Devices (set-aside devices too) and Recommendations, and no "null" for a missing type (rule DEV-12).
 // Run with: LC_ALL=en_US.UTF-8 node check_type_filters.js [path/to/panel.js]
 const fs = require("fs");
@@ -158,7 +158,7 @@ const BATTERY = {
   check("By Model counts the model by the type chosen", tableRows(models).length === 1 && text(tableRows(models)[0].children[2]) === "2", tableRows(models).map(text));
   check("The lists show only that type", tableRows(steady).map((tr) => tr.firstChild.textContent).join("|") === "Motion Laundry|Motion Closet", tableRows(steady).map(text));
   const summary = text(root.querySelector("p"));
-  check("The summary counts what is shown", summary.startsWith("2 devices report a battery level. 0 crossed the threshold, 0 voltage falling, 0 falling and speeding up, 0 falling, 2 level or not judged. 1 watched")
+  check("The summary counts what is shown", summary.startsWith("2 devices report a battery level. 0 crossed the threshold, 0 voltage falling, 0 falling and speeding up, 0 falling, 2 stable or not judged. 1 watched")
     && summary.includes("1 watched device reports no battery"), summary);
   const bands = [...root.querySelectorAll(".band .count")].map((n) => n.textContent);
   check("The bank counts only that type", bands.join(",") === ",,,,1,1,,,,", bands);

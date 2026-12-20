@@ -323,7 +323,7 @@ const trends = {
   });
   const countedLine = (counted.root.querySelector(".pane > p") || {}).textContent || "";
   check("the summary counts each cell once, in its worst state",
-    countedLine.startsWith("4 devices report a battery level. 2 crossed the threshold, 1 voltage falling, 0 falling and speeding up, 0 falling, 1 level or not judged."),
+    countedLine.startsWith("4 devices report a battery level. 2 crossed the threshold, 1 voltage falling, 0 falling and speeding up, 0 falling, 1 stable or not judged."),
     countedLine);
   const chipText = [...counted.root.querySelectorAll(".chips .chip")].map((b) => b.textContent);
   check("the chips count each state", chipText.join("|") === "All 3|Crossed the Threshold 2|Speeding Up 0|Voltage Falling 1", chipText);
