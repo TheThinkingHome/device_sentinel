@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: interventions.py, Version: 0.31.11 (2026-12-15)
+# File: interventions.py, Version: 0.32.4 (2026-12-20)
 
 """Interventions and upstreams: the broker, the bridges and the integrations
 above the devices, their outages and recoveries, a person's hand on a
@@ -415,6 +415,9 @@ class InterventionMixin:
             give = getattr(reader, "set_join_recorder", None)
             if callable(give):
                 give(self._record_repaired)
+            hear = getattr(reader, "set_announce_recorder", None)
+            if callable(hear):
+                hear(self._record_announced)
             await reader.async_start()
 
         # The join observers. A pairing window opened from the Home
@@ -547,6 +550,19 @@ class InterventionMixin:
                 "%s joined while pairing was open; its 42-day count starts again",
                 self._device_name(device_id),
             )
+
+    def _record_announced(self, stack: str, key: str) -> None:
+        """A device announced itself, as it does when it starts up again
+        after its battery was out: kept as a clue to a new cell (rule
+        BAT-06). Named by the key the stack knows it by, as a re-pair is."""
+        for device_id, owner in list(self._stack_keys.items()):
+            if owner[1] != key or self._stack_for_device(device_id) != stack:
+                continue
+            record = self.data[DATA_DEVICES].get(device_id)
+            if not isinstance(record, dict):
+                continue
+            self.note_battery_joined(device_id, record)  # type: ignore[attr-defined]
+            self._mark_changed()
 
     def _handled_recently(self, device_id: str, now: float) -> bool:
         """Return whether a person handled this device just now.

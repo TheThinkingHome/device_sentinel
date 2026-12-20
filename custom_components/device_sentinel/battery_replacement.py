@@ -3,33 +3,33 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: custom_components/device_sentinel/battery_replacement.py, Version: 0.31.8 (2026-12-13)
+# File: custom_components/device_sentinel/battery_replacement.py, Version: 0.32.4 (2026-12-20)
 
-"""Battery Last Replaced, and a person's answer to a detected one (rule BAT-07).
+"""Battery Last Replaced, and Device Sentinel's question about a rise
+(rules BAT-06, BAT-07).
 
-Device Sentinel detects a new cell: a rise the next whole day stays
-above starts the battery history again, so the trend, the days left and the
-charts describe the cell in the device (rule BAT-06). A wrong date
-makes all three wrong, so a person can say so:
+Device Sentinel detects a new or charged cell: the day's high and its low
+since the rise both climb above the week before by half the room left to
+100, a quarter for a rechargeable cell. The battery history then starts
+again, so the trend, the days left and the charts describe the cell in the
+device (rule BAT-06). A wrong date makes all three wrong, so a person can
+say so:
 
 - A battery device's page shows "Battery Last Replaced", or "No
   battery replacement yet", with a pencil. A device on mains has no
   row.
-- Unanswered, a detected replacement is used at once, and a Confirm
-  Battery Replacement card and a Brief line wait for a person.
-- Confirm saves the detected day in the answers file. A day the person
-  enters or corrects is saved there instead, and the detected day is
-  no longer shown; the history splits at the person's day. Cancel joins
-  the history back to the replacement before. Cancel leaves the
-  Log-Normal day count as it stands: it regrows over 42 days, as after
-  any detection.
+- A change found under 85% is counted without asking. From 85% up the
+  rise cannot be told apart from the battery's own movement, so Device
+  Sentinel asks at the top of Battery Trends and on the device page:
+  Yes dates the new cell from the day it rose, No leaves it as it was.
+- A day the person enters with the pencil is saved in the answers file,
+  and the history splits there.
 - A day in the future is refused; a day older than the oldest kept day
   makes the whole kept history the new cell's.
-- A replacement detected by an older release counts as confirmed.
+- A replacement detected by an older release counts as confirmed, and
+  one an older release left waiting for a person counts as it stands.
 - A device whose power answer is Rechargeable, or whose battery type is
-  in the rechargeable group, reads "charged". Its charges are recorded
-  as they are detected and never wait for a person: a charge is not a
-  question. The pencil still sets or changes the day.
+  in the rechargeable group, reads "charged".
 
 The day shown for a detection is the day the new level first appeared,
 the new cell's first dated entry, not the midnight that confirmed it.
@@ -37,12 +37,12 @@ the new cell's first dated entry, not the midnight that confirmed it.
 One entry per device in the answers file holds what the row says
 (rule STOR-20), so the day is not worked out again at every reading:
 the day, how it came (detected, confirmed or entered), the stamp of
-the detection it belongs to, whether it waits for a person, and the
-replacements before it, the newest last, which Cancel goes back
-through. The latest event writes it and the row shows it as stored.
-A stamp no entry carries, a replacement detected by an older release
-or after a downgrade, is dated once from the new cell's first kept
-day, stored as confirmed, and never worked out again.
+the detection it belongs to, whether it waits for a person (always
+false now, kept so older files load), and the replacements before it,
+the newest last. The latest event writes it and the row shows it as
+stored. A stamp no entry carries, a replacement detected by an older
+release or after a downgrade, is dated once from the new cell's first
+kept day, stored as confirmed, and never worked out again.
 """
 
 from __future__ import annotations
@@ -60,11 +60,13 @@ from .const import (
     DEV_BATTERY_LOW,
     DEV_BATTERY_REPLACED_AT,
     DEV_BATTERY_REPLACED_PENDING,
+    DEV_BATTERY_RISE,
     DEV_BATTERY_SINCE,
     DEV_BATTERY_VALUE,
     SYS_DEVICE_PAGE,
 )
 from .battery_evidence import first_seen_day
+from .normalise import battery_rise_ok
 from .daily_dates import (
     _block,
     FAMILY_BATTERY,
@@ -87,7 +89,6 @@ SAME_REPLACEMENT_DAYS = 7
 # Earlier replacements an entry keeps for Cancel to go back to.
 HISTORY_KEPT = 5
 
-KIND_BATTERY_CONFIRM = "battery_confirm"
 RECHARGEABLE = "Rechargeable"
 
 
@@ -212,19 +213,16 @@ class BatteryReplacementMixin:
         return self.battery_group_of(device_id) == BATTERY_GROUP_RECHARGEABLE  # type: ignore[attr-defined]
 
     def battery_words(self, device_id: str) -> dict[str, str]:
-        """The row's and the card's words, "charged" for a rechargeable
-        cell (rule BAT-07)."""
+        """The row's words, "charged" for a rechargeable cell (rule BAT-07)."""
         if self._rechargeable(device_id):
             return {
                 "row": "Battery last charged",
                 "none": "No battery charge seen yet",
-                "card": "Confirm Battery Charge",
                 "done": "charged",
             }
         return {
             "row": "Battery last replaced",
             "none": "No battery replacement yet",
-            "card": "Confirm Battery Replacement",
             "done": "replaced",
         }
 
@@ -286,8 +284,10 @@ class BatteryReplacementMixin:
             if not isinstance(record, dict):
                 continue
             entry = self._battery_entry(device_id, record)
-            if entry is not None and entry["waiting"] and self._rechargeable(device_id):
-                # A charge is not a question, whenever it was detected.
+            if entry is not None and entry["waiting"]:
+                # Nothing waits any more: a change found by an older
+                # release counts as it stands, and the pencil still sets
+                # its day (rules BAT-06, BAT-07).
                 entry = {**entry, "waiting": False}
             if entry is not answers.get(device_id):
                 if entry is None:
@@ -312,24 +312,46 @@ class BatteryReplacementMixin:
             "first_seen": first.isoformat() if first is not None and entry is None else None,
             "day": entry["day"] if entry else None,
             "how": entry["how"] if entry else None,
-            "waiting": bool(entry and entry["waiting"]) and not self._rechargeable(device_id),
         }
 
-    def battery_confirm_rows(self) -> list[dict[str, Any]]:
-        """Each watched battery device with a detected replacement nobody
-        has answered, for the Confirm Battery Replacement card
-        (rule REC-04). A device not on a battery has no row to answer
-        from."""
-        devices = self.data.get(DATA_DEVICES, {})  # type: ignore[attr-defined]
-        rows = []
-        for device_id in self._watched:  # type: ignore[attr-defined]
-            record = devices.get(device_id)
-            if not isinstance(record, dict) or not self._battery_powered(device_id):
-                continue
-            entry = self._battery_entry(device_id, record)
-            if entry and entry["waiting"] and not self._rechargeable(device_id):
-                rows.append({"device_id": device_id, "day": entry["day"],
-                             "words": self.battery_words(device_id)})
+    def battery_question(self, device_id: str) -> dict[str, Any] | None:
+        """The question Device Sentinel asks about a device's rise, or
+        None (rule BAT-06): the old high it rose from, the day and moment
+        it rose, its lowest level since, and the level it holds now."""
+        record = self.data.get(DATA_DEVICES, {}).get(device_id)  # type: ignore[attr-defined]
+        if not isinstance(record, dict) or not self._battery_powered(device_id):
+            return None
+        # A device muted for battery, or muted whole, is not asked about
+        # (rule BAT-04).
+        if device_id in getattr(self, "_muted_devices", ()) or self._battery_muted(device_id):  # type: ignore[attr-defined]
+            return None
+        rise = record.get(DEV_BATTERY_RISE)
+        if not battery_rise_ok(rise) or rise["stage"] != "ask":
+            return None
+        charged = self._rechargeable(device_id)
+        now = record.get(DEV_BATTERY_VALUE)
+        return {
+            "device_id": device_id,
+            "name": self._device_name(device_id),  # type: ignore[attr-defined]
+            "from": rise["from"],
+            "day": rise["day"],
+            "at": rise["at"],
+            "low": rise["low"],
+            # Measured against the week, or against the last two days
+            # for a cell that collapsed before it was changed.
+            "days": rise["days"],
+            "now": now if isinstance(now, (int, float)) and not isinstance(now, bool) else rise["high"],
+            "charged": charged,
+        }
+
+    def battery_question_rows(self) -> list[dict[str, Any]]:
+        """Each watched battery device Device Sentinel is asking about,
+        oldest rise first, for the top of Battery Trends (rule BAT-06)."""
+        rows = [
+            row for row in (self.battery_question(device_id) for device_id in self._watched)  # type: ignore[attr-defined]
+            if row is not None
+        ]
+        rows.sort(key=lambda row: (row["day"], row["name"] or ""))
         return rows
 
     # --------------------------------------------------------- detecting
@@ -357,9 +379,12 @@ class BatteryReplacementMixin:
             answers[device_id] = {**before, "stamp": stamp}
         elif rise_day is not None:
             # A charge is recorded and asks nothing (rule BAT-07).
+            # Counted without asking: a rise this size is not the cell's
+            # own movement, and one that could be was asked about
+            # (rule BAT-06).
             answers[device_id] = {
                 "day": rise_day.isoformat(), "how": HOW_DETECTED, "stamp": stamp,
-                "waiting": not self._rechargeable(device_id), "history": _history(before),
+                "waiting": False, "history": _history(before),
             }
         self._answers_save()  # type: ignore[attr-defined]
 
@@ -386,13 +411,14 @@ class BatteryReplacementMixin:
     # --------------------------------------------------------- answering
 
     def battery_answer(self, device_id: str, action: str, day: str | None = None) -> None:
-        """Confirm, cancel, or set the day of a device's replacement.
+        """Set the day of a device's replacement, or answer Device
+        Sentinel's question about a rise.
 
-        Confirm keeps the detected day as the person's. Cancel joins the
-        history back to the replacement before, leaving the Log-Normal
-        count as it stands. A day the person gives splits the history
-        there and stands (rule BAT-07). Each is saved at once, the
-        history with it; nothing is taken once Device Sentinel is
+        A day the person gives splits the history there and stands (rule
+        BAT-07). Yes to the question gives the day the battery rose, as
+        a day set with the pencil does; No leaves the history whole and
+        takes the question away (rule BAT-06). Each is saved at once,
+        the history with it; nothing is taken once Device Sentinel is
         stopping.
         """
         if getattr(self, "_stopped", False):
@@ -404,57 +430,70 @@ class BatteryReplacementMixin:
         keep = int(getattr(self, "retention_days", 0) or 0)
         words = self.battery_words(device_id)["done"]
         entry = self._battery_entry(device_id, record)
-        waiting = bool(entry and entry["waiting"])
-        if action == "confirm":
-            if not waiting or entry is None:
-                raise ValueError("No detected replacement is waiting")
-            answers[device_id] = {**entry, "how": HOW_CONFIRMED, "waiting": False}
-            said = f"battery {words} on {entry['day']} confirmed"
-        elif action == "cancel":
-            if not waiting or entry is None:
-                raise ValueError("No detected replacement is waiting")
-            earlier = list(entry.get("history") or [])
-            before = earlier[-1] if earlier else None
-            # The replacement taken back takes its life row with it (rule BAT-08).
-            self.battery_life_withdrawn(device_id, record.get(DEV_BATTERY_REPLACED_AT))  # type: ignore[attr-defined]
-            resplit_battery(record, _iso_day(before["day"]) if before else None, keep)
-            record[DEV_BATTERY_REPLACED_AT] = before["stamp"] if before else None
-            if before:
-                answers[device_id] = {**before, "history": earlier[:-1]}
-            else:
-                answers.pop(device_id, None)
-            said = f"detected battery {'charge' if words == 'charged' else 'replacement'} cancelled"
-        elif action == "date":
+        rise = record.get(DEV_BATTERY_RISE)
+        asked = battery_rise_ok(rise) and rise["stage"] == "ask"
+        where = "its device page"
+        if action in ("yes", "no"):
+            if not asked:
+                raise ValueError("Device Sentinel is not asking about this battery")
+            if action == "no":
+                # The rise was the old cell's movement: nothing is counted
+                # and the question goes (rule BAT-06).
+                record[DEV_BATTERY_RISE] = None
+                said = f"rise to {rise['high']:.0f}% on {rise['day']} answered: not a new battery"
+                self._answers_save()  # type: ignore[attr-defined]
+                self._record_system_event(  # type: ignore[attr-defined]
+                    SYS_DEVICE_PAGE, detail=f"{said}, from Device Sentinel's question", device_id=device_id
+                )
+                self._mark_changed()  # type: ignore[attr-defined]
+                self.hass.async_create_task(self._save_now())  # type: ignore[attr-defined]
+                return
+            # Yes: the cell in the device began the day it rose, as a day
+            # set with the pencil does (rule BAT-07).
+            action, day = "date", rise["day"]
+            where = "Device Sentinel's question"
+        if action == "date":
             given = _iso_day(day)
             if given is None:
                 raise ValueError("That is not a day")
             if given > dt_util.now().date():
                 raise ValueError("That day has not come yet")
+            # A day set with the pencil within SAME_REPLACEMENT_DAYS of a
+            # detected one corrects that replacement; Yes to the question,
+            # or a day further off, names a new one (rule BAT-08).
+            detected = _iso_day(entry["day"]) if entry and entry["how"] == HOW_DETECTED else None
+            correcting = (
+                where == "its device page" and detected is not None
+                and abs((given - detected).days) <= SAME_REPLACEMENT_DAYS
+            )
             # When the battery that ends went in, read before the answer
-            # changes it; a day given over a detection still waiting
-            # corrects that replacement (rule BAT-08).
+            # changes it.
             started = self.battery_start(device_id, record)  # type: ignore[attr-defined]
             resplit_battery(record, given, keep)
             stamp = record.get(DEV_BATTERY_REPLACED_AT)
-            self.battery_life_redated(device_id, record, given, started, waiting)  # type: ignore[attr-defined]
+            self.battery_life_redated(device_id, record, given, started, correcting)  # type: ignore[attr-defined]
             answers[device_id] = {
                 "day": given.isoformat(), "how": HOW_ENTERED,
                 "stamp": stamp if isinstance(stamp, str) else None, "waiting": False,
-                "history": _history(entry if entry and not entry["waiting"] else None,
+                "history": _history(entry if entry and not correcting else None,
                                     entry.get("history") if entry else None),
             }
-            # A rise still waiting for its second night is answered too,
-            # so the next midnight confirms nothing over it.
+            # A rise still being judged or asked about is answered too,
+            # so the next midnight counts nothing over it.
             record[DEV_BATTERY_REPLACED_PENDING] = None
+            record[DEV_BATTERY_RISE] = None
             # A low battery stays low until it is replaced (rule BAT-03):
             # a replacement dated on or after the day it went low ends it.
             self._clear_low_replaced(record, given)
-            said = f"battery {words} on {given.isoformat()}, set by hand"
+            said = (
+                f"battery {words} on {given.isoformat()}, answered yes"
+                if where != "its device page" else f"battery {words} on {given.isoformat()}, set by hand"
+            )
         else:
             raise ValueError("Device Sentinel cannot do that")
         self._answers_save()  # type: ignore[attr-defined]
         self._record_system_event(  # type: ignore[attr-defined]
-            SYS_DEVICE_PAGE, detail=f"{said}, from its device page", device_id=device_id
+            SYS_DEVICE_PAGE, detail=f"{said}, from {where}", device_id=device_id
         )
         self._mark_changed()  # type: ignore[attr-defined]
         # The answer and the split history are saved together, now, not

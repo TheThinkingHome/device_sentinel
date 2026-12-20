@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: dashboard_api.py, Version: 0.31.9 (2026-12-14)
+# File: dashboard_api.py, Version: 0.32.4 (2026-12-20)
 
 """The WebSocket commands behind the dashboard, admins only.
 
@@ -952,7 +952,7 @@ def ws_device_new_label(
     {
         vol.Required("type"): "device_sentinel/device_battery",
         vol.Required("device_id"): str,
-        vol.Required("action"): vol.In(["confirm", "cancel", "date"]),
+        vol.Required("action"): vol.In(["date", "yes", "no"]),
         vol.Optional("day"): str,
     }
 )
@@ -960,7 +960,8 @@ def ws_device_new_label(
 def ws_device_battery(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
 ) -> None:
-    """Confirm, cancel, or set the day of a battery replacement (rule BAT-07)."""
+    """Set the day of a battery replacement (rule BAT-07), or answer
+    Device Sentinel's question about a rise (rule BAT-06)."""
     _page_act(
         hass, connection, msg,
         lambda c: c.battery_answer(msg["device_id"], msg["action"], msg.get("day")),

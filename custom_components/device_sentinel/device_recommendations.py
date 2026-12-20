@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: custom_components/device_sentinel/device_recommendations.py, Version: 0.31.4 (2026-12-10)
+# File: custom_components/device_sentinel/device_recommendations.py, Version: 0.32.4 (2026-12-20)
 
 """Recommendations about single devices, for the Recommendations tab.
 
@@ -101,7 +101,6 @@ SWITCHED_OFF_CARDS = {
 # Battery Voltage Switched Off join them too, because Simple's device
 # page offers no turn-on button, so each sensor a Simple user may need
 # on has its card here (rule REC-09).
-KIND_BATTERY_CONFIRM = "battery_confirm"
 # Two devices holding one network address at once (rule UP-19): in
 # Simple too, because it makes a working device look dead.
 KIND_SHARED_ADDRESS = "shared_address"
@@ -127,7 +126,7 @@ SEVERITY_ORDER: tuple[str, ...] = (
     f"card:{KIND_BATTERY_OFF}", f"card:{KIND_HUB_LINK_OFF}",
     "line:z2m_availability", "line:wifi_network",
     f"card:{KIND_RESTART_CACHED}", f"card:{KIND_RESTART_LIVE}",
-    f"card:{KIND_SHARED_ADDRESS}", f"card:{KIND_BATTERY_CONFIRM}", f"card:{KIND_OTHER_POWER}", "line:links",
+    f"card:{KIND_SHARED_ADDRESS}", f"card:{KIND_OTHER_POWER}", "line:links",
     f"card:{KIND_FIRMWARE}", "network",
     f"card:{KIND_NEVER_REPORTED}", f"card:{KIND_SLOW}", "line:offer:", "line:router:", f"card:{KIND_NAMES}", f"card:{KIND_AREA}",
     f"card:{KIND_SIGNAL_OFF}", f"card:{KIND_VOLTAGE_OFF}",
@@ -259,38 +258,10 @@ class DeviceRecommendationsMixin:
         # built is sent as a card that says so, and the rest still arrive.
         builders: list[tuple[str, str, Any]] = []
 
-        def build_confirm() -> None:
-            # A detected battery replacement waits for a person, so it comes
-            # first, because it is a question, and in Simple as well
-            # (rule REC-04).
-            confirm = [row for row in self.battery_confirm_rows() if row["device_id"] in watched]  # type: ignore[attr-defined]
-            if confirm:
-                by_id = {row["device_id"]: row for row in confirm}
-                listed = rows(list(by_id))
-                for row in listed:
-                    row["day"] = by_id[row["device_id"]]["day"]
-                    row["words"] = by_id[row["device_id"]]["words"]
-                charged = all(row["words"]["done"] == "charged" for row in listed)
-                cards.append({
-                    "kind": KIND_BATTERY_CONFIRM,
-                    "title": "Confirm Battery Charge" if charged else "Confirm Battery Replacement",
-                    "body": (
-                        f"Device Sentinel detected a new or charged battery in "
-                        f"{_count(len(listed), 'device', 'devices')}. Confirm each one, change the day "
-                        "if it is wrong, or cancel it if the battery was not changed. The days left "
-                        "and the battery charts follow your answer."
-                    ),
-                    "devices": listed,
-                    "brief_words": lambda n, listed=listed: (
-                        "Battery " + ", ".join(
-                            f"{row['words']['done']} on {row['name']}, detected {_short_day(row['day'])}"
-                            for row in listed
-                        ) + ". Confirm "
-                        + ("it" if len(listed) == 1 else "them")
-                        + " on the Recommendations tab."
-                    ),
-                })
-        builders.append((KIND_BATTERY_CONFIRM, "Confirm Battery Replacement", build_confirm))
+        # A rise Device Sentinel is not sure of is asked at the top of
+        # Battery Trends, not here: it is a question, not a recommendation
+        # (rule BAT-06).
+
 
         def build_other_power() -> None:
             # Words typed under Other and saved as a battery before Other
@@ -718,17 +689,13 @@ class DeviceRecommendationsMixin:
             active = 0
             for row in card["devices"]:
                 default = bool(row.get("by_user"))
-                # A battery replacement is answered, not ticked (rule REC-07).
-                row["acknowledged"] = (
-                    False if kind == KIND_BATTERY_CONFIRM
-                    else bool(own.get(row["device_id"], default))
-                )
+                row["acknowledged"] = bool(own.get(row["device_id"], default))
                 if not row["acknowledged"]:
                     active += 1
             # The whole card ticked silences every row in it, rows added
             # later included, until it is unticked or opened (rule
             # REC-07). The rows keep their own ticks underneath.
-            card["card_acknowledged"] = kind != KIND_BATTERY_CONFIRM and bool(whole.get(kind, False))
+            card["card_acknowledged"] = bool(whole.get(kind, False))
             if card["card_acknowledged"]:
                 active = 0
             # What the title counts: the answers still needed. One answer
@@ -833,7 +800,7 @@ class DeviceRecommendationsMixin:
         acks = self._acks()
         if card is not None:
             shown = {c["kind"] for c in self.device_recommendations()}
-            if card not in shown or card == KIND_BATTERY_CONFIRM:
+            if card not in shown:
                 raise ValueError("That recommendation is no longer shown")
             acks.setdefault("cards", {})[card] = bool(on)
         elif line is not None:

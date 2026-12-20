@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: normalise.py, Version: 0.32.3 (2026-12-19)
+# File: normalise.py, Version: 0.32.4 (2026-12-20)
 
 """Check every stored record against its expected shape, and name
 what is wrong so the storage boundary can repair it (rule STOR-09).
@@ -83,6 +83,10 @@ from .const import (
     DEV_BATTERY_TEMP_AT_VOLTS_HIGH,
     DEV_BATTERY_DAY_RANGES,
     DEV_BATTERY_PENDING_HIGH,
+    DEV_BATTERY_RISE,
+    DEV_BATTERY_DAY_AFTER_HIGH,
+    DEV_BATTERY_BACK,
+    DEV_BATTERY_JOINED,
     DEV_BATTERY_COARSE_DROPS,
     DEV_BATTERY_RAW_SCALE,
     DEV_BATTERY_RAW_FIRST_DAY,
@@ -293,6 +297,8 @@ VERSION_HISTORY = "list of [version, first seen] pairs"
 FORECAST_LOG = "list of battery forecast rows"
 EVIDENCE_LOG = "list of battery evidence rows"
 DAY_RANGE_LOG = "list of battery day ranges"
+# A rise being judged, or None (rule BAT-06).
+BATTERY_RISE = "None or a battery rise"
 VOLTS = "a battery voltage or None"
 DEGREES = "a temperature in degrees Celsius or None"
 LIVES_LOG = "list of battery lives"
@@ -367,6 +373,10 @@ EXPECTED: dict[str, str] = {
     DEV_BATTERY_TEMP_AT_VOLTS_HIGH: DEGREES,
     DEV_BATTERY_DAY_RANGES: DAY_RANGE_LOG,
     DEV_BATTERY_PENDING_HIGH: LEVEL,
+    DEV_BATTERY_RISE: BATTERY_RISE,
+    DEV_BATTERY_DAY_AFTER_HIGH: FLOAT_SERIES,
+    DEV_BATTERY_BACK: NULLABLE_BOOLEAN,
+    DEV_BATTERY_JOINED: MOMENT,
     DEV_BATTERY_COARSE_DROPS: INTEGER,
     DEV_BATTERY_RAW_SCALE: BOOLEAN,
     DEV_BATTERY_RAW_FIRST_DAY: STRING,
@@ -480,6 +490,40 @@ def day_range_row_ok(row: Any) -> bool:
         return _is_number(a) and _is_number(b) and 0 <= a <= b <= top
 
     return _is_day(day) and pair(low, high, LEVEL_HIGHEST) and pair(volts_low, volts_high, 50.0)
+
+
+# The keys a rise being judged carries (rule BAT-06).
+RISE_KEYS = (
+    "day", "from", "low_from", "need", "high", "low", "at", "stage", "held", "volts_from", "days", "sure",
+)
+RISE_STAGES = ("low", "ask", "proven")
+
+
+def battery_rise_ok(value: Any) -> bool:
+    """A rise being judged (rule BAT-06): its day, levels within 0 to
+    100, the rise it needs, the moment it began or None, its stage, the
+    whole days it has held, the week's highest voltage or None, the
+    days it was measured against, a week or the last two, and whether
+    holding alone may count it."""
+    if not isinstance(value, dict) or set(value) != set(RISE_KEYS):
+        return False
+
+    def level(v: Any) -> bool:
+        return _is_number(v) and 0 <= v <= LEVEL_HIGHEST
+
+    held = value["held"]
+    volts = value["volts_from"]
+    at = value["at"]
+    return (
+        _is_day(value["day"])
+        and all(level(value[k]) for k in ("from", "low_from", "need", "high", "low"))
+        and (at is None or _within(at, MOMENT_LOWEST, MOMENT_HIGHEST))
+        and value["stage"] in RISE_STAGES
+        and isinstance(held, int) and not isinstance(held, bool) and 0 <= held <= 2
+        and value["days"] in (2, 7)
+        and isinstance(value["sure"], bool)
+        and (volts is None or (_is_number(volts) and 0 <= volts <= 50.0))
+    )
 
 
 def _life_row_ok(row: Any) -> bool:
@@ -810,6 +854,8 @@ def _fault(kind: str, value: Any) -> str | None:
             return _describe(value)
         bad = [row for row in value if not _evidence_row_ok(row)]
         return None if not bad else f"{len(bad)} bad row(s), first {_describe(bad[0])}"
+    if kind == BATTERY_RISE:
+        return None if value is None or battery_rise_ok(value) else _describe(value)
     if kind == DAY_RANGE_LOG:
         # [day, low, high, volts low, volts high] (rules BAT-06, BAT-16).
         if not isinstance(value, list):

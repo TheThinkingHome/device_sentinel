@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: battery_curves.py, Version: 0.30.7 (2026-11-26)
+# File: battery_curves.py, Version: 0.32.4 (2026-12-20)
 
 """Keep the curve: each battery's whole shape, kept for good (rule BAT-20).
 
@@ -237,13 +237,6 @@ class BatteryCurvesMixin:
         curves[device_id] = curve
         while len(curves) > BATTERY_CURVES_KEEP:
             del curves[next(iter(curves))]
-
-    def battery_curve_withdrawn(self, device_id: str, stamp: Any) -> None:
-        """A replacement taken back takes the curve it made with it."""
-        curves = self._curves_table()
-        curve = curves.get(device_id)
-        if isinstance(curve, dict) and curve.get("stamp") == stamp:
-            del curves[device_id]
 
     def _curve_of(self, device_id: str, record: dict[str, Any], life: list[Any]) -> dict[str, Any] | None:
         (_device, maker, model, battery_type, quantity, start, start_seen, end,

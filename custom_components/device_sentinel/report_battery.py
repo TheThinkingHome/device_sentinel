@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: report_battery.py, Version: 0.32.1 (2026-12-18)
+# File: report_battery.py, Version: 0.32.4 (2026-12-20)
 
 """Which cells are going to be low: the rows, rates and forecast.
 
@@ -215,9 +215,9 @@ def battery_quiet(trend: dict[str, Any]) -> dict[str, Any]:
 
 def battery_words(trend: dict[str, Any], low: bool, below: bool = True) -> str:
     """A cell's reading in a few words, every part that was found said
-    together (rule BAT-12): "Falling", "Falling, speeding up", "Level",
+    together (rule BAT-12): "Falling", "Falling, speeding up", "Stable",
     "Below the threshold and falling", "Below the threshold, falling and
-    speeding up", "Below the threshold but level". A low cell that has
+    speeding up", "Below the threshold but stable". A low cell that has
     climbed back over the line says "Crossed the threshold" in their
     place, since it stays low until it is replaced (rule BAT-03). A cell
     not judged says only that part, or nothing."""
@@ -228,7 +228,9 @@ def battery_words(trend: dict[str, Any], low: bool, below: bool = True) -> str:
     if reading == READING_FALLING:
         return f"{lead} and falling" if lead else "Falling"
     if trend.get("level"):
-        return f"{lead} but level" if lead else "Level"
+        # "Level" is the battery's percentage, so no change is "stable"
+        # (rule BAT-12).
+        return f"{lead} but stable" if lead else "Stable"
     return lead
 
 
@@ -273,7 +275,7 @@ def battery_sentence(
         and trend["now"] > threshold
     below = f"crossed {line} and is" if under else f"is below {line}"
     if not falling:
-        return f"Battery charge crossed {line} and is level." if under else f"Battery charge is below {line} but level."
+        return f"Battery charge crossed {line} and is stable." if under else f"Battery charge is below {line} but stable."
     rate = f"about {pace:.1f} points a week"
     if reading == READING_ACCELERATING:
         rate += " and speeding up"

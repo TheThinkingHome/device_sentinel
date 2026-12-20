@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: dashboard.py, Version: 0.32.2 (2026-12-18)
+# File: dashboard.py, Version: 0.32.4 (2026-12-20)
 
 """What the dashboard reads from the coordinator.
 
@@ -1808,6 +1808,9 @@ class DeviceViewMixin:
                 "restarts": _newest_pairs(record.get(DEV_RESTARTS)),
                 # Battery Last Replaced: None on mains (rule BAT-07).
                 "battery_replaced": self.battery_replacement_view(device_id),  # type: ignore[attr-defined]
+                # Device Sentinel's question about a rise, asked here too
+                # (rule BAT-06).
+                "battery_question": self.battery_question(device_id),  # type: ignore[attr-defined]
                 # The person's own note, or None (rule DEV-19).
                 "note": self.device_note(device_id),  # type: ignore[attr-defined]
                 # The low battery line it is judged by, its own or its
@@ -2567,7 +2570,10 @@ class TrendsViewMixin:
                 # Points a week over the last four weeks, negative for a
                 # fall, as the models table sorts: the
                 # hungriest model first.
-                "rate": -(battery_month_drop(series) or 0.0) / 3,
+                # A battery gains charge only when it is changed or
+                # charged, which starts its history again, so a rise
+                # left over reads as no change: "stable" (rule BAT-18).
+                "rate": min(0.0, -(battery_month_drop(series) or 0.0) / 3),
                 "type": type_of(device_id),
                 # Under four weeks heard, its rate reads "learning"
                 # (rule BAT-19).
@@ -2699,6 +2705,9 @@ class TrendsViewMixin:
             # is judged falling at or under (rules BAT-03, BAT-10).
             "thresholds": self.low_thresholds,  # type: ignore[attr-defined]
             "learning": self._battery_learning(),
+            # The rises Device Sentinel asks about, at the top of the tab
+            # and counted in its name (rule BAT-06).
+            "questions": self.battery_question_rows(),  # type: ignore[attr-defined]
         }
 
     def _battery_page_groups(
@@ -2766,6 +2775,16 @@ class TrendsViewMixin:
             # The level it is judged at or under, so a cell above it says
             # "above 30%" rather than "not judged" (rule BAT-18).
             item.update({"state": "holding" if judged else "not_judged", "left": None, "ceiling": ceiling})
+            if judged and not item.get("words"):
+                # Under the ceiling and still without a reading: a cell
+                # in large steps is never judged, and one without four
+                # weeks of the last six heard is still learning; neither
+                # is "Stable" (rules BAT-09, BAT-10).
+                record = self.data.get(DATA_DEVICES, {}).get(device_id) or {}  # type: ignore[attr-defined]
+                if isinstance(record, dict) and self.battery_steps(record) == BATTERY_STEPS_COARSE:  # type: ignore[attr-defined]
+                    item["words"] = "Coarse, not judged"
+                elif item.get("learning"):
+                    item["words"] = "Learning"
             others.append(item)
         return problems, others
 

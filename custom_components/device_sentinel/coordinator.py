@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: coordinator.py, Version: 0.32.0 (2026-12-18)
+# File: coordinator.py, Version: 0.32.4 (2026-12-20)
 
 """Coordinator for the Device Sentinel integration.
 
@@ -254,6 +254,7 @@ from .const import (
     DEV_LAST_ACTIVITY,
     DEV_SET_ASIDE_SINCE,
     DEV_DOWN_SINCE,
+    DEV_BATTERY_BACK,
     NODE_DEAD_STATE,
     DEV_WATCHED_FROM,
     DEV_REMOVED_NAME,
@@ -4242,6 +4243,10 @@ class DeviceSentinelCoordinator(
             # The device came back on its own from an outage it went into
             # as a whole: one drop, recorded (rule SIG-16).
             self._note_drop(device_id, record, saved[0], dt_util.utcnow().timestamp())
+            # Its next battery level is the first after the outage: a
+            # higher one is proof of a new cell (rule BAT-06).
+            if record.get(DEV_BATTERY_VALUE) is not None:
+                record[DEV_BATTERY_BACK] = True
         if saved is None:
             saved = self._verdict_start(record)
         if saved is not None:

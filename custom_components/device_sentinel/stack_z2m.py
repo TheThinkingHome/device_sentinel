@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: stack_z2m.py, Version: 0.30.13 (2026-11-28)
+# File: stack_z2m.py, Version: 0.32.4 (2026-12-20)
 
 """Zigbee2MQTT: everything Device Sentinel knows about this stack.
 
@@ -66,6 +66,7 @@ from .const import (
     Z2M_IDENTIFIER_MARK,
     Z2M_TOPIC_AVAILABILITY,
     Z2M_TOPIC_AVAILABILITY_LEAF,
+    Z2M_EVENT_ANNOUNCE,
     Z2M_EVENT_JOINED,
     Z2M_TOPIC_DEVICES,
     Z2M_TOPIC_EVENT,
@@ -414,6 +415,7 @@ class Z2MBridgeReader:
         # message rather than from the next check (rule FRZ-16).
         self._pairing_changed_at: float | None = None
         self._join_recorder: Any = None
+        self._announce_recorder: Any = None
         self._joins_live: bool = False
         self._info_heard: bool = False
         self._window_heard: bool = False
@@ -646,6 +648,12 @@ class Z2MBridgeReader:
         """Name who is told when a device joins while pairing is open:
         called with the stack and the device's address."""
         self._join_recorder = recorder
+
+    def set_announce_recorder(self, recorder: Any) -> None:
+        """Name who is told when a device announces itself, as it does
+        when it starts up again: called with the stack and the device's
+        address, whether pairing is open or not."""
+        self._announce_recorder = recorder
 
     @property
     def pairing_changed_at(self) -> float | None:
@@ -897,7 +905,8 @@ class Z2MBridgeReader:
 
     @callback
     def _on_event(self, msg: mqtt.ReceiveMessage) -> None:
-        """Handle bridge/event: a device joining while pairing is open.
+        """Handle bridge/event: a device joining while pairing is open,
+        or announcing itself as it starts up.
 
         device_joined names the device by its IEEE address. Counted only
         while pairing is open, or within the grace after it closed. An
@@ -917,10 +926,19 @@ class Z2MBridgeReader:
         body = data.get("data")
         if not isinstance(body, dict):
             return
-        if kind != Z2M_EVENT_JOINED:
-            return
         ieee = body.get("ieee_address")
         if not isinstance(ieee, str) or not ieee.startswith("0x"):
+            return
+        if kind == Z2M_EVENT_ANNOUNCE:
+            # A device starting up again, as it does after its battery
+            # was out: told whatever the pairing (rule BAT-06).
+            if self._announce_recorder is not None:
+                try:
+                    self._announce_recorder(self.instance_key, ieee)
+                except Exception as err:  # noqa: BLE001 - an announce never breaks the reader
+                    LOGGER.debug("Zigbee2MQTT announce for %s not recorded: %s", ieee, err)
+            return
+        if kind != Z2M_EVENT_JOINED:
             return
         now = dt_util.utcnow().timestamp()
         if not self.pairing_active_within(PAIRING_GRACE_SECONDS_DEFAULT, now):

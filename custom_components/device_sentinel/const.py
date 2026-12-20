@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: const.py, Version: 0.32.3 (2026-12-19)
+# File: const.py, Version: 0.32.4 (2026-12-20)
 
 """Constants for the Device Sentinel integration."""
 
@@ -168,6 +168,10 @@ Z2M_TOPIC_DEVICES = "bridge/devices"
 # (rule FRZ-05).
 Z2M_TOPIC_EVENT = "bridge/event"
 Z2M_EVENT_JOINED = "device_joined"
+# The device starting up and rejoining on its own, as it does when its
+# battery is taken out and put back (measured on three Zigbee2MQTT
+# devices): proof of a new cell when a rise goes with it (rule BAT-06).
+Z2M_EVENT_ANNOUNCE = "device_announce"
 # The Z2M discovery identifier reads ('mqtt', 'zigbee2mqtt_0x282c...'),
 # so the IEEE address follows this mark. It is the base topic by
 # default and does not follow a renamed one, which is why it is a
@@ -1382,24 +1386,53 @@ SIGNAL_TREND_MIN_DAYS = 21
 # ---------------------------------------------------------------
 # A battery replacement, and the day one that follows it.
 # ---------------------------------------------------------------
-# A cell does not climb. When the level rises by this much between one
-# day and the next, somebody changed it. The largest natural rise seen
-# was 11.5 points, a sag under load recovering, so twenty-five is twice
-# that with margin (rule BAT-06).
+# A cell does not climb. The old rule's sizes, kept so a release that
+# reads them still loads: a rise of this many points, or one landing at
+# BATTERY_REPLACED_LANDS with BATTERY_FULL_RISE or more (rule BAT-06).
 BATTERY_REPLACED_RISE = 25.0
-# The other way a replacement looks: a rise that lands at or above this
-# level, a full cell, and gains BATTERY_FULL_RISE or more. A cell at 80
-# replaced reads 100, a rise of twenty, which the first test misses
-# (rule BAT-06).
 BATTERY_REPLACED_LANDS = 95.0
-# A new cell's first whole day must stay this far above the old cell's
-# high, its lowest level against the highest of the window before the
-# rise (rule BAT-06).
 BATTERY_REPLACED_CLEAR = 2.0
-# A rise that lands at or above BATTERY_REPLACED_LANDS is a candidate
-# when it gains at least this much, so a cell changed at 80 or 85 is
-# found and one drifting from 92 to 96 on a warm day is not (rule BAT-06).
 BATTERY_FULL_RISE = 10.0
+# A battery is changed or charged when its day's high and its low since
+# the rise both climb above the highest high and the highest low of the
+# week before by this share of the room left to 100, a quarter for a
+# rechargeable cell, and never by less than BATTERY_RISE_FLOOR points.
+# On 5,900 battery-days without a change, no battery under 85% climbed
+# more than 14% of the room on its own (rule BAT-06).
+BATTERY_RISE_SHARE = 0.5
+BATTERY_RISE_SHARE_RECHARGEABLE = 0.25
+BATTERY_RISE_FLOOR = 5.0
+# The week a rise is measured against: the days of the cell in the
+# device kept before the day judged, at least BATTERY_RISE_MIN_DAYS of
+# them (rule BAT-06).
+BATTERY_RISE_WEEK = 7
+BATTERY_RISE_MIN_DAYS = 3
+# A battery that collapsed in its last days and was then changed rises
+# less over the week than over these last days: such a rise is asked
+# about, since a long cold spell can look the same. On 6,114
+# battery-days it was never seen without a change (rule BAT-06).
+BATTERY_RISE_RECENT_DAYS = 2
+# A rise counts on its own from an old level under this line. At or
+# above it a lock recovering after its motor runs already climbs a
+# third of the room, so Device Sentinel asks, unless there is proof
+# (rule BAT-06).
+BATTERY_RISE_SURE_BELOW = 85.0
+# Every rise is asked about. One under 85% also counts once it has held
+# BATTERY_RISE_HOLD_DAYS whole days with the low and the high above the
+# old high, unless a device of the same model rose the same day
+# (rule BAT-06).
+BATTERY_RISE_HOLD_DAYS = 2
+# A rise smaller than this must also beat the highest daily level of the
+# last BATTERY_RISE_GUARD_DAYS days, so a coin cell flipping between two
+# steps is not a new cell; a rise held back by it is asked about
+# (rule BAT-06).
+BATTERY_RISE_GUARD_BELOW = 50.0
+BATTERY_RISE_GUARD_DAYS = 42
+# Proof of a new cell: a whole day whose lowest voltage stands this far
+# above the highest voltage of the week before the rise. On 2,073
+# device-days with a voltage, no day's lowest rose above the week's
+# highest at all (rule BAT-06).
+BATTERY_VOLTS_PROOF = 0.1
 # A level counts toward a day's low or high once the device has been
 # heard holding it at this many moments, so a value held for seconds,
 # as a reconnect can give, decides nothing (rule BAT-06).
@@ -1464,6 +1497,26 @@ DEV_BATTERY_RANGE_HIGHS = "battery_range_highs"
 # whole day stays above it (rule BAT-06). None when nothing is pending,
 # or when no day before was kept.
 DEV_BATTERY_PENDING_HIGH = "battery_pending_high"
+# A rise being judged (rule BAT-06): the day it appeared, the week's
+# highest high and highest low before it, the rise it needs, the day's
+# high and its low since the rise, whether Device Sentinel is asking a
+# person, the whole days it has held while it waits, and the week's
+# highest voltage, the line a voltage proof must clear. None when no
+# rise is open.
+DEV_BATTERY_RISE = "battery_rise"
+# The day's highest level the device was heard at so far and the
+# lowest it was heard at since, so the low of a day a cell was changed
+# is the new cell's (rule BAT-06). Empty until heard today.
+DEV_BATTERY_DAY_AFTER_HIGH = "battery_day_after_high"
+# Set when the device comes back from an outage it went into as a whole,
+# cleared by its next battery level: a higher level then is proof of a
+# new cell (rule BAT-06).
+DEV_BATTERY_BACK = "battery_back"
+# When the device last announced itself to its Zigbee2MQTT bridge, as a
+# device does when it starts up again after its battery was out. With a
+# rise the same day or the day after, it is proof of a new cell
+# (rule BAT-06). None when never heard.
+DEV_BATTERY_JOINED = "battery_joined"
 # How many day-to-day falls of BATTERY_COARSE_STEP or more a cell has
 # made since it last showed a smaller change (rule BAT-09). Stored
 # because a cell that reports in 10-point steps may step once a month or
@@ -1924,6 +1977,10 @@ EPOCH_KEPT = (
     DEV_BATTERY_DAY_LEVELS,
     DEV_BATTERY_DAY_COUNTS,
     DEV_BATTERY_DAY_SPOKEN,
+    DEV_BATTERY_RISE,
+    DEV_BATTERY_DAY_AFTER_HIGH,
+    DEV_BATTERY_BACK,
+    DEV_BATTERY_JOINED,
     DEV_BATTERY_VOLTS_LAST,
     DEV_BATTERY_VOLTS_TODAY_LOW,
     DEV_BATTERY_VOLTS_TODAY_HIGH,
@@ -2023,6 +2080,9 @@ CLOCK_FIELDS = (
     DEV_BATTERY_DAY_LEVELS,
     DEV_BATTERY_DAY_COUNTS,
     DEV_BATTERY_DAY_SPOKEN,
+    DEV_BATTERY_DAY_AFTER_HIGH,
+    DEV_BATTERY_BACK,
+    DEV_BATTERY_JOINED,
     DEV_BATTERY_VOLTS_LAST,
     DEV_BATTERY_VOLTS_TODAY_LOW,
     DEV_BATTERY_VOLTS_TODAY_HIGH,

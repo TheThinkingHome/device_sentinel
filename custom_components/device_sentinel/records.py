@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: records.py, Version: 0.32.3 (2026-12-19)
+# File: records.py, Version: 0.32.4 (2026-12-20)
 
 """The device record shape, and the small helpers that go with it.
 
@@ -55,6 +55,10 @@ from .const import (
     DEV_BATTERY_VOLTS_LAST,
     DEV_BATTERY_DAY_RANGES,
     DEV_BATTERY_PENDING_HIGH,
+    DEV_BATTERY_RISE,
+    DEV_BATTERY_DAY_AFTER_HIGH,
+    DEV_BATTERY_BACK,
+    DEV_BATTERY_JOINED,
     DEV_BATTERY_COARSE_DROPS,
     DEV_BATTERY_RAW_SCALE,
     DEV_BATTERY_RAW_FIRST_DAY,
@@ -252,6 +256,10 @@ def _new_device_record(now_iso: str, seed_ts: float | None) -> dict[str, Any]:
         DEV_BATTERY_TEMP_AT_VOLTS_HIGH: None,
         DEV_BATTERY_DAY_RANGES: [],
         DEV_BATTERY_PENDING_HIGH: None,
+        DEV_BATTERY_RISE: None,
+        DEV_BATTERY_DAY_AFTER_HIGH: [],
+        DEV_BATTERY_BACK: None,
+        DEV_BATTERY_JOINED: None,
         DEV_BATTERY_COARSE_DROPS: 0,
         DEV_BATTERY_RAW_SCALE: False,
         DEV_BATTERY_RAW_FIRST_DAY: None,

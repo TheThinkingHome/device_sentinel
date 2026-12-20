@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: detect_battery.py, Version: 0.32.3 (2026-12-19)
+# File: detect_battery.py, Version: 0.32.4 (2026-12-20)
 
 """Battery: the level threshold and what is tracked.
 
@@ -53,17 +53,27 @@ from .daily_dates import (
 from .report_battery import battery_latched
 from .const import (
     LOGNORMAL_RESTART_BATTERY,
-    BATTERY_REPLACED_LANDS,
     BATTERY_DAY_LEVELS_KEPT,
+    BATTERY_RISE_FLOOR,
+    BATTERY_RISE_GUARD_BELOW,
+    BATTERY_RISE_GUARD_DAYS,
+    BATTERY_RISE_HOLD_DAYS,
+    BATTERY_RISE_MIN_DAYS,
+    BATTERY_RISE_RECENT_DAYS,
+    BATTERY_RISE_SHARE,
+    BATTERY_RISE_SHARE_RECHARGEABLE,
+    BATTERY_RISE_SURE_BELOW,
+    BATTERY_RISE_WEEK,
+    BATTERY_VOLTS_PROOF,
+    DEV_BATTERY_BACK,
+    DEV_BATTERY_JOINED,
+    DEV_BATTERY_DAY_AFTER_HIGH,
+    DEV_BATTERY_RISE,
     DEV_BATTERY_TEMP_AT_VOLTS_HIGH,
     DEV_BATTERY_TEMP_AT_VOLTS_LOW,
     DEV_BATTERY_TEMP_TODAY_HIGH,
     DEV_BATTERY_TEMP_TODAY_LOW,
-    BATTERY_FULL_RISE,
-    BATTERY_RANGE_DAYS,
-    BATTERY_REPLACED_CLEAR,
     BATTERY_SAMPLE_REPEATS,
-    BATTERY_REPLACED_RISE,
     DEV_BATTERY_COARSE_DROPS,
     DEV_BATTERY_RAW_SCALE,
     DEV_BATTERY_RAW_FIRST_DAY,
@@ -122,7 +132,7 @@ from .const import (
 )
 from .battery_level import level_text
 from .records import BAD_STATES, SERIES_MEMO_SIZE, restart_lognormal, series_key
-from .normalise import day_range_row_ok
+from .normalise import battery_rise_ok, day_range_row_ok
 from .device_fields import area_name_of
 
 # A day range's row: [day, lowest level, highest level, lowest voltage,
@@ -258,6 +268,10 @@ def _level(value: Any) -> bool:
     return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
 
 
+def _moment(value: Any) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and value > 0
+
+
 def _levels_and_counts(record: dict[str, Any]) -> tuple[list[float], list[int]]:
     levels = record.get(DEV_BATTERY_DAY_LEVELS)
     counts = record.get(DEV_BATTERY_DAY_COUNTS)
@@ -289,6 +303,7 @@ def note_battery_sample(record: dict[str, Any], level: Any) -> None:
         counts.append(1)
     record[DEV_BATTERY_DAY_LEVELS] = levels
     record[DEV_BATTERY_DAY_COUNTS] = counts
+    note_after_high(record, level)
 
 
 def battery_spoken(record: dict[str, Any]) -> bool:
@@ -315,6 +330,8 @@ def battery_spoke(record: dict[str, Any], level: Any) -> None:
         record[DEV_BATTERY_DAY_LEVELS] = levels[1:]
         record[DEV_BATTERY_DAY_COUNTS] = counts[1:]
         record[DEV_BATTERY_DAY_SPOKEN] = True
+        # The level carried in set aside, the day's high starts again.
+        record[DEV_BATTERY_DAY_AFTER_HIGH] = []
     note_battery_sample(record, level)
 
 
@@ -485,13 +502,6 @@ def coin_low_volts(record: dict[str, Any]) -> float:
     return COARSE_LOW_VOLTS if volts_coarse(record) else LITHIUM_LOW_VOLTS
 
 
-def _ranges(record: dict[str, Any]) -> tuple[list[float], list[float]]:
-    """The newest days' lows and highs the replacement rule reads, oldest
-    first: the rows with a level (rule BAT-06)."""
-    kept = [row for row in _rows(record) if row[RANGE_LOW] is not None][-BATTERY_RANGE_DAYS:]
-    return [float(row[RANGE_LOW]) for row in kept], [float(row[RANGE_HIGH]) for row in kept]
-
-
 def close_battery_day(record: dict[str, Any], day: date, keep: int, *, judge_heard: bool = True) -> None:
     """At midnight a device heard that day keeps the day's lowest and
     highest level and voltage as one dated row, the rows are held to How
@@ -530,6 +540,7 @@ def close_battery_day(record: dict[str, Any], day: date, keep: int, *, judge_hea
     record[DEV_BATTERY_DAY_LEVELS] = []
     record[DEV_BATTERY_DAY_COUNTS] = []
     record[DEV_BATTERY_DAY_SPOKEN] = False
+    record[DEV_BATTERY_DAY_AFTER_HIGH] = []
     record[DEV_BATTERY_VOLTS_TODAY_LOW] = None
     record[DEV_BATTERY_VOLTS_TODAY_HIGH] = None
     note_battery_sample(record, record.get(DEV_BATTERY_VALUE))
@@ -608,20 +619,69 @@ def ranges_from_old_lists(record: dict[str, Any], last_day: date) -> bool:
     return made
 
 
-def old_cell_high(record: dict[str, Any], level: float) -> float | None:
-    """The old cell's highest level before a rise found at this midnight.
+def note_after_high(record: dict[str, Any], level: float) -> None:
+    """Widen the day's highest level so far and the lowest heard since it
+    first appeared (rule BAT-06): the low of a day a cell was changed is
+    then the new cell's, not the morning's old readings."""
+    found: Any = record.get(DEV_BATTERY_DAY_AFTER_HIGH)
+    now = dt_util.utcnow().timestamp()
+    if not (isinstance(found, list) and len(found) == 3 and all(_level(v) for v in found)):
+        found = None
+    if found is None or level > found[0]:
+        record[DEV_BATTERY_DAY_AFTER_HIGH] = [level, level, now]
+    elif level < found[1]:
+        record[DEV_BATTERY_DAY_AFTER_HIGH] = [found[0], level, found[2]]
 
-    Read during the roll, before the day that ends now is kept: that day
-    holds the change and both cells, so it is never read. A rise that
-    lands at full is set against the whole
-    day before it, so a cell that collapses and is changed a day later is
-    found. A rise that lands below full, which a new cell never does, is
-    set against the two days before it, so a dip held a whole day, as a
-    lock's low warning can be, is still the old cell's (rule BAT-06)."""
-    _lows, highs = _ranges(record)
-    days = 1 if level >= BATTERY_REPLACED_LANDS else 2
-    before = highs[-days:]
-    return max(before) if before else None
+
+def rise_low(record: dict[str, Any], high: float) -> tuple[float | None, float | None]:
+    """The day's low since its high first appeared, and that moment
+    (rule BAT-06). The day's own low where the high was not heard as a
+    level of its own, and never below the day's low, so a level held
+    for seconds decides nothing."""
+    span = battery_day_range(record)
+    day_low = float(span[0]) if span is not None else None
+    found: Any = record.get(DEV_BATTERY_DAY_AFTER_HIGH)
+    if isinstance(found, list) and len(found) == 3 and all(_level(v) for v in found) and found[0] >= high - 0.5:
+        low = float(found[1]) if day_low is None else max(float(found[1]), day_low)
+        return low, float(found[2])
+    return day_low, None
+
+
+def rise_need(old_high: float, rechargeable: bool) -> float:
+    """The rise a new or charged cell must show over the week's highest
+    high and highest low: half the room left to 100, a quarter for a
+    rechargeable cell, and never under five points (rule BAT-06)."""
+    share = BATTERY_RISE_SHARE_RECHARGEABLE if rechargeable else BATTERY_RISE_SHARE
+    return max(BATTERY_RISE_FLOOR, (100.0 - old_high) * share)
+
+
+def week_before(
+    record: dict[str, Any], day: date, first: date | None,
+    days: int = BATTERY_RISE_WEEK, least: int = BATTERY_RISE_MIN_DAYS,
+) -> tuple[float, float, float | None] | None:
+    """The highest high, the highest low and the highest voltage of the
+    kept days before `day` that belong to the cell in the device, the
+    newest `days` of them; None with fewer than `least` (rule BAT-06)."""
+    stamp = day.isoformat()
+    start = first.isoformat() if first is not None else ""
+    rows = [
+        row for row in _rows(record)
+        if row[RANGE_LOW] is not None and start <= str(row[RANGE_DAY]) < stamp
+    ][-days:]
+    if len(rows) < least:
+        return None
+    volts = [float(row[RANGE_VOLTS_HIGH]) for row in rows if _level(row[RANGE_VOLTS_HIGH])]
+    return (
+        max(float(row[RANGE_HIGH]) for row in rows),
+        max(float(row[RANGE_LOW]) for row in rows),
+        max(volts) if volts else None,
+    )
+
+
+def battery_rise(record: dict[str, Any]) -> dict[str, Any] | None:
+    """The rise being judged, or None; a damaged one reads as none."""
+    found = record.get(DEV_BATTERY_RISE)
+    return dict(found) if battery_rise_ok(found) else None
 
 
 class BatteryMixin:
@@ -687,9 +747,9 @@ class BatteryMixin:
         finally:
             after = len(record.get(DEV_BATTERY_DAILY) or [])
             if record.get(DEV_BATTERY_REPLACED_AT) != replaced_before:
-                # A new cell: its history restarted at the one carried
-                # entry, whose date the split already wrote.
-                before = 1
+                # A new cell: its history restarted at the entries
+                # carried across, whose dates the split already wrote.
+                before = max(0, after - 1)
             added = added or after > before
             if day is not None and (added or after != before):
                 day_appended(record, FAMILY_BATTERY, before, after, day, added=added)
@@ -701,132 +761,300 @@ class BatteryMixin:
             (v for v in reversed(series) if isinstance(v, (int, float))),
             None,
         )
-        rose = previous is not None and self._battery_replaced(previous, level)
-        pending = record.get(DEV_BATTERY_REPLACED_PENDING)
-        if rose and pending is None:
-            # A rise is a candidate, not a verdict, because a cell that
-            # reads 0 during a reconnect and its real value the next
-            # night looks like a replacement. So the rise is remembered
-            # and the series keeps growing; the next sample decides
-            # (rule BAT-06).
-            record[DEV_BATTERY_REPLACED_PENDING] = previous
-            # The old cell's high before the rise: the new cell's next
-            # whole day must stay above it (rule BAT-06).
-            record[DEV_BATTERY_PENDING_HIGH] = old_cell_high(record, level)
-            self._note_battery_step(record, previous, level)
-            series.append(level)
-            del series[:-self.retention_days]
-            return
-        if pending is not None:
-            record[DEV_BATTERY_REPLACED_PENDING] = None
-            old_high: Any = record.get(DEV_BATTERY_PENDING_HIGH)
-            record[DEV_BATTERY_PENDING_HIGH] = None
-            # A new cell stays above the old cell's high all its next
-            # whole day. A dip or a swing comes back only to where the
-            # old cell already read, so its day reaches as low as that
-            # (rule BAT-06). Without a day kept before the rise, as
-            # just after the upgrade, the rise is judged on the midnight
-            # levels alone, as before.
-            next_day = battery_day_range(record)
-            overlaps = (
-                _level(old_high)
-                and next_day is not None
-                and next_day[0] <= float(old_high) + BATTERY_REPLACED_CLEAR
-            )
-            # An empty history means the person already gave the day
-            # and the history split there: nothing is left to confirm
-            # (rule BAT-07).
-            if not series or overlaps or not self._battery_replaced(pending, level):
-                # The rise did not hold against the reading before
-                # it, so the day it appeared was a bad sample and the
-                # history it would have erased is still the truth.
-                self._note_battery_step(record, series[-1] if series else None, level)
-                series.append(level)
-                del series[:-self.retention_days]
-                return
-            # Confirmed on a second consecutive sample. A cell does
-            # not climb: this is a new one. The series it replaces is
-            # kept, unread, and the cell in the device now starts at
-            # day one so nothing learned about its predecessor is
-            # projected onto it (rule BAT-06).
-            # The day the rise appeared is the new cell's first day,
-            # not the old cell's last, so it moves across rather than
-            # being kept with the history it does not belong to or
-            # discarded as though it never happened.
-            carried = series[-1:]
-            # The last days' ranges are kept: a new cell cannot rise
-            # again past full, and Cancel finds them as they were.
-            day = getattr(self, "_folding_day", None) or dt_util.now().date()
-            # Today's level is not in the series yet: its newest entry
-            # is the day the rise first appeared, the previous fold.
-            dates = dates_for(record, FAMILY_BATTERY, len(series), day - timedelta(days=1))
-            # The old cell's history as a day the person entered set it
-            # aside, kept when this rise is that same replacement: the
-            # device reported its new level after the person gave the
-            # day, and those days are the old cell's too.
-            kept_previous: list[Any] = []
-            kept_dates: list[Any] = []
-            entered = self._battery_answers().get(device_id) if dates else None  # type: ignore[attr-defined]
-            same = bool(dates and self._entered_just_before(device_id, dates[-1]))  # type: ignore[attr-defined]
-            # A detection still waiting for a person keeps its saved
-            # history too: replacing it would lose the oldest days for
-            # good, and Cancel could not join them back (rules BAT-06,
-            # BAT-07).
-            waiting = isinstance(entered, dict) and bool(entered.get("waiting"))
-            if same or waiting:
-                kept_previous = list(record.get(DEV_BATTERY_DAILY_PREVIOUS) or [])
-                kept_dates = dates_for(
-                    record, FAMILY_BATTERY_PREVIOUS, len(kept_previous),
-                    (dates[0] if dates else day) - timedelta(days=1),
-                )
-            record[DEV_BATTERY_DAILY_PREVIOUS] = kept_previous + list(series[:-1])
-            # The dates split as the entries do: the old cell's
-            # go with its history, the new cell's first day stays.
-            set_dates(record, FAMILY_BATTERY_PREVIOUS, kept_dates + dates[:-1])
-            set_dates(record, FAMILY_BATTERY, dates[-1:])
-            replaced_before = record.get(DEV_BATTERY_REPLACED_AT)
-            # When the battery that ends went in, read before this
-            # replacement takes its place (rule BAT-08).
-            started = self.battery_start(device_id, record)  # type: ignore[attr-defined]
-            record[DEV_BATTERY_REPLACED_AT] = dt_util.utcnow().isoformat()
-            # The replacement waits for a person, keeping what Cancel
-            # puts back; a day the person gave just before stands
-            # (rule BAT-07).
-            self._note_detected_replacement(  # type: ignore[attr-defined]
-                record, device_id, dates[-1] if dates else None, replaced_before,
-            )
-            # The battery that ended, for the lives log (rule BAT-08). A rise
-            # that is the replacement the person already dated is the
-            # same battery: its row is written again to their day, now
-            # with the old cell's days up to the rise, never added twice.
-            if same and entered:
-                self.battery_life_redated(  # type: ignore[attr-defined]
-                    device_id, record, date.fromisoformat(str(entered["day"])[:10]), started, True,
-                )
-            else:
-                self.battery_life_ended(device_id, record, dates[-1] if dates else None, started)  # type: ignore[attr-defined]
-            # A fresh cell can change how often a device reports, so the
-            # Log-Normal Percentile counts again from here (rule FRZ-05).
-            restart_lognormal(record, LOGNORMAL_RESTART_BATTERY)
-            # A new battery is measured afresh: the raw mark lasts until
-            # the next battery change, and the new cell proves its scale
-            # again (rule BAT-02).
-            clear_raw_battery(record, "a battery change")
-            # A new cell is judged afresh (rule BAT-09).
-            record[DEV_BATTERY_COARSE_DROPS] = 0
-            record[DEV_BATTERY_LOW] = False
-            record[DEV_BATTERY_SINCE] = None
-            record[DEV_BATTERY_VOLTS_FALLING_SINCE] = None
-            series = record[DEV_BATTERY_DAILY] = carried
-            self._record_system_event(
-                SYS_BATTERY_REPLACED,
-                scope=SYS_SCOPE_SYSTEM,
-                detail=f"{device_id} {pending:.0f} {level:.0f}",
-            )
+        # The older release's one-night candidate gives way to the rise
+        # the day ranges judge (rule BAT-06).
+        record[DEV_BATTERY_REPLACED_PENDING] = None
+        record[DEV_BATTERY_PENDING_HIGH] = None
+        day = getattr(self, "_folding_day", None) or dt_util.as_local(
+            dt_util.utcnow() - timedelta(minutes=1)
+        ).date()
+        counted = self._judge_battery_rise(record, device_id, float(level), day)
+        if counted is not None:
+            self._count_new_cell(record, device_id, counted, float(level), day)
+            series = record[DEV_BATTERY_DAILY]
         else:
             self._note_battery_step(record, previous, level)
         series.append(level)
         del series[:-self.retention_days]
+
+    def _cell_first_day(self, record: dict[str, Any], day: date, device_id: str = "") -> date | None:
+        """The first day of the cell in the device: its first kept daily
+        entry, the day before `day` being the newest, or the day its
+        replacement was given or found, whichever is later; None when
+        neither is known."""
+        series = record.get(DEV_BATTERY_DAILY) or []
+        found: list[date] = []
+        if series:
+            dates = dates_for(record, FAMILY_BATTERY, len(series), day - timedelta(days=1))
+            found += dates[:1]
+        entry = self._battery_answers().get(device_id) if device_id else None  # type: ignore[attr-defined]
+        if isinstance(entry, dict) and isinstance(entry.get("day"), str):
+            try:
+                found.append(date.fromisoformat(str(entry["day"])[:10]))
+            except ValueError:
+                pass
+        return max(found) if found else None
+
+    def _judge_battery_rise(
+        self, record: dict[str, Any], device_id: str, high: float, day: date,
+    ) -> date | None:
+        """Judge the day that ends now for a new or charged cell (rule
+        BAT-06), and return the day the new cell began when one is counted.
+
+        The day's high and its low since the rise must both climb above
+        the highest high and the highest low of the week before by
+        `rise_need`. Every such rise is asked about, and proof counts it
+        at once: the device announcing itself as it starts up again, a
+        whole day's lowest voltage BATTERY_VOLTS_PROOF above the week's
+        highest, or the device back from an outage at a higher level.
+        Under BATTERY_RISE_SURE_BELOW a rise also counts once it has held
+        BATTERY_RISE_HOLD_DAYS whole days above the old high, unless it is
+        a small rise that is no new high over six weeks, was measured
+        against the last two days, or a device of the same model rose the
+        same day. A whole day back at or under the old high ends the rise
+        and its question. A day whose low has not shown the rise yet is
+        judged again on the next day's whole low.
+        """
+        rise = battery_rise(record)
+        span = battery_day_range(record)
+        volts_low: Any = record.get(DEV_BATTERY_VOLTS_TODAY_LOW)
+        if rise is not None:
+            stage = rise["stage"]
+            rise_day = date.fromisoformat(rise["day"])
+            if stage == "proven":
+                record[DEV_BATTERY_RISE] = None
+                return rise_day
+            if stage == "ask":
+                if (
+                    _level(volts_low) and rise["volts_from"] is not None
+                    and float(volts_low) >= float(rise["volts_from"]) + BATTERY_VOLTS_PROOF
+                    and rise_day < day
+                ):
+                    record[DEV_BATTERY_RISE] = None
+                    return rise_day
+                day_low = float(span[0]) if span is not None else None
+                if rise_day < day and high <= float(rise["from"]):
+                    # A whole day back at or under the old high: the rise
+                    # is gone, and so is the question.
+                    record[DEV_BATTERY_RISE] = None
+                    return None
+                if day_low is not None:
+                    rise["low"] = min(float(rise["low"]), day_low)
+                if rise["sure"] and rise_day < day:
+                    # Whole days with the low and the high above the
+                    # old high; a day that falls back starts the count
+                    # again, and the question stays.
+                    held = day_low is not None and day_low > rise["from"] and high > rise["from"]
+                    rise["held"] = min(int(rise["held"]) + 1, BATTERY_RISE_HOLD_DAYS) if held else 0
+                    if rise["held"] >= BATTERY_RISE_HOLD_DAYS and not self._model_rose_same_day(
+                        device_id, rise_day,
+                    ):
+                        record[DEV_BATTERY_RISE] = None
+                        return rise_day
+                record[DEV_BATTERY_RISE] = rise
+                return None
+            day_low = float(span[0]) if span is not None else None
+            held = day_low is not None and day_low > rise["from"] and high > rise["from"]
+            # stage "low": the day of the rise held the old cell's
+            # readings; this whole day's low decides.
+            if day_low is not None and day_low - rise["low_from"] >= rise["need"] and held:
+                rise["low"] = day_low
+                return self._rise_verdict(record, device_id, rise, day, held_today=True)
+            record[DEV_BATTERY_RISE] = None
+            return None
+        first = self._cell_first_day(record, day, device_id)
+        week = week_before(record, day, first)
+        if week is None:
+            return None
+        rechargeable = self._rechargeable(device_id)  # type: ignore[attr-defined]
+        old_high, old_low, volts_from = week
+        need = rise_need(old_high, rechargeable)
+        days = BATTERY_RISE_WEEK
+        if high - old_high < need:
+            # A cell that collapsed in its last days, then was changed:
+            # measured against those days alone, and asked about
+            # (rule BAT-06).
+            recent = week_before(record, day, first, BATTERY_RISE_RECENT_DAYS, BATTERY_RISE_RECENT_DAYS)
+            if recent is None:
+                return None
+            old_high, old_low, _volts = recent
+            need = rise_need(old_high, rechargeable)
+            if high - old_high < need:
+                return None
+            days = BATTERY_RISE_RECENT_DAYS
+        low, at = rise_low(record, high)
+        rise = {
+            "day": day.isoformat(), "from": old_high, "low_from": old_low, "need": round(need, 2),
+            "high": high, "low": low if low is not None else high, "at": at,
+            "stage": "low", "held": 0, "volts_from": volts_from, "days": days, "sure": False,
+        }
+        if low is None or low - old_low < need:
+            record[DEV_BATTERY_RISE] = rise
+            return None
+        return self._rise_verdict(record, device_id, rise, day, held_today=False)
+
+    def _rise_verdict(
+        self, record: dict[str, Any], device_id: str, rise: dict[str, Any], day: date, *, held_today: bool,
+    ) -> date | None:
+        """A rise both lows and highs show: counted at once when the device
+        announced itself as it started up again, otherwise asked about,
+        and marked whether holding alone may count it (rule BAT-06)."""
+        rise_day = date.fromisoformat(rise["day"])
+        if self._joined_for(record, rise_day):
+            record[DEV_BATTERY_RISE] = None
+            return rise_day
+        gain = float(rise["high"]) - float(rise["from"])
+        series = [float(v) for v in (record.get(DEV_BATTERY_DAILY) or []) if _level(v)]
+        # The six weeks before the day of the rise, not the days after it.
+        back = (day - rise_day).days
+        before = series[:len(series) - back] if back > 0 else series
+        six = before[-BATTERY_RISE_GUARD_DAYS:]
+        flip = gain < BATTERY_RISE_GUARD_BELOW and bool(six) and float(rise["high"]) <= max(six)
+        recent = rise["days"] != BATTERY_RISE_WEEK
+        rise["sure"] = not (flip or recent or float(rise["from"]) >= BATTERY_RISE_SURE_BELOW)
+        rise["stage"] = "ask"
+        rise["held"] = 1 if held_today and rise["sure"] else 0
+        record[DEV_BATTERY_RISE] = rise
+        return None
+
+    @staticmethod
+    def _joined_for(record: dict[str, Any], rise_day: date) -> bool:
+        """Whether the device announced itself on the day of the rise or
+        the day before it, as a device does when its battery is put back
+        (rule BAT-06)."""
+        joined = record.get(DEV_BATTERY_JOINED)
+        if not _moment(joined):
+            return False
+        start = dt_util.start_of_local_day(rise_day - timedelta(days=1)).timestamp()
+        end = dt_util.start_of_local_day(rise_day + timedelta(days=1)).timestamp()
+        return start <= float(joined) < end
+
+    def _model_rose_same_day(self, device_id: str, rise_day: date) -> bool:
+        """Whether another device of the same model rose on the same day:
+        a bridge or firmware that changed how the level is worked out
+        lifts them all together, so holding alone counts none of them
+        (rule BAT-06)."""
+        key_of = getattr(self, "_power_key", None)
+        if not callable(key_of) or not device_id:
+            return False
+        key = key_of(device_id)
+        if key is None:
+            return False
+        when = rise_day.isoformat()
+        answers = self._battery_answers()  # type: ignore[attr-defined]
+        for other, record in (self.data.get(DATA_DEVICES) or {}).items():  # type: ignore[attr-defined]
+            if other == device_id or not isinstance(record, dict):
+                continue
+            rise = battery_rise(record)
+            entry = answers.get(other)
+            same = (rise is not None and rise["day"] == when) or (
+                isinstance(entry, dict) and str(entry.get("day") or "")[:10] == when
+            )
+            if same and key_of(other) == key:
+                return True
+        return False
+
+    def note_battery_joined(self, device_id: str, record: dict[str, Any]) -> None:
+        """The device announced itself as it started up again, as it does
+        when its battery was out: a rise already asked about is proven,
+        and one found later on the same day or the next is counted at
+        once (rule BAT-06)."""
+        record[DEV_BATTERY_JOINED] = dt_util.utcnow().timestamp()
+        rise = battery_rise(record)
+        if rise is not None and rise["stage"] == "ask":
+            rise["stage"] = "proven"
+            record[DEV_BATTERY_RISE] = rise
+
+    def note_battery_back(self, device_id: str, record: dict[str, Any], level: float) -> None:
+        """The first battery level after the device came back from an
+        outage: a level the week's highest high is short of by the rise a
+        new cell needs is proof of one (rule BAT-06)."""
+        record[DEV_BATTERY_BACK] = None
+        today = dt_util.now().date()
+        rise = battery_rise(record)
+        if rise is not None and rise["stage"] == "ask":
+            if level - float(rise["from"]) >= float(rise["need"]):
+                rise["stage"] = "proven"
+                record[DEV_BATTERY_RISE] = rise
+            return
+        if rise is not None:
+            return
+        week = week_before(record, today, self._cell_first_day(record, today, device_id))
+        if week is None:
+            return
+        old_high, old_low, volts_from = week
+        need = rise_need(old_high, self._rechargeable(device_id))  # type: ignore[attr-defined]
+        if level - old_high >= need:
+            record[DEV_BATTERY_RISE] = {
+                "day": today.isoformat(), "from": old_high, "low_from": old_low, "need": round(need, 2),
+                "high": level, "low": level, "at": dt_util.utcnow().timestamp(),
+                "stage": "proven", "held": 0, "volts_from": volts_from, "days": BATTERY_RISE_WEEK,
+                "sure": False,
+            }
+
+    def _count_new_cell(
+        self, record: dict[str, Any], device_id: str, rise_day: date, level: float, day: date,
+    ) -> None:
+        """A new or charged cell, counted from the day it began (rule BAT-06).
+
+        The days before it are kept, unread, and the cell in the device
+        starts at that day, so nothing learned about its predecessor is
+        projected onto it. A person's day given just before stands."""
+        series = record.setdefault(DEV_BATTERY_DAILY, [])
+        pending = next((v for v in reversed(series) if _level(v)), level)
+        # The newest kept entry is the day before the one ending now.
+        dates = dates_for(record, FAMILY_BATTERY, len(series), day - timedelta(days=1))
+        # Entries on or after the day the cell began belong to it.
+        cut = next((i for i, d in enumerate(dates) if d >= rise_day), len(series))
+        carried = series[cut:]
+        kept_previous: list[Any] = []
+        kept_dates: list[Any] = []
+        entered = self._battery_answers().get(device_id)  # type: ignore[attr-defined]
+        same = self._entered_just_before(device_id, rise_day)  # type: ignore[attr-defined]
+        waiting = isinstance(entered, dict) and bool(entered.get("waiting"))
+        if same or waiting:
+            kept_previous = list(record.get(DEV_BATTERY_DAILY_PREVIOUS) or [])
+            kept_dates = dates_for(
+                record, FAMILY_BATTERY_PREVIOUS, len(kept_previous),
+                (dates[0] if dates else day) - timedelta(days=1),
+            )
+        record[DEV_BATTERY_DAILY_PREVIOUS] = kept_previous + list(series[:cut])
+        set_dates(record, FAMILY_BATTERY_PREVIOUS, kept_dates + dates[:cut])
+        set_dates(record, FAMILY_BATTERY, dates[cut:])
+        replaced_before = record.get(DEV_BATTERY_REPLACED_AT)
+        # When the battery that ends went in, read before this
+        # replacement takes its place (rule BAT-08).
+        started = self.battery_start(device_id, record)  # type: ignore[attr-defined]
+        record[DEV_BATTERY_REPLACED_AT] = dt_util.utcnow().isoformat()
+        self._note_detected_replacement(  # type: ignore[attr-defined]
+            record, device_id, rise_day, replaced_before,
+        )
+        # The battery that ended, for the lives log (rule BAT-08). A rise
+        # that is the replacement the person already dated is the same
+        # battery: its row is written again to their day.
+        if same and isinstance(entered, dict):
+            self.battery_life_redated(  # type: ignore[attr-defined]
+                device_id, record, date.fromisoformat(str(entered["day"])[:10]), started, True,
+            )
+        else:
+            self.battery_life_ended(device_id, record, rise_day, started)  # type: ignore[attr-defined]
+        # A fresh cell can change how often a device reports, so the
+        # Log-Normal Percentile counts again from here (rule FRZ-05).
+        restart_lognormal(record, LOGNORMAL_RESTART_BATTERY)
+        # A new battery is measured afresh (rules BAT-02, BAT-09).
+        clear_raw_battery(record, "a battery change")
+        record[DEV_BATTERY_COARSE_DROPS] = 0
+        record[DEV_BATTERY_LOW] = False
+        record[DEV_BATTERY_SINCE] = None
+        record[DEV_BATTERY_VOLTS_FALLING_SINCE] = None
+        record[DEV_BATTERY_RISE] = None
+        record[DEV_BATTERY_JOINED] = None
+        record[DEV_BATTERY_DAILY] = carried
+        self._record_system_event(  # type: ignore[attr-defined]
+            SYS_BATTERY_REPLACED,
+            scope=SYS_SCOPE_SYSTEM,
+            detail=f"{device_id} {float(pending):.0f} {level:.0f}",
+        )
 
     @staticmethod
     def _note_battery_step(
@@ -886,20 +1114,6 @@ class BatteryMixin:
             while len(_STEPS_MEMO) > SERIES_MEMO_SIZE:
                 _STEPS_MEMO.pop(next(iter(_STEPS_MEMO)))
         return found
-
-    @staticmethod
-    def _battery_replaced(previous: float, level: float) -> bool:
-        """Return whether a rise between two days may be a new cell.
-
-        Either a rise too large to be anything else, or one that lands
-        at full and gains at least ten: a cell changed at eighty reads a
-        hundred, which the first test misses, and a cell drifting from 92
-        to 96 on a warm day gains too little to be one. The next whole
-        day decides (rule BAT-06).
-        """
-        if level - previous >= BATTERY_REPLACED_RISE:
-            return True
-        return level >= BATTERY_REPLACED_LANDS and level - previous >= BATTERY_FULL_RISE
 
     @staticmethod
     def _is_battery(ent: er.RegistryEntry) -> bool:
@@ -1122,6 +1336,14 @@ class BatteryMixin:
         new_level = previous != level
         changed = is_low != was_low or new_level
         record[DEV_BATTERY_VALUE] = level
+        if record.get(DEV_BATTERY_BACK) and level is not None:
+            # The first level after an outage the device went into as a
+            # whole: a new level that clears the rise a new cell needs is
+            # proof of one; the same level says nothing (rule BAT-06).
+            if new_level:
+                self.note_battery_back(device_id, record, float(level))
+            else:
+                record[DEV_BATTERY_BACK] = None
         if new_level:
             # The battery's own report of a new level is one moment it
             # was heard holding it, and the day's first sets the level
