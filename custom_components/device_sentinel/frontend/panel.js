@@ -2,7 +2,7 @@
 // Licensed under GPL-3.0-or-later. See the LICENSE file in this repository.
 // Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 //   Repository: https://github.com/TheThinkingHome/device_sentinel
-// File: panel.js, Version: 0.32.2 (2026-12-18)
+// File: panel.js, Version: 0.32.4 (2026-12-20)
 //
 // The Device Sentinel dashboard. One plain custom element: no framework,
 // no build step. Data comes from the integration's WebSocket commands
@@ -905,6 +905,19 @@ function fmtDay(date, { weekday = false, year = false, month = "short", local = 
 function fmtDayTime(date, seconds = false) {
   return `${fmtDay(date)}, ${fmtTime(date, seconds)}`;
 }
+// The seven days a battery week covers, counted back from yesterday:
+// "Dec 13–19", or "Nov 29–Dec 5" across two months (rule BAT-18).
+function weekSpan(back) {
+  const today = new Date(`${houseDay(new Date())}T12:00:00`);
+  const end = new Date(today.getTime() - (1 + 7 * back) * 86400000);
+  const start = new Date(end.getTime() - 6 * 86400000);
+  const a = clockParts(start, "short", false);
+  const b = clockParts(end, "short", false);
+  if (clockOrder() === "DMY") {
+    return a.month === b.month ? `${a.day}\u2013${b.day} ${b.month}` : `${a.day} ${a.month}\u2013${b.day} ${b.month}`;
+  }
+  return a.month === b.month ? `${a.month} ${a.day}\u2013${b.day}` : `${a.month} ${a.day}\u2013${b.month} ${b.day}`;
+}
 // The time alone for a moment today, and the day with it for any
 // other: 5:34 PM, or Sep 21, 7:27 PM (rule DASH-08).
 function fmtWhen(date) {
@@ -1305,6 +1318,26 @@ const STYLE = `
   .intbuttons .chip:nth-child(4) { min-width: 114px; }
   .intbuttons .chip:nth-child(5) { min-width: 108px; }
   .figures th, .figures td { padding: 6px 8px; }
+  /* Each battery week's dates under its name; on a phone the weeks are
+     rows, newest first, and the wide table is put away (rule BAT-18). */
+  .figures th .weekdates { display: block; font-size: 12px; font-weight: 400; letter-spacing: 0; margin-top: 2px; }
+  .fignarrow { display: none; }
+  .figkv { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin-bottom: 8px; }
+  .figkv .k { font-size: 13px; letter-spacing: 0.04em; color: var(--secondary-text-color); }
+  @media (max-width: 640px) {
+    .figwide { display: none; }
+    .fignarrow { display: block; }
+  }
+  /* A question Device Sentinel asks: an amber edge and tint, as the
+     Active Recommendations button is, so it is not read as a card to
+     acknowledge (rule BAT-06). */
+  .rec.ask { border: 1px solid var(--warning-color, #ffa600); border-left: 6px solid var(--warning-color, #ffa600);
+    background: rgba(255, 166, 0, 0.08); }
+  .rec.ask h3 { color: var(--warning-color, #ffa600); font-weight: 600; }
+  .askline { border-left: 6px solid var(--warning-color, #ffa600); background: rgba(255, 166, 0, 0.10);
+    border-radius: 6px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; margin-bottom: 8px; }
+  .askline .q { color: var(--warning-color, #ffa600); font-weight: 600; }
+  button.chip.yes { background: var(--primary-color); border-color: var(--primary-color); color: var(--text-primary-color, #fff); }
   .legend { display: flex; gap: 16px; flex-wrap: wrap; font-size: 13px; color: var(--secondary-text-color); align-items: center; }
   .legend .swatch { display: inline-block; width: 18px; vertical-align: middle; margin-right: 6px; }
   .readout { background: var(--secondary-background-color, rgba(127,127,127,0.1)); border-radius: 8px; padding: 10px 12px; min-height: 22px; }
@@ -2070,13 +2103,6 @@ class DeviceSentinelPanel extends HTMLElement {
       // A day stepped to while this was asked keeps its own brief.
       const shownBrief = askedDay === this._briefDay ? brief : (this._snapshot && this._snapshot.brief) || brief;
       this._snapshot = { status, classification, problems, recommendations, integrations, networks, devices, brief: shownBrief, battery, signal, at: new Date() };
-      // An open "Change date" is dropped once its device waits on no
-      // detection, answered here or anywhere else.
-      if (this._batteryDayOpen) {
-        const confirm = (recommendations.devices || []).find((card) => card.kind === "battery_confirm");
-        const waiting = new Set(confirm ? confirm.devices.map((row) => row.device_id) : []);
-        for (const id of Object.keys(this._batteryDayOpen)) if (!waiting.has(id)) delete this._batteryDayOpen[id];
-      }
       this._noteServed(status.panel);
       // The Settings page is read when opened and after its own save,
       // never on a live update, so nothing typed is drawn over.
@@ -2360,9 +2386,75 @@ class DeviceSentinelPanel extends HTMLElement {
         },
       }, name === "Recommendations" && this._snapshot && this._activeRecs()
         ? `Recommendations (${this._activeRecs()})`
+        // The batteries Device Sentinel is asking about (rule BAT-06).
+        : name === "Battery Trends" && this._batteryQuestions().length
+          ? `Battery Trends (${this._batteryQuestions().length})`
         : name === "What's New" && this._runningVersion()
           ? [name, " ", el("span", { class: "wnbadge" }, this._runningVersion())] : name)));
     this._showOpenTab();
+  }
+
+  // The rises Device Sentinel is asking about, from the battery snapshot.
+  _batteryQuestions() {
+    const battery = this._snapshot && this._snapshot.battery;
+    return battery && Array.isArray(battery.questions) ? battery.questions : [];
+  }
+
+  // Device Sentinel's question about one battery's rise, with Yes and
+  // No (rule BAT-06): a card at the top of Battery Trends, or a line at
+  // the top of the device page's Battery card.
+  _batteryQuestion(q, { card, after }) {
+    const what = q.charged ? "charged" : "changed";
+    const when = (() => {
+      if (typeof q.at === "number") {
+        const at = new Date(q.at * 1000);
+        const day = houseDay(at);
+        const today = houseDay(new Date());
+        const yesterday = houseDay(new Date(Date.now() - 86400000));
+        const time = fmtTime(at);
+        return day === today ? `${time} today` : day === yesterday ? `${time} yesterday` : `${fmtDay(at)}, ${time}`;
+      }
+      return fmtDay(new Date(`${q.day}T12:00:00`), { local: true });
+    })();
+    // Against the week, or against the two days a cell collapsed in.
+    const before = q.days === 2 ? "the two days before" : "all last week";
+    const said = `read ${levelText(q.from)} ${before}. Since ${when} it reads ${levelText(q.now)}, and its lowest reading since then is ${levelText(q.low)}.`;
+    // A refused answer says why under the buttons until the next answer.
+    const send = async (action) => {
+      try {
+        await this._call({ type: "device_sentinel/device_battery", device_id: q.device_id, action });
+        this._questionError = null;
+      } catch (err) {
+        this._questionError = { id: q.device_id, text: (err && err.message) || "That did not save." };
+      }
+      await after();
+    };
+    const refused = this._questionError && this._questionError.id === q.device_id
+      ? el("div", { class: "actnote refused" }, this._questionError.text) : null;
+    const buttons = el("div", { class: "actrow" },
+      el("button", { class: "chip yes", type: "button", onclick: () => send("yes") }, q.charged ? "Yes, I charged it" : "Yes, I changed it"),
+      el("button", { class: "chip", type: "button", onclick: () => send("no") }, "No"));
+    if (!card) {
+      return el("div", { class: "askline" },
+        el("span", { class: "q" }, `Was this battery ${what}?`),
+        el("span", {}, `It read ${levelText(q.from)} ${before} and ${levelText(q.now)} since ${when}.`), buttons, refused);
+    }
+    return el("article", { class: "rec ask" },
+      el("h3", {}, q.charged ? "Was This Battery Charged?" : "Was This Battery Changed?"),
+      el("p", {}, this._nameLink(q.name, q.device_id), ` ${said}`),
+      buttons, refused,
+      el("p", { class: "small" }, "Yes restarts its battery history. No keeps the rise as the old battery's movement."));
+  }
+
+  // The question about this device's rise, at the top of its Battery
+  // card, in Simple and Advanced (rule BAT-06).
+  _deviceQuestion(page) {
+    const q = page && page.identity && page.identity.battery_question;
+    if (!q) return null;
+    return this._batteryQuestion(q, { card: false, after: async () => {
+      await this._refresh();
+      this._paintDevicePage();
+    } });
   }
 
   _showOpenTab() {
@@ -2699,10 +2791,11 @@ class DeviceSentinelPanel extends HTMLElement {
         // Brief does (rule LIST-10).
         el("td", {}, row.since ? `${row.never_reported ? "discovered " : ""}${moment(row.since)}` : ""),
         el("td", {}, row.since ? span((at - new Date(row.since).getTime()) / 1000) : "")))));
-    return [summary, chips, el("div", { class: "scroll" }, table),
-      el("p", { class: "muted small", style: "margin:0" },
-        "Tick a problem to acknowledge it: it stays listed, but nothing reminds you of it again. "
-        + "Its recovery is still reported, and the same tick shows on the to-do list.")];
+    // A table's help sits above it, on every tab (rule DASH-04).
+    return [summary, el("p", { class: "muted small", style: "margin:0" },
+      "Tick a problem to acknowledge it: it stays listed, but nothing reminds you of it again. "
+      + "Its recovery is still reported, and the same tick shows on the to-do list."),
+    chips, el("div", { class: "scroll" }, table)];
   }
 
   // A mute beside a Problem List item: the item leaves the list
@@ -3404,11 +3497,6 @@ class DeviceSentinelPanel extends HTMLElement {
         // Names the sensor it turns on (rules WATCH-04, REC-05).
         switch_on_to_watch: ["watch", `Turn on ${row.detail || "its sensor"}`],
       };
-      if (card.kind === "battery_confirm") {
-        action = this._batteryAnswers(row.device_id, async (error) => {
-          if (error) fail({ message: error }); else await refresh();
-        }, el("span", { class: "small" }, `detected ${this._dayWords(row.day)}`));
-      }
       if (TURN_ON[card.kind]) {
         const [kind, words] = TURN_ON[card.kind];
         action = el("button", { class: "chip", type: "button", onclick: async () => {
@@ -3456,9 +3544,7 @@ class DeviceSentinelPanel extends HTMLElement {
           : card.kind.startsWith("restart_") || card.kind === "firmware" ? null
           : this._areaWords(row.area, row.device_id)),
         el("td", {}, el("div", { class: "actrow" }, action, note)),
-        // A battery replacement is answered, not ticked (rule REC-07).
-        el("td", { class: "ackhold" }, card.kind === "battery_confirm" ? null
-          : this._ackBox(row.acknowledged, { kind: card.kind, device_id: row.device_id })));
+        el("td", { class: "ackhold" }, this._ackBox(row.acknowledged, { kind: card.kind, device_id: row.device_id })));
     });
     if (card.grouped) return this._recModelCard(card, open, rows, nameLink, refresh, pick);
     // Every sensor Home Assistant switched off, turned on at once; one
@@ -3622,10 +3708,9 @@ class DeviceSentinelPanel extends HTMLElement {
   }
 
   // A card's heading, with the tick that silences the whole card, closed
-  // or open (rule REC-07). A battery replacement is answered, not ticked.
+  // or open (rule REC-07).
   _recHead(card, title) {
     const head = el("h3", {}, title);
-    if (card.kind === "battery_confirm") return head;
     return el("div", { class: "rechead" }, head, this._ackBox(Boolean(card.card_acknowledged), { card: card.kind }));
   }
 
@@ -4501,7 +4586,8 @@ class DeviceSentinelPanel extends HTMLElement {
     // at once (rule DASH-19).
     const air = this._airChart(this._snapshot.networks.air);
     const watch = this._watchWifi(this._snapshot.networks.air);
-    this._pane.replaceChildren(...(air ? [air] : []), intro, el("div", { class: "scroll" }, table), foot,
+    // A table's help sits above it, on every tab (rule DASH-04).
+    this._pane.replaceChildren(...(air ? [air] : []), intro, foot, el("div", { class: "scroll" }, table),
       ...(watch ? [watch] : []));
   }
 
@@ -5012,8 +5098,11 @@ class DeviceSentinelPanel extends HTMLElement {
     // The rows themselves, drawn as the table the brief file shows,
     // never as the file's Markdown rows (rule BRIEF-09).
     const repeatRows = brief.repeat.rows || [];
+    // The author's paragraph, in the small help style above its table,
+    // as every table's help sits (rules BRIEF-09, DASH-04).
     const repeat = repeatRows.length
-      ? [el("div", { class: "scroll" }, el("table", {},
+      ? [el("p", { class: "small", style: "margin:0 0 8px;line-height:1.5" }, "How to read this table. ", brief.repeat.paragraph),
+        el("div", { class: "scroll" }, el("table", {},
           el("thead", {}, el("tr", {}, ...["DEVICE", "WHAT HAPPENED", "TIMES", "WHEN", "TYPICAL", "WITH"]
             .map((h) => el("th", {}, h)))),
           el("tbody", {}, ...repeatRows.map((row) => el("tr", {},
@@ -5022,10 +5111,7 @@ class DeviceSentinelPanel extends HTMLElement {
             el("td", {}, String(row.times)),
             el("td", {}, row.when),
             el("td", {}, row.typical),
-            el("td", {}, row.with)))))),
-        // The author's paragraph, in the small help style under its
-        // table, as Battery Trends' is (rule BRIEF-09).
-        el("p", { class: "small", style: "margin:8px 0 0;line-height:1.5" }, "How to read this table. ", brief.repeat.paragraph)]
+            el("td", {}, row.with))))))]
       : [el("p", { class: "muted", style: "margin:0" }, brief.repeat.words)];
 
     const counts = brief.counts;
@@ -5052,11 +5138,7 @@ class DeviceSentinelPanel extends HTMLElement {
         ev.preventDefault();
         this._navigate(this._tabPath("Recommendations"));
       } }, "Recommendations tab"), ".") : null;
-    // A detected battery replacement names the device and the day
-    // (rule REC-10), as the emailed Brief does.
-    const confirm = this._recsInView().cards.find((card) => card.kind === "battery_confirm");
-    const confirmLine = confirm && confirm.brief ? el("p", { class: "recline", style: "margin:0" }, confirm.brief) : null;
-    this._pane.replaceChildren(...[recLine, confirmLine, nav,
+    this._pane.replaceChildren(...[recLine, nav,
       // Today's problems are the Problem List itself, to act on; a past
       // day's are the ones that stood that night, to read (rule DASH-02).
       el("h3", { class: "section" }, "Problem List"),
@@ -5282,10 +5364,13 @@ class DeviceSentinelPanel extends HTMLElement {
     const simpleView = this._isSimple();
     // Points a week and points over four weeks, from weekly averages
     // because a rate per day describes a wobble (rule BAT-18).
+    // A battery gains charge only when it is changed or charged, which
+    // starts its history again, so no fall reads "stable", never "up"
+    // (rule BAT-18).
     const perWeek = (v) => (v === null || v === undefined ? "–"
-      : Math.abs(v) < 0.05 ? "level" : v < 0 ? `down ${(-v).toFixed(1)} a week` : `up ${v.toFixed(1)} a week`);
+      : v <= -0.05 ? `down ${(-v).toFixed(1)} a week` : "stable");
     const moved = (v) => (v === null || v === undefined ? "–"
-      : Math.abs(v) < 0.05 ? "level" : v > 0 ? `down ${v.toFixed(1)}` : `up ${(-v).toFixed(1)}`);
+      : v >= 0.05 ? `down ${v.toFixed(1)}` : "stable");
     const pct = (v) => (v === null || v === undefined ? "" : `${Math.round(v)}%`);
     this._batterySort = this._batterySort || { key: null, dir: 1 };
     this._modelSort = this._modelSort || { key: null, dir: 1 };
@@ -5510,7 +5595,7 @@ class DeviceSentinelPanel extends HTMLElement {
       + "but sags each time the device is active. A battery is judged, and given a time left, only at or under three times its type's threshold.");
     // A cell not judged says why, in its own type's number: it is above
     // three times its threshold (rule BAT-18).
-    const OTHER_WORDS = { steady: "Falling", holding: "Level", not_judged: "Not judged" };
+    const OTHER_WORDS = { steady: "Falling", holding: "Stable", not_judged: "Not judged" };
     const otherReading = (row) => (row.state === "not_judged" && typeof row.ceiling === "number"
       ? `Above ${levelText(row.ceiling)}` : row.words || OTHER_WORDS[row.state] || "");
     // TIME LEFT only when a cell has one: a cell above its threshold and
@@ -5562,37 +5647,43 @@ class DeviceSentinelPanel extends HTMLElement {
         el("button", { class: "chip", type: "button", "aria-expanded": String(this._otherCellsOpen),
           onclick: () => { this._otherCellsOpen = !this._otherCellsOpen; again(); } },
         this._otherCellsOpen ? "Hide" : "Show")),
-      ...(this._otherCellsOpen ? [steady,
-        // One line each, shown when its rows are there, so the MODEL, A
-        // WEEK line never hides behind the lithium one.
-        steadyAll.some((row) => row.lithium) ? el("p", { class: "small", style: "margin:6px 0 0;line-height:1.5" },
+      // A table's help sits above it, on every tab (rule DASH-04). One
+      // line each, shown when its rows are there, so the MODEL, A WEEK
+      // line never hides behind the lithium one.
+      ...(this._otherCellsOpen ? [
+        steadyAll.some((row) => row.lithium) ? el("p", { class: "small", style: "margin:10px 0 0;line-height:1.5" },
           "A 3 V lithium cell holds its level near full until close to its end, so its four weeks say little about how long it has left.") : null,
         !simpleView && steadyAll.some((row) => modelPaceRange(row.model_pace)) ? el("p", { class: "small", style: "margin:6px 0 0;line-height:1.5" },
           "MODEL, A WEEK is how many points the other devices of the same model lose a week, slowest to fastest: context, not this device's time left.") : null,
         !simpleView && steadyAll.some((row) => !row.cell) ? el("p", { class: "small", style: "margin:6px 0 0;line-height:1.5" },
           "Not Set: no battery type is known for the device. Press Not Set to choose it; one answer covers every device of the same model.") : null,
+        steady,
       ].filter((part) => part) : []));
     // A raw sensor value is no level to act on: Advanced only (rule DASH-04).
+    // A table's help sits above it, on every tab (rule DASH-04).
     const unreadable = unreadableRows.length && !simpleView
-      ? el("div", {}, el("div", { class: "scroll" }, el("table", { "data-shares": "battery", "data-base": BATTERY_BASE },
+      ? el("div", {}, el("p", { class: "small", style: "margin:0 0 6px" },
+        "These report a raw sensor value rather than a battery level, and are never called low. To take them out of these lists, "
+        + "mute them for battery in Configure, Low Battery."),
+      el("div", { class: "scroll" }, el("table", { "data-shares": "battery", "data-base": BATTERY_BASE },
         el("thead", {}, el("tr", {}, el("th", {}, "DEVICE"), el("th", {}, "TYPE"), el("th", { class: "num" }, "READING"))),
         el("tbody", {}, ...unreadableRows.map((row) => el("tr", {},
           el("td", {}, this._nameLink(row.name, row.device_id)),
           el("td", {}, this._typeLink(row.type, row.device_id, pick)),
-          el("td", { class: "num" }, levelText(row.level))))))),
-      el("p", { class: "small", style: "margin:6px 0 0" },
-        "These report a raw sensor value rather than a battery level, and are never called low. To take them out of these lists, "
-        + "mute them for battery in Configure, Low Battery."))
+          el("td", { class: "num" }, levelText(row.level))))))))
       : null;
     const cellTotal = modelRows.reduce((sum, row) => sum + row.cells, 0);
     // Empty parts are left out before the page is filled: the browser
     // writes a missing one as the word "null", and two read "nullnull".
-    this._pane.replaceChildren(...[learnBox, summary,
+    // The batteries Device Sentinel is asking about, first (rule BAT-06).
+    const questions = this._batteryQuestions().map((q) => this._batteryQuestion(q, { card: true,
+      after: async () => { await this._refresh(); } }));
+    this._pane.replaceChildren(...[...questions, learnBox, summary,
       el("div", { class: "actrow" }, this._typePicker(types, chosen, pick)),
       this._typeShowing(chosen, pick),
       el("h3", { class: "section" }, "Devices by State of Charge"), bank,
-      el("h3", { class: "section" }, "Batteries With Problems"), chips, problemTable,
-      el("div", { style: "margin-top:12px" }, howTo),
+      // A table's help sits above it, on every tab (rule DASH-04).
+      el("h3", { class: "section" }, "Batteries With Problems"), howTo, chips, problemTable,
       el("h3", { class: "section" }, "By Model ",
         el("span", { class: "small" }, modelRows.length
           ? `${modelRows.length} ${modelRows.length === 1 ? "model" : "models"}, ${cellTotal} ${cellTotal === 1 ? "device" : "devices"}${chosen ? "" : ", all of them"}`
@@ -6528,40 +6619,6 @@ class DeviceSentinelPanel extends HTMLElement {
     return fmtDay(day, { year: true, local: true });
   }
 
-  // The answers to a detected replacement (rule BAT-07): Confirm,
-  // Change date and Cancel, on the device page and on its card.
-  _batteryAnswers(deviceId, after, row) {
-    const send = async (message) => {
-      try {
-        await this._call({ type: "device_sentinel/device_battery", device_id: deviceId, ...message });
-        await after(null);
-      } catch (err) {
-        await after((err && err.message) || "That did not save.");
-      }
-    };
-    // An open "Change date" and the day picked so far are kept by device,
-    // so the page's minute refresh does not close it mid-pick. Kept in
-    // memory only, and dropped once an answer is sent.
-    this._batteryDayOpen = this._batteryDayOpen || {};
-    const held = this._batteryDayOpen[deviceId];
-    const day = el("input", { class: "actinput", type: "date", "aria-label": "The day the battery was changed",
-      max: houseDay(new Date()), value: held ? held.value : "" });
-    day.style.display = held ? "" : "none";
-    day.addEventListener("input", () => { this._batteryDayOpen[deviceId] = { value: day.value }; });
-    const sendAndForget = (message) => { delete this._batteryDayOpen[deviceId]; return send(message); };
-    const save = el("button", { class: "chip", type: "button", style: held ? "" : "display:none",
-      onclick: () => day.value && sendAndForget({ action: "date", day: day.value }) }, "Save");
-    return el("div", { class: "actrow" },
-      el("button", { class: "chip", type: "button", onclick: () => sendAndForget({ action: "confirm" }) }, "Confirm"),
-      el("button", { class: "chip", type: "button", onclick: () => {
-        this._batteryDayOpen[deviceId] = { value: day.value };
-        day.style.display = ""; save.style.display = "";
-      } }, "Change date"),
-      day, save,
-      el("button", { class: "chip", type: "button", onclick: () => sendAndForget({ action: "cancel" }) }, "Cancel"),
-      row);
-  }
-
   _batteryReplacedCell(who) {
     const view = who.battery_replaced;
     const acts = who.actions;
@@ -6574,12 +6631,6 @@ class DeviceSentinelPanel extends HTMLElement {
       }
       this._paintDevicePage();
     };
-    if (view.waiting) {
-      return el("div", { class: "actcol" },
-        el("span", {}, `Detected ${view.words.done} on ${this._dayWords(view.day)}`),
-        acts ? this._batteryAnswers(who.device_id, after, null) : null,
-        this._actNote("batteryreplaced"));
-    }
     const e = this._edit(who.device_id);
     // With no replacement on record, when the device was first seen
     // (rule BAT-07): "Device first detected {day}. No battery
@@ -7384,7 +7435,7 @@ class DeviceSentinelPanel extends HTMLElement {
       ["Powered by", simple ? el("div", { class: "actcol" }, plain(who.power && who.power.source ? who.power.words : null, "power"),
         this._powerReport(who, this._edit(who.device_id))) : this._powerCell(who)],
       // Battery Last Replaced, in both modes (rule BAT-07): the day, or
-      // a detected one waiting for an answer, with a pencil.
+      // the day it was found, with a pencil to set it.
       ...(who.battery_replaced ? [[who.battery_replaced.words.row, this._batteryReplacedCell(who)]] : []),
       ...(who.battery_steps && !simple ? [["Battery reports in", BATTERY_STEP_WORDS[who.battery_steps] || who.battery_steps]] : []),
       // Simple shows the signal only when it is the trouble (rule DASH-04).
@@ -7650,6 +7701,7 @@ class DeviceSentinelPanel extends HTMLElement {
         ? el("div", { class: "chart" },
           el("div", { class: "statusline" }, el("strong", {}, "Battery"),
             el("span", { class: "small" }, b.now != null ? `${levelText(b.now)} now${todayRange(b.today) ? `, ${todayRange(b.today)}` : ""}` : "")),
+          this._deviceQuestion(page),
           // The time left whenever there is one (rule DASH-04): the chart
           // draws and words the fall ahead only when it is soon.
           // The reading, its pace, its swing and its time left, in one
@@ -8180,22 +8232,47 @@ class DeviceSentinelPanel extends HTMLElement {
       const weeks = b.weeks || [];
       if (weeks.length) {
         const agoWords = ["THIS WEEK", "7 DAYS AGO", "14 DAYS AGO", "21 DAYS AGO", "28 DAYS AGO"];
-        const heads = weeks.map((_, i) => agoWords[weeks.length - 1 - i]);
+        const back = (i) => weeks.length - 1 - i;
+        // A battery gains charge only when it is changed or charged, which
+        // starts its weeks again, so a week above the one before reads
+        // "stable", as a week the same does (rule BAT-18).
         const change = (i) => {
-          if (i === 0) return "";
+          if (i === 0 || typeof weeks[i] !== "number" || typeof weeks[i - 1] !== "number") return "";
           const d = weeks[i - 1] - weeks[i];
-          return Math.abs(d) < 0.05 ? "level" : d > 0 ? `down ${d.toFixed(1)}` : `up ${(-d).toFixed(1)}`;
+          return d >= 0.05 ? `down ${d.toFixed(1)}` : "stable";
         };
-        const head = ["LEVEL", ...heads, "READING", "LEFT"];
+        const weekText = (w) => (typeof w === "number" ? `${w.toFixed(1)}${unit}` : "\u2013");
+        const reading = b.coarse ? "coarse" : (b.words || "");
+        const left = () => el("span", b.left_soon ? { style: "color:var(--error-color, #db4437)" } : {}, b.left || "\u2013");
+        // Each week's dates under its name (rule BAT-18).
+        const head = [el("th", {}, "LEVEL"),
+          ...weeks.map((_, i) => el("th", {}, agoWords[back(i)], el("span", { class: "weekdates" }, weekSpan(back(i))))),
+          el("th", {}, "READING"), el("th", {}, "LEFT")];
         const cells = [
           el("td", {}, ...(percent ? levelWithToday(b.now, b.today) : [`${b.now}`])),
-          ...weeks.map((w, i) => el("td", {}, `${w.toFixed(1)}${unit}`, el("div", { class: "small" }, change(i)))),
-          el("td", {}, b.coarse ? "coarse" : (b.words || "")),
-          el("td", b.left_soon ? { style: "color:var(--error-color, #db4437)" } : {}, b.left || "\u2013"),
+          ...weeks.map((w, i) => el("td", {}, weekText(w), el("div", { class: "small" }, change(i)))),
+          el("td", {}, reading),
+          el("td", {}, left()),
         ];
-        figures = el("div", { class: "scroll" }, el("table", { class: "figures" },
-          el("thead", {}, el("tr", {}, ...head.map((h) => el("th", {}, h)))),
+        const wide = el("div", { class: "scroll figwide" }, el("table", { class: "figures" },
+          el("thead", {}, el("tr", {}, ...head)),
           el("tbody", {}, el("tr", {}, ...cells))));
+        // On a phone the weeks are rows, newest first, with READING and
+        // LEFT above them, so no column runs off the edge; the level is
+        // in the card's heading (rule BAT-18).
+        const order = weeks.map((_, i) => i).reverse();
+        const narrow = el("div", { class: "fignarrow" },
+          el("div", { class: "figkv" },
+            el("span", { class: "k" }, "READING"), el("span", {}, reading || "\u2013"),
+            el("span", { class: "k" }, "LEFT"), left()),
+          el("table", { class: "figures figrows" },
+            el("thead", {}, el("tr", {}, el("th", {}, "WEEK"), el("th", {}, "AVERAGE"), el("th", {}, "CHANGE"))),
+            el("tbody", {}, ...order.map((i) => el("tr", {},
+              el("td", {}, agoWords[back(i)].charAt(0) + agoWords[back(i)].slice(1).toLowerCase(),
+                el("div", { class: "small" }, weekSpan(back(i)))),
+              el("td", {}, weekText(weeks[i])),
+              el("td", {}, change(i)))))));
+        figures = el("div", {}, wide, narrow);
       }
       // The time left ends at the threshold (rule BAT-13), said once with why.
       const reaches = b.sentence && b.left && typeof b.target === "number" && b.target > 0
@@ -8209,8 +8286,8 @@ class DeviceSentinelPanel extends HTMLElement {
           // Judged only near the threshold, and with four weeks of
           // readings (rule BAT-10): nothing is said.
           ? ""
-          : b.words === "Level"
-          ? "Level: the smoothed line is falling less than half a point a week, so no time left is offered."
+          : b.words === "Stable"
+          ? "Stable: the smoothed line is falling less than half a point a week, so no time left is offered."
           : "Not judged yet: four weeks of readings in the last six are needed before a fall can be judged."));
       // Earlier Forecasts (rule BAT-15): what was said, and what happened.
       const forecasts = Array.isArray(b.forecasts) ? b.forecasts : [];
@@ -8268,7 +8345,7 @@ class DeviceSentinelPanel extends HTMLElement {
         : null;
       const modelNote = modelPaceWords(b.model_pace)
         ? el("p", { class: "small", style: "margin:4px 0 0;line-height:1.5" }, modelPaceWords(b.model_pace)) : null;
-      batteryCard = card("Battery", b.now != null ? `${percent ? levelText(b.now) : b.now} now${percent && todayRange(b.today) ? `, ${todayRange(b.today)}` : ""}` : "", figures, meaning, lithiumNote, restingNote, modelNote, evidenceNote, earlier,
+      batteryCard = card("Battery", b.now != null ? `${percent ? levelText(b.now) : b.now} now${percent && todayRange(b.today) ? `, ${todayRange(b.today)}` : ""}` : "", this._deviceQuestion(page), figures, meaning, lithiumNote, restingNote, modelNote, evidenceNote, earlier,
         future && b.projection ? this._batteryFutureChart(b, { future: "advanced" }) : bat.g,
         future && b.projection ? null : el("div", { class: "legend" }, ...legend),
         // What each point is (rule BAT-17).
