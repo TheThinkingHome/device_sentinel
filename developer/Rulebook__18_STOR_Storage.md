@@ -1,6 +1,6 @@
 # Device Sentinel Rulebook: Storage (STOR)
 
-*Version: rulebook, 15 December 2026, on Device Sentinel 0.31.10*
+*Version: rulebook, 20 December 2026, on Device Sentinel 0.32.4*
 
 What Device Sentinel keeps on disk, how each file is written, checked, backed up and repaired, how long things are kept, what the diagnostics download carries, and what removing the integration deletes. The Storage Write Interval and How Much History to Keep are set on the Advanced screen (CFG); the Data Trim tool is [CFG-10](Rulebook__17_CFG_Settings.md#cfg-10-data-trim). The repair cards themselves are under [REP](Rulebook__16_REP_Repairs.md); the brief's sentences about storage are under [BRIEF](Rulebook__13_BRIEF_Daily_Brief.md).
 
@@ -156,7 +156,7 @@ What Device Sentinel keeps on disk, how each file is written, checked, backed up
 
 **A reading is recorded as it was reported and judged when it is read, within [STOR-07](#stor-07-values-held-to-what-is-possible)'s bounds and the reading rules of BAT and SIG.**
 - **House events:** a thing that happened to the house, such as a restart, an outage or a settings change, is its own row in the house's events, stamped when it happened and never on a device. It explains the device rows beneath it and never replaces them.
-- **Running figures:** the day's running figures, its reading count among them, live with the clocks and are folded into the daily histories at midnight. Since 0.29.3 the battery levels heard today with their counts, and the day's lowest and highest battery voltage, are among them ([BAT-06](Rulebook__09_BAT_Battery.md#bat-06-a-new-battery-is-detected)). A clocks file from an older release, without them, merges, and the main file's are kept.
+- **Running figures:** the day's running figures, its reading count among them, live with the clocks and are folded into the daily histories at midnight. Since 0.29.3 the battery levels heard today with their counts, and the day's lowest and highest battery voltage, are among them ([BAT-06](Rulebook__09_BAT_Battery.md#bat-06-a-new-battery-is-detected)); since 0.32.4 so are the lowest level heard since the day's high and whether the device has just come back from an outage. A clocks file from an older release, without them, merges, and the main file's are kept.
 - **Second signal scale:** a device's second signal scale is one nested key on its record.
 
 *Proof:* [`test_storage_split.py`](../tests/test_storage_split.py), [`test_signal_stats.py`](../tests/test_signal_stats.py), [`test_clock_strip.py`](../tests/test_clock_strip.py), [`test_storage_shape.py`](../tests/test_storage_shape.py), [`test_battery_day_ranges.py`](../tests/test_battery_day_ranges.py).
