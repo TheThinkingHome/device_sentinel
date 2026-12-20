@@ -352,12 +352,23 @@ def battery_today(record: dict[str, Any]) -> dict[str, float] | None:
     """Today's highest and lowest level so far, as the dashboard shows
     them beside the reading now (rule BAT-17): the high as the daily
     series takes it, the low as the day's range does. None until the
-    device is heard today."""
+    device is heard today. The day keeps whole numbers; a reading now
+    that rounds to the high or the low keeps its half point there, as
+    the midnight roll keeps it for the high (rule BAT-02)."""
     high = battery_day_high(record)
     span = battery_day_range(record)
     if high is None or span is None:
         return None
-    return {"high": round(float(high), 1), "low": round(min(float(span[0]), float(high)), 1)}
+    high = float(high)
+    low = min(float(span[0]), high)
+    now = record.get(DEV_BATTERY_VALUE)
+    if _level(now):
+        if float(round(now)) == high:
+            high = float(now)
+        if float(round(now)) == low:
+            low = float(now)
+        low = min(low, high)
+    return {"high": round(high, 1), "low": round(low, 1)}
 
 
 def battery_day_high(record: dict[str, Any]) -> float | None:
@@ -822,6 +833,12 @@ class BatteryMixin:
             stage = rise["stage"]
             rise_day = date.fromisoformat(rise["day"])
             if stage == "proven":
+                if self._updated_near(record, device_id, rise_day):
+                    # The device or its bridge was updated: a restart
+                    # then is no proof, and the question comes back.
+                    rise["stage"] = "ask"
+                    record[DEV_BATTERY_RISE] = rise
+                    return None
                 record[DEV_BATTERY_RISE] = None
                 return rise_day
             if stage == "ask":
@@ -846,8 +863,10 @@ class BatteryMixin:
                     # again, and the question stays.
                     held = day_low is not None and day_low > rise["from"] and high > rise["from"]
                     rise["held"] = min(int(rise["held"]) + 1, BATTERY_RISE_HOLD_DAYS) if held else 0
-                    if rise["held"] >= BATTERY_RISE_HOLD_DAYS and not self._model_rose_same_day(
-                        device_id, rise_day,
+                    if (
+                        rise["held"] >= BATTERY_RISE_HOLD_DAYS
+                        and not self._model_rose_same_day(device_id, rise_day)
+                        and not self._updated_near(record, device_id, rise_day)
                     ):
                         record[DEV_BATTERY_RISE] = None
                         return rise_day
@@ -900,7 +919,7 @@ class BatteryMixin:
         announced itself as it started up again, otherwise asked about,
         and marked whether holding alone may count it (rule BAT-06)."""
         rise_day = date.fromisoformat(rise["day"])
-        if self._joined_for(record, rise_day):
+        if self._joined_for(record, rise_day) and not self._updated_near(record, device_id, rise_day):
             record[DEV_BATTERY_RISE] = None
             return rise_day
         gain = float(rise["high"]) - float(rise["from"])
@@ -928,6 +947,21 @@ class BatteryMixin:
         start = dt_util.start_of_local_day(rise_day - timedelta(days=1)).timestamp()
         end = dt_util.start_of_local_day(rise_day + timedelta(days=1)).timestamp()
         return start <= float(joined) < end
+
+    def _updated_near(self, record: dict[str, Any], device_id: str, rise_day: date) -> bool:
+        """Whether the device's firmware or its Zigbee2MQTT bridge's version
+        changed from the day before the rise on: an update can change how
+        the level is worked out, and restarts the device, so neither a
+        restart nor holding counts the rise then (rule BAT-06)."""
+        since = rise_day - timedelta(days=1)
+        firmware = _firmware_day(record)
+        if firmware is not None and date.fromisoformat(firmware) >= since:
+            return True
+        changed_at = getattr(self, "bridge_version_changed_at", None)
+        when = changed_at(device_id) if callable(changed_at) and device_id else None
+        if when is None:
+            return False
+        return dt_util.as_local(dt_util.utc_from_timestamp(float(when))).date() >= since
 
     def _model_rose_same_day(self, device_id: str, rise_day: date) -> bool:
         """Whether another device of the same model rose on the same day:

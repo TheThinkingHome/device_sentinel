@@ -3117,6 +3117,11 @@ WIFI_OUTAGE_SCAN_SSIDS = "scan_ssids"
 WIFI_OUTAGE_RECOVERING = "recovering"
 BRIDGE_SEEN_STATE = "state"
 BRIDGE_SEEN_SINCE = "since"
+# The bridge's Zigbee2MQTT version, and when it last changed: a new
+# version can change how a model's battery level is worked out, so a
+# battery rise that day is not counted by holding (rule BAT-06).
+BRIDGE_SEEN_VERSION = "version"
+BRIDGE_SEEN_VERSION_SINCE = "version_since"
 
 # The system events log: what happened to the house rather than to a
 # device. Every other record here is device-scoped, so when a bridge

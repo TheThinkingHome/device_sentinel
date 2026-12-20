@@ -13,7 +13,10 @@
   "releases": [
     {
       "version": "0.32.4",
-      "line": "**A new or charged battery, told apart from the cold.** Device Sentinel counts a battery as changed or charged when its daily low and daily high both rise together and hold for two days, or at once when the device proves it, such as a Zigbee2MQTT device starting up again. Until then it asks you at the top of Battery Trends and on the device's page. Each battery week shows its dates, the weeks read as rows on a phone, \"stable\" replaces \"level\" for no change, and each table's help sits above it."
+      "line": "**A new or charged battery, told apart from the cold.** Device Sentinel counts a battery as changed or charged when its daily low and daily high both rise together and hold for two days, or at once when the device proves it, such as a Zigbee2MQTT device starting up again. Until then it asks you at the top of Battery Trends and on the device's page. Each battery week shows its dates, the weeks read as rows on a phone, \"stable\" replaces \"level\" for no change, and each table's help sits above it.",
+      "breaking": [
+        "**The Confirm Battery Replacement card is gone from Recommendations.** A change Device Sentinel sees is asked about on Battery Trends and the device's page until it is sure. A change still waiting on that card from 0.32.3 is counted as it stands. If its day is wrong, change it with the pencil on the device's page."
+      ]
     },
     {
       "version": "0.32.3",

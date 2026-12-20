@@ -106,6 +106,8 @@ from .const import (
     BROKER_LABEL,
     BRIDGE_SEEN_SINCE,
     BRIDGE_SEEN_STATE,
+    BRIDGE_SEEN_VERSION,
+    BRIDGE_SEEN_VERSION_SINCE,
     BRIDGE_STATES,
     BRIDGE_UNKNOWN,
     DATA_BRIDGE_SEEN,
@@ -418,6 +420,9 @@ class InterventionMixin:
             hear = getattr(reader, "set_announce_recorder", None)
             if callable(hear):
                 hear(self._record_announced)
+            versions = getattr(reader, "set_version_recorder", None)
+            if callable(versions):
+                versions(self._record_bridge_version)
             await reader.async_start()
 
         # The join observers. A pairing window opened from the Home
@@ -563,6 +568,31 @@ class InterventionMixin:
                 continue
             self.note_battery_joined(device_id, record)  # type: ignore[attr-defined]
             self._mark_changed()
+
+    def _record_bridge_version(self, stack: str, version: str) -> None:
+        """Keep a bridge's Zigbee2MQTT version, and when it changed, so the
+        change is known after a restart too (rule BAT-06). The first
+        version ever heard is no change."""
+        seen = self.data.setdefault(DATA_BRIDGE_SEEN, {})
+        entry = seen.setdefault(stack, {})
+        was = entry.get(BRIDGE_SEEN_VERSION)
+        if was == version:
+            return
+        if isinstance(was, str) and was:
+            entry[BRIDGE_SEEN_VERSION_SINCE] = dt_util.utcnow().timestamp()
+        entry[BRIDGE_SEEN_VERSION] = version
+        self._mark_cold_dirty()
+
+    def bridge_version_changed_at(self, device_id: str) -> float | None:
+        """When the Zigbee2MQTT version of this device's bridge last
+        changed, or None (rule BAT-06)."""
+        stack = self._stack_for_device(device_id)
+        if stack is None:
+            return None
+        entry = (self.data.get(DATA_BRIDGE_SEEN) or {}).get(stack)
+        if not isinstance(entry, dict):
+            return None
+        return _moment(entry.get(BRIDGE_SEEN_VERSION_SINCE))
 
     def _handled_recently(self, device_id: str, now: float) -> bool:
         """Return whether a person handled this device just now.

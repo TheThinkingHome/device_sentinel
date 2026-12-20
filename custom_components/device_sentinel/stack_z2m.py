@@ -416,6 +416,7 @@ class Z2MBridgeReader:
         self._pairing_changed_at: float | None = None
         self._join_recorder: Any = None
         self._announce_recorder: Any = None
+        self._version_recorder: Any = None
         self._joins_live: bool = False
         self._info_heard: bool = False
         self._window_heard: bool = False
@@ -648,6 +649,11 @@ class Z2MBridgeReader:
         """Name who is told when a device joins while pairing is open:
         called with the stack and the device's address."""
         self._join_recorder = recorder
+
+    def set_version_recorder(self, recorder: Any) -> None:
+        """Name who is told the Zigbee2MQTT version each time bridge/info
+        gives one: called with the stack and the version."""
+        self._version_recorder = recorder
 
     def set_announce_recorder(self, recorder: Any) -> None:
         """Name who is told when a device announces itself, as it does
@@ -885,6 +891,11 @@ class Z2MBridgeReader:
         version = data.get("version")
         if isinstance(version, str) and version.strip():
             self._z2m_version = version.strip()[:40]
+            if self._version_recorder is not None:
+                try:
+                    self._version_recorder(self.instance_key, self._z2m_version)
+                except Exception as err:  # noqa: BLE001 - a version never breaks the reader
+                    LOGGER.debug("Zigbee2MQTT version %s not recorded: %s", self._z2m_version, err)
         coordinator = data.get("coordinator")
         if isinstance(coordinator, dict):
             kind = coordinator.get("type")
