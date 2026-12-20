@@ -3,7 +3,7 @@
 // Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 //   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 //   Repository: https://github.com/TheThinkingHome/device_sentinel
-// File: tools/panel_checks/check_recommendation_order.js, Version: 0.30.22 (2026-12-06)
+// File: tools/panel_checks/check_recommendation_order.js, Version: 0.32.4 (2026-12-20)
 //
 // The Recommendations tab: most severe first (rule REC-01),
 // each card drawn on its own and a missing day read as unknown (rule
@@ -99,8 +99,8 @@ const CARDS = () => [
     devices: [row("p1", "Bulb 1", { model_key: KEY, model: "IKEA TRADFRI" }), row("p2", "Bulb 2", { model_key: KEY, model: "IKEA TRADFRI" }), row("p3", "Lone")] },
   { kind: "battery_off", title: "Battery Sensor Switched Off", rank: 5, active: 3, body: "3 devices have a battery sensor that is switched off.",
     devices: [row("b1", "Door"), row("b2", "Window", { by_user: true, acknowledged: true }), row("b3", "Leak")] },
-  { kind: "battery_confirm", title: "Confirm Battery Replacement", rank: 12, active: 2, body: "",
-    devices: [row("c1", "Remote", { day: null, words: { done: "replaced" } }), row("c2", "Remote 2", { day: "not a day", words: { done: "replaced" } })] },
+  { kind: "shared_address", title: "Devices Sharing an Address", rank: 12, active: 2, body: "",
+    devices: [row("c1", "Remote"), row("c2", "Remote 2")] },
   { kind: "area", title: "No Area Assigned", rank: 21, active: 2, body: "2 devices have no area.", devices: [row("a1", "Plug A"), row("a2", "Plug B")] },
   { kind: "slow", title: "Slow Reporting Devices", rank: 17, active: 1, body: "", devices: "not a list" },
 ];
@@ -126,19 +126,16 @@ const LINES = () => [
   const order = titles();
   const at = (start) => order.findIndex((t) => t.startsWith(start));
   check("A missing notification target comes first", at("Notifications Recipient Not Set") === 0, order);
-  check("Then the switched-off battery sensor, then the battery question",
-    at("Battery Sensor Switched Off") === 1 && at("Confirm Battery Replacement") === 2, order);
+  check("Then the switched-off battery sensor, then the shared address",
+    at("Battery Sensor Switched Off") === 1 && at("Devices Sharing an Address") === 2, order);
   check("The network's card sits after the alarms and before the noise",
-    at("Zigbee") > at("Confirm Battery Replacement") && at("Zigbee") < at("Eliminate noise"), order);
+    at("Zigbee") > at("Devices Sharing an Address") && at("Zigbee") < at("Eliminate noise"), order);
   check("The inventory comes last", at("Power Not Set") === order.length - 1, order);
 
   console.log("\nEach card drawn on its own (rule REC-14)");
   check("A card that cannot be drawn says so under its own title",
     order.includes("Slow Reporting Devices") && page.root.textContent.includes("Device Sentinel could not draw this card."), order);
   check("The rest of the tab still draws", order.length === 8, order.length);
-  const confirm = page.root.querySelector('article.rec[data-kind="battery_confirm"]');
-  check("A battery question with no day reads as an unknown day", confirm && confirm.textContent.includes("detected an unknown day"),
-    confirm && confirm.textContent.slice(0, 300));
 
   console.log("\nCards, not rows (rule REC-08)");
   const tab = [...page.root.querySelectorAll(".tab")].map((t) => t.textContent).find((t) => t.startsWith("Recommendations"));

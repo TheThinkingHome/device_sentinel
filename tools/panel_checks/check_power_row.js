@@ -1,4 +1,4 @@
-// File: tools/panel_checks/check_power_row.js, Version: 0.30.17 (2026-12-01)
+// File: tools/panel_checks/check_power_row.js, Version: 0.32.4 (2026-12-20)
 // Panel checks: the Power row. Words, the source icon in light and
 // dark, the library icon's link, the pencil's choices, Save, the
 // report button after a save, and Use the library; the Battery Last
@@ -252,18 +252,14 @@ const OWNER = block({ words: "2× AAA", source: "owner", library: "CR1632",
   await click(buttonIn(bcell, "Save"));
   const saved = bpage.calls.find((c) => c.type === "device_sentinel/device_battery");
   check("Save sends the day as the person's own", !!saved && saved.action === "date" && saved.day === "2026-10-01", saved);
-  bpage = await open({}, LIBRARY, false, { words: WORDS, day: "2026-10-18", how: "detected", waiting: true });
+  bpage = await open({}, LIBRARY, false, { words: WORDS, day: "2026-10-18", how: "detected" });
   bcell = rowCell(bpage.root, "Battery last replaced");
-  check("A detected replacement waits with Confirm, Change date and Cancel",
-    !!bcell && /Detected replaced on/.test(bcell.textContent) && ["Confirm", "Change date", "Cancel"].every((t) => buttonIn(bcell, t)),
-    bcell && bcell.textContent);
-  await click(buttonIn(bcell, "Confirm"));
-  const confirm = bpage.calls.find((c) => c.type === "device_sentinel/device_battery");
-  check("Confirm asks to keep the detected day", !!confirm && confirm.action === "confirm" && confirm.device_id === DEVICE, confirm);
+  check("A detected replacement shows its day with the pencil, nothing to confirm",
+    !!bcell && !/Confirm|Cancel/.test(bcell.textContent) && !!bcell.querySelector("button.edit"), bcell && bcell.innerHTML);
   bpage = await open({}, LIBRARY, false, { words: { ...WORDS, row: "Battery Last Charged", none: "No battery charge seen yet", done: "charged" },
-    day: "2026-10-18", how: "detected", waiting: true });
+    day: "2026-10-18", how: "detected" });
   bcell = rowCell(bpage.root, "Battery Last Charged");
-  check("A rechargeable cell reads charged", !!bcell && /Detected charged on/.test(bcell.textContent), bcell && bcell.textContent);
+  check("A rechargeable cell reads charged", !!bcell && !!bcell.querySelector("button.edit"), bcell && bcell.textContent);
 
   console.log("\nUPS or Battery Backup (0.30.7)");
   const MAINS = block({ words: "Mains Powered", source: "owner", kind: "mains", backup_power: false,

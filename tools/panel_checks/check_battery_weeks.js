@@ -1,4 +1,4 @@
-// File: tools/panel_checks/check_battery_weeks.js, Version: 0.32.1 (2026-12-18)
+// File: tools/panel_checks/check_battery_weeks.js, Version: 0.32.4 (2026-12-20)
 // Panel checks: battery trends by the week on a device's
 // page and on Battery Trends.
 // A model's pace is the slowest to the fastest of the other cells of
@@ -131,7 +131,7 @@ const trends = {
   console.log("A cell that sped up, on its page");
   const fast = await open(`${PREFIX}/device/${DEVICE}`, accelerating);
   const page = text(fast.root);
-  const heads = [...fast.root.querySelectorAll("table.figures th")].map((th) => th.textContent);
+  const heads = [...fast.root.querySelectorAll(".figwide table.figures th")].map((th) => th.firstChild.textContent);
   check("its table shows five weeks, oldest first", heads.join("|") === "LEVEL|28 DAYS AGO|21 DAYS AGO|14 DAYS AGO|7 DAYS AGO|THIS WEEK|READING|LEFT", heads);
   check("each week says what it lost", page.includes("down 6.4") && page.includes("down 5.2"), page.slice(-1500));
   check("the sentence gives its pace today", page.includes("Battery decay is accelerating, about 5.9 points a week today."), page.slice(-1500));
@@ -146,9 +146,9 @@ const trends = {
   const calmText = text(calm.root);
   check("it reads not judged yet without its words", calmText.includes("Not judged yet: four weeks of readings"), calmText.slice(-1200));
   const levelPage = await open(`${PREFIX}/device/${DEVICE}`, {
-    device: (page) => { steady.device(page); page.battery.words = "Level"; return page; },
+    device: (page) => { steady.device(page); page.battery.words = "Stable"; return page; },
   });
-  check("a level cell says why no time left is offered", text(levelPage.root).includes("Level: the smoothed line is falling less than half a point a week"));
+  check("a stable cell says why no time left is offered", text(levelPage.root).includes("Stable: the smoothed line is falling less than half a point a week"));
   const stoppedPage = await open(`${PREFIX}/device/${DEVICE}`, {
     device: (page) => { steady.device(page); Object.assign(page.battery, { words: "Below the threshold", stopped: true, left: "empty" }); return page; },
   });

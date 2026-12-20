@@ -1,4 +1,4 @@
-// File: tools/panel_checks/check_acknowledged_rows.js, Version: 0.31.9 (2026-12-14)
+// File: tools/panel_checks/check_acknowledged_rows.js, Version: 0.32.4 (2026-12-20)
 // Panel checks: an acknowledged row (rule REC-07). On the Daily Brief's Problem List,
 // the Daily Brief tab and the Recommendations cards the row fades to
 // 75%, all but its tick and the word beside it, so the tick still reads
@@ -148,12 +148,6 @@ const PROBLEM = (uid, name, acknowledged) => ({ uid, device_id: uid, name, integ
   // Cards, not rows (rule REC-08): a card with rows waiting counts once.
   check("an unticked card counts once", counted.panel._activeRecs() === base + 1, [counted.panel._activeRecs(), base]);
   counted.panel.remove();
-  const confirm = { kind: "battery_confirm", title: "Battery Replaced?", body: "Was it replaced?",
-    devices: [{ device_id: "b1", name: "Door", area: "Hall", acknowledged: false }] };
-  const answered = await open("/recommendations", { recommendations: (reply) => ({ ...reply, devices: [confirm] }) });
-  check("a battery replacement card, answered rather than ticked, has no heading tick",
-    !answered.root.querySelector('article[data-kind="battery_confirm"] .rechead'));
-  answered.panel.remove();
 
   console.log("\nMaintenance Mode says what pressing it does");
   const off = await open("");
