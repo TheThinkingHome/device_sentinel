@@ -26,7 +26,7 @@
     "name": "Device 167"
    },
    "03fa0000000000000000000000000009": {
-    "name": "Device 168"
+    "name": "Device 309"
    },
    "03fa000000000000000000000000000a": {
     "name": "Device 169"
@@ -137,7 +137,7 @@
     "name": "Device 034"
    },
    "03fa000000000000000000000000002f": {
-    "name": "Device 128"
+    "name": "Device 308"
    },
    "03fa0000000000000000000000000030": {
     "name": "Device 092"
@@ -389,19 +389,19 @@
     "name": "Device 131"
    },
    "03fa0000000000000000000000000091": {
-    "name": "Device 298"
+    "name": "Device 310"
    },
    "03fa0000000000000000000000000092": {
-    "name": "Device 299"
+    "name": "Device 311"
    },
    "03fa0000000000000000000000000093": {
-    "name": "Device 300"
+    "name": "Device 312"
    },
    "03fa0000000000000000000000000094": {
     "name": "Device 116"
    },
    "03fa0000000000000000000000000095": {
-    "name": "Device 301"
+    "name": "Device 313"
    },
    "03fa0000000000000000000000000096": {
     "name": "Device 111"
@@ -426,12 +426,6 @@
    },
    "03fa000000000000000000000000009d": {
     "name": "Device 106"
-   },
-   "03fa00000000000000000000000000a1": {
-    "name": "Device 089"
-   },
-   "03fa00000000000000000000000000a2": {
-    "name": "Device 140"
    },
    "03fa00000000000000000000000000a3": {
     "name": "Device 219"
@@ -471,9 +465,6 @@
    },
    "03fa00000000000000000000000000b0": {
     "name": "Device 070"
-   },
-   "03fa00000000000000000000000000b1": {
-    "name": "Device 136"
    },
    "03fa00000000000000000000000000b2": {
     "name": "Device 285"
@@ -560,7 +551,7 @@
     "name": "Device 082"
    },
    "03fa00000000000000000000000000d2": {
-    "name": "Device 302"
+    "name": "Device 314"
    },
    "03fa00000000000000000000000000d3": {
     "name": "Device 064"
@@ -611,10 +602,10 @@
     "name": "Device 145"
    },
    "03fa00000000000000000000000000ed": {
-    "name": "Device 303"
+    "name": "Device 315"
    },
    "03fa00000000000000000000000000ee": {
-    "name": "Device 304"
+    "name": "Device 316"
    },
    "03fa00000000000000000000000000ef": {
     "name": "Device 274"
@@ -660,19 +651,32 @@
    },
    "03fa0000000000000000000000000136": {
     "name": "Device 306"
+   },
+   "03fa0000000000000000000000000153": {
+    "name": "Device 317"
+   },
+   "03fa0000000000000000000000000154": {
+    "name": "Device 318"
+   },
+   "03fa0000000000000000000000000155": {
+    "name": "Device 319"
+   },
+   "03fa0000000000000000000000000156": {
+    "name": "Device 307"
+   },
+   "03fa0000000000000000000000000161": {
+    "name": "Device 320"
    }
   },
   "entry_options": {
    "battery_days_till_empty": 7.0,
-   "battery_muted_devices": [
-    "03fa000000000000000000000000004f"
-   ],
+   "battery_muted_devices": [],
    "battery_muted_integrations": [],
    "battery_muted_labels": [],
    "brief_document_targets": "**REDACTED**",
    "daily_reminder_mode": "daily",
    "daily_reminder_time": "08:00:00",
-   "dashboard_mode": "simple",
+   "dashboard_mode": "advanced",
    "devices_to_exclude": [
     "03fa00000000000000000000000000e8",
     "03fa000000000000000000000000009f",
@@ -694,7 +698,8 @@
     "03fa000000000000000000000000008e",
     "03fa0000000000000000000000000079",
     "03fa000000000000000000000000007a",
-    "03fa0000000000000000000000000029"
+    "03fa0000000000000000000000000029",
+    "03fa000000000000000000000000016a"
    ],
    "excluded_integrations": [
     "alexa_media",
@@ -763,19 +768,23 @@
     "wip"
    ],
    "normal_priority_targets": "**REDACTED**",
-   "persistent_enabled": true,
+   "persistent_enabled": false,
    "quiet_hours_enabled": false,
    "quiet_hours_end": "08:00:00",
    "quiet_hours_start": "22:00:00",
    "repeat_floor": 2.0,
    "report_link_address": "internal",
-   "signal_muted_devices": [],
+   "share_names": true,
+   "signal_muted_devices": [
+    "03fa00000000000000000000000000b7"
+   ],
    "signal_muted_integrations": [],
    "signal_muted_labels": [],
    "storage_write_minutes": 20.0,
    "study_hardware": [
     "Matter",
-    "Problem Sensors and Polling"
+    "Problem Sensors and Polling",
+    "Response Times"
    ],
    "trim_devices": [],
    "trim_integrations": [],
