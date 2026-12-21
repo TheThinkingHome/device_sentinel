@@ -173,7 +173,7 @@
     "name": "Device 001"
    },
    "02fa000000000000000000000000003a": {
-    "name": "Device 115"
+    "name": "Device 117"
    },
    "02fa000000000000000000000000003b": {
     "name": "Device 049"
@@ -287,7 +287,7 @@
     "name": "Device 107"
    },
    "02fa0000000000000000000000000060": {
-    "name": "Device 086"
+    "name": "Device 116"
    },
    "02fa0000000000000000000000000061": {
     "name": "Device 101"
@@ -315,6 +315,9 @@
    },
    "02fa000000000000000000000000006c": {
     "name": "Device 108"
+   },
+   "02fa000000000000000000000000007c": {
+    "name": "Device 118"
    }
   },
   "entry_options": {
@@ -343,13 +346,12 @@
    ],
    "freeze_delta_high": 8,
    "freeze_delta_low": 3,
-   "freeze_muted_devices": [
-    "02fa000000000000000000000000004e"
-   ],
+   "freeze_muted_devices": [],
    "freeze_muted_integrations": [],
    "freeze_muted_labels": [],
    "high_priority_targets": "**REDACTED**",
    "history_days": 180.0,
+   "house_name": "The Panorama",
    "maintenance_minutes": 10.0,
    "muted_devices": [
     "02fa000000000000000000000000005e",
@@ -374,8 +376,9 @@
    "signal_muted_labels": [],
    "storage_write_minutes": 20.0,
    "study_hardware": [
+    "Logged Errors",
     "Problem Sensors and Polling",
-    "Logged Errors"
+    "Response Times"
    ],
    "trim_devices": [],
    "trim_integrations": [],
