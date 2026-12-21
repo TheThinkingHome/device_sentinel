@@ -39,17 +39,18 @@ test sees the whole house as it would before 0.26.2. A house with no
 history file, such as the upgrade houses and `fourth/`, reads as it
 stands.
 
-Last refreshed 9 December 2026: `reference/` from the owner's files of
-that morning on 0.31.2, `sixth/` from a contributor's diagnostics
-download of 5 December on 0.30.20, and the new `eighth/` from a
-contributor's download of 3 December on 0.30.14 (128 devices, two weeks
-after its install). `sixth/` and `eighth/` sent only their diagnostics
-download, which carries each device's whole record and every table:
-their storage, clocks and answers files were rebuilt from it, and what
-the download does not carry (the first-sighting lists, storms, the
-brief's closed day, the battery curves) starts as an established house
-would have it. `second/` (Tim Plas's files of 25 November on 0.30.5,
-kept under the older file names, `device_sentinel_storage.json` and the
-rest, which the suite reads for this house), `fourth/`, `fifth/` and
+Last refreshed 21 December 2026, from each house's newest files:
+`reference/` from the owner's files of that morning on 0.32.4,
+`second/` from Tim Plas's full file set of 20 December on 0.32.3 (kept
+under the older file names, which the suite reads for this house), and
+`fifth/`, `sixth/` and `eighth/` from contributors' diagnostics
+downloads of 20 and 21 December, on 0.31.12, 0.31.12 and 0.32.3. Those
+three sent only their diagnostics download, which carries each device's
+whole record and every table: their storage, clocks and answers files
+were rebuilt from it, and what the download does not carry (the
+first-sighting lists, storms, the brief's closed day, the battery
+curves, the bridges' state) starts as an established house would have
+it. The response study's log names each command's entity, so its
+entity ids are stand-ins that keep their domain. `fourth/` and
 `seventh/` (a contributor's download of 27 November on 0.30.7, made
 hours after its install with name sharing off) are unchanged.
