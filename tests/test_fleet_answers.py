@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_fleet_answers.py, Version: 0.31.2 (2026-12-09)
+# File: tests/test_fleet_answers.py, Version: 0.32.4 (2026-12-21)
 
 """Real houses' answers files through the Power and Type rows
 (rules DEV-06, STOR-20).
@@ -14,7 +14,8 @@ it from the houses as they saved it. One device is registered for every
 model answer, made by the stand-in maker, model and model ID the
 anonymizer gave that answer, so the answer finds its device exactly as
 it does in the house. The move from the older power file is proven on
-made-up entries in test_answers_store.py.
+made-up entries in test_answers_store.py. The fifth house is left out:
+its owner has set no answer for a model.
 
 Three claims per house:
 1. every answer loads, and none is left out;
@@ -45,7 +46,6 @@ from .helpers import register_device, setup_coordinator
 HOUSES = [
     fleet_param("reference", "device_sentinel.answers", id="reference"),
     fleet_param("second", "device_sentinel_answers.json", id="second"),
-    fleet_param("fifth", "device_sentinel.answers", id="fifth"),
     fleet_param("sixth", "device_sentinel.answers", id="sixth"),
     fleet_param("eighth", "device_sentinel.answers", id="eighth"),
 ]

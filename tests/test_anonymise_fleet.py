@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_anonymise_fleet.py, Version: 0.30.14 (2026-11-29)
+# File: tests/test_anonymise_fleet.py, Version: 0.32.4 (2026-12-21)
 
 """The anonymizer, the power file and the answers file (rule CODE-17).
 
@@ -354,3 +354,45 @@ def test_a_device_named_for_its_integration_keeps_the_domain(tmp_path: Path):
     out = json.loads((tmp_path / "out" / "reference" / "device_sentinel.storage").read_text(encoding="utf-8"))
     assert out["data"]["routers_seen"] == ["scrypted"]
     assert out["data"]["devices"][next(iter(out["data"]["devices"]))]["name"] != "Scrypted"
+
+
+def test_a_timed_command_names_no_real_entity(tmp_path: Path):
+    """The response study logs each command by the entity it went to, and
+    an entity id carries its owner's name for it: it becomes a stand-in
+    that keeps its domain, the same one each time (rule STACK-24)."""
+    tool = _tool()
+    raw = tmp_path / "raw"
+    _house(raw)
+    storage = raw / "reference" / "device_sentinel.storage"
+    data = json.loads(storage.read_text(encoding="utf-8"))
+    sent = {"integration": "mqtt", "entity_id": "cover.carol_workshop_blinds", "device_id": DEVICE,
+            "service": "cover.set_cover_position"}
+    data["data"]["response_study"] = {"log": [dict(sent), dict(sent)], "days": {}}
+    storage.write_text(json.dumps(data))
+    key = tmp_path / "key.json"
+    assert tool.main([str(raw), str(tmp_path / "out"), "--key", str(key)]) == 0
+    out = json.loads((tmp_path / "out" / "reference" / "device_sentinel.storage").read_text(encoding="utf-8"))
+    first, second = out["data"]["response_study"]["log"]
+    assert first["entity_id"] == second["entity_id"] == "cover.entity_1"
+    assert first["service"] == "cover.set_cover_position"
+    assert "carol_workshop" not in json.dumps(out)
+
+
+def test_a_bridge_named_for_its_product_is_not_called_a_leak(tmp_path: Path):
+    """Zigbee2MQTT names its bridge device "Zigbee2MQTT Bridge", and Device
+    Sentinel's own reason code "no_zigbee2mqtt_bridge" carries that slug:
+    a product's name is no person's, so the run passes."""
+    tool = _tool()
+    raw = tmp_path / "raw"
+    _house(raw)
+    storage = raw / "reference" / "device_sentinel.storage"
+    data = json.loads(storage.read_text(encoding="utf-8"))
+    bridge = "fedcba9876543210fedcba9876543210"
+    data["data"]["devices"][bridge] = {"name": "Zigbee2MQTT Bridge"}
+    data["data"]["devices"][DEVICE]["reason"] = "no_zigbee2mqtt_bridge"
+    storage.write_text(json.dumps(data))
+    key = tmp_path / "key.json"
+    assert tool.main([str(raw), str(tmp_path / "out"), "--key", str(key)]) == 0
+    out = json.loads((tmp_path / "out" / "reference" / "device_sentinel.storage").read_text(encoding="utf-8"))
+    assert "Zigbee2MQTT Bridge" not in json.dumps(out)
+    assert out["data"]["devices"]
