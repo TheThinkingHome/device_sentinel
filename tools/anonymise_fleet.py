@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tools/anonymise_fleet.py, Version: 0.31.2 (2026-12-09)
+# File: tools/anonymise_fleet.py, Version: 0.32.4 (2026-12-21)
 
 """Build the committed fleet set from real houses' files.
 
@@ -130,7 +130,15 @@ HISTORY_NAMES = {
 }
 DIAGNOSTICS_OUT = "config_entry-device_sentinel-fleet.json"
 KEEP_TARGETS = {"persistent_notification"}
-KINDS = ("ids", "entries", "names", "trackers", "networks", "targets", "models", "addresses")
+KINDS = ("ids", "entries", "names", "trackers", "networks", "targets", "models", "addresses", "entities")
+# The response study (STACK-24) logs each command it times by the entity
+# it was sent to, and an entity id carries the name its owner gave it
+# ("cover.dining_shades"). The domain stays; the rest is a stand-in.
+RESPONSE_KEY = "response_study"
+# A device an integration names after itself names no person, and its
+# slug stands in Device Sentinel's own reason codes
+# ("no_zigbee2mqtt_bridge"), so it is no leak.
+PRODUCT_SLUGS = {"zigbee2mqtt_bridge"}
 # A Wi-Fi device's address and the access point it joined, in the
 # table of address changes: a house's own network addresses and an
 # access point's hardware address.
@@ -159,6 +167,10 @@ class House:
         return self._alias(
             "ids", real, lambda n: f"{self.index:02x}fa{n:028x}"
         )
+
+    def entity(self, real: str) -> str:
+        domain = real.split(".", 1)[0]
+        return self._alias("entities", real, lambda n: f"{domain}.entity_{n}")
 
     def entry_id(self, real: str) -> str:
         return self._alias(
@@ -265,6 +277,20 @@ def _walk(value: Any, house: House, names: list[str], field: str = "") -> Any:
             value = house.names_in(value, names)
         return house.ids_in(value)
     return value
+
+
+def _response_entities(storage: Any, house: House) -> Any:
+    """Replace the entity each timed command went to with a stand-in that
+    keeps its domain (STACK-24)."""
+    data = storage.get("data") if isinstance(storage, dict) else None
+    study = data.get(RESPONSE_KEY) if isinstance(data, dict) else None
+    log = study.get("log") if isinstance(study, dict) else None
+    if not isinstance(log, list):
+        return storage
+    for entry in log:
+        if isinstance(entry, dict) and isinstance(entry.get("entity_id"), str) and "." in entry["entity_id"]:
+            entry["entity_id"] = house.entity(entry["entity_id"])
+    return storage
 
 
 def _logged_errors(storage: Any) -> Any:
@@ -393,7 +419,7 @@ def _leaks(
     """Every real value the run replaced, and every raw name, that
     still stands anywhere in what was written."""
     forbidden: dict[str, str] = {}
-    for kind in ("ids", "entries", "trackers", "networks", "targets", "models", "addresses"):
+    for kind in ("ids", "entries", "trackers", "networks", "targets", "models", "addresses", "entities"):
         for real in house.used[kind]:
             forbidden[real] = kind
     # A house whose download hid its names already holds Device
@@ -410,7 +436,7 @@ def _leaks(
             slug = _slug(real)
             # A device named for its integration, "Scrypted" on scrypted,
             # has the domain for a slug, and a domain names no person.
-            if len(slug) >= 8 and slug not in domains:
+            if len(slug) >= 8 and slug not in domains and slug not in PRODUCT_SLUGS:
                 forbidden[slug] = "name slug"
     exact = real_names
     found: list[str] = []
@@ -468,7 +494,7 @@ def anonymise_house(raw: Path, out: Path, house: House) -> list[Path]:
         elif name == answers_name:
             data = _answers_models(data, house)
         elif name in (storage_name, history_name):
-            data = _logged_errors(data)
+            data = _response_entities(_logged_errors(data), house)
         target = out / name
         target.write_text(
             json.dumps(_walk(data, house, names), indent=1, ensure_ascii=False)
