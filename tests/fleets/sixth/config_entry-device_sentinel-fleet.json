@@ -446,13 +446,13 @@
     "name": "Device 149"
    },
    "05fa0000000000000000000000000095": {
-    "name": "Device 150"
+    "name": "Device 194"
    },
    "05fa0000000000000000000000000096": {
     "name": "Device 151"
    },
    "05fa0000000000000000000000000097": {
-    "name": "Device 152"
+    "name": "Device 192"
    },
    "05fa0000000000000000000000000098": {
     "name": "Device 153"
@@ -717,6 +717,9 @@
    },
    "05fa00000000000000000000000000ef": {
     "name": "Device 129"
+   },
+   "05fa00000000000000000000000000f1": {
+    "name": "Device 193"
    }
   },
   "entry_options": {
@@ -762,14 +765,16 @@
     "pfsense",
     "pycupra",
     "solaredge",
-    "tesla_custom"
+    "tesla_custom",
+    "aximote"
    ],
    "freeze_delta_high": 8,
    "freeze_delta_low": 3,
    "freeze_muted_devices": [
     "05fa0000000000000000000000000067",
     "05fa000000000000000000000000003a",
-    "05fa0000000000000000000000000004"
+    "05fa0000000000000000000000000004",
+    "05fa0000000000000000000000000088"
    ],
    "freeze_muted_integrations": [],
    "freeze_muted_labels": [],
@@ -795,7 +800,8 @@
    "study_hardware": [
     "Matter",
     "Problem Sensors and Polling",
-    "Tado"
+    "Tado",
+    "Response Times"
    ],
    "trim_devices": [],
    "trim_integrations": [],
