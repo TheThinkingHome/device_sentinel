@@ -4,26 +4,73 @@
  "key": "device_sentinel.answers",
  "data": {
   "power": {
-   "models": {
-    "[\"Maker 001\", \"Model 001\", \"\"]": {
+   "models": {},
+   "devices": {
+    "04fa0000000000000000000000000056": {
      "kind": "battery",
      "type": "Rechargeable",
      "quantity": 1,
-     "set": "2026-10-29T00:28:24.136554+00:00",
-     "device_id": "04fa0000000000000000000000000056"
+     "set": "2026-10-29T00:28:24.136554+00:00"
     }
-   },
-   "devices": {}
+   }
   },
   "types": {
    "models": {},
    "devices": {}
   },
+  "acknowledged": {
+   "devices": {
+    "slow": {
+     "04fa0000000000000000000000000038": true,
+     "04fa000000000000000000000000003f": true
+    },
+    "area": {
+     "04fa000000000000000000000000003c": true
+    }
+   },
+   "lines": {},
+   "cards": {}
+  },
   "battery": {
    "04fa0000000000000000000000000056": {
     "day": "2026-10-28",
-    "how": "detected",
+    "how": "confirmed",
     "stamp": "2026-10-30T05:00:02.014356+00:00",
+    "waiting": false,
+    "history": []
+   },
+   "04fa0000000000000000000000000074": {
+    "day": "2026-11-21",
+    "how": "detected",
+    "stamp": "2026-11-23T06:00:00.478507+00:00",
+    "waiting": true,
+    "history": []
+   },
+   "04fa000000000000000000000000002b": {
+    "day": "2026-11-22",
+    "how": "confirmed",
+    "stamp": "2026-11-24T06:00:02.445410+00:00",
+    "waiting": false,
+    "history": []
+   },
+   "04fa000000000000000000000000001b": {
+    "day": "2026-12-06",
+    "how": "detected",
+    "stamp": "2026-12-08T06:00:00.725505+00:00",
+    "waiting": true,
+    "history": []
+   },
+   "04fa0000000000000000000000000073": {
+    "day": "2026-12-18",
+    "how": "detected",
+    "stamp": "2026-12-20T06:00:00.250759+00:00",
+    "waiting": true,
+    "history": []
+   },
+   "04fa000000000000000000000000008c": {
+    "day": "2026-12-18",
+    "how": "detected",
+    "stamp": "2026-12-20T06:00:00.259757+00:00",
     "waiting": true,
     "history": []
    }

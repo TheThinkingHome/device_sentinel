@@ -16,17 +16,11 @@
    "04fa0000000000000000000000000005": {
     "name": "Device 070"
    },
-   "04fa0000000000000000000000000006": {
-    "name": "Device 002"
-   },
    "04fa0000000000000000000000000007": {
     "name": "Device 035"
    },
    "04fa0000000000000000000000000008": {
     "name": "Device 071"
-   },
-   "04fa0000000000000000000000000009": {
-    "name": "Device 010"
    },
    "04fa000000000000000000000000000a": {
     "name": "Device 046"
@@ -37,23 +31,11 @@
    "04fa000000000000000000000000000c": {
     "name": "Device 043"
    },
-   "04fa000000000000000000000000000d": {
-    "name": "Device 003"
-   },
-   "04fa000000000000000000000000000e": {
-    "name": "Device 004"
-   },
-   "04fa000000000000000000000000000f": {
-    "name": "Device 006"
-   },
    "04fa0000000000000000000000000010": {
     "name": "Device 072"
    },
    "04fa0000000000000000000000000011": {
     "name": "Device 073"
-   },
-   "04fa0000000000000000000000000012": {
-    "name": "Device 008"
    },
    "04fa0000000000000000000000000013": {
     "name": "Device 027"
@@ -69,9 +51,6 @@
    },
    "04fa0000000000000000000000000017": {
     "name": "Device 045"
-   },
-   "04fa0000000000000000000000000018": {
-    "name": "Device 011"
    },
    "04fa0000000000000000000000000019": {
     "name": "Device 074"
@@ -181,23 +160,17 @@
    "04fa000000000000000000000000003c": {
     "name": "Device 092"
    },
-   "04fa000000000000000000000000003d": {
-    "name": "Device 009"
-   },
    "04fa000000000000000000000000003e": {
     "name": "Device 012"
    },
    "04fa000000000000000000000000003f": {
     "name": "Device 093"
    },
-   "04fa0000000000000000000000000040": {
-    "name": "Device 092"
-   },
    "04fa0000000000000000000000000041": {
     "name": "Device 094"
    },
    "04fa0000000000000000000000000042": {
-    "name": "Device 086"
+    "name": "Device 032"
    },
    "04fa0000000000000000000000000043": {
     "name": "Device 095"
@@ -228,9 +201,6 @@
    },
    "04fa000000000000000000000000004c": {
     "name": "Device 101"
-   },
-   "04fa000000000000000000000000004d": {
-    "name": "Device 001"
    },
    "04fa000000000000000000000000004f": {
     "name": "Device 036"
@@ -281,7 +251,7 @@
     "name": "Device 015"
    },
    "04fa000000000000000000000000005f": {
-    "name": "Device 016"
+    "name": "Device 112"
    },
    "04fa0000000000000000000000000060": {
     "name": "Device 021"
@@ -345,12 +315,76 @@
    },
    "04fa0000000000000000000000000074": {
     "name": "Device 005"
+   },
+   "04fa000000000000000000000000008c": {
+    "name": "Device 110"
+   },
+   "04fa000000000000000000000000008d": {
+    "name": "Device 001"
+   },
+   "04fa000000000000000000000000008e": {
+    "name": "Device 114"
+   },
+   "04fa000000000000000000000000008f": {
+    "name": "Device 113"
+   },
+   "04fa0000000000000000000000000090": {
+    "name": "Device 109"
+   },
+   "04fa0000000000000000000000000091": {
+    "name": "Device 115"
+   },
+   "04fa0000000000000000000000000092": {
+    "name": "Device 116"
+   },
+   "04fa0000000000000000000000000093": {
+    "name": "Device 111"
+   },
+   "04fa0000000000000000000000000094": {
+    "name": "Device 117"
+   },
+   "04fa0000000000000000000000000095": {
+    "name": "Device 091"
+   },
+   "04fa0000000000000000000000000096": {
+    "name": "Device 091"
+   },
+   "04fa0000000000000000000000000097": {
+    "name": "Device 088"
+   },
+   "04fa0000000000000000000000000098": {
+    "name": "Device 089"
+   },
+   "04fa0000000000000000000000000099": {
+    "name": "Device 033"
+   },
+   "04fa000000000000000000000000009a": {
+    "name": "Device 093"
+   },
+   "04fa000000000000000000000000009b": {
+    "name": "Device 041"
+   },
+   "04fa000000000000000000000000009c": {
+    "name": "Device 059"
+   },
+   "04fa000000000000000000000000009d": {
+    "name": "Device 090"
+   },
+   "04fa000000000000000000000000009e": {
+    "name": "Device 058"
+   },
+   "04fa000000000000000000000000009f": {
+    "name": "Device 057"
    }
   },
   "entry_options": {
+   "battery_days_till_empty": 30.0,
    "battery_muted_devices": [],
    "battery_muted_integrations": [],
    "battery_muted_labels": [],
+   "brief_document_targets": "**REDACTED**",
+   "daily_reminder_mode": "none",
+   "daily_reminder_time": "08:00:00",
    "dashboard_mode": "simple",
    "devices_to_exclude": [
     "04fa0000000000000000000000000085",
@@ -360,7 +394,16 @@
     "04fa0000000000000000000000000088",
     "04fa0000000000000000000000000089",
     "04fa000000000000000000000000008a",
-    "04fa000000000000000000000000008b"
+    "04fa000000000000000000000000008b",
+    "04fa0000000000000000000000000006",
+    "04fa000000000000000000000000000d",
+    "04fa000000000000000000000000000e",
+    "04fa000000000000000000000000000f",
+    "04fa0000000000000000000000000012",
+    "04fa000000000000000000000000003d",
+    "04fa0000000000000000000000000009",
+    "04fa0000000000000000000000000018",
+    "04fa0000000000000000000000000040"
    ],
    "excluded_integrations": [
     "androidtv",
@@ -376,12 +419,19 @@
     "tplink_router",
     "unifi",
     "webostv",
-    "alexa_media"
+    "alexa_media",
+    "cast"
    ],
-   "freeze_muted_devices": [],
+   "freeze_muted_devices": [
+    "04fa0000000000000000000000000037"
+   ],
    "freeze_muted_integrations": [],
    "freeze_muted_labels": [],
-   "history_days": 90.0,
+   "high_priority_targets": "**REDACTED**",
+   "history_days": 180,
+   "low_threshold_alkaline": 10.0,
+   "low_threshold_lithium": 20.0,
+   "low_threshold_rechargeable": 20.0,
    "maintenance_minutes": 10.0,
    "muted_devices": [
     "04fa0000000000000000000000000040",
@@ -389,7 +439,13 @@
    ],
    "muted_integrations": [],
    "muted_labels": [],
+   "normal_priority_targets": "**REDACTED**",
+   "persistent_enabled": false,
+   "quiet_hours_enabled": false,
+   "quiet_hours_end": "08:00:00",
+   "quiet_hours_start": "22:00:00",
    "repeat_floor": 2.0,
+   "report_link_address": "none",
    "signal_muted_devices": [],
    "signal_muted_integrations": [],
    "signal_muted_labels": [],
@@ -397,7 +453,8 @@
    "study_hardware": [
     "Philips Hue",
     "SmartThings",
-    "Tuya"
+    "Tuya",
+    "Problem Sensors and Polling"
    ],
    "trim_devices": [],
    "trim_integrations": []
