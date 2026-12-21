@@ -25,3 +25,7 @@ pylutron-caseta==0.30.1
 aiohue==4.9.0
 pysmartthings==4.0.3
 home-assistant-frontend==20261028.4
+# The Bluetooth library the harness was built against. Its 10.0 renamed
+# a function the harness patches before every test, so every test
+# errors at setup; held at 9.0.0 until the harness catches up.
+habluetooth==9.0.0

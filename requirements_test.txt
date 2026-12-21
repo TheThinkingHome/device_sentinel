@@ -19,3 +19,7 @@ pysmartthings==4.0.3
 # frontend and panel_custom as dependencies (rule DASH-01), so a test
 # setup brings the frontend up, and it needs its files.
 home-assistant-frontend==20260930.5
+# The Bluetooth library the harness was built against. Its 10.0 renamed
+# a function the harness patches before every test, so every test
+# errors at setup; held at 9.0.0 until the harness catches up.
+habluetooth==9.0.0

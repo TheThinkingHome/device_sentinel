@@ -16,3 +16,7 @@ pysmartthings==3.7.3
 # The frontend Home Assistant 2026.5 pins, for the reason
 # requirements_test.txt gives.
 home-assistant-frontend==20260429.3
+# The Bluetooth library the harness was built against. Its 10.0 renamed
+# a function the harness patches before every test, so every test
+# errors at setup; held at 9.0.0 until the harness catches up.
+habluetooth==9.0.0
