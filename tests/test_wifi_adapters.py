@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: test_wifi_adapters.py, Version: 0.32.5 (2026-12-21)
+# File: test_wifi_adapters.py, Version: 0.32.6 (2026-12-22)
 
 """Which Wi-Fi adapter is used, and why there is none (rule UP-12).
 
@@ -42,6 +42,8 @@ class FakeSupervisor:
         self.rows = rows
         self.board = board
         self.fail = False
+        # Whether an adapter not connected to a network hears any.
+        self.hears_unconnected = False
         self.scanned: list[str] = []
 
     async def send_command(self, path: str, method: str = "get") -> dict:
@@ -52,8 +54,11 @@ class FakeSupervisor:
         if path == "/os/info":
             return {"data": {"board": self.board}}
         if path.endswith("/accesspoints"):
-            self.scanned.append(path.split("/")[3])
-            return {"data": {"accesspoints": [POINT]}}
+            name = path.split("/")[3]
+            self.scanned.append(name)
+            row = next((r for r in self.rows if r.get("interface") == name), {})
+            silent = row.get("enabled") is False and not self.hears_unconnected
+            return {"data": {"accesspoints": [] if silent else [POINT]}}
         raise AssertionError(f"unexpected path {path}")
 
 

@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_radio_channels.py, Version: 0.30.23 (2026-12-06)
+# File: tests/test_radio_channels.py, Version: 0.32.6 (2026-12-22)
 
 """Radio channels (rules SIG-19, SIG-20, REC-13, DASH-19).
 
@@ -438,24 +438,57 @@ async def test_matter_nodes_through_the_matter_server(hass: HomeAssistant):
     assert coord.device_radio(thread.id)["words"] == "Thread channel 25, from the device"
 
 
-async def test_an_adapter_turned_off_is_not_scanned(hass: HomeAssistant):
-    fake = FakeSupervisor()
+def _unconnected(fake: FakeSupervisor) -> FakeSupervisor:
+    """The Supervisor's words for an adapter not connected to a network."""
     real = fake.send_command
 
-    async def off(path, method="get"):
-        answer = await real(path, method)
+    async def answer(path, method="get"):
+        reply = await real(path, method)
         if path == "/network/info":
-            for row in answer["data"]["interfaces"]:
+            for row in reply["data"]["interfaces"]:
                 if row["type"] == "wireless":
                     row.update(enabled=False, connected=False, wifi=None)
-        return answer
+        return reply
 
-    fake.send_command = off
+    fake.send_command = answer
+    return fake
+
+
+@pytest.mark.parametrize("points", [[], [{**SCAN[0], "ssid": ""}]])
+async def test_an_unconnected_adapter_that_hears_nothing_is_named(hass: HomeAssistant, points):
+    fake = _unconnected(FakeSupervisor(points=points))
     use_supervisor(hass, fake)
     coord = await setup_coordinator(hass)
     await _scanned(hass, coord)
-    assert fake.scans == 0
+    assert fake.scans == 1
     assert coord.air_view()["scan"] == "adapter_off"
+    # Asked again in five minutes, not an hour.
+    await coord.async_sweep_air(now=1_000_000.0 + 299)
+    assert fake.scans == 1
+    await coord.async_sweep_air(now=1_000_000.0 + 300)
+    assert fake.scans == 2
+
+
+async def test_an_unconnected_adapter_that_hears_draws_the_channels(hass: HomeAssistant):
+    use_supervisor(hass, _unconnected(FakeSupervisor()))
+    coord = await setup_coordinator(hass)
+    await _scanned(hass, coord)
+    assert coord.air_view()["scan"] == "ok"
+    assert coord.air_view()["wifi"]
+
+
+async def test_with_networks_chosen_the_minutes_sweep_says_whether_it_hears(hass: HomeAssistant):
+    fake = _unconnected(FakeSupervisor(points=[]))
+    use_supervisor(hass, fake)
+    coord = await setup_coordinator(hass, {CONF_WIFI_NETWORKS: [IOT]})
+    await coord.async_sweep_wifi()
+    scans = fake.scans
+    await _scanned(hass, coord)
+    assert fake.scans == scans, "two scans for one minute"
+    assert coord.air_view()["scan"] == "adapter_off"
+    fake.points = SCAN
+    await coord.async_sweep_wifi()
+    assert coord.air_view()["scan"] == "ok"
 
 
 async def test_a_zigbee_card_never_offers_a_thread_channel(hass: HomeAssistant, supervisor: FakeSupervisor, monkeypatch):

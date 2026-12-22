@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_wifi_scan.py, Version: 0.31.4 (2026-12-10)
+# File: tests/test_wifi_scan.py, Version: 0.32.6 (2026-12-22)
 
 """WiFi detection read from the host's own radio (rule UP-12).
 
@@ -64,7 +64,12 @@ class FakeSupervisor:
     def __init__(self, wireless: bool = True) -> None:
         self.points: list[dict[str, Any]] = [NEAR, FAR, OTHER]
         self.wireless = wireless
+        # False is what the Supervisor says of an adapter not connected
+        # to a network, for whatever reason. A radio really switched off
+        # hears nothing; one that only lost its network hears the rest.
         self.enabled = True
+        self.hears_unconnected = False
+        self.scan_fails = False
         self.fail = False
         self.scans = 0
 
@@ -86,6 +91,10 @@ class FakeSupervisor:
             return {"data": {"interfaces": rows}}
         if path.endswith("/accesspoints"):
             self.scans += 1
+            if self.scan_fails:
+                raise RuntimeError("the scan was refused")
+            if not self.enabled and not self.hears_unconnected:
+                return {"data": {"accesspoints": []}}
             return {"data": {"accesspoints": list(self.points)}}
         raise AssertionError(f"unexpected path {path}")
 
@@ -126,7 +135,7 @@ async def test_radio_silence_is_not_an_outage_with_neighbours(
         assert coord.wifi_scan_diagnostics["gone_at"] is None
     reason = "empty_with_other_networks" if enabled else "adapter_disabled"
     assert coord.wifi_scan_diagnostics["scan_result"] == reason
-    assert supervisor.scans - scans == (count if enabled else 0)
+    assert supervisor.scans - scans == count
 
     supervisor.enabled = True
     supervisor.points = [NEAR, OTHER]
@@ -176,10 +185,112 @@ async def test_disabled_adapter_is_not_evidence_even_in_a_house_without_neighbou
     scans = supervisor.scans
     for _ in range(3):
         await _next_wifi_scan(coord, freezer)
-    assert supervisor.scans == scans
+    assert supervisor.scans - scans == 3
     assert coord.wifi_scan_down_at is None
     assert coord.wifi_scan_diagnostics["gone_at"] is None
     assert coord.wifi_scan_diagnostics["scan_result"] == "adapter_disabled"
+
+
+# --------------- an adapter that is not connected (rule UP-12)
+
+
+async def test_the_servers_own_network_going_down_is_an_outage(hass, supervisor, freezer):
+    """The network the server is joined to stops: the adapter loses its
+    connection in the same moment, so the Supervisor calls it disabled,
+    while it hears the neighbours. That is the outage to catch."""
+    coord = await _coord(hass)
+    await coord.async_sweep_wifi()
+    assert coord.wifi_scan_diagnostics["scan_result"] == "valid"
+    supervisor.enabled = False
+    supervisor.hears_unconnected = True
+    supervisor.points = [OTHER]
+    await _next_wifi_scan(coord, freezer)
+    first = dt_util.utcnow().timestamp()
+    assert coord.wifi_scan_down_at is None
+    assert coord.wifi_scan_configured, "the scan gave up in the outage"
+    await _next_wifi_scan(coord, freezer)
+    assert coord.wifi_scan_down_at == first
+    assert coord._wifi_down_at == first
+    supervisor.enabled = True
+    supervisor.points = [NEAR, OTHER]
+    await _next_wifi_scan(coord, freezer)
+    assert coord.wifi_scan_down_at is None
+
+
+async def test_one_failed_scan_does_not_hand_that_outage_over(hass, supervisor, freezer):
+    coord = await _coord(hass)
+    await coord.async_sweep_wifi()
+    supervisor.enabled = False
+    supervisor.hears_unconnected = True
+    supervisor.points = [OTHER]
+    await _next_wifi_scan(coord, freezer)
+    first = dt_util.utcnow().timestamp()
+    supervisor.scan_fails = True
+    await _next_wifi_scan(coord, freezer)
+    assert coord.wifi_scan_configured
+    assert coord.wifi_scan_down_at is None
+    supervisor.scan_fails = False
+    await _next_wifi_scan(coord, freezer)
+    assert coord.wifi_scan_down_at == first
+
+
+async def test_an_unconnected_adapter_that_hears_is_used_from_the_start(hass, supervisor, freezer):
+    supervisor.enabled = False
+    supervisor.hears_unconnected = True
+    coord = await _coord(hass)
+    await coord.async_sweep_wifi()
+    assert coord.wifi_scan_configured
+    assert coord.wifi_scan_diagnostics["scan_result"] == "valid"
+    assert coord.wifi_scan_diagnostics["adapter_usable"] is True
+
+
+@pytest.mark.parametrize("problem", ["empty", "unnamed", "refused"])
+async def test_an_unconnected_adapter_never_heard_hands_over_at_once(hass, supervisor, freezer, problem):
+    """No name heard since it lost its connection: it may be switched
+    off, so the router decides at the same sweep, and an empty scan is
+    never an outage, neighbours or not."""
+    supervisor.points = [NEAR]
+    coord = await _coord(hass)
+    await coord.async_sweep_wifi()
+    supervisor.enabled = False
+    supervisor.hears_unconnected = True
+    supervisor.points = [{**OTHER, "ssid": ""}] if problem == "unnamed" else []
+    supervisor.scan_fails = problem == "refused"
+    for _ in range(3):
+        await _next_wifi_scan(coord, freezer)
+        assert not coord.wifi_scan_configured
+        assert coord.wifi_scan_diagnostics["scan_result"] == "adapter_disabled"
+        assert coord.wifi_scan_down_at is None
+
+
+async def test_an_unconnected_adapter_that_falls_silent_hands_over_after_five_minutes(
+    hass, supervisor, freezer
+):
+    coord = await _coord(hass)
+    supervisor.enabled = False
+    supervisor.hears_unconnected = True
+    await coord.async_sweep_wifi()
+    supervisor.hears_unconnected = False
+    await _next_wifi_scan(coord, freezer)
+    assert coord.wifi_scan_configured
+    for _ in range(5):
+        await _next_wifi_scan(coord, freezer)
+    assert not coord.wifi_scan_configured
+    assert coord.wifi_scan_down_at is None
+
+
+async def test_a_connection_made_again_forgets_what_was_heard_without_one(hass, supervisor, freezer):
+    """Heard unconnected, connected, then switched off: the earlier
+    hearing says nothing about the adapter now."""
+    supervisor.enabled = False
+    supervisor.hears_unconnected = True
+    coord = await _coord(hass)
+    await coord.async_sweep_wifi()
+    supervisor.enabled = True
+    await _next_wifi_scan(coord, freezer)
+    supervisor.enabled = supervisor.hears_unconnected = False
+    await _next_wifi_scan(coord, freezer)
+    assert not coord.wifi_scan_configured
 
 
 @pytest.mark.parametrize("problem", ["empty", "disabled", "scan_error"])

@@ -3,11 +3,11 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_wifi_adapter_card.py, Version: 0.32.5 (2026-12-22)
+# File: tests/test_wifi_adapter_card.py, Version: 0.32.6 (2026-12-22)
 """The Wi-Fi adapter card at the top of the Networks tab (rule DASH-23).
 
-Walter MacVane's house: his server's adapter left with no saved
-connection and his networks chosen, a power cut took 15 of his 17 Wi-Fi
+Walter MacVane's house: his server's adapter not connected to
+a network and his networks chosen, a power cut took 15 of his 17 Wi-Fi
 devices off his router together, and Device Sentinel, judging from the
 router alone, called it a Wi-Fi outage. Nothing had told him the
 adapter was not set up: the old line asked only where no network was
@@ -48,7 +48,6 @@ def test_each_case_from_the_interfaces():
     assert adapter_case([ETHERNET], False) == ("no_adapter", None)
     assert adapter_case([ETHERNET], True) == ("no_adapter", None)
     assert adapter_case([ETHERNET, BUILT_IN_OFF], False, scan_heard=False) == ("off", "wlo1")
-    assert adapter_case([ETHERNET, BUILT_IN_OFF], False, scan_heard=True) == ("off", "wlo1")
     assert adapter_case([USB_ON], False) == ("not_connected", "wlx00c0ca123456")
     assert adapter_case([USB_CONNECTED], False) == ("no_network", "wlx00c0ca123456")
     assert adapter_case([USB_CONNECTED], True) == (None, "wlx00c0ca123456")
@@ -62,6 +61,13 @@ def test_walters_server_is_asked():
     """Networks chosen and the adapter not set up: the old line never
     asked."""
     assert adapter_case([ETHERNET, BUILT_IN_OFF], True, scan_heard=False) == ("off", "wlo1")
+
+
+def test_an_unconnected_adapter_that_hears_is_in_use():
+    """The Supervisor's word for it is the same when the server's own
+    network is down: nobody is asked to set up a working adapter."""
+    assert adapter_case([ETHERNET, BUILT_IN_OFF], True, scan_heard=True) == (None, "wlo1")
+    assert adapter_case([ETHERNET, BUILT_IN_OFF], False, scan_heard=True) == ("no_network", "wlo1")
 
 
 def test_nothing_is_asked_before_the_scan_is_known():
@@ -282,3 +288,15 @@ async def test_a_no_is_kept_through_the_minute_after_a_restart(hass: HomeAssista
     coord._adapter_card_read_at = None
     card = await coord.async_adapter_card()
     assert card["case"] == "off" and card["declined"] is True
+
+
+async def test_the_servers_own_network_going_down_asks_nothing(hass: HomeAssistant):
+    """The adapter loses its connection with the network it was joined
+    to, and hears the neighbours: no question, and a No is not needed."""
+    fake = FakeSupervisor([ETHERNET, BUILT_IN_OFF])
+    fake.hears_unconnected = True
+    use_supervisor(hass, fake)
+    coord = await setup_coordinator(hass, {CONF_WIFI_NETWORKS: [IOT]})
+    await _swept(coord)
+    assert await coord.async_adapter_card() is None
+    assert coord.adapter_card_open is False
