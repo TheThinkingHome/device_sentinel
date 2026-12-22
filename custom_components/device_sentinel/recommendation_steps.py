@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: custom_components/device_sentinel/recommendation_steps.py, Version: 0.31.3 (2026-12-10)
+# File: custom_components/device_sentinel/recommendation_steps.py, Version: 0.32.5 (2026-12-21)
 
 """A new install's recommendations, given in steps (rule REC-16).
 
@@ -56,11 +56,13 @@ RECOMMENDATION_STEPS: tuple[dict[str, Any], ...] = (
         "number": 2, "day": 1,
         "title": "Enable Wi-Fi Detection",
         "words": (
-            "When your server has a Wi-Fi adapter, Device Sentinel needs you to choose your "
-            "network so that it can detect a Wi-Fi outage."
+            "Device Sentinel hears a Wi-Fi outage best through your server's own Wi-Fi adapter. "
+            "Answer the question at the top of the Networks tab."
         ),
         "cards": (),
-        "lines": ("wifi_network",),
+        "lines": (),
+        # The Networks tab's Wi-Fi adapter card, while it asks (rule DASH-23).
+        "adapter_card": True,
     },
     {
         "number": 3, "day": 3,
@@ -184,6 +186,14 @@ class RecommendationStepsMixin:
                     not row.get("acknowledged") for row in card.get("devices") or []
                 ):
                     left[number] += 1
+        # The Wi-Fi adapter card belongs to its step while it asks; a No
+        # answers it (rules DASH-23, REC-16).
+        if getattr(self, "_adapter_card_seen", None) and (self._adapter_card_seen or {}).get("case"):
+            for step in RECOMMENDATION_STEPS:
+                if step.get("adapter_card"):
+                    members[step["number"]] += 1
+                    if not (self._adapter_card_seen or {}).get("declined"):
+                        left[step["number"]] += 1
         skipped = set(record["skipped"])
         finished = {n: left[n] == 0 or n in skipped for n in left}
         # A step opens on its day once each step before it is finished,
@@ -230,6 +240,8 @@ class RecommendationStepsMixin:
             "skipped": step["number"] in state["skipped"],
             "finished": state["finished"][step["number"]],
             "current": step["number"] == current,
+            # Its question is on the Networks tab, not below (rule DASH-23).
+            "networks": bool(step.get("adapter_card")),
         } for step in RECOMMENDATION_STEPS]
         # The steps card shows through the last day, while a step is
         # left, unless the person chose to see everything.

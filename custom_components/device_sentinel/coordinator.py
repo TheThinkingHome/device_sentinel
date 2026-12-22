@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: coordinator.py, Version: 0.32.4 (2026-12-20)
+# File: coordinator.py, Version: 0.32.5 (2026-12-21)
 
 """Coordinator for the Device Sentinel integration.
 
@@ -130,6 +130,7 @@ from .device_actions import DeviceActionsMixin
 from .backup_power import BackupPowerMixin
 from .battery_low_at import BatteryLowAtMixin
 from .switch_on_to_watch import SwitchOnToWatchMixin
+from .wifi_adapter_card import WifiAdapterCardMixin
 from .response_study import ResponseStudyMixin
 from .response_times import ResponseTimesMixin
 from .matter_mesh import MatterMeshMixin
@@ -490,6 +491,7 @@ class DeviceSentinelCoordinator(
     BackupPowerMixin,
     BatteryLowAtMixin,
     SwitchOnToWatchMixin,
+    WifiAdapterCardMixin,
     ResponseTimesMixin,
     ResponseStudyMixin,
     MatterMeshMixin,
@@ -1004,10 +1006,6 @@ class DeviceSentinelCoordinator(
         self._wifi_fallen_unusable_since: dict[str, float] = {}
         self._wifi_retry_until: float | None = None
         self._wifi_ties: dict[str, str] = {}
-        # A wireless adapter nothing is watching with, read before
-        # each report write for the brief's recommendations.
-        self._wifi_adapter_unused: str | None = None
-        self._wifi_adapter_off = False
         self._wifi_device_of: dict[str, str] = {}
         self._wifi_not_home: dict[str, float] = {}
         self._wifi_burst: list[float] = []
@@ -2559,7 +2557,12 @@ class DeviceSentinelCoordinator(
         midnight rollover, where an unguarded raise abandons the rest
         of the job.
         """
-        await self.async_check_unused_adapter()
+        # The Wi-Fi adapter card is read first, so the brief's steps hold
+        # its step as the dashboard does (rules DASH-23, REC-16).
+        try:
+            await self.async_adapter_card()
+        except Exception as err:  # noqa: BLE001 - the reports are written without it
+            LOGGER.debug("device_sentinel: adapter card not read: %s", err)
         try:
             async with self._report_lock:
                 if trigger is None:

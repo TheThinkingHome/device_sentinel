@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: report_brief.py, Version: 0.32.0 (2026-12-18)
+# File: report_brief.py, Version: 0.32.5 (2026-12-21)
 
 """The daily brief: the one report written for a person.
 
@@ -1422,26 +1422,6 @@ class BriefMixin:
                 f"Links in Reports on {screen}."
             ))
         items += self._family_muted_entries()
-        # Asked of every house whose server has a wireless adapter and
-        # no chosen network, router ties or not: the scan hears an
-        # outage directly, where ties only infer one from devices
-        # leaving the router, and three switched-off bulbs can look
-        # like that (rule REC-02).
-        adapter = getattr(self, "_wifi_adapter_unused", None)
-        if adapter:
-            line = (
-                f"Your server is equipped with a Wi-Fi adapter ({adapter}), "
-                f"but no Wi-Fi network is chosen. Choose your network under "
-                f"Wi-Fi in settings, and Device Sentinel will be able to "
-                f"detect Wi-Fi outages directly instead of deducing outages "
-                f"from devices dropping off your router."
-            )
-            if getattr(self, "_wifi_adapter_off", False):
-                line += (
-                    " The adapter is turned off: turn it on first, under "
-                    "Settings, System, Network."
-                )
-            items.append(("wifi_network", line))
         # Switched-off sensors are on the Recommendations tab, one card
         # per kind (rule REC-05).
         for reader in list(getattr(self, "_bridge_readers", {}).values()):

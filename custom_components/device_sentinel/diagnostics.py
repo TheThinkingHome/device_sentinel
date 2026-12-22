@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: diagnostics.py, Version: 0.31.9 (2026-12-14)
+# File: diagnostics.py, Version: 0.32.5 (2026-12-21)
 
 """Diagnostics support for the Device Sentinel integration.
 
@@ -51,6 +51,7 @@ from homeassistant.helpers import entity_registry as er
 from . import DeviceSentinelConfigEntry, history_file
 from .removed_days import counted_gaps
 from .const import (
+    DATA_WIFI_ADAPTER_CARD,
     DATA_SIGNAL_STRESS,
     DATA_ADDRESS_CHANGES,
     DATA_EXPECTED_OUTAGES,
@@ -672,6 +673,22 @@ async def _wifi_adapters(coordinator: Any) -> dict[str, Any] | None:
         return None
 
 
+def _adapter_card(coordinator: Any) -> dict[str, Any] | None:
+    """The Wi-Fi adapter card as last read, with a No kept, or None:
+    a download never breaks on it (rule DASH-23)."""
+    try:
+        seen = getattr(coordinator, "_adapter_card_seen", None)
+        kept = coordinator.data.get(DATA_WIFI_ADAPTER_CARD)
+        return {
+            "case": (seen or {}).get("case"),
+            "adapter": (seen or {}).get("adapter"),
+            "declined": bool((seen or {}).get("declined")),
+            "kept": dict(kept) if isinstance(kept, dict) else None,
+        }
+    except Exception:  # noqa: BLE001 - the download always comes
+        return None
+
+
 def _gap_reading(reading: dict[str, Any]) -> dict[str, Any]:
     """A poller's gap reading as the download keeps it (rule UP-20)."""
     return {
@@ -980,6 +997,9 @@ async def _learned_state(
             # Why the server can or cannot watch Wi-Fi: every wireless
             # adapter, the one in use, and the hardware (rule UP-12).
             "wifi_adapters": await _wifi_adapters(coordinator),
+            # What the Networks tab's Wi-Fi adapter card last asked, and
+            # a No kept (rule DASH-23). No network name is in it.
+            "wifi_adapter_card": _adapter_card(coordinator),
             # The channel each network uses and every network the server
             # heard at its last scan, with the cards they make (rules
             # SIG-19, REC-13). Each name is a stand-in under its "ssid"

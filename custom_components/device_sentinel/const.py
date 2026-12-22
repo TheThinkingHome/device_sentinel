@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: const.py, Version: 0.32.4 (2026-12-20)
+# File: const.py, Version: 0.32.5 (2026-12-21)
 
 """Constants for the Device Sentinel integration."""
 
@@ -3082,6 +3082,9 @@ DATA_BROKER_SEEN = "broker_seen"
 # its down announced and the scan's down mark. Absent while no outage is
 # open (rule UP-04).
 DATA_WIFI_OUTAGE = "wifi_outage"
+# The Networks tab's Wi-Fi adapter card: the case a person said No to,
+# and when (rule DASH-23).
+DATA_WIFI_ADAPTER_CARD = "wifi_adapter_card"
 # The radio's own record beside the outage, a key older releases skip,
 # so going back during an outage keeps the outage: the networks chosen,
 # when one of them and when any other network was last heard, and each

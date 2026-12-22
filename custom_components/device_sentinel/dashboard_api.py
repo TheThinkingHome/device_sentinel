@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: dashboard_api.py, Version: 0.32.4 (2026-12-20)
+# File: dashboard_api.py, Version: 0.32.5 (2026-12-21)
 
 """The WebSocket commands behind the dashboard, admins only.
 
@@ -124,6 +124,7 @@ def async_register_dashboard_api(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_integration)
     # The Networks tab and each network's page (rule DASH-17).
     websocket_api.async_register_command(hass, ws_networks)
+    websocket_api.async_register_command(hass, ws_wifi_adapter_no)
     websocket_api.async_register_command(hass, ws_network)
     websocket_api.async_register_command(hass, ws_network_expected)
     websocket_api.async_register_command(hass, ws_devices)
@@ -418,8 +419,10 @@ async def ws_recommendations(
             LOGGER.warning("Device Sentinel could not read the recommendations' %s: %s", name, err)
             return empty
 
+    # Whether the Networks tab's Wi-Fi adapter card is asking, for the
+    # new install's second step (rules DASH-23, REC-16).
     try:
-        await coordinator.async_check_unused_adapter()
+        await coordinator.async_adapter_card()
     except Exception as err:  # noqa: BLE001 - the tab still shows without it
         LOGGER.warning("Device Sentinel could not check the wireless adapter: %s", err)
     # Each network's outage patterns and, for Z-Wave, its radio noise,
@@ -508,8 +511,8 @@ def ws_integration(
 
 @websocket_api.require_admin
 @websocket_api.websocket_command({vol.Required("type"): "device_sentinel/networks"})
-@callback
-def ws_networks(
+@websocket_api.async_response
+async def ws_networks(
     hass: HomeAssistant,
     connection: websocket_api.ActiveConnection,
     msg: dict[str, Any],
@@ -519,13 +522,42 @@ def ws_networks(
     if coordinator is None:
         _not_loaded(connection, msg["id"])
         return
+    # The Wi-Fi adapter card at the top of the tab; the tab still shows
+    # without it (rule DASH-23).
+    try:
+        card = await coordinator.async_adapter_card()
+    except Exception as err:  # noqa: BLE001 - the tab still shows without it
+        LOGGER.debug("Wi-Fi adapter card not read: %s", err)
+        card = None
     # The radio chart at the top of the tab, in Simple and Advanced (rule DASH-19).
     # The Thread network's counts for the Matter row's Thread line; the
     # network itself is on Matter's page (rule STACK-18).
     connection.send_result(msg["id"], {
         "rows": coordinator.dashboard_networks(), "air": coordinator.air_view_safe(),
-        "thread": coordinator.thread_view(),
+        "thread": coordinator.thread_view(), "adapter_card": card,
     })
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command({vol.Required("type"): "device_sentinel/wifi_adapter_no"})
+@websocket_api.async_response
+async def ws_wifi_adapter_no(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """A person's No to the Wi-Fi adapter card: it folds to one line
+    until the adapter is put to use (rule DASH-23). The card is read
+    first, so a No pressed on a page drawn before a restart is kept."""
+    coordinator = _coordinator(hass)
+    if coordinator is None:
+        _not_loaded(connection, msg["id"])
+        return
+    try:
+        await coordinator.async_adapter_card()
+    except Exception as err:  # noqa: BLE001 - answered from what is known
+        LOGGER.debug("Wi-Fi adapter card not read: %s", err)
+    connection.send_result(msg["id"], {"folded": coordinator.adapter_card_no()})
 
 
 @websocket_api.require_admin
