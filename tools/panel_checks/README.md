@@ -1,4 +1,4 @@
-<!-- File: tools/panel_checks/README.md, Version: 0.31.12 (2026-12-16) -->
+<!-- File: tools/panel_checks/README.md, Version: 0.32.5 (2026-12-21) -->
 # Panel Checks
 
 The dashboard is JavaScript, which pytest cannot run. These checks load
@@ -16,7 +16,7 @@ written rather than what it proves).
 | Every tab | `check_controls_band.js` | 20 | the controls in a band above the tabs, and tabs that read as tabs |
 | Every tab | `check_tab_row.js` | 11 | on a narrow or zoomed screen the open tab scrolled into the tab row's view, at either end; a refresh of the same tab leaving the row where the person put it; a row wide enough never moving; a row not yet laid out tried again at the next paint |
 | Every tab | `check_more_menu.js` | 26 | the ⋮ menu at the top right, in place of the gear: Send Brief, Regenerate Reports and Settings, Send Brief greyed with its reason when no target can take the brief, the note saying what happened, and the menu closing on a press elsewhere or Escape |
-| Networks | `check_watch_wifi.js` | 24 | the closed "Watch your Wi-Fi" section under the networks: shown for an unused adapter or no adapter, with the steps or the adapter advice inside, and never on a Container or Core install, before the first scan, or once Wi-Fi is watched |
+| Networks | `check_wifi_adapter_card.js` | 108 | the Wi-Fi adapter card at the top of the Networks tab: its four cases, "Networks (1)", Yes and where it goes, No folding it and Show opening it, a kept No, a refused No, the empty tab, and no card where the server reports none |
 | Every tab | `check_clock.js` | 26 | times and dates follow the viewer's Home Assistant profile as Home Assistant stores it, never the browser: 12 or 24 hours, the order of day and month, "use system locale" following the language, Home Assistant's own time zone and day whatever the profile or browser says, Home Assistant's language when nothing is saved, the profile read again when it changes, English words, and a device page on 24 hours |
 | Every tab | `check_tables_hold_columns.js` | 17 | every table pinned, so filters and sorts leave the columns still, and a table on a narrow screen as wide as each of its columns needs, measured column by column |
 | Every tab | `check_words_whole.py` | 28 | in a real browser at 360 and 390 pixels, in Simple and Advanced, each word of each heading and cell in a table that scrolls sideways fits inside its column, on Integrations, Networks, Devices, Battery Trends, Signal Trends, Recommendations and a device's page |
