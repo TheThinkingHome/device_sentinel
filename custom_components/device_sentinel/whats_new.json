@@ -13,7 +13,7 @@
   "releases": [
     {
       "version": "0.32.5",
-      "line": "**Know when Device Sentinel can't hear your Wi-Fi.** When your server's Wi-Fi adapter is turned off, not connected, has no network chosen, or is missing, the Networks tab asks you at its top, and the tab reads \"Networks (1)\". Without the adapter, Device Sentinel judges Wi-Fi outages from devices leaving your router, so a power cut can look like a Wi-Fi outage. Yes takes you to the setting that fixes it, and No folds the question to one line.",
+      "line": "**Know when Device Sentinel can't hear your Wi-Fi.** When your server's Wi-Fi adapter is not set up, not connected, has no network chosen, or is missing, the Networks tab asks you at its top, and the tab reads \"Networks (1)\". Without the adapter, Device Sentinel judges Wi-Fi outages from devices leaving your router, so a power cut can look like a Wi-Fi outage. Yes takes you to the setting that fixes it, and No folds the question to one line.",
       "breaking": []
     },
     {

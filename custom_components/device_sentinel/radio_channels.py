@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: radio_channels.py, Version: 0.30.23 (2026-12-06)
+# File: radio_channels.py, Version: 0.32.5 (2026-12-22)
 
 """Which radio channel each network and device uses (rules SIG-19, SIG-20).
 
@@ -231,7 +231,8 @@ class RadioChannelsMixin:
         # Wi-Fi sweep picks it (rule UP-12).
         first = pick_adapter(wireless) or wireless[0]
         if first.get("enabled") is False:
-            # Turned off in Settings: nothing to hear until it is on.
+            # No saved connection in Settings, System, Network: the
+            # adapter does not listen until it is connected.
             self._air_why = "adapter_off"
             self._air_connected = False
             return

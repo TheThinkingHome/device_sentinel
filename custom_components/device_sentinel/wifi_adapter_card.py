@@ -3,15 +3,15 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: custom_components/device_sentinel/wifi_adapter_card.py, Version: 0.32.5 (2026-12-21)
+# File: custom_components/device_sentinel/wifi_adapter_card.py, Version: 0.32.5 (2026-12-22)
 
 """The Wi-Fi adapter card at the top of the Networks tab (rule DASH-23).
 
 Without a Wi-Fi adapter it can listen with, Device Sentinel judges a
 Wi-Fi outage from devices leaving the router, and a power cut then
 reads as the Wi-Fi going down (Walter MacVane's house, its adapter
-switched off). So the Networks tab asks, as Battery
-Trends asks about a battery: turn the adapter on, connect it, choose a
+left with no saved connection). So the Networks tab asks, as Battery
+Trends asks about a battery: set the adapter up, connect it, choose a
 network, or add one. No folds the card for good; it opens again only
 once the adapter has been put to use and later stops being used.
 """
@@ -46,16 +46,19 @@ ADAPTER_WIKI = f"{WIKI_LINK_WIFI}#no-wi-fi-adapter"
 
 
 def adapter_case(
-    interfaces: list[dict[str, Any]] | None, networks_chosen: bool, scan_heard: bool = True,
+    interfaces: list[dict[str, Any]] | None, networks_chosen: bool, scan_heard: bool | None = True,
 ) -> tuple[str | None, str | None]:
     """The card's case and the adapter it names, from the host's
     interfaces. None where there is nothing to ask: no Supervisor or
     no answer from it (said nowhere, since nothing is known), or an
-    adapter in use, switched on with a network chosen (rule DASH-23).
+    adapter set up with a network chosen (rule DASH-23).
 
-    Off comes first, chosen networks or not: a server whose adapter is
-    switched off hears nothing, and its chosen networks are then
-    judged from the router alone (rule UP-12). An adapter on but joined
+    Not set up comes first (the Supervisor's "enabled" False: no saved
+    connection in Home Assistant's network settings), whether or not a
+    network is chosen: such an adapter does not listen, and the chosen
+    networks are judged from the router alone (rule UP-12). scan_heard
+    None is not yet known, after a restart: nothing is asked then. An
+    adapter set up but joined
     to no network, with networks chosen, is asked about only while the
     scan cannot be trusted (scan_heard False): the wiki says a scan
     needs a connected adapter, and a scan that hears is the proof
@@ -67,12 +70,15 @@ def adapter_case(
         return CASE_NO_ADAPTER, None
     adapter = pick_adapter(wireless) or wireless[0]
     name = adapter.get("interface") if isinstance(adapter.get("interface"), str) else None
-    # Only a plain False reads as off: a field the Supervisor leaves out
+    # Only a plain False reads as not set up: a field the Supervisor leaves out
     # says nothing (rule REC-02).
     if adapter.get("enabled") is False:
+        if scan_heard is None:
+            # Not yet known, after a restart: nothing is asked.
+            return None, name
         return CASE_OFF, name
     if networks_chosen:
-        if adapter.get("connected") is not True and not scan_heard:
+        if adapter.get("connected") is not True and scan_heard is False:
             return CASE_NOT_CONNECTED, name
         return None, name
     if adapter.get("connected") is not True:
@@ -119,15 +125,21 @@ class WifiAdapterCardMixin:
             self._adapter_card_seen = None
             return None
         # Before the first sweep the scan is unknown, not deaf: an adapter
-        # on is not asked about in the minute after a restart.
-        swept = getattr(self, "_wifi_scan_interface", None) is not None or getattr(
-            self, "_wifi_unusable_since", None) is not None
-        case, name = adapter_case(
-            interfaces, bool(getattr(self, "wifi_networks", None)),
-            bool(getattr(self, "wifi_scan_configured", True)) or not swept,
-        )
+        # is not asked about in the minute after a restart, and a No
+        # already given is kept.
+        chosen = bool(getattr(self, "wifi_networks", None))
+        if chosen:
+            unknown = getattr(self, "_wifi_scan_interface", None) is None and getattr(
+                self, "_wifi_unusable_since", None) is None
+            heard = bool(getattr(self, "wifi_scan_configured", True))
+        else:
+            # With no network chosen, the hourly channel scan is the proof.
+            air = getattr(self, "_air_why", "not_yet")
+            unknown = air == "not_yet"
+            heard = air == "ok"
+        case, name = adapter_case(interfaces, chosen, None if unknown else heard)
         record = self._adapter_card_record()
-        if case is None and record:
+        if case is None and record and not unknown:
             # The adapter is in use: the No is answered, and a later stop
             # asks again (rule DASH-23).
             self.data.pop(DATA_WIFI_ADAPTER_CARD, None)  # type: ignore[attr-defined]

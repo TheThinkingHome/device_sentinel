@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: wifi.py, Version: 0.32.5 (2026-12-21)
+# File: wifi.py, Version: 0.32.5 (2026-12-22)
 
 """Is the WiFi network up? Asked of the host's own radio.
 
@@ -382,7 +382,7 @@ class WifiScanMixin:
         return isinstance(stored, (int, float)) and abs(live - stored) < WIFI_STATE_HEARD_SLACK_SECONDS
 
     def _wifi_adapter_lost(self, reason: str) -> None:
-        """The adapter is gone or switched off, so the scan hears nothing
+        """The adapter is gone or has no saved connection, so the scan hears nothing
         and the trackers decide at once (rule UP-12)."""
         self._wifi_adapter_usable = False
         self._wifi_no_answer(reason)
@@ -455,6 +455,8 @@ class WifiScanMixin:
             self._wifi_adapter_lost("no_adapter")
             return
         if adapter.get("enabled") is False:
+            # "enabled" False: no saved connection in Home Assistant's
+            # network settings, so the adapter does not listen.
             self._wifi_adapter_lost("adapter_disabled")
             return
         self._wifi_adapter_usable = True
