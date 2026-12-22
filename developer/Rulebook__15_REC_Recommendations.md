@@ -1,6 +1,6 @@
 # Device Sentinel Rulebook: Recommendations (REC)
 
-*Version: rulebook, 15 December 2026, on Device Sentinel 0.31.10.*
+*Version: rulebook, 21 December 2026, on Device Sentinel 0.32.5.*
 
 This section covers what Device Sentinel suggests a person change about their own setup: the Recommendations tab and its cards, the ticks and counts, and the lines the emailed Daily Brief carries for them. The rest of the brief is under [BRIEF](Rulebook__13_BRIEF_Daily_Brief.md). The dashboard around the tab, and Simple and Advanced in general, are under [DASH](Rulebook__14_DASH_Dashboard.md). What each card's answer does to a device (power, type, a battery replacement) is under [DEV](Rulebook__04_DEV_Device_Identity.md) and BAT.
 
@@ -20,8 +20,9 @@ This section covers what Device Sentinel suggests a person change about their ow
 
 **A written recommendation is about the house's setup rather than one device.** It stands until its condition is gone.
 - **How a line reads:** it opens with its condition, a colon, then what it costs and where to change it.
-- **The lines, worst first:** all lines show. A notification target that no longer exists, no target set at all, a Links in Reports address Home Assistant no longer holds, a detection family muted or excluded for all the devices it judges, a wireless adapter with no network chosen (router ties or not, since 0.29.0: the scan hears an outage directly, where ties infer one from devices leaving the router; an adapter switched off is said), Zigbee2MQTT availability switched off, a router integration watched again with no card of its own, and a polling integration worth excluding.
+- **The lines, worst first:** all lines show. A notification target that no longer exists, no target set at all, a Links in Reports address Home Assistant no longer holds, a detection family muted or excluded for all the devices it judges, Zigbee2MQTT availability switched off, a router integration watched again with no card of its own, and a polling integration worth excluding.
 - **Integrations to exclude:** each integration Device Sentinel recommends excluding has a card of its own instead ([REC-03](#rec-03-integrations-worth-excluding)).
+- **The Wi-Fi adapter (0.29.0 to 0.32.4):** a line asked for a network where the server had a wireless adapter and none was chosen. Since 0.32.5 the Networks tab asks, for every case ([DASH-23](Rulebook__14_DASH_Dashboard.md#dash-23-the-wi-fi-adapter-card)).
 - **Dismissing a line:** each line can be ticked Acknowledged ([REC-07](#rec-07-acknowledged)). Nothing else dismisses it.
 
 *Proof:* [`test_recommendations.py`](../tests/test_recommendations.py), [`test_recommendation_acknowledgement.py`](../tests/test_recommendation_acknowledgement.py).
@@ -174,7 +175,7 @@ This section covers what Device Sentinel suggests a person change about their ow
 ### REC-16 A New Install's Recommendations in Steps
 
 **Since 0.31.1 (James, 7 December 2026), a new install gets its setup recommendations a step at a time over its first 14 days, so the first visit is not a long list.** A house that ran Device Sentinel before 0.31.1 sees everything, as before. An empty start beside the files a house had is not a new install ([STOR-08](Rulebook__18_STOR_Storage.md)).
-- **The steps:** 1, day 1: the sensors Home Assistant switched off (Switch On to Watch since 0.31.3, Last Seen, Battery, Signal, Battery Voltage, Z-Wave Status and Cloud Link Switched Off) and Zigbee2MQTT availability. 2, day 1: the Wi-Fi network to watch. 3, day 3: integrations to exclude, router integrations and integrations that update all their devices at once. 4, day 7: Power Not Set and Check Power Typed Under Other. 5, day 14: Type Not Set, Model With More Than One Type, No Area Assigned and Devices Sharing A Name. The install day is day 1. The steps read the same in Simple and Advanced.
+- **The steps:** 1, day 1: the sensors Home Assistant switched off (Switch On to Watch since 0.31.3, Last Seen, Battery, Signal, Battery Voltage, Z-Wave Status and Cloud Link Switched Off) and Zigbee2MQTT availability. 2, day 1: the Wi-Fi adapter, answered on the Networks tab (since 0.32.5): the step waits while the card asks, a No answers it, and the step reads "Open the Networks tab" in place of a count ([DASH-23](Rulebook__14_DASH_Dashboard.md#dash-23-the-wi-fi-adapter-card)). 3, day 3: integrations to exclude, router integrations and integrations that update all their devices at once. 4, day 7: Power Not Set and Check Power Typed Under Other. 5, day 14: Type Not Set, Model With More Than One Type, No Area Assigned and Devices Sharing A Name. The install day is day 1. The steps read the same in Simple and Advanced.
 - **Never held back:** a problem, as opposed to a part of setting up: the notification target lines, Links in Reports, a detection family muted, Models That May Report Cached or Live Values, Devices Sharing a Network Address, Confirm Battery Replacement, Firmware Updates, Devices That Have Never Reported, Slow Reporting Devices and the network cards. A card a later release adds is never held until it is given a step.
 - **Opening:** a step opens on its day once each step before it is finished or skipped. On day 14 all the steps open. A step once open stays open, so a new card in an earlier step does not close a later one.
 - **Finished and skipped:** a step is finished when none of its cards and lines is left unacknowledged. Ticking the step's Acknowledged skips it: each card and line in it is acknowledged, and shows with its tick. Unticking takes them back.
