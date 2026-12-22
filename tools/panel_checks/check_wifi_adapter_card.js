@@ -1,4 +1,4 @@
-// File: tools/panel_checks/check_wifi_adapter_card.js, Version: 0.32.5 (2026-12-21)
+// File: tools/panel_checks/check_wifi_adapter_card.js, Version: 0.32.5 (2026-12-22)
 // Panel checks: the Wi-Fi adapter card at the top of the Networks tab
 // (rule DASH-23): its four cases, the tab's count, Yes and its target,
 // No folding it to one line, Show opening it again, and no card at all
@@ -74,7 +74,7 @@ const STEPS = ["HA Network - Step 1 Choose the Wi-Fi Interface.png", "HA Network
   const air = (extra) => ({ connected: null, wifi: [], zigbee: [], thread: [], overlaps: [], watching: true, ...extra });
   const WIKI = "https://github.com/TheThinkingHome/device_sentinel/wiki/WiFi#no-wi-fi-adapter";
   const cases = {
-    off: ["Turn On Your Server's Wi-Fi Adapter?", "(wlo1) is turned off", "Yes, open network settings", "/config/network"],
+    off: ["Set Up Your Server's Wi-Fi Adapter?", "(wlo1) has no Wi-Fi network set up", "Yes, open network settings", "/config/network"],
     not_connected: ["Connect Your Server's Wi-Fi Adapter?", "is on but not connected", "Yes, open network settings", "/config/network"],
     no_network: ["Choose Your Wi-Fi Network?", "no Wi-Fi network is chosen", "Yes, open Device Sentinel's settings", "/device-sentinel/settings"],
     no_adapter: ["Add a Wi-Fi Adapter to Your Server?", "has no Wi-Fi adapter", "Yes, show me how", null],
@@ -112,7 +112,7 @@ const STEPS = ["HA Network - Step 1 Choose the Wi-Fi Interface.png", "HA Network
     check("No is sent once", said === 1 && calls.filter((m) => m.type === "device_sentinel/wifi_adapter_no").length === 1);
     const folded = card(root);
     check("the card folds to one line", folded && folded.hasAttribute("data-folded") && !folded.querySelector("h3"), folded && folded.outerHTML);
-    check("the folded line says why", folded.textContent.includes("Wi-Fi adapter off: Wi-Fi outages are judged from your router."));
+    check("the folded line says why", folded.textContent.includes("Wi-Fi adapter not set up: Wi-Fi outages are judged from your router."));
     check("the count is gone", tabs(root).includes("Networks") && !tabs(root).some((t) => t.startsWith("Networks (")), tabs(root));
     folded.querySelector("button").click();
     await settle();

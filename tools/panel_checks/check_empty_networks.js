@@ -1,4 +1,4 @@
-// File: tools/panel_checks/check_empty_networks.js, Version: 0.30.3 (2026-11-23)
+// File: tools/panel_checks/check_empty_networks.js, Version: 0.32.5 (2026-12-22)
 // Panel checks: an empty Networks tab says why it is empty, from the
 // server's Wi-Fi scan, and how to let Device Sentinel hear Wi-Fi, with
 // the step pictures (rule DASH-17).
@@ -86,10 +86,10 @@ const STEPS = ["HA Network - Step 1 Choose the Wi-Fi Interface.png", "HA Network
     check("each picture says what it shows", [...root.querySelectorAll(".pane img")].every((img) => img.getAttribute("alt")));
     check("no stray words", noStrays(root), text(root));
 
-    console.log(`Adapter turned off, ${mode}`);
+    console.log(`Adapter not set up, ${mode}`);
     AIR = { scan: "adapter_off", connected: false, wifi: [], zigbee: [], thread: [], overlaps: [] };
     ({ root } = await open("/networks", mode));
-    check("it says turned off or not connected, and the step pictures", text(root).includes("turned off or not connected")
+    check("it says not set up or not connected, and the step pictures", text(root).includes("not set up or not connected")
       && JSON.stringify(pics(root)) === JSON.stringify(STEPS), pics(root));
     check("the five steps in order, each with its picture", [...root.querySelectorAll(".pane ol li")].length === 5
       && text(root).includes("often named wlo1 or wlan0") && text(root).includes("wired network also uses Static."), text(root));
