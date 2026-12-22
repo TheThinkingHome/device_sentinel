@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_recommendation_severity.py, Version: 0.32.4 (2026-12-20)
+# File: tests/test_recommendation_severity.py, Version: 0.32.5 (2026-12-21)
 
 """The Recommendations tab ordered by severity, and counted by answers
 needed (rules REC-01, REC-08).
@@ -51,7 +51,7 @@ def test_the_order_is_as_ruled():
     assert order == sorted(order)
     assert line_rank("target:notify.gone") < card_rank(recs.KIND_NODE_STATUS_OFF)
     assert line_rank("no_target") < line_rank("muted:freeze") < card_rank(recs.KIND_LAST_SEEN)
-    assert card_rank(recs.KIND_HUB_LINK_OFF) < line_rank("z2m_availability") < line_rank("wifi_network") < card_rank(recs.KIND_RESTART_CACHED)
+    assert card_rank(recs.KIND_HUB_LINK_OFF) < line_rank("z2m_availability") < card_rank(recs.KIND_RESTART_CACHED)
     assert card_rank(recs.KIND_OTHER_POWER) < line_rank("links") < card_rank(recs.KIND_FIRMWARE) < NETWORK_RANK
     assert NETWORK_RANK < card_rank(recs.KIND_SLOW) < line_rank("offer:alexa_media") < line_rank("router:unifi") < card_rank(recs.KIND_NAMES)
 

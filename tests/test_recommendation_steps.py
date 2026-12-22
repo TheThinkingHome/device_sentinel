@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_recommendation_steps.py, Version: 0.32.4 (2026-12-20)
+# File: tests/test_recommendation_steps.py, Version: 0.32.5 (2026-12-21)
 
 """A new install's recommendations in steps (rule REC-16).
 
@@ -69,7 +69,8 @@ def _shown(lines, cards) -> set[str]:
 
 def test_each_card_and_line_has_its_step():
     assert step_of_card("battery_off") == 1 and step_of_card("signal_off") == 1
-    assert step_of_line("wifi_network") == 2
+    # Step 2 asks on the Networks tab, with no line of its own (rule DASH-23).
+    assert step_of_line("wifi_network") is None
     assert step_of_line("offer:alexa_media") == 3 and step_of_line("router:fritz") == 3
     assert step_of_card("power") == 4 and step_of_card("other_power") == 4
     assert {step_of_card(kind) for kind in ("type", "mixed_types", "area", "names")} == {5}

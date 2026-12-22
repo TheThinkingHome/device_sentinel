@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_one_bad_device.py, Version: 0.32.4 (2026-12-20)
+# File: tests/test_one_bad_device.py, Version: 0.32.5 (2026-12-21)
 
 """One device that cannot be read costs only its own part (rules CODE-20,
 REC-14).
@@ -93,7 +93,7 @@ async def test_a_power_card_that_cannot_be_built_leaves_the_type_card(
 
 
 @pytest.mark.parametrize(
-    "method", ["recommendation_lines", "network_recommendations", "device_recommendations", "async_check_unused_adapter"]
+    "method", ["recommendation_lines", "network_recommendations", "device_recommendations", "async_adapter_card"]
 )
 async def test_each_part_of_the_tab_is_read_on_its_own(
     hass: HomeAssistant, hass_ws_client, monkeypatch, method

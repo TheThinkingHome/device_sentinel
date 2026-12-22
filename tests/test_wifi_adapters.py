@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: test_wifi_adapters.py, Version: 0.30.23 (2026-12-06)
+# File: test_wifi_adapters.py, Version: 0.32.5 (2026-12-21)
 
 """Which Wi-Fi adapter is used, and why there is none (rule UP-12).
 
@@ -112,9 +112,10 @@ async def test_why_no_adapter(hass: HomeAssistant):
 
 
 async def test_unused_adapter_names_the_connected_one(hass: HomeAssistant):
-    """With no network chosen, the Daily Brief's adapter line names the USB one."""
+    """With no network chosen, the Networks tab's adapter card names the
+    USB one (rule DASH-23)."""
     use_supervisor(hass, FakeSupervisor([BUILT_IN_OFF, USB_CONNECTED]))
     coord = await setup_coordinator(hass)
-    await coord.async_check_unused_adapter()
-    assert coord._wifi_adapter_unused == "wlx00c0ca123456"
-    assert coord._wifi_adapter_off is False
+    card = await coord.async_adapter_card()
+    assert card["adapter"] == "wlx00c0ca123456"
+    assert card["case"] == "no_network"
