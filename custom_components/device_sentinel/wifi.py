@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: wifi.py, Version: 0.32.5 (2026-12-22)
+# File: wifi.py, Version: 0.32.6 (2026-12-22)
 
 """Is the WiFi network up? Asked of the host's own radio.
 
@@ -252,8 +252,8 @@ class WifiScanMixin:
     def wifi_scan_configured(self) -> bool:
         """Whether this house can detect an outage from its own radio.
 
-        A network was chosen, an adapter was found switched on at the
-        last sweep that reached the Supervisor, and the scan has not gone
+        A network was chosen, an adapter was found usable at the last
+        sweep that reached the Supervisor (connected, or heard to scan), and the scan has not gone
         WIFI_ADAPTER_LOST_SECONDS without evidence. Where this is false
         the router ties keep their own trigger: a scan that hears nothing
         it can judge proves nothing, and standing the ties down then left
@@ -382,10 +382,21 @@ class WifiScanMixin:
         return isinstance(stored, (int, float)) and abs(live - stored) < WIFI_STATE_HEARD_SLACK_SECONDS
 
     def _wifi_adapter_lost(self, reason: str) -> None:
-        """The adapter is gone or has no saved connection, so the scan hears nothing
-        and the trackers decide at once (rule UP-12)."""
+        """The adapter is gone, or not connected and not heard to scan,
+        so the trackers decide at once (rule UP-12)."""
         self._wifi_adapter_usable = False
         self._wifi_no_answer(reason)
+
+    def _wifi_unconnected_silent(self) -> None:
+        """A sweep by an adapter not connected to a network that named
+        none. It proves nothing. An adapter that has named one since it
+        lost its connection is given the time a connected one is, so one
+        failed scan does not hand an outage over; any other hands over
+        at once (rule UP-12)."""
+        if self._wifi_hears_unconnected:
+            self._wifi_no_answer("adapter_disabled")
+        else:
+            self._wifi_adapter_lost("adapter_disabled")
 
     def _wifi_no_answer(self, reason: str) -> None:
         """Leave pending and confirmed outages alone without radio evidence,
@@ -445,21 +456,25 @@ class WifiScanMixin:
             (row for row in wireless if row.get("interface") == self._wifi_scan_interface), None
         ) if self._wifi_scan_interface is not None else None
         if adapter is None or adapter.get("enabled") is False:
-            # The one in use is gone or switched off: another adapter
-            # switched on, a USB one plugged in for range, may listen.
+            # The one in use is gone or not connected: another adapter
+            # that is, a USB one plugged in for range, may listen better.
             other = pick_adapter(wireless)
             if other is not None and (adapter is None or other.get("enabled") is not False):
                 adapter = other
                 self._wifi_scan_interface = other.get("interface")
+                self._wifi_hears_unconnected = False
         if adapter is None or self._wifi_scan_interface is None:
             self._wifi_adapter_lost("no_adapter")
             return
-        if adapter.get("enabled") is False:
-            # "enabled" False: no saved connection in Home Assistant's
-            # network settings, so the adapter does not listen.
-            self._wifi_adapter_lost("adapter_disabled")
-            return
-        self._wifi_adapter_usable = True
+        # The Supervisor's "enabled" is False whenever the adapter is not
+        # connected to a network, so also while the network the server is
+        # joined to is down: the outage to be caught. Such an adapter is
+        # scanned, and believed only when its scan names a network (rule
+        # UP-12).
+        unconnected = adapter.get("enabled") is False
+        if not unconnected:
+            self._wifi_adapter_usable = True
+            self._wifi_hears_unconnected = False
 
         points = await scan_networks(self.hass, self._wifi_scan_interface)
         now = dt_util.utcnow().timestamp()
@@ -467,8 +482,16 @@ class WifiScanMixin:
             not isinstance(point, dict) or not isinstance(point.get("ssid"), str)
             for point in points
         ):
-            self._wifi_no_answer("scan_error")
+            if unconnected:
+                self._wifi_unconnected_silent()
+            else:
+                self._wifi_no_answer("scan_error")
             return
+        if unconnected:
+            if not any(point["ssid"] for point in points):
+                self._wifi_unconnected_silent()
+                return
+            self._wifi_adapter_usable = self._wifi_hears_unconnected = True
         heard = {point["ssid"] for point in points if point["ssid"]}
         if points:
             if heard & chosen:
@@ -581,8 +604,9 @@ class WifiScanMixin:
         return {
             "configured": self.wifi_scan_configured,
             "interface": self._wifi_scan_interface,
-            # Whether that adapter was found switched on at the last
-            # sweep the Supervisor answered (rule UP-12).
+            # Whether that adapter was found usable at the last sweep
+            # the Supervisor answered: connected, or naming networks
+            # without a connection (rule UP-12).
             "adapter_usable": self._wifi_adapter_usable,
             # Since when no sweep has counted, or None; five minutes of
             # it hands outages to the trackers (rule UP-12).

@@ -3,14 +3,14 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: custom_components/device_sentinel/wifi_adapter_card.py, Version: 0.32.5 (2026-12-22)
+# File: custom_components/device_sentinel/wifi_adapter_card.py, Version: 0.32.6 (2026-12-22)
 
 """The Wi-Fi adapter card at the top of the Networks tab (rule DASH-23).
 
 Without a Wi-Fi adapter it can listen with, Device Sentinel judges a
 Wi-Fi outage from devices leaving the router, and a power cut then
 reads as the Wi-Fi going down (Walter MacVane's house, its adapter
-left with no saved connection). So the Networks tab asks, as Battery
+not connected to a network). So the Networks tab asks, as Battery
 Trends asks about a battery: set the adapter up, connect it, choose a
 network, or add one. No folds the card for good; it opens again only
 once the adapter has been put to use and later stops being used.
@@ -51,18 +51,17 @@ def adapter_case(
     """The card's case and the adapter it names, from the host's
     interfaces. None where there is nothing to ask: no Supervisor or
     no answer from it (said nowhere, since nothing is known), or an
-    adapter set up with a network chosen (rule DASH-23).
+    adapter in use with a network chosen (rule DASH-23).
 
-    Not set up comes first (the Supervisor's "enabled" False: no saved
-    connection in Home Assistant's network settings), whether or not a
-    network is chosen: such an adapter does not listen, and the chosen
-    networks are judged from the router alone (rule UP-12). scan_heard
-    None is not yet known, after a restart: nothing is asked then. An
-    adapter set up but joined
-    to no network, with networks chosen, is asked about only while the
-    scan cannot be trusted (scan_heard False): the wiki says a scan
-    needs a connected adapter, and a scan that hears is the proof
-    either way."""
+    Not set up comes first (the Supervisor's "enabled" False: the
+    adapter is not connected to a network, saved or not). One that hears
+    networks all the same is in use (rule UP-12), so it is asked about
+    only while its scan names none, and asked for a network where none
+    is chosen. The network the server is joined to going down reads the
+    same way, and must not ask to set the adapter up. scan_heard None is
+    not yet known, after a restart: nothing is asked then. An adapter
+    set up but joined to no network, with networks chosen, is asked
+    about only while the scan cannot be trusted (scan_heard False)."""
     if interfaces is None:
         return None, None
     wireless = [row for row in interfaces if isinstance(row, dict) and row.get("type") == "wireless"]
@@ -76,6 +75,8 @@ def adapter_case(
         if scan_heard is None:
             # Not yet known, after a restart: nothing is asked.
             return None, name
+        if scan_heard:
+            return (None, name) if networks_chosen else (CASE_NO_NETWORK, name)
         return CASE_OFF, name
     if networks_chosen:
         if adapter.get("connected") is not True and scan_heard is False:

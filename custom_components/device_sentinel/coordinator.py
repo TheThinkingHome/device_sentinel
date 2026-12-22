@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: coordinator.py, Version: 0.32.5 (2026-12-21)
+# File: coordinator.py, Version: 0.32.6 (2026-12-22)
 
 """Coordinator for the Device Sentinel integration.
 
@@ -1101,9 +1101,12 @@ class DeviceSentinelCoordinator(
         # WiFi detection from the host's own radio (rule UP-12).
         # Absent until a network is chosen and an adapter is found.
         self._wifi_scan_interface: str | None = None
-        # Whether the adapter in use was found switched on at the last
-        # sweep the Supervisor answered (rule UP-12).
+        # Whether the adapter in use was found usable at the last sweep
+        # the Supervisor answered: connected, or naming networks without
+        # a connection (rule UP-12).
         self._wifi_adapter_usable = False
+        # Whether it has named a network since it lost its connection.
+        self._wifi_hears_unconnected = False
         # When the scan's sweeps stopped giving evidence, or None
         # (rule UP-12).
         self._wifi_unusable_since: float | None = None

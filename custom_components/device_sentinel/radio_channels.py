@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: radio_channels.py, Version: 0.32.5 (2026-12-22)
+# File: radio_channels.py, Version: 0.32.6 (2026-12-22)
 
 """Which radio channel each network and device uses (rules SIG-19, SIG-20).
 
@@ -228,23 +228,27 @@ class RadioChannelsMixin:
             self._air_why = "no_adapter"
             return
         # The adapter connected to a network, then one switched on, as the
-        # Wi-Fi sweep picks it (rule UP-12).
+        # Wi-Fi sweep picks it (rule UP-12). One not connected ("enabled"
+        # False) is scanned too, and named so only while it hears nothing.
         first = pick_adapter(wireless) or wireless[0]
-        if first.get("enabled") is False:
-            # No saved connection in Settings, System, Network: the
-            # adapter does not listen until it is connected.
-            self._air_why = "adapter_off"
-            self._air_connected = False
-            return
+        unconnected = first.get("enabled") is False
         self._air_interface = first.get("interface") if isinstance(first.get("interface"), str) else None
         self._air_connected = first.get("connected") is True
         wifi = first.get("wifi")
         joined = wifi.get("ssid") if isinstance(wifi, dict) and first.get("connected") else None
         self._air_joined = joined if isinstance(joined, str) and joined else None
         if self.wifi_networks or self._air_interface is None:  # type: ignore[attr-defined]
+            # The minute's Wi-Fi sweep scans, and knows whether it hears.
+            if unconnected and not self._wifi_adapter_usable:  # type: ignore[attr-defined]
+                self._air_why = "adapter_off"
             return
         points = await scan_networks(self.hass, self._air_interface)  # type: ignore[attr-defined]
-        if points is not None:
+        if unconnected and not any(isinstance(point, dict) and point.get("ssid") for point in points or []):
+            # Asked again in five minutes: it may only be the network it
+            # was joined to restarting.
+            self._air_why = "adapter_off"
+            self._air_next = now + AIR_RETRY_SECONDS
+        elif points is not None:
             self._note_air(points, now)
         else:
             self._air_next = now + AIR_RETRY_SECONDS
