@@ -2,7 +2,7 @@
 // Licensed under GPL-3.0-or-later. See the LICENSE file in this repository.
 // Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 //   Repository: https://github.com/TheThinkingHome/device_sentinel
-// File: panel.js, Version: 0.32.5 (2026-12-21)
+// File: panel.js, Version: 0.32.5 (2026-12-22)
 //
 // The Device Sentinel dashboard. One plain custom element: no framework,
 // no build step. Data comes from the integration's WebSocket commands
@@ -58,12 +58,13 @@ const NETWORK_IMAGES = "https://raw.githubusercontent.com/TheThinkingHome/device
 // The Wi-Fi adapter card's words, by what the server has (rule DASH-23).
 const ADAPTER_CARD = {
   off: {
-    title: "Turn On Your Server's Wi-Fi Adapter?",
-    body: (adapter) => `Your server's Wi-Fi adapter${adapter} is turned off, so Device Sentinel can't hear your Wi-Fi. `
-      + "It judges Wi-Fi outages from devices leaving your router instead, and a power cut can then look like a "
-      + "Wi-Fi outage. With the adapter on, Device Sentinel hears your networks directly.",
+    title: "Set Up Your Server's Wi-Fi Adapter?",
+    body: (adapter) => `Your server's Wi-Fi adapter${adapter} has no Wi-Fi network set up in Home Assistant, and `
+      + "without one it hears nothing, so Device Sentinel can't hear your Wi-Fi. It judges Wi-Fi outages from devices "
+      + "leaving your router instead, and a power cut can then look like a Wi-Fi outage. Connect the adapter to "
+      + "one of your networks, and Device Sentinel hears your networks directly.",
     yes: "Yes, open network settings",
-    folded: "Wi-Fi adapter off: Wi-Fi outages are judged from your router.",
+    folded: "Wi-Fi adapter not set up: Wi-Fi outages are judged from your router.",
   },
   not_connected: {
     title: "Connect Your Server's Wi-Fi Adapter?",
@@ -4490,7 +4491,7 @@ class DeviceSentinelPanel extends HTMLElement {
       : "";
     const why = {
       no_adapter: "This server has no Wi-Fi adapter, so only the Zigbee and Thread channels are shown.",
-      adapter_off: "This server's Wi-Fi adapter is turned off in Settings, System, Network, so only the Zigbee and Thread channels are shown.",
+      adapter_off: "This server's Wi-Fi adapter has no Wi-Fi network set up in Settings, System, Network, and hears nothing without one, so only the Zigbee and Thread channels are shown.",
       no_supervisor: "Device Sentinel hears Wi-Fi only on Home Assistant OS or Supervised when enabled, so only the Zigbee and Thread channels are shown.",
       not_yet: "The first Wi-Fi scan has not run yet. It runs about a minute after Home Assistant starts.",
     }[air.scan];
@@ -4552,7 +4553,7 @@ class DeviceSentinelPanel extends HTMLElement {
     } else if (air.scan === "no_adapter") {
       out.push(...this._adapterAdvice());
     } else if (air.scan === "adapter_off" || (air.scan === "ok" && air.connected === false)) {
-      out.push(p("Your server's Wi-Fi adapter is turned off or not connected to a network. Device Sentinel hears Wi-Fi "
+      out.push(p("Your server's Wi-Fi adapter is not set up or not connected to a network. Device Sentinel hears Wi-Fi "
         + "only through a connected adapter:"), this._wifiSteps());
     } else if (air.scan === "ok" && air.connected) {
       out.push(p("Your server's Wi-Fi adapter is connected. Choose your network in Device Sentinel's settings, under "
@@ -5059,7 +5060,7 @@ class DeviceSentinelPanel extends HTMLElement {
           el("p", { class: "muted", style: "margin:0" }, radio.scan === "not_yet"
             ? "The first scan has not run yet."
             : radio.scan === "adapter_off"
-              ? "The server's Wi-Fi adapter is turned off in Settings, System, Network."
+              ? "The server's Wi-Fi adapter has no Wi-Fi network set up in Settings, System, Network."
               // Each cause in its own words, so the person knows which to check.
               : radio.scan === "no_adapter"
                 ? "The server cannot scan for Wi-Fi: Home Assistant lists no Wi-Fi adapter on it. Check Settings, System, Network."
