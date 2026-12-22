@@ -2,7 +2,7 @@
 // Licensed under GPL-3.0-or-later. See the LICENSE file in this repository.
 // Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 //   Repository: https://github.com/TheThinkingHome/device_sentinel
-// File: panel.js, Version: 0.32.4 (2026-12-20)
+// File: panel.js, Version: 0.32.5 (2026-12-21)
 //
 // The Device Sentinel dashboard. One plain custom element: no framework,
 // no build step. Data comes from the integration's WebSocket commands
@@ -54,6 +54,43 @@ const NOT_WATCHED = "Not Watched";
 // The empty Networks tab's pictures, read from the repository so nothing
 // more is served from Home Assistant (rule DASH-17).
 const NETWORK_IMAGES = "https://raw.githubusercontent.com/TheThinkingHome/device_sentinel/main/docs/images/";
+
+// The Wi-Fi adapter card's words, by what the server has (rule DASH-23).
+const ADAPTER_CARD = {
+  off: {
+    title: "Turn On Your Server's Wi-Fi Adapter?",
+    body: (adapter) => `Your server's Wi-Fi adapter${adapter} is turned off, so Device Sentinel can't hear your Wi-Fi. `
+      + "It judges Wi-Fi outages from devices leaving your router instead, and a power cut can then look like a "
+      + "Wi-Fi outage. With the adapter on, Device Sentinel hears your networks directly.",
+    yes: "Yes, open network settings",
+    folded: "Wi-Fi adapter off: Wi-Fi outages are judged from your router.",
+  },
+  not_connected: {
+    title: "Connect Your Server's Wi-Fi Adapter?",
+    body: (adapter) => `Your server's Wi-Fi adapter${adapter} is on but not connected to a network, so Device `
+      + "Sentinel can't hear your Wi-Fi. It judges Wi-Fi outages from devices leaving your router instead, and a "
+      + "power cut can then look like a Wi-Fi outage. Connect the adapter to one of your networks, then choose "
+      + "your network in Device Sentinel's settings.",
+    yes: "Yes, open network settings",
+    folded: "Wi-Fi adapter not connected: Wi-Fi outages are judged from your router.",
+  },
+  no_network: {
+    title: "Choose Your Wi-Fi Network?",
+    body: (adapter) => `Your server's Wi-Fi adapter${adapter} is connected, but no Wi-Fi network is chosen in `
+      + "Device Sentinel's settings, so it can't listen for your Wi-Fi. It judges Wi-Fi outages from devices "
+      + "leaving your router instead, and a power cut can then look like a Wi-Fi outage.",
+    yes: "Yes, open Device Sentinel's settings",
+    folded: "No Wi-Fi network chosen: Wi-Fi outages are judged from your router.",
+  },
+  no_adapter: {
+    title: "Add a Wi-Fi Adapter to Your Server?",
+    body: () => "Your server has no Wi-Fi adapter, so Device Sentinel judges Wi-Fi outages from devices leaving "
+      + "your router, and a power cut can then look like a Wi-Fi outage. An inexpensive USB Wi-Fi adapter lets "
+      + "Device Sentinel hear your networks directly.",
+    yes: "Yes, show me how",
+    folded: "No Wi-Fi adapter: Wi-Fi outages are judged from your router.",
+  },
+};
 // A Z-Wave controller's Status in words (rule STACK-15); a ready
 // controller reads "Running", as on the Networks list (rule STACK-07).
 const CONTROLLER_STATUS_WORDS = { ready: "Running", unresponsive: "Unresponsive", jammed: "Jammed" };
@@ -2387,6 +2424,8 @@ class DeviceSentinelPanel extends HTMLElement {
       }, name === "Recommendations" && this._snapshot && this._activeRecs()
         ? `Recommendations (${this._activeRecs()})`
         // The batteries Device Sentinel is asking about (rule BAT-06).
+        : name === "Networks" && this._adapterCardAsking() ? "Networks (1)"
+        // The Wi-Fi adapter question (rule DASH-23).
         : name === "Battery Trends" && this._batteryQuestions().length
           ? `Battery Trends (${this._batteryQuestions().length})`
         : name === "What's New" && this._runningVersion()
@@ -3325,9 +3364,11 @@ class DeviceSentinelPanel extends HTMLElement {
             : `Opens on day ${step.day} or later, once the steps before it are done.`));
       }
       const words = step.words;
+      // The Wi-Fi adapter step's question is on the Networks tab (rule DASH-23).
       const state = step.skipped ? null
         : step.finished ? (step.empty ? "Nothing to do in this step." : "Done.")
-          : `${step.left} ${step.left === 1 ? "recommendation" : "recommendations"} below.`;
+          : step.networks ? this._link("Open the Networks tab", this._tabPath("Networks"))
+            : `${step.left} ${step.left === 1 ? "recommendation" : "recommendations"} below.`;
       return el("li", { class: step.current ? "step current" : (step.finished ? "step done" : "step") },
         el("div", { class: "stephead" }, head),
         step.current || !step.finished ? el("div", {}, words) : null,
@@ -4520,23 +4561,62 @@ class DeviceSentinelPanel extends HTMLElement {
     return out;
   }
 
-  // "Watch your Wi-Fi": a closed section under the networks the house
-  // has, for a server that could hear its Wi-Fi and does not yet. Never
-  // on a Container or Core install, which cannot use an adapter, and gone
-  // once a Wi-Fi network is chosen (rule DASH-17).
-  _watchWifi(air) {
-    if (!air || air.watching || !["no_adapter", "adapter_off", "ok"].includes(air.scan)) return null;
-    const noAdapter = air.scan === "no_adapter";
-    const hint = noAdapter ? "A USB Wi-Fi adapter would let Device Sentinel hear it"
-      : "Your server has a Wi-Fi adapter it isn't using";
-    const body = noAdapter ? this._adapterAdvice()
-      : air.scan === "ok" && air.connected
-        ? [el("p", { style: "margin:0;line-height:1.5" }, "Your server's Wi-Fi adapter is connected. Choose your network in "
-          + "Device Sentinel's settings, under Wi-Fi.")]
-        : [this._wifiSteps()];
-    return el("details", { class: "watchwifi", "data-section": "watch-wifi" },
-      el("summary", {}, el("strong", {}, "Watch your Wi-Fi"), el("span", { class: "muted small" }, ` ${hint}`)),
-      el("div", { style: "display:flex;flex-direction:column;gap:8px;margin-top:8px" }, ...body));
+  // The Wi-Fi adapter card at the top of the Networks tab (rule DASH-23):
+  // a question while the server has a Wi-Fi adapter Device Sentinel isn't
+  // using, or none. Yes opens where to fix it; No folds it to one line,
+  // which Show opens again.
+  _adapterCardData() {
+    const card = this._snapshot && this._snapshot.networks && this._snapshot.networks.adapter_card;
+    return card && ADAPTER_CARD[card.case] ? card : null;
+  }
+
+  _adapterCardAsking() {
+    const card = this._adapterCardData();
+    return Boolean(card && !card.declined);
+  }
+
+  _adapterCard() {
+    const card = this._adapterCardData();
+    if (!card) return null;
+    const words = ADAPTER_CARD[card.case];
+    const adapter = card.adapter ? ` (${card.adapter})` : "";
+    if (card.declined && !this._adapterCardShown) {
+      return el("div", { class: "askline", "data-card": "wifi-adapter", "data-folded": "", "data-case": card.case },
+        el("span", { class: "muted" }, words.folded),
+        el("button", { class: "linkbtn", type: "button", onclick: () => {
+          this._adapterCardShown = true;
+          this._paintNetworks();
+        } }, "Show"));
+    }
+    const yes = () => {
+      if (card.case === "no_adapter") {
+        window.open(card.wiki, "_blank", "noopener");
+      } else if (card.case === "no_network") {
+        this._navigate(`${this._base}/settings`);
+      } else {
+        this._navigate("/config/network");
+      }
+    };
+    const no = async () => {
+      try {
+        await this._call({ type: "device_sentinel/wifi_adapter_no" });
+        card.declined = true;
+        this._adapterCardShown = false;
+        this._adapterCardError = null;
+      } catch (err) {
+        this._adapterCardError = (err && err.message) || "That did not save.";
+      }
+      this._paintTabs();
+      this._paintNetworks();
+    };
+    return el("article", { class: "rec ask", "data-card": "wifi-adapter", "data-case": card.case },
+      el("h3", {}, words.title),
+      el("p", {}, words.body(adapter)),
+      el("div", { class: "actrow" },
+        el("button", { class: "chip yes", type: "button", "data-answer": "yes", onclick: yes }, words.yes),
+        card.declined ? null
+          : el("button", { class: "chip", type: "button", "data-answer": "no", onclick: no }, "No")),
+      this._adapterCardError ? el("div", { class: "actnote refused" }, this._adapterCardError) : null);
   }
 
   _paintNetworks() {
@@ -4550,8 +4630,10 @@ class DeviceSentinelPanel extends HTMLElement {
         "Device Sentinel could not load the networks. Press Refresh to try again."));
       return;
     }
+    const adapterCard = this._adapterCard();
     if (!rows.length) {
-      this._pane.replaceChildren(intro, ...this._emptyNetworks((this._snapshot.networks || {}).air || {}));
+      this._pane.replaceChildren(...(adapterCard ? [adapterCard] : []), intro,
+        ...this._emptyNetworks((this._snapshot.networks || {}).air || {}));
       return;
     }
     const heads = ["NETWORK", "STATUS", "DEVICES", "WITH A PROBLEM", ...(simple ? [] : ["LAST OUTAGE"])];
@@ -4585,10 +4667,10 @@ class DeviceSentinelPanel extends HTMLElement {
     // The radio chart first, in Simple too: it is about every network
     // at once (rule DASH-19).
     const air = this._airChart(this._snapshot.networks.air);
-    const watch = this._watchWifi(this._snapshot.networks.air);
-    // A table's help sits above it, on every tab (rule DASH-04).
-    this._pane.replaceChildren(...(air ? [air] : []), intro, foot, el("div", { class: "scroll" }, table),
-      ...(watch ? [watch] : []));
+    // A table's help sits above it, on every tab (rule DASH-04). The Wi-Fi
+    // adapter card comes first of all (rule DASH-23).
+    this._pane.replaceChildren(...(adapterCard ? [adapterCard] : []), ...(air ? [air] : []), intro, foot,
+      el("div", { class: "scroll" }, table));
   }
 
   // A network's page (rule DASH-17). Simple shows its state, its devices
