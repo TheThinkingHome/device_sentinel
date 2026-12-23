@@ -61,6 +61,8 @@ class FakeSupervisor:
     while it is disconnected.
     """
 
+    connected: bool | None = None
+
     def __init__(self, wireless: bool = True) -> None:
         self.points: list[dict[str, Any]] = [NEAR, FAR, OTHER]
         self.wireless = wireless
@@ -82,11 +84,12 @@ class FakeSupervisor:
                  "connected": True, "wifi": None},
             ]
             if self.wireless:
+                connected = self.enabled if self.connected is None else self.connected
                 rows.append({
                     "interface": "wlo1", "type": "wireless",
                     "enabled": self.enabled,
-                    "connected": self.enabled,
-                    "wifi": {"ssid": IOT, "signal": 77} if self.enabled else None,
+                    "connected": connected,
+                    "wifi": {"ssid": IOT, "signal": 77} if connected else None,
                 })
             return {"data": {"interfaces": rows}}
         if path.endswith("/accesspoints"):
@@ -209,6 +212,8 @@ async def test_the_servers_own_network_going_down_is_an_outage(hass, supervisor,
     assert coord.wifi_scan_down_at is None
     assert coord.wifi_scan_configured, "the scan gave up in the outage"
     await _next_wifi_scan(coord, freezer)
+    assert coord.wifi_scan_down_at is None
+    await _next_wifi_scan(coord, freezer)
     assert coord.wifi_scan_down_at == first
     assert coord._wifi_down_at == first
     supervisor.enabled = True
@@ -217,7 +222,8 @@ async def test_the_servers_own_network_going_down_is_an_outage(hass, supervisor,
     assert coord.wifi_scan_down_at is None
 
 
-async def test_one_failed_scan_does_not_hand_that_outage_over(hass, supervisor, freezer):
+@pytest.mark.parametrize("problem", ["empty", "refused"])
+async def test_one_failed_scan_does_not_hand_that_outage_over(hass, supervisor, freezer, problem):
     coord = await _coord(hass)
     await coord.async_sweep_wifi()
     supervisor.enabled = False
@@ -225,13 +231,65 @@ async def test_one_failed_scan_does_not_hand_that_outage_over(hass, supervisor, 
     supervisor.points = [OTHER]
     await _next_wifi_scan(coord, freezer)
     first = dt_util.utcnow().timestamp()
-    supervisor.scan_fails = True
+    supervisor.scan_fails = problem == "refused"
+    supervisor.points = []
     await _next_wifi_scan(coord, freezer)
     assert coord.wifi_scan_configured
     assert coord.wifi_scan_down_at is None
     supervisor.scan_fails = False
+    supervisor.points = [OTHER]
+    await _next_wifi_scan(coord, freezer)
+    assert coord.wifi_scan_down_at is None
     await _next_wifi_scan(coord, freezer)
     assert coord.wifi_scan_down_at == first
+
+
+@pytest.mark.parametrize("enabled", [False, True])
+async def test_two_partial_scans_on_ethernet_do_not_declare_an_outage(hass, supervisor, freezer, enabled):
+    supervisor.enabled = enabled
+    supervisor.connected = False
+    supervisor.hears_unconnected = True
+    coord = await _coord(hass)
+    await coord.async_sweep_wifi()
+    supervisor.points = [OTHER]
+    for _ in range(2):
+        await _next_wifi_scan(coord, freezer)
+        assert coord.wifi_scan_down_at is None
+        assert coord._wifi_down_at is None
+
+    data = await async_get_config_entry_diagnostics(hass, coord.entry)
+    scan = data["classification"]["wifi_scan"]
+    assert IOT not in json.dumps(scan) and HOUSE not in json.dumps(scan)
+    assert scan["adapter_connected"] is False
+    assert scan["minimum_missing_scans"] == 3
+    pending = scan["ssid_states"][scan["networks"][0]]
+    assert pending["consecutive_missing_scans"] == 2
+    assert pending["confirmation_pending"] is True
+
+    supervisor.points = [NEAR, OTHER]
+    await _next_wifi_scan(coord, freezer)
+    state = coord.wifi_scan_diagnostics["ssid_states"][IOT]
+    assert state["consecutive_missing_scans"] == 0
+    assert state["confirmation_pending"] is False
+    assert coord._wifi_down_at is None
+
+
+@pytest.mark.parametrize("delay, interval, scans", [(60, 60, 3), (120, 40, 4)])
+async def test_unconnected_needs_both_count_and_delay(hass, supervisor, freezer, delay, interval, scans):
+    supervisor.enabled = False
+    supervisor.hears_unconnected = True
+    coord = await _coord(hass, confirm=delay)
+    await coord.async_sweep_wifi()
+    supervisor.points = [OTHER]
+    await _next_wifi_scan(coord, freezer, interval)
+    first = dt_util.utcnow().timestamp()
+    for _ in range(scans - 1):
+        assert coord.wifi_scan_down_at is None
+        await _next_wifi_scan(coord, freezer, interval)
+    assert coord.wifi_scan_down_at == coord._wifi_down_at == first
+    state = coord.wifi_scan_diagnostics["ssid_states"][IOT]
+    assert state["consecutive_missing_scans"] == scans
+    assert state["confirmation_pending"] is False
 
 
 async def test_an_unconnected_adapter_that_hears_is_used_from_the_start(hass, supervisor, freezer):
@@ -329,13 +387,18 @@ async def test_no_answer_preserves_pending_and_confirmed_outage(
     assert coord._wifi_down_at is None
 
 
-async def test_alternating_missing_ssids_do_not_share_confirmation(hass, supervisor, freezer):
+@pytest.mark.parametrize("enabled", [True, False])
+async def test_alternating_missing_ssids_do_not_share_confirmation(hass, supervisor, freezer, enabled):
+    supervisor.enabled = enabled
+    supervisor.hears_unconnected = not enabled
     coord = await _coord(hass, networks=(IOT, HOUSE))
     await coord.async_sweep_wifi()
     for point in (NEAR, OTHER, NEAR, OTHER):
         supervisor.points = [point]
         await _next_wifi_scan(coord, freezer)
         assert coord.wifi_scan_down_at is None
+        states = coord.wifi_scan_diagnostics["ssid_states"]
+        assert sorted(s["consecutive_missing_scans"] for s in states.values()) == [0, 1]
 
 
 async def test_empty_scan_without_baseline_is_not_evidence(hass, supervisor, freezer):

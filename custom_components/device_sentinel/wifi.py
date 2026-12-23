@@ -31,7 +31,8 @@ thirty seconds, so the confirmation delay defaults to sixty, twice
 that.
 
 Each SSID must be missing in consecutive usable scans for at least the
-confirmation delay. A confirmed outage is dated from its first usable
+confirmation delay. An unconnected adapter needs at least three such
+scans (rule UP-12). A confirmed outage is dated from its first usable
 absence, not from when the delay expired.
 
 Absent everywhere it cannot work: no Supervisor, no wireless adapter,
@@ -64,6 +65,7 @@ from .const import (
 )
 
 _NEIGHBOUR_LOOKBACK = 24 * 60 * 60
+_UNCONNECTED_MIN_SCANS = 3
 
 
 @dataclass(slots=True)
@@ -72,6 +74,7 @@ class WifiSSIDState:
 
     first_missing: float | None = None
     down_at: float | None = None
+    missing_scans: int = 0
 
 
 def said(err: BaseException) -> str:
@@ -231,6 +234,12 @@ async def scan_networks(hass, interface: str) -> list[Any] | None:
 
 class WifiScanMixin:
     """Watch the host's radio for the networks a person named."""
+
+    _wifi_adapter_connected: bool | None = None
+
+    @property
+    def _wifi_minimum_scans(self) -> int:
+        return _UNCONNECTED_MIN_SCANS if self._wifi_adapter_connected is False else 2
 
     # ------------------------------------------------------- settings
 
@@ -436,6 +445,7 @@ class WifiScanMixin:
                 del self._wifi_ssids[name]
             for state in self._wifi_ssids.values():
                 state.first_missing = None
+                state.missing_scans = 0
             self._wifi_scan_settings = settings
             if self._wifi_scan_down_at is not None and (
                 not chosen or (before and not self._wifi_confirmed_ssids())
@@ -443,6 +453,7 @@ class WifiScanMixin:
                 self._wifi_scan_restore(dt_util.utcnow().timestamp(), "confirmed SSIDs no longer watched")
                 legacy_down = False
         if not chosen:
+            self._wifi_adapter_connected = None
             self._wifi_scan_result = "not_configured"
             self._wifi_keep_state()
             return
@@ -464,6 +475,7 @@ class WifiScanMixin:
                 self._wifi_scan_interface = other.get("interface")
                 self._wifi_hears_unconnected = False
         if adapter is None or self._wifi_scan_interface is None:
+            self._wifi_adapter_connected = None
             self._wifi_adapter_lost("no_adapter")
             return
         # The Supervisor's "enabled" is False whenever the adapter is not
@@ -472,6 +484,12 @@ class WifiScanMixin:
         # scanned, and believed only when its scan names a network (rule
         # UP-12).
         unconnected = adapter.get("enabled") is False
+        # An enabled interface need not be associated. Older responses
+        # may only include the enabled flag.
+        connected = adapter.get("connected")
+        self._wifi_adapter_connected = (
+            connected if isinstance(connected, bool) else adapter.get("enabled")
+        )
         if not unconnected:
             self._wifi_adapter_usable = True
             self._wifi_hears_unconnected = False
@@ -522,12 +540,16 @@ class WifiScanMixin:
                     LOGGER.debug("device_sentinel: %s heard again after %ds, no outage",
                                  name, int(max(0, now - state.first_missing)))
                 state.first_missing = state.down_at = None
+                state.missing_scans = 0
             elif state.down_at is None and not legacy_down:
+                # Only usable scans reach here. Keep the count per SSID
+                # and require both the scan minimum and the delay (UP-12).
+                state.missing_scans += 1
                 if state.first_missing is None:
                     state.first_missing = now
                     LOGGER.debug("device_sentinel: %s not heard, holding %ds before reporting",
                                  name, int(delay))
-                elif now - state.first_missing >= delay:
+                elif state.missing_scans >= self._wifi_minimum_scans and now - state.first_missing >= delay:
                     state.down_at = state.first_missing
                     state.first_missing = None
 
@@ -608,6 +630,8 @@ class WifiScanMixin:
             # the Supervisor answered: connected, or naming networks
             # without a connection (rule UP-12).
             "adapter_usable": self._wifi_adapter_usable,
+            "adapter_connected": self._wifi_adapter_connected,
+            "minimum_missing_scans": self._wifi_minimum_scans,
             # Since when no sweep has counted, or None; five minutes of
             # it hands outages to the trackers (rule UP-12).
             "no_evidence_since": self._wifi_unusable_since,
@@ -623,7 +647,12 @@ class WifiScanMixin:
             "last_chosen_heard": self._wifi_last_chosen_heard,
             "last_other_heard": self._wifi_last_other_heard,
             "ssid_states": {
-                name: {"first_missing": state.first_missing, "down_at": state.down_at}
+                name: {
+                    "first_missing": state.first_missing,
+                    "down_at": state.down_at,
+                    "consecutive_missing_scans": state.missing_scans,
+                    "confirmation_pending": state.first_missing is not None,
+                }
                 for name, state in self._wifi_ssids.items()
             },
             "down_since": (
