@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_radio_channels.py, Version: 0.32.6 (2026-12-22)
+# File: tests/test_radio_channels.py, Version: 0.32.7 (2026-12-22)
 
 """Radio channels (rules SIG-19, SIG-20, REC-13, DASH-19).
 
@@ -254,6 +254,38 @@ async def test_wifi_card_moves_to_six(hass: HomeAssistant, supervisor: FakeSuper
         "Your Wi-Fi on channel 4 overlaps a neighbour's network on channel 1, heard at 52%. "
         "If your router lets you choose, channel 6 is clearer"
     )
+
+
+async def _own_and_neighbours(hass, *points):
+    rows = [{"ssid": ssid, "frequency": mhz, "signal": signal, "mac": f"{i + 1:X}0:{i + 1:X}4:5{i:X}:6{i:X}:7{i:X}:8{i:X}"}
+            for i, (ssid, mhz, signal) in enumerate(points)]
+    use_supervisor(hass, FakeSupervisor(points=rows))
+    coord = await setup_coordinator(hass, {CONF_WIFI_NETWORKS: [HOME]})
+    await coord.async_sweep_wifi()
+    return coord.channel_cards(WIFI_KEY)
+
+
+async def test_a_channel_the_houses_own_access_points_use_is_not_clearer(hass: HomeAssistant):
+    """Access points on 6 and 11, a neighbour over the line on 6 and one
+    at 44% on 1: 11 is the house's own and 1 is crowded too, so no move
+    is advised (rule REC-13)."""
+    assert await _own_and_neighbours(
+        hass, (HOME, 2437, 59), (HOME, 2462, 50), ("Loud", 2437, 57), ("Shaw", 2412, 44)) == []
+
+
+async def test_a_free_channel_is_advised_beside_the_houses_own(hass: HomeAssistant):
+    """The same house with channel 1 quiet: 1 is advised, not 11."""
+    [card] = await _own_and_neighbours(
+        hass, (HOME, 2437, 59), (HOME, 2462, 50), ("Loud", 2437, 57), ("Far", 2412, 20))
+    assert card["channel"] == 1
+    assert "the strongest network heard near it is at 20%." in card["sentence"]
+
+
+async def test_a_faint_access_point_of_the_house_is_named_as_its_own(hass: HomeAssistant):
+    [card] = await _own_and_neighbours(
+        hass, (HOME, 2437, 59), (HOME, 2462, 25), ("Loud", 2437, 57), ("Shaw", 2412, 44))
+    assert card["channel"] == 11
+    assert "the strongest network heard near it is your own, at 25%." in card["sentence"]
 
 
 async def test_wifi_card_never_covers_own_zigbee(hass: HomeAssistant):

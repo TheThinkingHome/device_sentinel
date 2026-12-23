@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: test_settings_heal.py, Version: 0.31.10 (2026-12-15)
+# File: test_settings_heal.py, Version: 0.32.7 (2026-12-22)
 
 """Settings saved in a form Device Sentinel never writes, put right at
 each start (rule STOR-25).
@@ -104,7 +104,7 @@ def test_a_number_out_of_range_comes_to_the_nearest_end(key, value, healed):
 
 
 def test_a_number_within_range_is_left_as_it_is():
-    options = {CONF_RETENTION_DAYS: 30, "freeze_delta_low": 2.5, "wifi_confirm_seconds": 120}
+    options = {CONF_RETENTION_DAYS: 30, "freeze_delta_low": 2.5, "wifi_confirm_seconds": 45}
     assert heal_settings(options) == (options, [])
 
 
@@ -122,10 +122,14 @@ async def test_every_range_is_its_screens_own(hass: HomeAssistant):
             if isinstance(field, selector.NumberSelector):
                 found[name] = (field.config["min"], field.config["max"])
         _end(hass, result["flow_id"])
+    # A Confirmation Delay an earlier release allowed is kept as it was
+    # saved and read as the least, so no one is told of a repair for it.
+    assert found.pop("wifi_confirm_seconds") == (120, 300)
+    assert SETTING_RANGES["wifi_confirm_seconds"] == (30, 300)
     assert {key: SETTING_RANGES[key] for key in found} == found
     numbers = {key for key, form in SETTING_FORMS.items() if form == NUMBER}
     # Every number has a range; the one no screen shows is the old single threshold.
-    assert set(SETTING_RANGES) == numbers and numbers - set(found) == {"low_threshold"}
+    assert set(SETTING_RANGES) == numbers and numbers - set(found) == {"low_threshold", "wifi_confirm_seconds"}
 
 
 async def test_a_history_of_1e308_days_starts(hass: HomeAssistant):

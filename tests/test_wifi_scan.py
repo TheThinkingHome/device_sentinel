@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_wifi_scan.py, Version: 0.32.6 (2026-12-22)
+# File: tests/test_wifi_scan.py, Version: 0.32.7 (2026-12-22)
 
 """WiFi detection read from the host's own radio (rule UP-12).
 
@@ -62,6 +62,9 @@ class FakeSupervisor:
     """
 
     connected: bool | None = None
+    # The network the adapter is connected to. Not the one watched: a
+    # network the adapter is connected to is never missing (rule UP-12).
+    joined = HOUSE
 
     def __init__(self, wireless: bool = True) -> None:
         self.points: list[dict[str, Any]] = [NEAR, FAR, OTHER]
@@ -89,7 +92,7 @@ class FakeSupervisor:
                     "interface": "wlo1", "type": "wireless",
                     "enabled": self.enabled,
                     "connected": connected,
-                    "wifi": {"ssid": IOT, "signal": 77} if connected else None,
+                    "wifi": {"ssid": self.joined, "signal": 77} if connected else None,
                 })
             return {"data": {"interfaces": rows}}
         if path.endswith("/accesspoints"):
@@ -109,7 +112,7 @@ def supervisor_fixture(hass: HomeAssistant) -> FakeSupervisor:
     return fake
 
 
-async def _coord(hass, networks=(IOT,), confirm=60):
+async def _coord(hass, networks=(IOT,), confirm=120):
     return await setup_coordinator(hass, {
         CONF_WIFI_NETWORKS: list(networks),
         CONF_WIFI_CONFIRM_SECONDS: confirm,
@@ -119,6 +122,14 @@ async def _coord(hass, networks=(IOT,), confirm=60):
 async def _next_wifi_scan(coord, freezer, seconds=60):
     freezer.tick(timedelta(seconds=seconds))
     await coord.async_sweep_wifi()
+
+
+async def _past_the_delay(coord, freezer):
+    """The two sweeps after a network's first miss: at the second, three
+    scans have missed it and two minutes have gone (rule UP-12)."""
+    await _next_wifi_scan(coord, freezer)
+    assert coord.wifi_scan_down_at is None, "declared at the second scan"
+    await _next_wifi_scan(coord, freezer)
 
 
 @pytest.mark.parametrize("count", [3, 5, 10])
@@ -148,7 +159,7 @@ async def test_radio_silence_is_not_an_outage_with_neighbours(
     assert coord.wifi_scan_diagnostics["last_no_answer_reason"] == reason
 
 
-async def test_real_outage_with_neighbours_is_reported_at_the_second_scan(
+async def test_real_outage_with_neighbours_is_reported_at_the_third_scan(
     hass, supervisor, freezer
 ):
     coord = await _coord(hass)
@@ -156,8 +167,7 @@ async def test_real_outage_with_neighbours_is_reported_at_the_second_scan(
     supervisor.points = [OTHER]
     await _next_wifi_scan(coord, freezer)
     first = dt_util.utcnow().timestamp()
-    assert coord.wifi_scan_down_at is None
-    await _next_wifi_scan(coord, freezer)
+    await _past_the_delay(coord, freezer)
     assert coord.wifi_scan_down_at == first
     assert coord._wifi_down_at == first
 
@@ -171,8 +181,7 @@ async def test_empty_scans_can_confirm_outage_in_a_house_without_neighbours(
     supervisor.points = []
     await _next_wifi_scan(coord, freezer)
     first = dt_util.utcnow().timestamp()
-    assert coord.wifi_scan_down_at is None
-    await _next_wifi_scan(coord, freezer)
+    await _past_the_delay(coord, freezer)
     assert coord.wifi_scan_diagnostics["scan_result"] == "empty_chosen_only"
     assert coord.wifi_scan_down_at == first
 
@@ -263,7 +272,9 @@ async def test_two_partial_scans_on_ethernet_do_not_declare_an_outage(hass, supe
     assert scan["adapter_connected"] is False
     assert scan["minimum_missing_scans"] == 3
     pending = scan["ssid_states"][scan["networks"][0]]
-    assert pending["consecutive_missing_scans"] == 2
+    # The coordinator's own minute can come round while the file is made,
+    # so a third scan at the same moment is counted too.
+    assert pending["consecutive_missing_scans"] in (2, 3)
     assert pending["confirmation_pending"] is True
 
     supervisor.points = [NEAR, OTHER]
@@ -274,7 +285,7 @@ async def test_two_partial_scans_on_ethernet_do_not_declare_an_outage(hass, supe
     assert coord._wifi_down_at is None
 
 
-@pytest.mark.parametrize("delay, interval, scans", [(60, 60, 3), (120, 40, 4)])
+@pytest.mark.parametrize("delay, interval, scans", [(120, 60, 3), (120, 40, 4), (300, 60, 6)])
 async def test_unconnected_needs_both_count_and_delay(hass, supervisor, freezer, delay, interval, scans):
     supervisor.enabled = False
     supervisor.hears_unconnected = True
@@ -376,6 +387,8 @@ async def test_no_answer_preserves_pending_and_confirmed_outage(
     assert coord.wifi_scan_down_at is None
     supervisor.points = [OTHER]
     await _next_wifi_scan(coord, freezer)
+    assert coord.wifi_scan_down_at is None, "a sweep with no evidence was counted"
+    await _next_wifi_scan(coord, freezer)
     assert coord.wifi_scan_down_at == first
     await no_answer()
     assert coord.wifi_scan_down_at == first
@@ -391,6 +404,7 @@ async def test_no_answer_preserves_pending_and_confirmed_outage(
 async def test_alternating_missing_ssids_do_not_share_confirmation(hass, supervisor, freezer, enabled):
     supervisor.enabled = enabled
     supervisor.hears_unconnected = not enabled
+    supervisor.joined = "Somewhere-Else"
     coord = await _coord(hass, networks=(IOT, HOUSE))
     await coord.async_sweep_wifi()
     for point in (NEAR, OTHER, NEAR, OTHER):
@@ -419,7 +433,7 @@ async def test_old_neighbour_observation_expires(hass, supervisor, freezer):
     supervisor.points = []
     await _next_wifi_scan(coord, freezer)
     first = dt_util.utcnow().timestamp()
-    await _next_wifi_scan(coord, freezer)
+    await _past_the_delay(coord, freezer)
     assert coord.wifi_scan_down_at == first
 
 
@@ -569,10 +583,8 @@ async def test_the_outage_is_dated_from_when_it_went(
     await coord.async_sweep_wifi()
     gone_at = coord.wifi_scan_diagnostics["gone_at"]
 
-    from datetime import timedelta
 
-    freezer.tick(timedelta(seconds=65))
-    await coord.async_sweep_wifi()
+    await _past_the_delay(coord, freezer)
     assert coord.wifi_scan_down_at is not None
     assert abs(coord.wifi_scan_down_at - gone_at) < 1.0
 
@@ -582,7 +594,7 @@ async def test_the_nightly_reboot_is_absorbed(
 ):
     """The one real event a full night contained: the router rebooted
     and the near satellite was missing from a single sweep, thirty
-    seconds. A sixty second delay covers it twice over."""
+    seconds. The delay covers it."""
     coord = await _coord(hass)
     await coord.async_sweep_wifi()
 
@@ -615,7 +627,7 @@ async def test_a_network_back_inside_the_wait_says_so_in_the_log(
     freezer.tick(timedelta(seconds=20))
     supervisor.points = [NEAR, FAR, OTHER]
     await coord.async_sweep_wifi()
-    assert f"{IOT} not heard, holding 60s before reporting" in caplog.text
+    assert f"{IOT} not heard, holding 120s before reporting" in caplog.text
     assert f"{IOT} heard again after 20s, no outage" in caplog.text
 
 
@@ -646,11 +658,8 @@ async def test_the_delay_holds_across_repeated_sweeps(
 
     A network that goes missing sets its clock on the first sweep and can
     only be declared on a later one, and the reboot case recovers before
-    that second sweep arrives. So the other tests prove only that two
+    the third sweep arrives. So the other tests prove only that three
     sweeps are needed; this one proves the delay.
-
-    Sweeps every sixty seconds against a delay of sixty make this shape
-    whenever a sweep lands early in the window.
     """
     from datetime import timedelta
 
@@ -666,7 +675,7 @@ async def test_the_delay_holds_across_repeated_sweeps(
         )
 
     # Now past it.
-    freezer.tick(timedelta(seconds=30))
+    freezer.tick(timedelta(seconds=80))
     await coord.async_sweep_wifi()
     assert coord.wifi_scan_down_at is not None
 
@@ -676,12 +685,10 @@ async def test_recovery_closes_the_outage(
 ):
     coord = await _coord(hass)
     await coord.async_sweep_wifi()
-    from datetime import timedelta
 
     supervisor.points = [OTHER]
     await coord.async_sweep_wifi()
-    freezer.tick(timedelta(seconds=65))
-    await coord.async_sweep_wifi()
+    await _past_the_delay(coord, freezer)
     assert coord.wifi_scan_down_at is not None
 
     supervisor.points = [NEAR, OTHER]
@@ -699,14 +706,13 @@ async def test_any_chosen_network_missing_is_an_outage(
     """Any chosen network missing is an outage, because Device Sentinel
     cannot tell which network a device is on, so it cannot tell whose
     devices are affected; the settings screen says so."""
+    supervisor.joined = IOT
     coord = await _coord(hass, networks=(IOT, HOUSE))
     await coord.async_sweep_wifi()
-    from datetime import timedelta
 
     supervisor.points = [NEAR, FAR]
     await coord.async_sweep_wifi()
-    freezer.tick(timedelta(seconds=65))
-    await coord.async_sweep_wifi()
+    await _past_the_delay(coord, freezer)
     assert coord.wifi_scan_down_at is not None
     assert coord.wifi_missing_networks == [HOUSE]
 
@@ -757,7 +763,6 @@ async def test_the_scan_triggers_and_the_ties_stand_down(
     they count, which is what turns twenty individual reports into
     one line naming a cause.
     """
-    from datetime import timedelta
 
     from custom_components.device_sentinel.const import (
         WIFI_BURST_FLOOR,
@@ -782,8 +787,7 @@ async def test_the_scan_triggers_and_the_ties_stand_down(
     # The scan declares it, and the ties supply the count.
     supervisor.points = [OTHER]
     await coord.async_sweep_wifi()
-    freezer.tick(timedelta(seconds=65))
-    await coord.async_sweep_wifi()
+    await _past_the_delay(coord, freezer)
     assert coord._wifi_down_at is not None
     assert coord.wifi_confirmation()["tied"] == 4
     assert coord.wifi_confirmation()["away"] == WIFI_BURST_FLOOR + 1
@@ -900,7 +904,7 @@ async def test_an_adapter_switched_off_during_an_outage_never_holds_it_open(
     _tie_four(coord)
     supervisor.points = [OTHER]
     await _next_wifi_scan(coord, freezer)
-    await _next_wifi_scan(coord, freezer, 65)
+    await _past_the_delay(coord, freezer)
     assert coord._wifi_down_at is not None
     supervisor.enabled = False
     await _next_wifi_scan(coord, freezer)
@@ -979,7 +983,7 @@ async def test_an_open_outage_keeps_the_shape_older_releases_read(
     supervisor.points = [OTHER]
     await _next_wifi_scan(coord, freezer)
     first = dt_util.utcnow().timestamp()
-    await _next_wifi_scan(coord, freezer, 65)
+    await _past_the_delay(coord, freezer)
     assert coord._wifi_down_at == first
     assert set(coord.data[DATA_WIFI_OUTAGE]) == {
         "since", "declared", "fallen", "worst", "devices", "told", "pushed", "scan_down", "recovering",
@@ -999,7 +1003,7 @@ async def test_a_restart_during_an_outage_keeps_its_confirmed_network(
     supervisor.points = [OTHER]
     await _next_wifi_scan(coord, freezer)
     first = dt_util.utcnow().timestamp()
-    await _next_wifi_scan(coord, freezer, 65)
+    await _past_the_delay(coord, freezer)
     coord = await _restart(hass, coord)
     assert coord._wifi_down_at == first
     assert coord._wifi_confirmed_ssids() == {IOT: first}
@@ -1030,7 +1034,7 @@ async def test_an_outage_stored_with_its_networks_inside_still_resumes(
     supervisor.points = [OTHER]
     await _next_wifi_scan(coord, freezer)
     first = dt_util.utcnow().timestamp()
-    await _next_wifi_scan(coord, freezer, 65)
+    await _past_the_delay(coord, freezer)
     entry = coord.entry
     await coord._save_now()
     assert await hass.config_entries.async_unload(entry.entry_id)
@@ -1090,7 +1094,7 @@ async def test_a_supervisor_silent_for_five_minutes_hands_an_outage_over(
     _tie_four(coord)
     supervisor.points = [OTHER]
     await _next_wifi_scan(coord, freezer)
-    await _next_wifi_scan(coord, freezer, 65)
+    await _past_the_delay(coord, freezer)
     assert coord._wifi_down_at is not None
     supervisor.fail = True
     for _ in range(4):

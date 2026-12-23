@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_wifi_adapter_card.py, Version: 0.32.6 (2026-12-22)
+# File: tests/test_wifi_adapter_card.py, Version: 0.32.7 (2026-12-23)
 """The Wi-Fi adapter card at the top of the Networks tab (rule DASH-23).
 
 Walter MacVane's house: his server's adapter not connected to
@@ -26,7 +26,13 @@ from custom_components.device_sentinel.const import (
 )
 from custom_components.device_sentinel.normalise import SCALARS
 from custom_components.device_sentinel.recommendation_steps import new_steps_record
-from custom_components.device_sentinel.wifi_adapter_card import ADAPTER_CARD_SECONDS, adapter_case
+from custom_components.device_sentinel.wifi_adapter_card import (
+    ADAPTER_CARD_SECONDS,
+    UNCONNECTED_ASK_SECONDS,
+    adapter_cases,
+    joined_network,
+    server_connections,
+)
 from tests.helpers import setup_coordinator
 from tests.supervisor_helpers import no_supervisor, use_supervisor
 from tests.test_wifi_adapters import BUILT_IN_OFF, ETHERNET, IOT, USB_CONNECTED, FakeSupervisor
@@ -44,41 +50,42 @@ async def _swept(coord) -> None:
 
 
 def test_each_case_from_the_interfaces():
-    assert adapter_case(None, False) == (None, None)
-    assert adapter_case([ETHERNET], False) == ("no_adapter", None)
-    assert adapter_case([ETHERNET], True) == ("no_adapter", None)
-    assert adapter_case([ETHERNET, BUILT_IN_OFF], False, scan_heard=False) == ("off", "wlo1")
-    assert adapter_case([USB_ON], False) == ("not_connected", "wlx00c0ca123456")
-    assert adapter_case([USB_CONNECTED], False) == ("no_network", "wlx00c0ca123456")
-    assert adapter_case([USB_CONNECTED], True) == (None, "wlx00c0ca123456")
-    assert adapter_case([USB_ON], True) == (None, "wlx00c0ca123456")
-    # On but joined to nothing, its scan hearing nothing it can trust.
-    assert adapter_case([USB_ON], True, scan_heard=False) == ("not_connected", "wlx00c0ca123456")
-    assert adapter_case([USB_CONNECTED], True, scan_heard=False) == (None, "wlx00c0ca123456")
+    usb, wlo = "wlx00c0ca123456", "wlo1"
+    assert adapter_cases(None, []) == ([], None)
+    assert adapter_cases([ETHERNET], []) == (["no_adapter"], None)
+    assert adapter_cases([ETHERNET], [IOT]) == (["no_adapter"], None)
+    # Not connected and hearing nothing: connecting is the one question.
+    assert adapter_cases([ETHERNET, BUILT_IN_OFF], [], scan_heard=False) == (["off"], wlo)
+    assert adapter_cases([ETHERNET, BUILT_IN_OFF], [IOT], scan_heard=False) == (["off"], wlo)
+    assert adapter_cases([USB_ON], [IOT], scan_heard=False) == (["not_connected"], usb)
+    # Connected: a network is chosen, or asked for, and it is the same one.
+    assert adapter_cases([USB_CONNECTED], []) == (["no_network"], usb)
+    assert adapter_cases([USB_CONNECTED], [IOT]) == ([], usb)
+    assert adapter_cases([USB_CONNECTED], [IOT], scan_heard=False) == ([], usb)
+    assert adapter_cases([USB_CONNECTED], ["Other"]) == (["other_network"], usb)
 
 
-def test_walters_server_is_asked():
-    """Networks chosen and the adapter not set up: the old line never
-    asked."""
-    assert adapter_case([ETHERNET, BUILT_IN_OFF], True, scan_heard=False) == ("off", "wlo1")
+def test_a_new_house_is_asked_to_connect_then_to_choose():
+    """Most new servers: an adapter with no connection that hears
+    networks. Asked only to choose one, a person never learns to connect
+    it."""
+    assert adapter_cases([ETHERNET, BUILT_IN_OFF], [], scan_heard=True) == (["unconnected", "no_network"], "wlo1")
 
 
-def test_an_unconnected_adapter_that_hears_is_in_use():
-    """The Supervisor's word for it is the same when the server's own
-    network is down: nobody is asked to set up a working adapter."""
-    assert adapter_case([ETHERNET, BUILT_IN_OFF], True, scan_heard=True) == (None, "wlo1")
-    assert adapter_case([ETHERNET, BUILT_IN_OFF], False, scan_heard=True) == ("no_network", "wlo1")
+def test_with_networks_chosen_a_lost_connection_is_asked_about_after_an_hour():
+    assert adapter_cases([ETHERNET, BUILT_IN_OFF], [IOT], scan_heard=True) == ([], "wlo1")
+    assert adapter_cases([ETHERNET, BUILT_IN_OFF], [IOT], scan_heard=True, long_unconnected=True) == (["unconnected"], "wlo1")
 
 
 def test_nothing_is_asked_before_the_scan_is_known():
-    assert adapter_case([ETHERNET, BUILT_IN_OFF], True, scan_heard=None) == (None, "wlo1")
-    assert adapter_case([ETHERNET, BUILT_IN_OFF], False, scan_heard=None) == (None, "wlo1")
-    assert adapter_case([USB_ON], True, scan_heard=None) == (None, "wlx00c0ca123456")
+    assert adapter_cases([ETHERNET, BUILT_IN_OFF], [IOT], scan_heard=None, long_unconnected=True) == ([], "wlo1")
+    assert adapter_cases([ETHERNET, BUILT_IN_OFF], [], scan_heard=None) == ([], "wlo1")
+    assert adapter_cases([USB_ON], [IOT], scan_heard=None) == ([], "wlx00c0ca123456")
 
 
-def test_an_enabled_field_left_out_is_not_off():
-    row = {"interface": "wlan0", "type": "wireless", "connected": True}
-    assert adapter_case([row], True) == (None, "wlan0")
+def test_a_field_left_out_is_not_a_lost_connection():
+    assert adapter_cases([{"interface": "wlan0", "type": "wireless", "connected": True}], [IOT]) == ([], "wlan0")
+    assert adapter_cases([{"interface": "wlan0", "type": "wireless"}], [IOT]) == ([], "wlan0")
 
 
 async def test_the_card_on_a_house_with_networks_chosen(hass: HomeAssistant):
@@ -167,6 +174,85 @@ async def test_the_supervisor_is_asked_at_most_every_30_seconds(hass: HomeAssist
     assert later["case"] == "no_network"
 
 
+async def test_a_new_house_goes_from_connect_to_choose_to_done(hass: HomeAssistant, hass_ws_client):
+    """The whole path as a person takes it, on an adapter that hears
+    networks before it is connected."""
+    fake = FakeSupervisor([ETHERNET, BUILT_IN_OFF])
+    use_supervisor(hass, fake)
+    coord = await setup_coordinator(hass)
+    coord._air_why = "ok"
+    card = await _card(coord)
+    assert (card["case"], card["step"]) == ("unconnected", 1)
+    fake.rows = [ETHERNET, {**USB_CONNECTED, "interface": "wlo1"}]
+    card = await _card(coord)
+    assert (card["case"], card["step"]) == ("no_network", 2)
+    hass.config_entries.async_update_entry(coord.entry, options={**coord.entry.options, CONF_WIFI_NETWORKS: [IOT]})
+    await hass.async_block_till_done()
+    coord = coord.entry.runtime_data
+    assert await _card(coord) is None
+
+
+async def test_a_no_to_connecting_goes_on_to_choosing(hass: HomeAssistant, hass_ws_client):
+    use_supervisor(hass, FakeSupervisor([ETHERNET, BUILT_IN_OFF]))
+    coord = await setup_coordinator(hass)
+    coord._air_why = "ok"
+    client = await hass_ws_client(hass)
+    await _card(coord)
+    await client.send_json({"id": 1, "type": "device_sentinel/wifi_adapter_no"})
+    said = (await client.receive_json())["result"]
+    assert said["card"]["case"] == "no_network" and said["card"]["declined"] is False
+    await client.send_json({"id": 2, "type": "device_sentinel/wifi_adapter_no"})
+    said = (await client.receive_json())["result"]
+    assert said["card"]["declined"] is True and coord.adapter_card_open is False
+    assert set(coord.data[DATA_WIFI_ADAPTER_CARD]["noes"]) == {"connect", "choose"}
+
+
+async def test_a_lost_connection_is_asked_about_after_an_hour_of_sweeps(hass: HomeAssistant, freezer):
+    """A router's restart is a minute or two; Walter's was hours."""
+    fake = FakeSupervisor([ETHERNET, USB_CONNECTED])
+    use_supervisor(hass, fake)
+    coord = await setup_coordinator(hass, {CONF_WIFI_NETWORKS: [IOT]})
+    await coord.async_sweep_wifi()
+    assert coord._wifi_unconnected_since is None
+    fake.rows = [ETHERNET, {**USB_CONNECTED, "connected": False, "enabled": False, "wifi": None}]
+    await coord.async_sweep_wifi()
+    coord._wifi_unusable_since = None
+    coord._wifi_scan_interface = "wlx00c0ca123456"
+    type(coord).wifi_scan_configured, kept = property(lambda self: True), type(coord).wifi_scan_configured
+    try:
+        freezer.tick(UNCONNECTED_ASK_SECONDS - 60)
+        assert await _card(coord) is None
+        freezer.tick(60)
+        assert (await _card(coord))["case"] == "unconnected"
+    finally:
+        type(coord).wifi_scan_configured = kept
+    fake.rows = [ETHERNET, USB_CONNECTED]
+    await coord.async_sweep_wifi()
+    assert coord._wifi_unconnected_since is None and await _card(coord) is None
+
+
+async def test_a_no_kept_by_an_earlier_release_still_answers(hass: HomeAssistant):
+    use_supervisor(hass, FakeSupervisor([ETHERNET, BUILT_IN_OFF]))
+    coord = await setup_coordinator(hass)
+    await _swept(coord)
+    coord.data[DATA_WIFI_ADAPTER_CARD] = {"case": "off", "no_at": "2026-12-22T10:00:00+00:00"}
+    assert (await _card(coord))["declined"] is True
+    # And what this release keeps can be read by the one before.
+    coord._keep_adapter_card_noes({"connect": "2026-12-23T10:00:00+00:00"}, "unconnected")
+    record = coord.data[DATA_WIFI_ADAPTER_CARD]
+    assert record["case"] == "unconnected" and record["no_at"] == "2026-12-23T10:00:00+00:00"
+
+
+async def test_a_damaged_no_is_no_answer(hass: HomeAssistant):
+    use_supervisor(hass, FakeSupervisor([ETHERNET, BUILT_IN_OFF]))
+    coord = await setup_coordinator(hass)
+    await _swept(coord)
+    for damaged in ([], "x", {}, {"case": 7, "no_at": 5}, {"case": "off", "no_at": None}, {"noes": {"connect": 4, 9: "x"}},
+                    {"noes": [1]}, {"case": ["off"], "no_at": "x"}):
+        coord.data[DATA_WIFI_ADAPTER_CARD] = damaged
+        assert (await _card(coord))["declined"] is False, damaged
+
+
 def test_the_kept_no_is_a_known_storage_key():
     assert DATA_WIFI_ADAPTER_CARD in SCALARS
 
@@ -182,7 +268,7 @@ async def test_the_networks_tab_carries_the_card_and_no_folds_it(hass: HomeAssis
     assert reply["result"]["adapter_card"]["case"] == "off"
     await client.send_json({"id": 2, "type": "device_sentinel/wifi_adapter_no"})
     reply = await client.receive_json()
-    assert reply["success"] and reply["result"] == {"folded": True}
+    assert reply["success"] and reply["result"]["folded"] is True
     await client.send_json({"id": 3, "type": "device_sentinel/networks"})
     reply = await client.receive_json()
     assert reply["result"]["adapter_card"]["declined"] is True
@@ -215,7 +301,7 @@ async def test_a_no_pressed_after_a_restart_is_kept(hass: HomeAssistant, hass_ws
     client = await hass_ws_client(hass)
     await client.send_json({"id": 1, "type": "device_sentinel/wifi_adapter_no"})
     reply = await client.receive_json()
-    assert reply["success"] and reply["result"] == {"folded": True}
+    assert reply["success"] and reply["result"]["folded"] is True
     assert coord.data[DATA_WIFI_ADAPTER_CARD]["case"] == "off"
 
 
@@ -300,3 +386,156 @@ async def test_the_servers_own_network_going_down_asks_nothing(hass: HomeAssista
     await _swept(coord)
     assert await coord.async_adapter_card() is None
     assert coord.adapter_card_open is False
+
+
+# ------------------- connected to a network that is not chosen
+
+HOUSE = "House-Main"
+ON_HOUSE = {**USB_CONNECTED, "wifi": {"ssid": HOUSE, "signal": 70}}
+
+
+async def _card(coord):
+    coord._adapter_card_read_at = None
+    return await coord.async_adapter_card()
+
+
+async def test_connected_to_a_network_that_is_not_chosen_is_asked(hass: HomeAssistant):
+    """Walter's server was connected to his main network while his IoT
+    network was the one his devices use, and nothing said so."""
+    use_supervisor(hass, FakeSupervisor([ETHERNET, ON_HOUSE]))
+    coord = await setup_coordinator(hass, {CONF_WIFI_NETWORKS: [IOT]})
+    card = await _card(coord)
+    assert card["case"] == "other_network" and card["declined"] is False
+    assert (card["joined"], card["chosen"]) == (HOUSE, [IOT])
+    assert coord.adapter_card_open is True
+
+
+async def test_any_chosen_network_is_a_match(hass: HomeAssistant):
+    use_supervisor(hass, FakeSupervisor([ETHERNET, ON_HOUSE]))
+    coord = await setup_coordinator(hass, {CONF_WIFI_NETWORKS: [IOT, HOUSE]})
+    assert await _card(coord) is None
+
+
+async def test_no_network_chosen_is_asked_first(hass: HomeAssistant):
+    use_supervisor(hass, FakeSupervisor([ETHERNET, ON_HOUSE]))
+    coord = await setup_coordinator(hass)
+    assert (await _card(coord))["case"] == "no_network"
+
+
+async def test_a_no_to_the_match_outlasts_a_router_restart(hass: HomeAssistant):
+    """The adapter is off its network for a minute each night: the No
+    stays, and ends only once the two match."""
+    fake = FakeSupervisor([ETHERNET, ON_HOUSE])
+    use_supervisor(hass, fake)
+    coord = await setup_coordinator(hass, {CONF_WIFI_NETWORKS: [IOT]})
+    await _swept(coord)
+    await _card(coord)
+    assert coord.adapter_card_no() is True
+    fake.rows = [ETHERNET, {**ON_HOUSE, "connected": False, "wifi": None}]
+    assert (await _card(coord) or {}).get("case") != "other_network"
+    fake.rows = [ETHERNET, ON_HOUSE]
+    card = await _card(coord)
+    assert card["case"] == "other_network" and card["declined"] is True
+    fake.rows = [ETHERNET, USB_CONNECTED]
+    assert await _card(coord) is None
+    assert DATA_WIFI_ADAPTER_CARD not in coord.data
+    fake.rows = [ETHERNET, ON_HOUSE]
+    assert (await _card(coord))["declined"] is False
+
+
+async def test_a_no_to_one_question_does_not_answer_the_other(hass: HomeAssistant):
+    """A No to setting the adapter up, then set up on another network:
+    asked. A No to that, then the adapter hears nothing: asked."""
+    fake = FakeSupervisor([ETHERNET, BUILT_IN_OFF])
+    use_supervisor(hass, fake)
+    coord = await setup_coordinator(hass, {CONF_WIFI_NETWORKS: [IOT]})
+    await _swept(coord)
+    assert (await _card(coord))["case"] == "off"
+    coord.adapter_card_no()
+    fake.rows = [ETHERNET, {**ON_HOUSE, "interface": "wlo1"}]
+    card = await _card(coord)
+    assert card["case"] == "other_network" and card["declined"] is False
+    coord.adapter_card_no()
+    fake.rows = [ETHERNET, BUILT_IN_OFF]
+    await _swept(coord)
+    card = await _card(coord)
+    assert card["case"] == "off" and card["declined"] is False
+
+
+async def test_the_download_never_names_the_networks_of_the_card(hass: HomeAssistant):
+    import json
+
+    from custom_components.device_sentinel.diagnostics import _adapter_card
+
+    use_supervisor(hass, FakeSupervisor([ETHERNET, ON_HOUSE]))
+    coord = await setup_coordinator(hass, {CONF_WIFI_NETWORKS: [IOT]})
+    await _card(coord)
+    said = _adapter_card(coord)
+    assert said["case"] == "other_network"
+    assert HOUSE not in json.dumps(said) and IOT not in json.dumps(said)
+
+
+def test_a_damaged_row_names_no_network():
+    for wifi in (None, "x", {}, {"ssid": None}, {"ssid": ""}, {"ssid": 7}):
+        assert joined_network([{**ON_HOUSE, "wifi": wifi}], ON_HOUSE["interface"]) is None
+    assert joined_network(["x", None, ETHERNET], "enp2s0") is None
+    assert joined_network(None, "wlo1") is None
+
+
+async def test_the_wifi_page_says_the_two_match(hass: HomeAssistant):
+    """Setup's last word: the server is connected to a chosen network.
+    Nothing is said while it is on another, or on none."""
+    fake = FakeSupervisor([ETHERNET, USB_CONNECTED])
+    use_supervisor(hass, fake)
+    coord = await setup_coordinator(hass, {CONF_WIFI_NETWORKS: [IOT]})
+    await coord.async_sweep_wifi()
+    assert coord._network_wifi([])["joined"] == IOT
+    for row in (ON_HOUSE, {**USB_CONNECTED, "connected": False, "enabled": False, "wifi": None}):
+        fake.rows = [ETHERNET, row]
+        await coord.async_sweep_wifi()
+        assert coord._network_wifi([])["joined"] is None
+
+
+async def test_the_wifi_page_lists_each_adapter_and_each_chosen_network(hass: HomeAssistant, hass_ws_client):
+    wired = {**ETHERNET, "ipv4": {"address": ["192.168.1.5/24"]}}
+    use_supervisor(hass, FakeSupervisor([wired, BUILT_IN_OFF, {**USB_CONNECTED, "ipv4": {"address": ["192.168.1.6/24"]}}]))
+    coord = await setup_coordinator(hass, {CONF_WIFI_NETWORKS: [IOT, "Never-Heard"]})
+    await coord.async_sweep_wifi()
+    chosen = coord._chosen_networks()
+    assert [(row["name"], row["joined"], row["heard"]) for row in chosen] == [(IOT, True, True), ("Never-Heard", False, False)]
+    assert chosen[1]["missing_since"] is not None and chosen[1]["signal"] is None and chosen[1]["access_points"] == 0
+    links = await coord.async_server_connections()
+    assert [(row["adapter"], row["type"], row["connected"], row["network"], row["signal"], row["addresses"]) for row in links] == [
+        ("enp2s0", "Wired", True, None, None, ["192.168.1.5"]),
+        ("wlo1", "Wi-Fi", False, None, None, []),
+        ("wlx00c0ca123456", "Wi-Fi", True, IOT, 80, ["192.168.1.6"]),
+    ]
+
+
+def test_damaged_adapters_are_skipped_or_left_blank():
+    rows = [None, "x", {}, {"interface": 5}, {"interface": "a", "type": ["x"], "connected": True, "wifi": "x", "ipv4": {"address": "x"}},
+            {"interface": "b", "type": "wireless", "connected": True, "wifi": {"ssid": 5, "signal": True}, "ipv4": {"address": [None]}}]
+    found = server_connections(rows)
+    assert [(row["adapter"], row["type"], row["network"], row["signal"]) for row in found] == [
+        ("a", "Other", None, None), ("b", "Wi-Fi", None, None)]
+    assert server_connections(None) == []
+
+
+async def test_no_answer_from_the_supervisor_leaves_the_page(hass: HomeAssistant):
+    fake = FakeSupervisor([ETHERNET])
+    fake.fail = True
+    use_supervisor(hass, fake)
+    coord = await setup_coordinator(hass)
+    assert await coord.async_server_connections() == []
+    assert coord._chosen_networks() == []
+
+
+async def test_no_step_is_named_on_a_house_already_set_up(hass: HomeAssistant):
+    """With its network chosen, connecting again is one thing to do."""
+    use_supervisor(hass, FakeSupervisor([ETHERNET, BUILT_IN_OFF]))
+    coord = await setup_coordinator(hass, {CONF_WIFI_NETWORKS: [IOT]})
+    await _swept(coord)
+    card = await _card(coord)
+    assert (card["case"], card["step"]) == ("off", None)
+    use_supervisor(hass, FakeSupervisor([ETHERNET, ON_HOUSE]))
+    assert (await _card(coord))["step"] is None
