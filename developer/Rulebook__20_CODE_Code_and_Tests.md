@@ -1,6 +1,6 @@
 # Device Sentinel Rulebook: Code and Tests (CODE)
 
-*Version: rulebook, 6 December 2026, on Device Sentinel 0.30.23. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
+*Version: rulebook, 22 December 2026, on Device Sentinel 0.32.7. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
 
 This section covers how Device Sentinel's code is written and checked: the code standard, comments and the rule IDs they cite, the header on each file, the linters and the type checker, and how tests are written, pinned and fed. How a release is proven and shipped is under [REL](Rulebook__19_REL_Releases.md); how stored files are checked is under [STOR](Rulebook__18_STOR_Storage.md).
 
@@ -71,8 +71,9 @@ This section covers how Device Sentinel's code is written and checked: the code 
 ### CODE-09 Setup Survives Information That Has Not Arrived
 
 **A feature that reads other entities' states at setup must still work on a boot where those states have not yet arrived. It looks again only while information is still arriving, and stops either way once it has. An entity it creates once can be created late, when the feature becomes possible.**
+- **A router integration that answers late (since 0.32.7):** the ties to its trackers are looked for each minute for 30 minutes after the first look. After that they are built when one of its trackers has a state again, however late, and not at the next registry change. While none has, nothing is rebuilt.
 
-*Proof:* [`test_wifi_medium.py`](../tests/test_wifi_medium.py), [`test_wifi_outage.py`](../tests/test_wifi_outage.py).
+*Proof:* [`test_wifi_medium.py`](../tests/test_wifi_medium.py), [`test_wifi_outage.py`](../tests/test_wifi_outage.py), [`test_wifi_late_router.py`](../tests/test_wifi_late_router.py).
 
 ### CODE-10 Device Names Are Escaped
 
