@@ -1,13 +1,15 @@
-# File: tools/panel_checks/check_words_whole.py, Version: 0.31.3 (2026-12-10)
+# File: tools/panel_checks/check_words_whole.py, Version: 0.32.7 (2026-12-22)
 """Words stay whole in the dashboard's tables and the device page's
 label chips on a phone (rule DASH-04).
 
 jsdom lays nothing out, so this check runs the panel in a real browser
 (Chrome through Playwright) at phone widths, answering its calls with
-the captured test house. In every table that scrolls sideways, each
-word of each heading and cell must fit inside its column, and no word
-in a label chip may be split over two lines: Walter's "Lutron" read
-"Lutr" and "on" on his iPhone.
+the captured test houses. In every table on show, each word of each
+heading and cell must fit inside its column, and no word in a label
+chip may be split over two lines: Walter's "Lutron" read "Lutr" and
+"on" on his iPhone. Every table counts, in a scrolling box or not: the
+battery weeks had their own table on a phone, outside a box, and read
+"AVERA GE". A phone turned on its side and back is read too.
 
 Run with: python3 check_words_whole.py [path/to/panel.js]
 Needs Playwright and Google Chrome (or Chromium) on this machine.
@@ -95,7 +97,8 @@ MEASURE = """() => {
   const probe = document.createElement("span");
   root.append(probe);
   const broken = [];
-  for (const table of root.querySelectorAll(".scroll > table")) {
+  const shown = [...root.querySelectorAll(".pane table")].filter((table) => table.getClientRects().length);
+  for (const table of shown) {
     for (const cell of table.querySelectorAll("th, td")) {
       if (cell.querySelector("table")) continue;
       const style = getComputedStyle(cell);
@@ -123,7 +126,7 @@ MEASURE = """() => {
       }
     }
   }
-  return [root.querySelectorAll(".scroll > table").length, broken];
+  return [shown.length, broken, shown.some((table) => table.classList.contains("figrows"))];
 }"""
 
 
@@ -139,11 +142,14 @@ def main() -> int:
         print("  SKIP  no Chrome or Chromium on this machine")
         return 0
     payloads = json.loads((HERE / "payloads.json").read_text())
+    # The other captured house's device has the battery weeks.
+    weeks = json.loads((HERE / "payloads_fleet.json").read_text())["device"]["battery"]
+    payloads["device"]["battery"] = {**weeks, "weeks": [93.9, 93.0, 94.0, 100.0], "now": 100}
     payloads["networks"] = NETWORKS
     payloads["device"]["identity"]["actions"] = ACTIONS
     device = payloads["_ids"]["bravo"]
-    paths = ["/integrations", "/networks", "/devices", "/battery-trends", "/signal-trends",
-             "/recommendations", f"/device/{device}?from=devices"]
+    paths = ["", "/integrations", "/networks", "/devices", "/battery-trends", "/signal-trends",
+             "/recommendations", "/whats-new", f"/device/{device}?from=devices"]
     passed = failed = 0
     with tempfile.TemporaryDirectory() as folder:
         site = pathlib.Path(folder)
@@ -156,15 +162,22 @@ def main() -> int:
         port = server.server_address[1]
         with sync_playwright() as play:
             browser = play.chromium.launch(executable_path=CHROME, args=["--no-sandbox"])
-            for width in WIDTHS:
+            for width, before in [*((w, w) for w in WIDTHS), (390, 844)]:
                 for mode in ("simple", "advanced"):
                     for path in paths:
-                        page = browser.new_page(viewport={"width": width, "height": 800})
+                        page = browser.new_page(viewport={"width": before, "height": 800})
                         page.goto(f"http://127.0.0.1:{port}/page.html?p={path}&m={mode}")
                         page.wait_for_timeout(900)
-                        tables, broken = page.evaluate(MEASURE)
+                        if before != width:
+                            page.set_viewport_size({"width": width, "height": 800})
+                            page.wait_for_timeout(300)
+                        tables, broken, week_rows = page.evaluate(MEASURE)
                         page.close()
-                        label = f"{width}px {mode} {path.split('?')[0]}: {tables} tables, every word whole"
+                        where = f"{width}px" if before == width else f"{before}px turned to {width}px"
+                        label = f"{where} {mode} {path.split('?')[0] or '/'}: {tables} tables, every word whole"
+                        # Simple leaves the weeks out of the device page.
+                        if mode == "advanced" and path.startswith("/device/") and not week_rows:
+                            broken = [*broken, "the battery weeks were not drawn, so not read"]
                         if broken:
                             failed += 1
                             print(f"  FAIL  {label}\n        broken: {broken[:8]}")

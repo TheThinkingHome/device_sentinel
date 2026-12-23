@@ -1,4 +1,4 @@
-// File: tools/panel_checks/check_networks.js, Version: 0.31.3 (2026-12-10)
+// File: tools/panel_checks/check_networks.js, Version: 0.32.7 (2026-12-22)
 // Panel checks: the Networks tab and a network's page (rule DASH-17).
 // Simple shows the tab, each network's state, its devices and anything to
 // turn on; Advanced adds the last outage, the coordinator, the outages,
@@ -221,6 +221,22 @@ const noStrays = (root) => !/\b(null|undefined|NaN)\b|\[object/.test(text(root))
     watched: 0, with_problem: 0, counts: COUNTS({}) }) }));
   check("says so, with nothing to press", text(root).includes("No watched device reports through it.")
     && !button(root, "Frozen") && !text(root).includes("Press a number"), text(root));
+
+  console.log("Wi-Fi whose router integration has not answered yet");
+  const waitingPage = { ...JSON.parse(JSON.stringify(PAGE)), key: "wifi", kind: "wifi", name: "Wi-Fi",
+    status: { state: "unknown", words: "Not heard from yet", since: null },
+    watched: 0, with_problem: 0, counts: COUNTS({}), waiting_for: ["TP-Link Omada"] };
+  ({ root } = await open("/network/wifi?from=networks", "advanced", { network: async () => waitingPage }));
+  check("the page says what it waits for", text(root).includes("Device Sentinel is waiting for TP-Link Omada to say which devices are on your Wi-Fi.")
+    && !text(root).includes("No watched device reports through it."), text(root));
+  for (const mode of ["simple", "advanced"]) {
+    const row = { key: "wifi", name: "Wi-Fi", kind: "wifi", status: { state: "ok", words: "Running", since: null },
+      watched: 0, waiting_for: ["TP-Link Omada"], with_problem: 0, counts: COUNTS({}), last_outage: null, outages: 0, window_days: 30 };
+    ({ root } = await open("/networks", mode, { networks: async () => ({ rows: [row] }) }));
+    const cells = [...root.querySelectorAll(".pane tbody tr td")].map((td) => td.textContent);
+    check(`the row waits, never "0 watched", ${mode}`, cells[2] === "Waiting for TP-Link Omada" && cells[3] === "Not known yet"
+      && !text(root).includes("0 watched"), cells);
+  }
 
   console.log("A pairing window whose length is not known");
   ({ root } = await open("/network/z2m?from=networks", "advanced", { network: async () => ({ ...JSON.parse(JSON.stringify(PAGE)),

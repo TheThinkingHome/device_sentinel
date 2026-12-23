@@ -1,4 +1,4 @@
-// File: tools/panel_checks/check_network_page_extras.js, Version: 0.29.7 (2026-11-18)
+// File: tools/panel_checks/check_network_page_extras.js, Version: 0.32.7 (2026-12-23)
 // Panel checks: more on a network's page (rules DASH-17, DASH-18). The
 // Open buttons for the network's own page and its app, its devices and
 // makeup, outage patterns with their one sentence used twice, Yes it is
@@ -213,6 +213,31 @@ const noStrays = (root) => !/\b(null|undefined|NaN)\b|\[object/.test(text(root))
 
   console.log("Wi-Fi and Z-Wave");
   ({ root } = await open("/network/wifi?from=networks"));
+  check("nothing is said of a connection where none matches", !text(root).includes("Your server is connected to"));
+  WIFI.wifi.watched_networks = ["Skynet_iot"];
+  WIFI.wifi.joined = "Skynet_iot";
+  const { root: one } = await open("/network/wifi?from=networks");
+  check("the server on the chosen network", text(one).includes("Your server is connected to Skynet_iot, the network you chose."), text(one));
+  WIFI.wifi.watched_networks = ["Skynet_iot", "Skynet"];
+  const { root: two } = await open("/network/wifi?from=networks");
+  check("one of several chosen", text(two).includes("Your server is connected to Skynet_iot, one of the networks you chose."), text(two));
+  WIFI.wifi.connections = [
+    { adapter: "enp1s0", type: "Wired", connected: true, network: null, signal: null, addresses: ["192.168.1.5"] },
+    { adapter: "wlo1", type: "Wi-Fi", connected: true, network: "Skynet_iot", signal: 72, addresses: ["192.168.1.6"] },
+    { adapter: "wlan1", type: "Wi-Fi", connected: false, network: null, signal: null, addresses: [] }];
+  WIFI.wifi.chosen = [
+    { name: "Skynet_iot", joined: true, heard: true, missing_since: null, signal: 72, channels: [6, 11], access_points: 2 },
+    { name: "Skynet", joined: false, heard: true, missing_since: null, signal: 60, channels: [36], access_points: 1 },
+    { name: "Work", joined: false, heard: false, missing_since: 1798000000, signal: null, channels: [], access_points: 0 }];
+  const { root: all } = await open("/network/wifi?from=networks");
+  const rowsOf = (name) => [...all.querySelectorAll(`.pane table[data-shares="${name}"] tbody tr`)].map((r) => [...r.children].map((d) => d.textContent));
+  check("each adapter by name, what it is connected to, its signal and address", JSON.stringify(rowsOf("connections")) === JSON.stringify([
+    ["enp1s0", "Wired", "Your wired network", "", "192.168.1.5"], ["wlo1", "Wi-Fi", "Skynet_iot", "72%", "192.168.1.6"],
+    ["wlan1", "Wi-Fi", "Not connected", "", ""]]), rowsOf("connections"));
+  const chosenRows = rowsOf("chosen");
+  check("each chosen network", chosenRows.length === 3 && chosenRows[0].join("|") === "Skynet_iot|Connected through wlo1|72%|6, 11|2"
+    && chosenRows[1].join("|") === "Skynet|Heard at the last scan|60%|36|1" && chosenRows[2][1].startsWith("Missing since "), chosenRows);
+  check("no stray words on the Wi-Fi page", !/\b(null|undefined|NaN)\b|\[object/.test(text(all)), text(all));
   check("Wi-Fi address changes", text(root).includes("Address Changes in the Last 30 Days") && text(root).includes("Door Laundry21"), text(root));
   ({ root } = await open("/network/zwave_js?from=networks"));
   check("radio noise per channel", text(root).includes("Radio Noise") && text(root).includes("-90 dBm") && text(root).includes("-101 dBm")

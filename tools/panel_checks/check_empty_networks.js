@@ -1,4 +1,4 @@
-// File: tools/panel_checks/check_empty_networks.js, Version: 0.32.5 (2026-12-22)
+// File: tools/panel_checks/check_empty_networks.js, Version: 0.32.7 (2026-12-23)
 // Panel checks: an empty Networks tab says why it is empty, from the
 // server's Wi-Fi scan, and how to let Device Sentinel hear Wi-Fi, with
 // the step pictures (rule DASH-17).
@@ -63,7 +63,7 @@ const text = (root) => root.querySelector(".pane").textContent;
 const pics = (root) => [...root.querySelectorAll(".pane img")].map((img) => decodeURIComponent(img.getAttribute("src").split("/").pop()));
 const noStrays = (root) => !/\b(null|undefined|NaN)\b|\[object/.test(text(root));
 const STEPS = ["HA Network - Step 1 Choose the Wi-Fi Interface.png", "HA Network - Step 2 Open Wi-Fi.png",
-  "HA Network - Step 3 Search Networks.png", "HA Network - Step 4 Set a Static Address.png", "HA Network - Step 5 Choose the Network in Device Sentinel.png"];
+  "HA Network - Step 3 Search Networks.png", "HA Network - Step 5 Choose the Network in Device Sentinel.png"];
 
 (async () => {
   for (const mode of ["simple", "advanced"]) {
@@ -89,21 +89,23 @@ const STEPS = ["HA Network - Step 1 Choose the Wi-Fi Interface.png", "HA Network
     console.log(`Adapter not set up, ${mode}`);
     AIR = { scan: "adapter_off", connected: false, wifi: [], zigbee: [], thread: [], overlaps: [] };
     ({ root } = await open("/networks", mode));
-    check("it says not set up or not connected, and the step pictures", text(root).includes("not set up or not connected")
+    check("it says not connected, and the step pictures", text(root).includes("adapter is not connected to a network. We recommend connecting it to your IoT network")
       && JSON.stringify(pics(root)) === JSON.stringify(STEPS), pics(root));
-    check("the five steps in order, each with its picture", [...root.querySelectorAll(".pane ol li")].length === 5
-      && text(root).includes("often named wlo1 or wlan0") && text(root).includes("wired network also uses Static."), text(root));
+    check("the five steps in order, four with a picture", [...root.querySelectorAll(".pane ol li")].length === 5
+      && text(root).includes("often named wlo1 or wlan0") && text(root).includes("Choose Automatic for its address, and press Save. Nothing uses this address, so it doesn't matter if your router changes it. Leave your wired network as it is.")
+      && !text(root).includes("Choose Static"), text(root));
     check("then where to choose the network", text(root).includes("under Wi-Fi."), text(root));
 
     console.log(`Adapter on, not connected, ${mode}`);
     AIR = { scan: "ok", connected: false, wifi: [], zigbee: [], thread: [], overlaps: [] };
     ({ root } = await open("/networks", mode));
-    check("the same steps", JSON.stringify(pics(root)) === JSON.stringify(STEPS), pics(root));
+    check("it hears networks, so it asks only for one to be chosen", text(root).includes("adapter is able to detect Wi-Fi networks. Choose your IoT network")
+      && pics(root).length === 0, text(root));
 
     console.log(`Adapter connected, ${mode}`);
     AIR = { scan: "ok", connected: true, wifi: [], zigbee: [], thread: [], overlaps: [] };
     ({ root } = await open("/networks", mode));
-    check("it says to choose the network", text(root).includes("adapter is connected. Choose your network"), text(root));
+    check("it says to choose the network", text(root).includes("adapter is able to detect Wi-Fi networks. Choose your IoT network"), text(root));
     check("no pictures", pics(root).length === 0, pics(root));
 
     console.log(`An older server with no reason, ${mode}`);
