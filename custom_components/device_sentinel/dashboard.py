@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: dashboard.py, Version: 0.32.4 (2026-12-20)
+# File: dashboard.py, Version: 0.32.7 (2026-12-22)
 
 """What the dashboard reads from the coordinator.
 
@@ -368,13 +368,20 @@ class DashboardMixin:
                 "name": BROKER_SENSOR_NAME,
                 "state": self.broker_state,
             })
-        if self.wifi_capable:
+        # Also while the router integration has not answered since a
+        # restart, so the tile does not come and go with it (rule DASH-16).
+        waiting = bool(self.wifi_waiting_for)
+        if self.wifi_capable or waiting:
             parts.append({
                 "key": WIFI_KEY,
                 # "Wi-Fi" in the band; the sensor keeps its entity name,
                 # so no automation reading it breaks (rule DASH-16).
                 "name": WIFI_BAND_NAME,
-                "state": BRIDGE_DOWN if self.wifi_down_at is not None else BRIDGE_RUNNING,
+                "state": (
+                    BRIDGE_DOWN if self.wifi_down_at is not None
+                    else BRIDGE_UNKNOWN if waiting and not self.wifi_scan_configured
+                    else BRIDGE_RUNNING
+                ),
             })
         now = dt_util.utcnow().timestamp()
         until = self._maintenance_until

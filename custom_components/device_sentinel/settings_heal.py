@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: settings_heal.py, Version: 0.31.10 (2026-12-15)
+# File: settings_heal.py, Version: 0.32.7 (2026-12-22)
 
 """Settings put right at each start (rule STOR-25).
 
@@ -171,7 +171,8 @@ SETTING_FORMS: dict[str, str] = {
 }
 
 # The range each number's settings screen allows. A test holds this to
-# the screens' own limits.
+# the screens' own limits, but for the Confirmation Delay: a shorter one
+# from an earlier release is read as the least (rule UP-12), not repaired.
 SETTING_RANGES: dict[str, tuple[float, float]] = {
     CONF_BADDAY_BASELINE_DAYS: (4, 14),
     CONF_BADDAY_DROP_LQI: (10, 60),
@@ -189,7 +190,7 @@ SETTING_RANGES: dict[str, tuple[float, float]] = {
     CONF_REPEAT_FLOOR: (1, 4),
     CONF_RETENTION_DAYS: (30, 360),
     CONF_SHORT_DROP_LIMIT: (10, 60),
-    CONF_WIFI_CONFIRM_SECONDS: (30, 120),
+    CONF_WIFI_CONFIRM_SECONDS: (30, 300),
 }
 
 _TRUE = {"true", "on", "yes"}

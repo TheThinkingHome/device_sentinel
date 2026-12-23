@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: config_flow.py, Version: 0.31.10 (2026-12-15)
+# File: config_flow.py, Version: 0.32.7 (2026-12-22)
 
 """Config and options flows for the Device Sentinel integration.
 
@@ -208,6 +208,8 @@ from .const import (
     WIKI_LINK_BRIEF_EMAIL,
     WIKI_LINK_NOTIFICATIONS,
     WIKI_LINK_SIGNAL,
+    WIFI_CONFIRM_LEAST,
+    WIFI_CONFIRM_MOST,
 )
 
 # The notify domain exposes one service per target; the persistent
@@ -2208,13 +2210,15 @@ class DeviceSentinelOptionsFlow(OptionsFlow):
                     ),
                     vol.Required(
                         CONF_WIFI_CONFIRM_SECONDS,
-                        default=options.get(
+                        # A shorter wait from an earlier release shows as
+                        # the least (rule UP-12).
+                        default=max(WIFI_CONFIRM_LEAST, options.get(
                             CONF_WIFI_CONFIRM_SECONDS,
                             DEFAULT_WIFI_CONFIRM_SECONDS,
-                        ),
+                        )),
                     ): selector.NumberSelector(
                         selector.NumberSelectorConfig(
-                            min=30, max=120, step=5,
+                            min=WIFI_CONFIRM_LEAST, max=WIFI_CONFIRM_MOST, step=30,
                             mode=selector.NumberSelectorMode.BOX,
                             unit_of_measurement="seconds",
                         )

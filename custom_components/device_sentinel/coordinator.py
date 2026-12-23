@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: coordinator.py, Version: 0.32.6 (2026-12-22)
+# File: coordinator.py, Version: 0.32.7 (2026-12-23)
 
 """Coordinator for the Device Sentinel integration.
 
@@ -375,6 +375,7 @@ from .study_watch import WatchStudyMixin
 from .study_errors import LoggedErrorsMixin
 from .radio_channels import RadioChannelsMixin
 from .wifi import WifiScanMixin, WifiSSIDState
+from .wifi_devices import WifiDevicesMixin
 from .dashboard import (
     BriefViewMixin,
     DashboardMixin,
@@ -524,6 +525,7 @@ class DeviceSentinelCoordinator(
     InterventionMixin,
     RouterTiesMixin,
     WifiScanMixin,
+    WifiDevicesMixin,
     RadioChannelsMixin,
     StudyMixin,
     WatchStudyMixin,
@@ -1092,6 +1094,7 @@ class DeviceSentinelCoordinator(
         self._wifi_declared_from: float | None = None
         self._wifi_unsub = None
         self._wifi_retry_pending = False
+        self._wifi_waiting: dict[str, list[str]] = {}
         self._wifi_medium_census: dict[str, int] = {}
         self._wifi_wired_skipped: list[str] = []
         # The last_updated stamp last counted per tracker, so a
@@ -5505,8 +5508,10 @@ class DeviceSentinelCoordinator(
             if isinstance(held, dict):
                 for key, value in list(held.items()):
                     held[key] = moved(value)
+        self._wifi_unconnected_since = moved(self._wifi_unconnected_since)
         for state in self._wifi_ssids.values():
             state.first_missing = moved(state.first_missing)
+            state.last_word = moved(state.last_word)
             state.down_at = moved(state.down_at)
         for name in self._MOMENT_PAIRS:
             held = getattr(self, name, None)

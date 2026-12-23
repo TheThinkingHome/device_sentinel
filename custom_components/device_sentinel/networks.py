@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: networks.py, Version: 0.32.0 (2026-12-18)
+# File: networks.py, Version: 0.32.7 (2026-12-23)
 
 """The Networks tab and each network's page (rule DASH-17).
 
@@ -225,6 +225,7 @@ class NetworksMixin:
                     key in members
                     or self.wifi_capable  # type: ignore[attr-defined]
                     or self.wifi_scan_configured  # type: ignore[attr-defined]
+                    or self.wifi_waiting_for  # type: ignore[attr-defined]
                 )
             elif key == BROKER_SCOPE:
                 have = key in members or (
@@ -334,6 +335,10 @@ class NetworksMixin:
             down = self.wifi_down_at  # type: ignore[attr-defined]
             if down is not None:
                 return {"state": "down", "words": "Down", "since": _iso(down)}
+            waiting = self.wifi_waiting_for  # type: ignore[attr-defined]
+            if waiting and not self.wifi_scan_configured:  # type: ignore[attr-defined]
+                # Neither the scan nor the router says how Wi-Fi is.
+                return {"state": "unknown", "words": "Not heard from yet", "since": None}
             return {"state": "ok", "words": "Running", "since": None}
         if key == BROKER_SCOPE:
             if self._entries_state(BROKER_SCOPE) == "not_loaded":
@@ -479,6 +484,13 @@ class NetworksMixin:
 
     # -------------------------------------------------------------- tab
 
+    def _waiting_for(self, key: str, members: list[str]) -> list[str]:
+        """The router integrations a Wi-Fi row with no devices waits
+        for; empty for any other network (rule DASH-17)."""
+        if key != WIFI_KEY or members:
+            return []
+        return self.wifi_waiting_for  # type: ignore[attr-defined]
+
     def dashboard_networks(self) -> list[dict[str, Any]]:
         """One row per network the house has (rule DASH-17)."""
         members = self._network_members()
@@ -499,6 +511,7 @@ class NetworksMixin:
                 "kind": "hub" if key.startswith(HUB_PREFIX) else STACK_Z2M if is_z2m_instance(key) else key,
                 "status": self.network_status(key),
                 "watched": len(devices),
+                "waiting_for": self._waiting_for(key, devices),
                 "with_problem": with_problem,
                 "counts": counts,
                 # The newest outage the person does not expect, else the
@@ -547,6 +560,7 @@ class NetworksMixin:
             "kind": "hub" if key.startswith(HUB_PREFIX) else STACK_Z2M if is_z2m_instance(key) else key,
             "status": status,
             "watched": len(members),
+            "waiting_for": self._waiting_for(key, members),
             "with_problem": with_problem,
             "counts": counts,
             "hardware": self._network_hardware(key),
@@ -850,6 +864,27 @@ class NetworksMixin:
 
     # ------------------------------------------------------------- Wi-Fi
 
+    def _chosen_networks(self) -> list[dict[str, Any]]:
+        """Each network chosen in Settings, as the last scan heard it: its
+        strongest signal, its channels, how many of its access points, and
+        since when it has been missing (rule DASH-17)."""
+        found = []
+        heard = set(self._wifi_heard)  # type: ignore[attr-defined]
+        states = self._wifi_ssids  # type: ignore[attr-defined]
+        for name in self.wifi_networks:  # type: ignore[attr-defined]
+            rows = [row for row in getattr(self, "_air", None) or [] if row.get("ssid") == name]
+            state = states.get(name)
+            found.append({
+                "name": name,
+                "joined": name == self._wifi_joined,  # type: ignore[attr-defined]
+                "heard": name in heard,
+                "missing_since": (state.down_at or state.first_missing) if state is not None else None,
+                "signal": max((row["signal"] for row in rows if row.get("signal") is not None), default=None),
+                "channels": sorted({row["channel"] for row in rows}),
+                "access_points": len({row.get("bssid") or index for index, row in enumerate(rows)}),
+            })
+        return found
+
     def _network_wifi(self, members: list[str]) -> dict[str, Any]:
         """The networks watched by name, the access points the devices are
         joined to, and addresses two devices hold at once (rule UP-19)."""
@@ -875,6 +910,9 @@ class NetworksMixin:
             })
         return {
             "watched_networks": list(self.wifi_networks),  # type: ignore[attr-defined]
+            "chosen": self._chosen_networks(),
+            # The network the server is connected to, where it is chosen.
+            "joined": self._wifi_joined if self._wifi_joined in self.wifi_networks else None,  # type: ignore[attr-defined]
             "scan": bool(self.wifi_scan_configured),  # type: ignore[attr-defined]
             "access_points": [
                 {"name": point, "devices": count}

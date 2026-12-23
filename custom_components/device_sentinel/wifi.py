@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: wifi.py, Version: 0.32.6 (2026-12-22)
+# File: wifi.py, Version: 0.32.7 (2026-12-23)
 
 """Is the WiFi network up? Asked of the host's own radio.
 
@@ -26,14 +26,14 @@ judging the wrong thing.
 
 On a two satellite mesh across a night of scans, the near satellite
 was missing from one sweep of about two hundred, the far one from
-fifty nine, and both from none at all. A router reboot takes about
-thirty seconds, so the confirmation delay defaults to sixty, twice
-that.
+fifty nine, and both from none at all.
 
-Each SSID must be missing in consecutive usable scans for at least the
-confirmation delay. An unconnected adapter needs at least three such
-scans (rule UP-12). A confirmed outage is dated from its first usable
-absence, not from when the delay expired.
+Each SSID must be missing from three usable scans in a row, and for the
+confirmation delay, two minutes by default. The delay starts again each
+time a trusted Wi-Fi device reports (`wifi_devices.py`, rule UP-21), and
+a network the adapter is connected to is up whatever a scan names (rule
+UP-12). A confirmed outage is dated from its first usable absence, or
+from the last such report where that is later.
 
 Absent everywhere it cannot work: no Supervisor, no wireless adapter,
 or no networks chosen, and this file does nothing at all. On such a
@@ -42,6 +42,7 @@ system `router_ties.py` keeps its own trigger (rule UP-12).
 
 from __future__ import annotations
 
+from collections import Counter
 from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import Any
@@ -57,6 +58,11 @@ from .const import (
     DEFAULT_WIFI_CONFIRM_SECONDS,
     LOGGER,
     WIFI_ADAPTER_LOST_SECONDS,
+    WIFI_CONFIRM_LEAST,
+    WIFI_CONFIRM_MOST,
+    WIFI_CONFIRM_SLACK,
+    WIFI_DEVICES_OVERRULED_SECONDS,
+    WIFI_MISSING_SCANS,
     WIFI_STATE_CHOSEN_HEARD,
     WIFI_STATE_HEARD_SLACK_SECONDS,
     WIFI_STATE_NETWORKS,
@@ -65,7 +71,6 @@ from .const import (
 )
 
 _NEIGHBOUR_LOOKBACK = 24 * 60 * 60
-_UNCONNECTED_MIN_SCANS = 3
 
 
 @dataclass(slots=True)
@@ -75,6 +80,8 @@ class WifiSSIDState:
     first_missing: float | None = None
     down_at: float | None = None
     missing_scans: int = 0
+    # When a trusted device last reported since the network went missing.
+    last_word: float | None = None
 
 
 def said(err: BaseException) -> str:
@@ -236,10 +243,7 @@ class WifiScanMixin:
     """Watch the host's radio for the networks a person named."""
 
     _wifi_adapter_connected: bool | None = None
-
-    @property
-    def _wifi_minimum_scans(self) -> int:
-        return _UNCONNECTED_MIN_SCANS if self._wifi_adapter_connected is False else 2
+    _wifi_joined: str | None = None
 
     # ------------------------------------------------------- settings
 
@@ -251,11 +255,18 @@ class WifiScanMixin:
 
     @property
     def wifi_confirm_seconds(self) -> float:
-        return float(
-            self.entry.options.get(
-                CONF_WIFI_CONFIRM_SECONDS, DEFAULT_WIFI_CONFIRM_SECONDS
-            )
-        )
+        """How long a network must be missing, kept between two and five
+        minutes: a shorter wait from an earlier release counts as two
+        (rule UP-12)."""
+        kept = float(self.entry.options.get(CONF_WIFI_CONFIRM_SECONDS, DEFAULT_WIFI_CONFIRM_SECONDS))
+        return min(max(kept, float(WIFI_CONFIRM_LEAST)), float(WIFI_CONFIRM_MOST))
+
+    @property
+    def wifi_missing_since(self) -> float | None:
+        """Since when a chosen network has been missing with nothing
+        decided yet, or None."""
+        return min((state.first_missing for state in self._wifi_ssids.values()
+                    if state.first_missing is not None), default=None)
 
     @property
     def wifi_scan_configured(self) -> bool:
@@ -444,7 +455,7 @@ class WifiScanMixin:
             for name in self._wifi_ssids.keys() - chosen:
                 del self._wifi_ssids[name]
             for state in self._wifi_ssids.values():
-                state.first_missing = None
+                state.first_missing = state.last_word = None
                 state.missing_scans = 0
             self._wifi_scan_settings = settings
             if self._wifi_scan_down_at is not None and (
@@ -490,6 +501,13 @@ class WifiScanMixin:
         self._wifi_adapter_connected = (
             connected if isinstance(connected, bool) else adapter.get("enabled")
         )
+        if self._wifi_adapter_connected is not False:
+            self._wifi_unconnected_since = None
+        elif self._wifi_unconnected_since is None:  # type: ignore[has-type]
+            self._wifi_unconnected_since = dt_util.utcnow().timestamp()
+        wifi = adapter.get("wifi")
+        joined = wifi.get("ssid") if isinstance(wifi, dict) and connected is True else None
+        self._wifi_joined = joined if isinstance(joined, str) and joined else None
         if not unconnected:
             self._wifi_adapter_usable = True
             self._wifi_hears_unconnected = False
@@ -511,6 +529,12 @@ class WifiScanMixin:
                 return
             self._wifi_adapter_usable = self._wifi_hears_unconnected = True
         heard = {point["ssid"] for point in points if point["ssid"]}
+        if self._wifi_joined in chosen:
+            # Connected to it, so it is up, though this scan missed it.
+            if not points:
+                self._wifi_no_answer("empty_while_connected")
+                return
+            heard.add(self._wifi_joined)
         if points:
             if heard & chosen:
                 self._wifi_last_chosen_heard = now
@@ -539,19 +563,18 @@ class WifiScanMixin:
                 if state.first_missing is not None:
                     LOGGER.debug("device_sentinel: %s heard again after %ds, no outage",
                                  name, int(max(0, now - state.first_missing)))
-                state.first_missing = state.down_at = None
+                state.first_missing = state.down_at = state.last_word = None
                 state.missing_scans = 0
             elif state.down_at is None and not legacy_down:
-                # Only usable scans reach here. Keep the count per SSID
-                # and require both the scan minimum and the delay (UP-12).
+                # Only usable scans reach here. The count is each SSID's
+                # own, and the scans and the delay must both be met (rule
+                # UP-12).
                 state.missing_scans += 1
                 if state.first_missing is None:
                     state.first_missing = now
                     LOGGER.debug("device_sentinel: %s not heard, holding %ds before reporting",
                                  name, int(delay))
-                elif state.missing_scans >= self._wifi_minimum_scans and now - state.first_missing >= delay:
-                    state.down_at = state.first_missing
-                    state.first_missing = None
+                self._wifi_judge_missing(name, state, now, delay)
 
         confirmed = self._wifi_confirmed_ssids()
         if self._wifi_scan_down_at is None and confirmed:
@@ -561,6 +584,28 @@ class WifiScanMixin:
         elif confirmed != before:
             self._remember_wifi_outage()
         self._wifi_keep_state()
+
+    def _wifi_judge_missing(self, name: str, state: WifiSSIDState, now: float, delay: float) -> None:
+        """Whether a network missing from this scan is down (rules UP-12,
+        UP-21). A trusted device's report starts the delay again. Scans
+        that miss the network for half an hour are believed over it."""
+        first = state.first_missing
+        if first is None:
+            return
+        word = self.wifi_last_word(name, first, now)  # type: ignore[attr-defined]
+        if word is not None:
+            state.last_word = word
+        if state.missing_scans < WIFI_MISSING_SCANS:
+            return
+        since = state.last_word if state.last_word is not None else first
+        if now - since >= delay - WIFI_CONFIRM_SLACK:
+            state.down_at = self.wifi_first_to_notice(name, since)  # type: ignore[attr-defined]
+        elif now - first >= WIFI_DEVICES_OVERRULED_SECONDS:
+            LOGGER.debug("device_sentinel: %s missing for %ds though Wi-Fi devices report", name, int(now - first))
+            state.down_at = first
+        else:
+            return
+        state.first_missing = state.last_word = None
 
     @staticmethod
     def _wifi_heard_recently(stamp: float | None, now: float) -> bool:
@@ -623,6 +668,7 @@ class WifiScanMixin:
     @property
     def wifi_scan_diagnostics(self) -> dict[str, Any]:
         """What the scan knows, for a diagnostics download."""
+        trusted = self.trusted_wifi_devices()  # type: ignore[attr-defined]
         return {
             "configured": self.wifi_scan_configured,
             "interface": self._wifi_scan_interface,
@@ -631,7 +677,12 @@ class WifiScanMixin:
             # without a connection (rule UP-12).
             "adapter_usable": self._wifi_adapter_usable,
             "adapter_connected": self._wifi_adapter_connected,
-            "minimum_missing_scans": self._wifi_minimum_scans,
+            "adapter_joined_to_chosen": self._wifi_joined in self.wifi_networks if self._wifi_joined else False,
+            "minimum_missing_scans": WIFI_MISSING_SCANS,
+            # The devices whose report starts the delay again, and how
+            # many of them say which network they are on (rule UP-21).
+            "trusted_devices": dict(Counter(self._watched.get(i, "") for i in trusted)),  # type: ignore[attr-defined]
+            "trusted_naming_network": sum(ssid is not None for ssid in trusted.values()),
             # Since when no sweep has counted, or None; five minutes of
             # it hands outages to the trackers (rule UP-12).
             "no_evidence_since": self._wifi_unusable_since,
@@ -652,6 +703,7 @@ class WifiScanMixin:
                     "down_at": state.down_at,
                     "consecutive_missing_scans": state.missing_scans,
                     "confirmation_pending": state.first_missing is not None,
+                    "last_device_report": state.last_word,
                 }
                 for name, state in self._wifi_ssids.items()
             },

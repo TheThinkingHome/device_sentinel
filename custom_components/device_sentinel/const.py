@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: const.py, Version: 0.32.5 (2026-12-21)
+# File: const.py, Version: 0.32.7 (2026-12-22)
 
 """Constants for the Device Sentinel integration."""
 
@@ -2664,7 +2664,27 @@ WIFI_SETTLE_TICKS = 2
 # network is up while any of them broadcasts a chosen name.
 CONF_WIFI_NETWORKS = "wifi_networks"
 CONF_WIFI_CONFIRM_SECONDS = "wifi_confirm_seconds"
-DEFAULT_WIFI_CONFIRM_SECONDS = 60
+DEFAULT_WIFI_CONFIRM_SECONDS = 120
+# The wait's limits, in seconds. On five test houses a trusted Wi-Fi
+# device was heard within two minutes on 239 of 240 days, and three
+# minutes was no better. A shorter wait kept by an earlier release is
+# read as the least (rule UP-12).
+WIFI_CONFIRM_LEAST = 120
+WIFI_CONFIRM_MOST = 300
+# How many usable scans in a row must miss a network, whatever the wait.
+WIFI_MISSING_SCANS = 3
+# A sweep comes each minute, a second or so early or late: a wait this
+# close to its end is over, or it would run a whole minute longer.
+WIFI_CONFIRM_SLACK = 10.0
+# Scans that miss a network for this long are believed over the devices,
+# so a device wrongly trusted cannot hide an outage for good (rule UP-21).
+WIFI_DEVICES_OVERRULED_SECONDS = 1800.0
+# Integrations whose signal sensor is the device's own Wi-Fi signal. A
+# signal in dBm alone does not say so: Bluetooth, Thread and hub-paired
+# devices give one too (rule UP-21).
+WIFI_SIGNAL_DOMAINS = frozenset({
+    "airgradient", "esphome", "lifx", "reolink", "roomba", "shelly", "tasmota", "tplink", "wiz", "wled",
+})
 
 # How often the radio is asked what it can hear. A scan is not free
 # and an outage is held for a minute anyway, so a faster sweep would

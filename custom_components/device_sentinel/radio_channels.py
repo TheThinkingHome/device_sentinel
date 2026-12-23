@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: radio_channels.py, Version: 0.32.6 (2026-12-22)
+# File: radio_channels.py, Version: 0.32.7 (2026-12-22)
 
 """Which radio channel each network and device uses (rules SIG-19, SIG-20).
 
@@ -720,6 +720,17 @@ class RadioChannelsMixin:
         def score(mhz: int) -> int:
             return max((r["signal"] or 0 for r in self._busy(rows, mhz)), default=0)
 
+        def beside(choice: int, moving: int) -> int:
+            """The house's own access points a move would join: those on
+            another channel than the one moving, whose air it would share."""
+            return max((
+                r["signal"] or 0 for r in mine
+                if r["channel"] != moving and abs(r["mhz"] - wifi_mhz(choice)) < 22
+            ), default=0)
+
+        def load(choice: int, moving: int) -> int:
+            return max(score(wifi_mhz(choice)), beside(choice, moving))
+
         cards: list[dict[str, Any]] = []
         # A mesh on several channels: the one covering a Zigbee or Thread
         # channel first, then the most crowded, and one card only.
@@ -731,7 +742,7 @@ class RadioChannelsMixin:
             mhz = wifi_mhz(channel)
             covered = [c for c in ours if covers(mhz, c)]
             choices = [c for c in WIFI_CHOICES if not any(covers(wifi_mhz(c), z) for z in ours)]
-            best = min(choices, key=lambda c: (score(wifi_mhz(c)), c), default=None)
+            best = min(choices, key=lambda c, moving=channel: (load(c, moving), c), default=None)
             strong = self._crowd(rows, mhz, best, now, kept)
             if not covered and not strong:
                 continue
@@ -739,7 +750,11 @@ class RadioChannelsMixin:
             # own; otherwise the new channel must be quieter.
             # A held card is weighed by its crowd as last heard over the line.
             crowd = max([score(mhz), *(r["signal"] or 0 for r in strong)])
-            if best is None or best == channel or (not covered and score(wifi_mhz(best)) >= crowd):
+            # A channel heard at the hold line is crowded itself, so it is
+            # no gain (rule REC-13).
+            if best is None or best == channel or (
+                not covered and load(best, channel) >= min(crowd, HOLD_PERCENT)
+            ):
                 continue
             why = []
             if covered:
@@ -750,11 +765,14 @@ class RadioChannelsMixin:
                 if top.get("heard_at"):
                     heard = f"last heard at {top['signal']}% {_when(top['heard_at'], now)}"
                 why.append(f"overlaps a neighbour's network on channel {top['channel']}, {heard}")
-            clear = score(wifi_mhz(best))
+            clear = load(best, channel)
+            loudest = "the strongest network heard near it is"
+            if beside(best, channel) > score(wifi_mhz(best)):
+                loudest = "the strongest network heard near it is your own,"
             sentence = (
                 f"Your Wi-Fi on channel {channel} {' and '.join(why)}. If your router lets you choose, "
                 f"channel {best} is clearer: it covers none of your Zigbee or Thread channels, and "
-                + (f"the strongest network heard near it is at {clear}%." if clear else "no other network is heard near it.")
+                + (f"{loudest} at {clear}%." if clear else "no other network is heard near it.")
             )
             cards.append({
                 "kind": "channel", "channel": best,

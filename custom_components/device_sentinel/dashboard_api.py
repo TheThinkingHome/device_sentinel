@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: dashboard_api.py, Version: 0.32.5 (2026-12-21)
+# File: dashboard_api.py, Version: 0.32.7 (2026-12-23)
 
 """The WebSocket commands behind the dashboard, admins only.
 
@@ -57,6 +57,7 @@ from .const import (
     TODO_STATUS,
     TODO_SUMMARY,
     TODO_UID,
+    WIFI_KEY,
     MAINTENANCE_MINUTES_MAX,
     MAINTENANCE_MINUTES_MIN,
     MAINTENANCE_MINUTES_STEP,
@@ -557,7 +558,13 @@ async def ws_wifi_adapter_no(
         await coordinator.async_adapter_card()
     except Exception as err:  # noqa: BLE001 - answered from what is known
         LOGGER.debug("Wi-Fi adapter card not read: %s", err)
-    connection.send_result(msg["id"], {"folded": coordinator.adapter_card_no()})
+    folded = coordinator.adapter_card_no()
+    card = None
+    try:
+        card = await coordinator.async_adapter_card()
+    except Exception as err:  # noqa: BLE001 - the No is kept all the same
+        LOGGER.debug("Wi-Fi adapter card not read: %s", err)
+    connection.send_result(msg["id"], {"folded": folded, "card": card})
 
 
 @websocket_api.require_admin
@@ -581,6 +588,9 @@ async def ws_network(
     if page is None:
         connection.send_error(msg["id"], "not_found", "This house has no such network")
         return
+    if msg["key"] == WIFI_KEY and page.get("wifi"):
+        # The server's own adapters and what each is connected to.
+        page["wifi"]["connections"] = await coordinator.async_server_connections()
     if msg["key"] == STACK_MATTER:
         # The Thread network from the Matter server's map, on Matter's
         # own page (rule STACK-18).

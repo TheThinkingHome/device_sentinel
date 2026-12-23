@@ -12,6 +12,13 @@
   "discussion": "https://github.com/TheThinkingHome/device_sentinel/discussions/63",
   "releases": [
     {
+      "version": "0.32.7",
+      "line": "**No false Wi-Fi outage when a scan misses your network.** Device Sentinel now reports a Wi-Fi outage only when three scans in a row have missed your network and none of your Wi-Fi devices is reporting. Previously, two scans in a row were enough, though a scan can miss a network that is up. We recommend connecting your server's Wi-Fi adapter to the network most of your IoT devices use and choosing the same network in Device Sentinel's settings. Device Sentinel then knows that network is up because it is connected to it. The Networks tab now walks you through it, one question at a time.",
+      "breaking": [
+        "**Confirmation Delay is now at least two minutes.** It runs from 120 to 300 seconds, and a shorter delay you saved counts as 120. A Wi-Fi outage is usually reported two to three minutes after it begins."
+      ]
+    },
+    {
       "version": "0.32.6",
       "line": "**Wi-Fi outages on the network your server uses.** When the Wi-Fi network your Home Assistant server is connected to goes down, Device Sentinel now keeps listening with the server's Wi-Fi adapter, and reports the outage if it can hear other networks but not yours. Previously, the adapter lost its connection with the network, and Device Sentinel stopped listening during the outage.",
       "breaking": []

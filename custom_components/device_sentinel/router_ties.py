@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: router_ties.py, Version: 0.31.5 (2026-12-11)
+# File: router_ties.py, Version: 0.32.7 (2026-12-22)
 
 """Router ties: which watched devices a router says have left.
 
@@ -330,6 +330,7 @@ class RouterTiesMixin:
     _wifi_fallen_unsub: Any
     _wifi_fallen_unusable_since: dict[str, float]
     _wifi_retry_until: float | None
+    _wifi_waiting: dict[str, list[str]]
     _wifi_down_row_written: bool
 
     # ---------------------------------------------------------- medium
@@ -556,6 +557,7 @@ class RouterTiesMixin:
             and _no_router_state(self.hass.states.get(entry.entity_id))
             for entry in registry.entities.values()
         )
+        self._wifi_waiting = self._silent_router_integrations(registry)
         if changed:
             LOGGER.debug(
                 "device_sentinel: wifi ties rebuilt, %d watched "
@@ -563,6 +565,55 @@ class RouterTiesMixin:
                 len(ties),
             )
             self._resubscribe_wifi_trackers()
+
+    def _silent_router_integrations(self, registry: er.EntityRegistry) -> dict[str, list[str]]:
+        """Each integration whose router trackers all have no state from
+        the router yet, with those trackers (rule CODE-09).
+
+        A tracker is a router's when it has read home as one before,
+        which the kept wired and wireless scores remember across a
+        restart. An integration a person ignored or disabled is not
+        waited for, nor one that has any tracker answering: a client
+        gone for good reads Home Assistant's placeholder for ever.
+        """
+        known = self.data.get(DATA_WIFI_MEDIUM)
+        if not isinstance(known, dict):
+            return {}
+        silent: dict[str, list[str]] = {}
+        answering: set[str] = set()
+        for entry in registry.entities.values():
+            if entry.domain != "device_tracker" or entry.disabled_by or entry.entity_id not in known:
+                continue
+            source = (
+                self.hass.config_entries.async_get_entry(entry.config_entry_id)
+                if entry.config_entry_id else None
+            )
+            if source is not None and (source.disabled_by is not None or source.source == SOURCE_IGNORE):
+                continue
+            if _no_router_state(self.hass.states.get(entry.entity_id)):
+                silent.setdefault(entry.platform, []).append(entry.entity_id)
+            else:
+                answering.add(entry.platform)
+        return {domain: ids for domain, ids in silent.items() if domain not in answering}
+
+    def _waited_router_answered(self) -> bool:
+        """Whether a router integration that was waited for has given a
+        tracker a state, however late, so the ties are built then and
+        not at the next registry change (rule CODE-09)."""
+        return any(
+            not _no_router_state(self.hass.states.get(entity_id))
+            for ids in self._wifi_waiting.values()
+            for entity_id in ids
+        )
+
+    @property
+    def wifi_waiting_for(self) -> list[str]:
+        """The router integrations the Wi-Fi devices cannot be told
+        without, by name, while none of them has answered (rule
+        DASH-17). Empty once any device is tied."""
+        if self._wifi_ties:
+            return []
+        return sorted(self._integration_title(domain) for domain in self._wifi_waiting)  # type: ignore[attr-defined]
 
     def _router_integrations_present(self) -> set[str]:
         """Return the router integrations this house actually has.
@@ -1045,7 +1096,7 @@ class RouterTiesMixin:
         outage measured in minutes.
         """
 
-        if self._wifi_retry_pending or self._wired_can_rejoin():
+        if self._wifi_retry_pending or self._wired_can_rejoin() or self._waited_router_answered():
             self._rebuild_wifi_ties()
         self._resume_wifi_outage(now)
         # A standing outage is judged whether or not anything is tied:
@@ -1906,9 +1957,12 @@ class RouterTiesMixin:
         second wave can come minutes after its first. Nothing is held for a
         device the router does not track or a radio stack owns.
         """
-        if not self._wifi_ties:
-            return set()
         now = dt_util.utcnow().timestamp()
+        # And a Wi-Fi device that fails while a chosen network is missing
+        # from the scan, with a router integration or without one.
+        waiting_scan = self.wifi_waiting_held(now)  # type: ignore[attr-defined]
+        if not self._wifi_ties:
+            return waiting_scan
         records = self.data.get(DATA_DEVICES, {})
         # While an outage stands, a burst device that failed within
         # the lookback of it waits for as long as the outage does: its
@@ -1946,7 +2000,7 @@ class RouterTiesMixin:
                 start += 1
             if end - start + 1 >= need:
                 held.update(device for _, device in recent[start:end + 1])
-        return held
+        return held | waiting_scan
 
     @property
     def wifi_down_at(self) -> float | None:
@@ -1978,6 +2032,7 @@ class RouterTiesMixin:
             "wired_skipped": list(self._wifi_wired_skipped),
             "trackers_not_home": len(self._wifi_not_home),
             "retry_pending": self._wifi_retry_pending,
+            "waiting_for": sorted(self._wifi_waiting),
             "down_since": (
                 dt_util.utc_from_timestamp(self._wifi_down_at).isoformat()
                 if self._wifi_down_at is not None
