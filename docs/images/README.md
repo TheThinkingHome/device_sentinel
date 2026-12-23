@@ -260,7 +260,7 @@ Kept because the wiki, the dashboard, the Home Assistant forum or xeazy.com may 
 | `HA Network - Step 1 Choose the Wi-Fi Interface.png` | Home Assistant's Network settings, choosing the Wi-Fi adapter. |
 | `HA Network - Step 2 Open Wi-Fi.png` | Opening the adapter's Wi-Fi settings. |
 | `HA Network - Step 3 Search Networks.png` | Searching for Wi-Fi networks. |
-| `HA Network - Step 4 Set a Static Address.png` | Giving the adapter a static address. |
+| `HA Network - Step 4 Set a Static Address.png` | Giving the adapter a static address. Shown by releases up to 0.32.6; kept for them. |
 | `HA Network - Step 5 Choose the Network in Device Sentinel.png` | Choosing the network to watch in Device Sentinel's Wi-Fi settings. |
 | `Signal Failing - Temperature Living Room.png` | A sensor's radio link against its own normal and its bad-day line. |
 | `Text sizes compared - A and D.png` | Batteries With Problems at two text sizes, A (12 and 14 pixels) and D (13 and 15), from the review that chose the larger text. |
@@ -270,6 +270,7 @@ Kept because the wiki, the dashboard, the Home Assistant forum or xeazy.com may 
 | `latest_light_bars.png` | The What's New tab in 0.30.20, light, with its breaking changes and scroll bars. |
 | `plan_now_1400.png` | The What's New tab in 0.30.19, dark. |
 | `usb_wifi_adapter.png` | A USB Wi-Fi adapter of the kind the Networks tab suggests for a server without one. |
+| `wifi_setup_flowchart.svg` | Setting up Wi-Fi, as a flowchart, for the wiki's WiFi page. It turns dark or light with the reader's browser or system setting. |
 | `whats-new-mockup.png` | The What's New tab's mock-up. |
 | `whats_new_0_30_21_dark.png` | The What's New tab in 0.30.21, dark. |
 | `whats_new_0_30_21_light.png` | The What's New tab in 0.30.21, light. |
