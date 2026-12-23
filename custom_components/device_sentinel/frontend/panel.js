@@ -2,7 +2,7 @@
 // Licensed under GPL-3.0-or-later. See the LICENSE file in this repository.
 // Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 //   Repository: https://github.com/TheThinkingHome/device_sentinel
-// File: panel.js, Version: 0.32.5 (2026-12-22)
+// File: panel.js, Version: 0.32.7 (2026-12-23)
 //
 // The Device Sentinel dashboard. One plain custom element: no framework,
 // no build step. Data comes from the integration's WebSocket commands
@@ -55,33 +55,50 @@ const NOT_WATCHED = "Not Watched";
 // more is served from Home Assistant (rule DASH-17).
 const NETWORK_IMAGES = "https://raw.githubusercontent.com/TheThinkingHome/device_sentinel/main/docs/images/";
 
+// Names in a sentence: "A", "A and B", "A, B and C".
+const listWords = (names) => {
+  const all = (names || []).map(String);
+  return all.length < 2 ? all.join("") : `${all.slice(0, -1).join(", ")} and ${all[all.length - 1]}`;
+};
 // The Wi-Fi adapter card's words, by what the server has (rule DASH-23).
+const SETUP_STEPS = { 1: "Wi-Fi setup, step 1 of 2: connect", 2: "Wi-Fi setup, step 2 of 2: choose your network" };
+const CONNECT_TITLE = "Connect Your Server's Wi-Fi Adapter?";
+const CONNECT_BODY = (adapter) => `Your server's Wi-Fi adapter${adapter} isn't connected to a Wi-Fi network, so Device `
+  + "Sentinel can't monitor your Wi-Fi. It is now only able to detect a Wi-Fi outage from devices dropping from "
+  + "your router, which is not as accurate or reliable. We recommend connecting the adapter to the network that "
+  + "most of your IoT devices use. Device Sentinel will then know THAT network is up, even when a scan misses it.";
 const ADAPTER_CARD = {
   off: {
-    title: "Set Up Your Server's Wi-Fi Adapter?",
-    body: (adapter) => `Your server's Wi-Fi adapter${adapter} has no Wi-Fi network set up in Home Assistant, and `
-      + "without one it hears nothing, so Device Sentinel can't hear your Wi-Fi. It judges Wi-Fi outages from devices "
-      + "leaving your router instead, and a power cut can then look like a Wi-Fi outage. Connect the adapter to "
-      + "one of your networks, and Device Sentinel hears your networks directly.",
-    yes: "Yes, open network settings",
-    folded: "Wi-Fi adapter not set up: Wi-Fi outages are judged from your router.",
+    title: CONNECT_TITLE, body: CONNECT_BODY, yes: "Yes, open network settings", steps: true,
+    folded: "Device Sentinel is not using your Wi-Fi adapter. Wi-Fi outages are judged from your router integration instead.",
   },
   not_connected: {
-    title: "Connect Your Server's Wi-Fi Adapter?",
-    body: (adapter) => `Your server's Wi-Fi adapter${adapter} is on but not connected to a network, so Device `
-      + "Sentinel can't hear your Wi-Fi. It judges Wi-Fi outages from devices leaving your router instead, and a "
-      + "power cut can then look like a Wi-Fi outage. Connect the adapter to one of your networks, then choose "
-      + "your network in Device Sentinel's settings.",
-    yes: "Yes, open network settings",
-    folded: "Wi-Fi adapter not connected: Wi-Fi outages are judged from your router.",
+    title: CONNECT_TITLE, body: CONNECT_BODY, yes: "Yes, open network settings", steps: true,
+    folded: "Device Sentinel is not using your Wi-Fi adapter. Wi-Fi outages are judged from your router integration instead.",
+  },
+  unconnected: {
+    title: CONNECT_TITLE,
+    body: (adapter) => `Your server's Wi-Fi adapter${adapter} isn't connected to a Wi-Fi network. Device Sentinel can `
+      + "hear your networks, but a scan can miss one that is up. We recommend connecting the adapter to the network that "
+      + "most of your IoT devices use. Device Sentinel will then know THAT network is up, even when a scan misses it.",
+    yes: "Yes, open network settings", steps: true,
+    folded: "Your server's Wi-Fi adapter isn't connected to a Wi-Fi network, so a scan can miss a network that is up.",
   },
   no_network: {
-    title: "Choose Your Wi-Fi Network?",
-    body: (adapter) => `Your server's Wi-Fi adapter${adapter} is connected, but no Wi-Fi network is chosen in `
-      + "Device Sentinel's settings, so it can't listen for your Wi-Fi. It judges Wi-Fi outages from devices "
-      + "leaving your router instead, and a power cut can then look like a Wi-Fi outage.",
+    title: "Show Device Sentinel Which Wi-Fi Networks Your IoT Devices Use?",
+    body: (adapter) => `Your server's Wi-Fi adapter${adapter} is ready, but no Wi-Fi networks are chosen in Device `
+      + "Sentinel settings. Until you choose one, Device Sentinel judges Wi-Fi outages from devices dropping from "
+      + "your router, which is not as accurate or reliable. Select your IoT Wi-Fi networks in Device Sentinel's settings.",
     yes: "Yes, open Device Sentinel's settings",
     folded: "No Wi-Fi network chosen: Wi-Fi outages are judged from your router.",
+  },
+  other_network: {
+    title: "Connect to the Network Device Sentinel Watches?",
+    body: (adapter, card) => `Your server's Wi-Fi adapter${adapter} is connected to ${card.joined}, but you chose `
+      + `${listWords(card.chosen)} in Device Sentinel's settings. We recommend using the same network for both, the `
+      + "one most of your IoT devices use. Device Sentinel then knows that network is up because it is connected to it.",
+    yes: "Yes, open network settings",
+    folded: "Your server's Wi-Fi adapter is connected to a different network than the one you chose in Device Sentinel's settings.",
   },
   no_adapter: {
     title: "Add a Wi-Fi Adapter to Your Server?",
@@ -778,7 +795,20 @@ function pinTable(table) {
       const needs = row && row.cells.length === count
         ? [...row.cells].map((cell) => cell.getBoundingClientRect().width) : [];
       copy.remove();
-      if (needs.length !== count || needs.some((need) => !(need > 0))) return;
+      if (needs.length !== count || needs.some((need) => !(need > 0))) {
+        // Put away now, as the battery weeks for the other screen width
+        // are: measured once a turned phone or a resized window shows it.
+        if (typeof ResizeObserver === "function" && !table._waiting) {
+          const box = table.parentElement;
+          table._waiting = new ResizeObserver(() => {
+            if (!box.clientWidth) return;
+            table._waiting.disconnect();
+            fit();
+          });
+          table._waiting.observe(box);
+        }
+        return;
+      }
       table._needs = needs;
       arrange(table, group, fractions, base ? total / scale : 1);
       if (typeof ResizeObserver === "function" && !table._watching) {
@@ -1359,6 +1389,7 @@ const STYLE = `
   /* Each battery week's dates under its name; on a phone the weeks are
      rows, newest first, and the wide table is put away (rule BAT-18). */
   .figures th .weekdates { display: block; font-size: 12px; font-weight: 400; letter-spacing: 0; margin-top: 2px; }
+  .figrows .weekdates { white-space: nowrap; }
   .fignarrow { display: none; }
   .figkv { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin-bottom: 8px; }
   .figkv .k { font-size: 13px; letter-spacing: 0.04em; color: var(--secondary-text-color); }
@@ -4491,7 +4522,7 @@ class DeviceSentinelPanel extends HTMLElement {
       : "";
     const why = {
       no_adapter: "This server has no Wi-Fi adapter, so only the Zigbee and Thread channels are shown.",
-      adapter_off: "This server's Wi-Fi adapter has no Wi-Fi network set up in Settings, System, Network, and hears nothing without one, so only the Zigbee and Thread channels are shown.",
+      adapter_off: "Your server's Wi-Fi adapter is not connected to a network, so only Zigbee and Thread channels can be shown.",
       no_supervisor: "Device Sentinel hears Wi-Fi only on Home Assistant OS or Supervised when enabled, so only the Zigbee and Thread channels are shown.",
       not_yet: "The first Wi-Fi scan has not run yet. It runs about a minute after Home Assistant starts.",
     }[air.scan];
@@ -4513,12 +4544,14 @@ class DeviceSentinelPanel extends HTMLElement {
       el("li", {}, "In Home Assistant, open Settings, System, Network, and choose your Wi-Fi interface, often named wlo1 or wlan0.",
         pic("HA Network - Step 1 Choose the Wi-Fi Interface.png", "The Wi-Fi interface tab, wlo1, marked")),
       el("li", {}, "Open the Wi-Fi section.", pic("HA Network - Step 2 Open Wi-Fi.png", "The Wi-Fi row, marked")),
-      el("li", {}, "Press Search networks, choose one of your networks and enter its password. It doesn't have to be the "
-        + "one your devices use: Device Sentinel watches the network you choose in step 5.",
+      el("li", {}, "Press Search networks, choose the network to connect to and enter its password. We recommend the "
+        + "network your IoT devices use, because a scan can miss a network the adapter isn't connected to. If you have "
+        + "only one Wi-Fi network, choose that one.",
         pic("HA Network - Step 3 Search Networks.png", "Search networks, marked, with the networks it found")),
-      el("li", {}, "Choose Static for its address, and press Save. Be sure that your wired network also uses Static.",
-        pic("HA Network - Step 4 Set a Static Address.png", "Static and Save, marked")),
-      el("li", {}, "Then choose your network in Device Sentinel's settings, under Wi-Fi.",
+      el("li", {}, "Choose Automatic for its address, and press Save. Nothing uses this address, so it doesn't matter "
+        + "if your router changes it. Leave your wired network as it is."),
+      el("li", {}, "Then choose the same network in Device Sentinel's settings, under Wi-Fi. When both are the same, "
+        + "Device Sentinel knows your network is up because it is connected to it.",
         pic("HA Network - Step 5 Choose the Network in Device Sentinel.png",
           "The network chosen under Your IoT Wi-Fi Networks, and Submit, marked")));
   }
@@ -4552,12 +4585,13 @@ class DeviceSentinelPanel extends HTMLElement {
         + "Wi-Fi network's status."));
     } else if (air.scan === "no_adapter") {
       out.push(...this._adapterAdvice());
-    } else if (air.scan === "adapter_off" || (air.scan === "ok" && air.connected === false)) {
-      out.push(p("Your server's Wi-Fi adapter is not set up or not connected to a network. Device Sentinel hears Wi-Fi "
-        + "only through a connected adapter:"), this._wifiSteps());
-    } else if (air.scan === "ok" && air.connected) {
-      out.push(p("Your server's Wi-Fi adapter is connected. Choose your network in Device Sentinel's settings, under "
-        + "Wi-Fi, and it appears here."));
+    } else if (air.scan === "adapter_off") {
+      out.push(p("Your server's Wi-Fi adapter is not connected to a network. We recommend connecting it to your IoT "
+        + "network for better Wi-Fi monitoring. Here is how:"), this._wifiSteps());
+    } else if (air.scan === "ok") {
+      // Connected or not: it names networks, so it can be used (rule UP-12).
+      out.push(p("Your server's Wi-Fi adapter is able to detect Wi-Fi networks. Choose your IoT network in Device "
+        + "Sentinel's settings so that Device Sentinel knows which network your devices connect to."));
     }
     return out;
   }
@@ -4593,6 +4627,8 @@ class DeviceSentinelPanel extends HTMLElement {
       if (card.case === "no_adapter") {
         window.open(card.wiki, "_blank", "noopener");
       } else if (card.case === "no_network") {
+        // Settings opens with Wi-Fi in sight.
+        this._settingsOpen.add("wifi");
         this._navigate(`${this._base}/settings`);
       } else {
         this._navigate("/config/network");
@@ -4600,8 +4636,11 @@ class DeviceSentinelPanel extends HTMLElement {
     };
     const no = async () => {
       try {
-        await this._call({ type: "device_sentinel/wifi_adapter_no" });
+        const said = await this._call({ type: "device_sentinel/wifi_adapter_no" });
         card.declined = true;
+        // Another question can be next: a No to connecting still leaves
+        // the network to choose.
+        if (said && said.card) this._snapshot.networks.adapter_card = said.card;
         this._adapterCardShown = false;
         this._adapterCardError = null;
       } catch (err) {
@@ -4611,12 +4650,19 @@ class DeviceSentinelPanel extends HTMLElement {
       this._paintNetworks();
     };
     return el("article", { class: "rec ask", "data-card": "wifi-adapter", "data-case": card.case },
+      SETUP_STEPS[card.step] ? el("div", { class: "muted small", "data-step": String(card.step) }, SETUP_STEPS[card.step]) : null,
       el("h3", {}, words.title),
-      el("p", {}, words.body(adapter)),
+      el("p", {}, words.body(adapter, card)),
       el("div", { class: "actrow" },
         el("button", { class: "chip yes", type: "button", "data-answer": "yes", onclick: yes }, words.yes),
+        words.steps ? el("button", { class: "chip", type: "button", "data-answer": "how",
+          "aria-expanded": String(Boolean(this._adapterStepsShown)), onclick: () => {
+            this._adapterStepsShown = !this._adapterStepsShown;
+            this._paintNetworks();
+          } }, this._adapterStepsShown ? "Hide the steps" : "Show me how") : null,
         card.declined ? null
           : el("button", { class: "chip", type: "button", "data-answer": "no", onclick: no }, "No")),
+      words.steps && this._adapterStepsShown ? el("div", { class: "adaptersteps" }, this._wifiSteps()) : null,
       this._adapterCardError ? el("div", { class: "actnote refused" }, this._adapterCardError) : null);
   }
 
@@ -4639,6 +4685,9 @@ class DeviceSentinelPanel extends HTMLElement {
     }
     const heads = ["NETWORK", "STATUS", "DEVICES", "WITH A PROBLEM", ...(simple ? [] : ["LAST OUTAGE"])];
     const thread = this._snapshot.networks.thread;
+    // A Wi-Fi row whose devices only a router integration can tell, before
+    // it has answered: not "0 watched" (rule DASH-17).
+    const waits = (row) => (row.waiting_for || []).join(" and ");
     const table = el("table", { "data-shares": "networks" },
       el("thead", {}, el("tr", {}, ...heads.map((h) => el("th", {}, h)))),
       el("tbody", {}, ...rows.map((row) => {
@@ -4655,8 +4704,9 @@ class DeviceSentinelPanel extends HTMLElement {
               ? el("div", { class: "small", style: "color:var(--error-color, #db4437)" },
                 `${row.slow_response.slow} of ${row.slow_response.measured} slow to respond yesterday`)
               : null),
-          el("td", {}, `${row.watched} ${row.key === "mqtt" ? "through it" : "watched"}`),
-          el("td", {}, row.with_problem
+          el("td", {}, waits(row) ? el("span", { class: "muted" }, `Waiting for ${waits(row)}`)
+            : `${row.watched} ${row.key === "mqtt" ? "through it" : "watched"}`),
+          el("td", {}, waits(row) ? el("span", { class: "muted" }, "Not known yet") : row.with_problem
             ? [el("button", { class: "linkbtn", type: "button", onclick: () => this._devicesOnNetwork(row.key, "", true) },
                 String(row.with_problem)), words ? el("span", { class: "muted" }, ` (${words})`) : null]
             : el("span", { class: "muted" }, "None")),
@@ -4823,6 +4873,10 @@ class DeviceSentinelPanel extends HTMLElement {
         el("button", { class: "linkbtn", type: "button", onclick: () => this._devicesOnNetwork(page.key, "") },
           `See all ${page.watched}`)),
       el("div", { class: "tiles" }, ...tiles));
+    } else if ((page.waiting_for || []).length) {
+      const names = page.waiting_for.join(" and ");
+      sections.push(el("p", { class: "muted", style: "margin:0;line-height:1.5" },
+        `Device Sentinel is waiting for ${names} to say which devices are on your Wi-Fi. After a restart, this can take several minutes.`));
     } else {
       // Nothing to press: no watched device reports through it.
       sections.push(el("p", { class: "muted", style: "margin:0" }, "No watched device reports through it."));
@@ -4996,10 +5050,36 @@ class DeviceSentinelPanel extends HTMLElement {
       }
       if (page.wifi) {
         const w = page.wifi;
-        const kv = el("div", { class: "kv" },
-          el("span", { class: "k" }, "Watched by name"),
-          el("span", {}, w.watched_networks.length ? w.watched_networks.join(", ") : "None chosen in Settings"));
-        sections.push(el("h3", { class: "section" }, "Wi-Fi Networks and Access Points"), kv);
+        const cells = (...values) => el("tr", {}, ...values.map((v) => el("td", {}, v)));
+        const heads = (...names) => el("thead", {}, el("tr", {}, ...names.map((h) => el("th", {}, h))));
+        const percent = (v) => (v === null || v === undefined ? "" : `${v}%`);
+        const links = w.connections || [];
+        if (links.length) {
+          sections.push(el("h3", { class: "section" }, "Your Server's Connections"));
+          sections.push(el("div", { class: "scroll" }, el("table", { "data-shares": "connections" },
+            heads("ADAPTER", "TYPE", "CONNECTED TO", "SIGNAL", "ADDRESS"),
+            el("tbody", {}, ...links.map((c) => cells(c.adapter, c.type,
+              !c.connected ? "Not connected" : c.network || (c.type === "Wi-Fi" ? "Connected" : "Your wired network"),
+              percent(c.signal), (c.addresses || []).join(", ")))))));
+        }
+        const chosen = w.chosen || [];
+        const through = (name) => (links.find((c) => c.network === name) || {}).adapter;
+        sections.push(el("h3", { class: "section" }, "The Networks You Chose"));
+        if (w.joined) {
+          sections.push(el("p", { style: "margin:0" }, `Your server is connected to ${w.joined}, `
+            + (w.watched_networks.length > 1 ? "one of the networks you chose." : "the network you chose.")));
+        }
+        sections.push(
+          chosen.length
+            ? el("div", { class: "scroll" }, el("table", { "data-shares": "chosen" },
+              heads("NETWORK", "STATUS", "SIGNAL", "CHANNEL", "ACCESS POINTS HEARD"),
+              el("tbody", {}, ...chosen.map((n) => cells(n.name,
+                n.joined ? (through(n.name) ? `Connected through ${through(n.name)}` : "Connected")
+                  : n.missing_since ? `Missing since ${moment(new Date(n.missing_since * 1000).toISOString())}`
+                    : n.heard ? "Heard at the last scan" : "Not heard at the last scan",
+                percent(n.signal), n.channels.join(", "), n.access_points ? String(n.access_points) : "")))))
+            : el("p", { class: "muted", style: "margin:0" }, "None chosen in Settings."));
+        if (w.access_points.length) sections.push(el("h3", { class: "section" }, "Devices on Each Access Point"));
         if (w.access_points.length) {
           sections.push(el("div", { class: "scroll" }, el("table", {},
             el("thead", {}, el("tr", {}, el("th", {}, "ACCESS POINT"), el("th", {}, "DEVICES JOINED"))),
@@ -5060,7 +5140,7 @@ class DeviceSentinelPanel extends HTMLElement {
           el("p", { class: "muted", style: "margin:0" }, radio.scan === "not_yet"
             ? "The first scan has not run yet."
             : radio.scan === "adapter_off"
-              ? "The server's Wi-Fi adapter has no Wi-Fi network set up in Settings, System, Network."
+              ? "Your server's Wi-Fi adapter is not connected to a network. For better Wi-Fi monitoring, we recommend connecting it to your IoT network in Settings, System, Network."
               // Each cause in its own words, so the person knows which to check.
               : radio.scan === "no_adapter"
                 ? "The server cannot scan for Wi-Fi: Home Assistant lists no Wi-Fi adapter on it. Check Settings, System, Network."
@@ -8348,13 +8428,13 @@ class DeviceSentinelPanel extends HTMLElement {
           el("div", { class: "figkv" },
             el("span", { class: "k" }, "READING"), el("span", {}, reading || "\u2013"),
             el("span", { class: "k" }, "LEFT"), left()),
-          el("table", { class: "figures figrows" },
+          el("div", { class: "scroll" }, el("table", { class: "figures figrows" },
             el("thead", {}, el("tr", {}, el("th", {}, "WEEK"), el("th", {}, "AVERAGE"), el("th", {}, "CHANGE"))),
             el("tbody", {}, ...order.map((i) => el("tr", {},
               el("td", {}, agoWords[back(i)].charAt(0) + agoWords[back(i)].slice(1).toLowerCase(),
-                el("div", { class: "small" }, weekSpan(back(i)))),
+                el("div", { class: "small weekdates" }, weekSpan(back(i)))),
               el("td", {}, weekText(weeks[i])),
-              el("td", {}, change(i)))))));
+              el("td", {}, change(i))))))));
         figures = el("div", {}, wide, narrow);
       }
       // The time left ends at the threshold (rule BAT-13), said once with why.
