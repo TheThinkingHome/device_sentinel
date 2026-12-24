@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: report_maintainer.py, Version: 0.30.13 (2026-11-28)
+# File: report_maintainer.py, Version: 0.32.9 (2026-12-24)
 
 """The Markdown files written for whoever maintains the system:
 device telemetry, silence episodes, classification, and the stack
@@ -541,14 +541,13 @@ class MaintainerReportMixin:
                 f"- **{shown_name}** ({row['kind']}) for {age} {tag}"
             )
 
-        # A device that keeps dropping out is listed for that on the
-        # problem list, and none of the three lists above holds it, so
-        # it needs its own lines here (rule BRIEF-15).
+        # A device with short drop-outs is not on the problem list, and
+        # none of the three lists above holds it, so it needs its own
+        # lines here, with no list state (rules BRIEF-15, SIG-17).
         dropping = sorted(self.flapping_list, key=lambda r: (r["name"] or "").lower())
         dropping_lines = [
             f"- **{self._report_cell(row['name'] or row['device_id'])}** "
-            f"({row['drops']} short drop-out{'' if row['drops'] == 1 else 's'} in the last 12 hours) for {_age_from_epoch(row.get('since'))} "
-            f"{self._todo_tag_of(row['device_id'])}"
+            f"({row['drops']} short drop-out{'' if row['drops'] == 1 else 's'} in the last 12 hours) for {_age_from_epoch(row.get('since'))}"
             for row in dropping
         ]
 

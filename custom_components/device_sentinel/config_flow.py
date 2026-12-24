@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: config_flow.py, Version: 0.32.7 (2026-12-22)
+# File: config_flow.py, Version: 0.32.9 (2026-12-24)
 
 """Config and options flows for the Device Sentinel integration.
 
@@ -147,6 +147,10 @@ from .const import (
     CONF_BADDAY_DROP_LQI,
     CONF_BADDAY_DROP_RSSI,
     CONF_BADDAY_SENSITIVITY,
+    CONF_SHORT_DROP_ALERT,
+    DEFAULT_SHORT_DROP_ALERT,
+    SHORT_DROP_ALERT_MAX,
+    SHORT_DROP_ALERT_MIN,
     CONF_SHORT_DROP_LIMIT,
     DEFAULT_SHORT_DROP_LIMIT,
     SHORT_DROP_LIMIT_MAX,
@@ -1239,6 +1243,23 @@ class DeviceSentinelOptionsFlow(OptionsFlow):
                             mode=selector.NumberSelectorMode.SLIDER,
                         )
                     ),
+                    # How many devices with short drop-outs at once are
+                    # worth an alert; 0 never (rule SIG-29).
+                    vol.Required(
+                        CONF_SHORT_DROP_ALERT,
+                        default=options.get(
+                            CONF_SHORT_DROP_ALERT,
+                            DEFAULT_SHORT_DROP_ALERT,
+                        ),
+                    ): selector.NumberSelector(
+                        selector.NumberSelectorConfig(
+                            min=SHORT_DROP_ALERT_MIN,
+                            max=SHORT_DROP_ALERT_MAX,
+                            step=1,
+                            unit_of_measurement="devices",
+                            mode=selector.NumberSelectorMode.BOX,
+                        )
+                    ),
                     # The three muting lists move into a section of their
                     # own (rule CFG-02). Collapsed, because a person
                     # opening Signal Strength came for the bad-day
@@ -1321,6 +1342,7 @@ class DeviceSentinelOptionsFlow(OptionsFlow):
             CONF_BADDAY_DROP_RSSI,
             CONF_BADDAY_BASELINE_DAYS,
             CONF_SHORT_DROP_LIMIT,
+            CONF_SHORT_DROP_ALERT,
         ):
             if key in pruned:
                 pruned[key] = int(pruned[key])

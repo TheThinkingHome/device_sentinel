@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: const.py, Version: 0.32.8 (2026-12-23)
+# File: const.py, Version: 0.32.9 (2026-12-24)
 
 """Constants for the Device Sentinel integration."""
 
@@ -1557,6 +1557,9 @@ DEV_FLAP_DROPS = "flap_drops"
 DEV_FLAP_SINCE = "flap_since"
 DEV_FLAP_BACK = "flap_back"
 DEV_FLAP_LONGEST = "flap_longest"
+# When the short drop-outs told to the timeline and the bus began, or
+# None while none are told (rule SIG-17).
+DEV_FLAP_TOLD = "flap_told"
 # Each firmware a device has reported, as [version, first seen] pairs,
 # oldest first (rule DEV-15). Home Assistant's device registry keeps only
 # the current version, so a change is recorded here or lost. Kept for the
@@ -1997,6 +2000,7 @@ EPOCH_KEPT = (
     DEV_FLAP_SINCE,
     DEV_FLAP_BACK,
     DEV_FLAP_LONGEST,
+    DEV_FLAP_TOLD,
     DEV_FIRMWARE_HISTORY,
     DEV_CONTROLLER_STATUS,
     DEV_RESTARTS,
@@ -2153,6 +2157,12 @@ DEFAULT_SHORT_DROP_LIMIT = 30
 SHORT_DROP_LIMIT_MIN = 10
 SHORT_DROP_LIMIT_MAX = 60
 SHORT_DROP_LIMIT_STEP = 5
+# How many devices with short drop-outs at once put one item on the
+# Problem List and send one alert (rule SIG-29). 0 never does.
+CONF_SHORT_DROP_ALERT = "short_drop_alert"
+DEFAULT_SHORT_DROP_ALERT = 3
+SHORT_DROP_ALERT_MIN = 0
+SHORT_DROP_ALERT_MAX = 50
 
 # How many folded days form the normal a day is judged against (rule
 # SIG-08). Seven is a starting figure, not a measured one.
@@ -2477,11 +2487,11 @@ TODO_KIND_NEVER_REPORTED = FREEZE_CATEGORY_NEVER_REPORTED
 TODO_KIND_RAILED_SIGNAL = "railed_signal"
 # A device with short drop-outs (rule SIG-17). A door sensor can go
 # unavailable for a few minutes dozens of times a day and come back on
-# its own each time. Two short drops (rule SIG-16) within 12 hours add
-# it, and 12 hours with none remove it. One item, one push when it is
-# added and one when it is removed. The kind is "short_drop_outs" on
-# the list, the bus and in storage; the constant keeps its older name,
-# which the code knows it by.
+# its own each time. Two short drops (rule SIG-16) within 12 hours start
+# it, and 12 hours with none end it. The Daily Brief has a section for
+# it; it is not on the Problem List, and pushes nothing. The kind is
+# "short_drop_outs" on the bus and in storage; the constant keeps its
+# older name, which the code knows it by.
 TODO_KIND_FLAPPING = "short_drop_outs"
 # The kind's older spelling, removed from the list at load (rule SIG-17).
 RETIRED_KIND_DROPPING_OUT = "flapping"
@@ -2535,6 +2545,10 @@ TODO_KINDS_ALL = (
     TODO_KIND_FLAPPING,
     TODO_KIND_RAILED_SIGNAL,
 )
+
+# The kinds a Problem List item can hold: all but short drop-outs, which
+# have a section of their own in the Daily Brief (rule SIG-17).
+TODO_KINDS_LISTED = tuple(kind for kind in TODO_KINDS_ALL if kind != TODO_KIND_FLAPPING)
 
 # Which kinds are the same problem said differently. A device that is
 # not reporting can be called frozen, unavailable, unknown or never
@@ -2898,7 +2912,6 @@ UNASSIGNED_AREA = "Unassigned"
 # kind maps to its own family, and anything else is a freeze-family
 # event. This is the map from a problem kind to its notification family.
 NOTIFY_KIND_FAMILY = {
-    TODO_KIND_FLAPPING: NOTIFY_FAMILY_SIGNAL,
     TODO_KIND_LOW_BATTERY: NOTIFY_FAMILY_BATTERY,
     TODO_KIND_FALLING_BATTERY: NOTIFY_FAMILY_BATTERY,
     TODO_KIND_RAILED_SIGNAL: NOTIFY_FAMILY_SIGNAL,
@@ -3528,6 +3541,34 @@ DROP_SIGNAL_BACK = "signal_back"
 DROP_SIGNAL_USUAL = "signal_usual"
 # The device page's row counts the last 12 hours (rule SIG-16).
 SHORT_DROP_HOURS = 12
+# The Daily Brief's Short Drop-Outs section counts a day's drops (rule
+# BRIEF-19); devices whose drops began within this many seconds of each
+# other dropped together, and this many of them are named.
+SHORT_DROP_DAY_HOURS = 24
+SHORT_DROP_TOGETHER_SECONDS = 60.0
+SHORT_DROP_WITH_NAMED = 3
+# The Problem List row that stands for several devices with short
+# drop-outs, kept as an outage's row is: it is no device's own problem
+# (rule SIG-29). It names this many devices and counts the rest.
+SHORT_DROPS_GROUP = "short_drop_outs"
+SHORT_DROPS_GROUP_ID = f"upstream:{SHORT_DROPS_GROUP}"
+SHORT_DROPS_GROUP_NAMED = 6
+SHORT_DROPS_GROUP_LABEL = "Short drop-outs"
+# What several at once may share, in the section's help and the row alike.
+SHORT_DROP_CAUSES = (
+    "a Zigbee or Wi-Fi channel that was changed, a Zigbee router that was "
+    "unplugged, an access point that restarted, or something new nearby that "
+    "causes interference"
+)
+# The section's help, over its table (rule BRIEF-19).
+SHORT_DROP_HELP = (
+    "A short drop-out is a device that lost its connection for a few "
+    "minutes and came back on its own. If one device is listed, check its "
+    "signal, its power, and the router it connects through. If several are "
+    f"listed, look for something they have in common: {SHORT_DROP_CAUSES}. "
+    "A device leaves this list after 12 hours without a short drop-out. "
+    "Change what counts as short with Short Drop-Out Limit in Settings."
+)
 # The first signal reading this soon after a return is its recovery
 # signal; one later says nothing about the return (rule SIG-16).
 SHORT_DROP_SIGNAL_BACK_SECONDS = 600.0
@@ -3953,14 +3994,11 @@ BATTERY_DIP_Z = 1.0
 BATTERY_DEEP_DIP_Z = 2.0
 # The near end is never more than this share of the far end (rule BAT-13).
 BATTERY_NEAR_SHARE = 0.5
-# To empty, a battery is read by its dips, since a device stops when a
-# dip reaches the end, not when its usual level does (rule BAT-13): an
-# ordinary dip, the line less one bounce, and a deep one that only one
-# reading in forty falls under, the line less two.
-BATTERY_DIP_Z = 1.0
-BATTERY_DEEP_DIP_Z = 2.0
-# The near end is never more than this share of the far end (rule BAT-13).
-BATTERY_NEAR_SHARE = 0.5
+# A time left is said in weeks while its far end is under this many, and
+# in months from there on, unless its near end is under the second
+# number of weeks (rule BAT-13).
+TIME_LEFT_MONTHS_FROM_WEEKS = 13
+TIME_LEFT_NEAR_WEEKS = 6
 # A wide, widening swing: a bounce at least this share of the level, and
 # wider than this many days before (rule BAT-12).
 BATTERY_SWING_SHARE = 0.2

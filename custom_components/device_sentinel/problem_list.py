@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: problem_list.py, Version: 0.32.0 (2026-12-18)
+# File: problem_list.py, Version: 0.32.9 (2026-12-24)
 
 """The problem list: the single memory every channel renders.
 
@@ -42,15 +42,14 @@ from homeassistant.helpers.event import (
 )
 from homeassistant.util import dt as dt_util
 
-from .battery_level import level_text
 from .events import sort_kinds
-from .narrative import BRIEF_EVENT_WORDS, BRIEF_STATE_WORDS
+from .narrative import BRIEF_EVENT_WORDS
+from .problem_text import ProblemTextMixin
 from .normalise import row_damage
 from .removed_days import counted_gaps
 from . import clock
 from .const import (
     INCIDENT_SETTLE_SECONDS,
-    TODO_KIND_FLAPPING,
     ACTION_ACKNOWLEDGED,
     ACTION_DELETED,
     ACTION_READDED,
@@ -75,6 +74,8 @@ from .const import (
     INCIDENT_OPENED,
     LOGGER,
     NOTIFY_KIND_FAMILY,
+    SHORT_DROPS_GROUP_ID,
+    SHORT_DROPS_GROUP_LABEL,
     STACK_DISPLAY_NAMES,
     TODO_ACKED_AT,
     TODO_DESCRIPTION,
@@ -103,7 +104,6 @@ from .const import (
     WITHDRAWN_REASON_SET_ASIDE,
 )
 
-
 # Keyed by problem kind, so every key is a TODO_KIND_ and nothing
 # else; a railed signal row carries TODO_KIND_RAILED_SIGNAL, so the
 # two vocabularies are one (rule LIST-02).
@@ -123,17 +123,12 @@ _EVENT_WORD = {
 # can carry a level and a forecast and "recovered" would not say
 # which of them ended (rule NOTE-10).
 _FAULT_LINE = {
-    TODO_KIND_FLAPPING: (
-        "{name} has short drop-outs",
-        "{name} has short drop-outs",
-    ),
     TODO_KIND_FALLING_BATTERY: (
         "{name} battery {left}",
         "{name} battery is falling and speeding up",
     ),
 }
 _RECOVERY_LINE = {
-    TODO_KIND_FLAPPING: "{name} no longer has short drop-outs",
     # A low battery ends only with a new or recharged cell (rule BAT-03).
     TODO_KIND_LOW_BATTERY: "{name} battery replaced or recharged",
     TODO_KIND_FALLING_BATTERY: "{name} battery is no longer speeding up",
@@ -144,7 +139,7 @@ _RECOVERY_LINE = {
 DATA_HELD_FAULTS = "held_faults"
 
 
-class ProblemListMixin:
+class ProblemListMixin(ProblemTextMixin):
     """The problem list: the single memory every channel renders."""
 
     # Set in the coordinator's constructor (rule LIST-06).
@@ -329,7 +324,7 @@ class ProblemListMixin:
 
         The deletion is recorded too, so a device detected twice in a
         row reads as a person clearing a row that came straight back,
-        not as a flapping fault.
+        not as a fault coming and going.
         """
         for record in self.data[DATA_TODO_ITEMS]:
             if record[TODO_UID] not in uids:
@@ -364,8 +359,7 @@ class ProblemListMixin:
 
         Reads the same properties the family sensors publish
         (frozen_devices_list, battery_low_list, battery_falling_list,
-        signal_problem_list), with the upstream rows and the flapping_list
-        beside them, so the list can never disagree with the sensors: one
+        signal_problem_list), with the upstream rows beside them, so the list can never disagree with the sensors: one
         source, two readers. The freeze category string is the kind itself; a
         device carries at most one freeze kind but may stack battery and signal
         on top. since is normalized to epoch seconds where the detection has
@@ -386,15 +380,9 @@ class ProblemListMixin:
             )
 
         down_rows = self.reportable_down_rows
-        # The run of drops is folded in before the list is built, so a
-        # flap that starts on this pass is listed on it.
-        self._track_flaps(down_rows, dt_util.utcnow().timestamp())
         for row in down_rows:
             entry = _entry(row["device_id"], row.get("name"))
             entry["kinds"][row["category"]] = row.get("since")
-        for row in self.flapping_list:
-            entry = _entry(row["device_id"], row.get("name"))
-            entry["kinds"][TODO_KIND_FLAPPING] = row["since"]
 
         # One row for the fault itself. The devices it masks are
         # counted in the summary rather than listed, so the person is
@@ -410,6 +398,12 @@ class ProblemListMixin:
                 "level": count,
                 "left": None,
             }
+
+        # Several devices with short drop-outs at once are one row (rule
+        # SIG-29).
+        group = self._group_problem(dt_util.utcnow().timestamp())  # type: ignore[attr-defined]
+        if group is not None:
+            problems[SHORT_DROPS_GROUP_ID] = group
 
         for row in self.battery_low_list:
             entry = _entry(row["device_id"], row.get("name"))
@@ -461,8 +455,7 @@ class ProblemListMixin:
     def _event_figures(self, device_id: str) -> tuple[Any, Any]:
         """The battery level and railed signal value a renewed fault
         carries, read from the same rows the list is built from (rule
-        NOTE-12). Without the flap tracking _current_problems does, so
-        an untick changes nothing but the item."""
+        NOTE-12). An untick changes nothing but the item."""
         level = None
         for row in self.battery_low_list:
             if row["device_id"] == device_id:
@@ -476,33 +469,6 @@ class ProblemListMixin:
             if row["device_id"] == device_id:
                 value = row.get("value")
         return level, value
-
-    @staticmethod
-    def _kind_word(
-        kind: str, level: Any, left: str | None = None, level_words: str | None = None
-    ) -> str:
-        """Return one kind as the person reads it in the item text.
-
-        The falling kind reads as a warning rather than a fault,
-        because the cell is working: what is wrong is where it is
-        heading. It says the time in the same words the report and the
-        brief use, which are words rather than a count of days because
-        the projection moves (rules BAT-13, BAT-14).
-        """
-        if kind == TODO_KIND_LOW_BATTERY:
-            if level is None:
-                return "battery low"
-            return f"battery {level_words or level_text(level)}"
-        if kind == TODO_KIND_FALLING_BATTERY:
-            # The noun is carried, because the item may say this and
-            # nothing else, and a low cell is never listed falling too
-            # (rules BAT-03, BAT-14).
-            return f"battery {left}" if left else "battery falling and speeding up"
-        # The rest in the Daily Brief's words, as its Right Now table
-        # says them: "stopped reporting", "signal railed" (rule LIST-02).
-        if kind in BRIEF_STATE_WORDS:
-            return BRIEF_STATE_WORDS[kind]
-        return kind.replace("_", " ")
 
     def _upstream_item_text(
         self, name: str, kinds: dict[str, float | None], count: Any
@@ -522,6 +488,9 @@ class ProblemListMixin:
         down. So the text can be rewritten every pass and the SINCE
         column and the duration beside it stay pinned to the outage.
         """
+        if name == SHORT_DROPS_GROUP_LABEL:
+            # Several devices with short drop-outs: no outage (rule SIG-29).
+            return self.group_item_text()  # type: ignore[attr-defined]
         display = STACK_DISPLAY_NAMES.get(name, name)
         devices = int(count or 0)
         # Membership cannot honestly read below the casualties it is
@@ -739,162 +708,6 @@ class ProblemListMixin:
             f"as this outage develops."
         )
 
-    def _problem_item_text(
-        self,
-        name: str,
-        kinds: dict[str, float | None],
-        level: Any,
-        left: str | None = None,
-        device_id: str | None = None,
-    ) -> tuple[str, str]:
-        """Return the summary and description for one item.
-
-        The summary leads with the human readable device name, then the
-        kinds in a fixed order: the freeze verdict first because it
-        says whether the device is alive, then battery, then signal.
-        The description expands each kind with its readable local start
-        time, so the list line stays short and the tap-open carries the
-        story.
-
-        A device that is both low and falling reads as one line, the
-        level then where it is heading: "battery 16%, empty in about
-        2 weeks" rather than two phrases stacked (rule BAT-14).
-        """
-        tail = (
-            TODO_KIND_LOW_BATTERY,
-            TODO_KIND_FALLING_BATTERY,
-            TODO_KIND_RAILED_SIGNAL,
-        )
-        order = [kind for kind in kinds if kind not in tail]
-        order += [kind for kind in tail if kind in kinds]
-
-        if UPSTREAM_KIND in kinds:
-            return self._upstream_item_text(name, kinds, level)
-        # A hub that is down says so, and how many devices it controls,
-        # whether or not it has dropped out before: the count of what it
-        # controls is what a person needs while it is down, and its
-        # earlier drops stay on its page (rule STACK-10).
-        hub_words = (
-            self.hub_problem_words(device_id)  # type: ignore[attr-defined]
-            if device_id is not None and TODO_KIND_UNAVAILABLE in order
-            else None
-        )
-        if hub_words:
-            order = [kind for kind in order if kind != TODO_KIND_FLAPPING]
-        # A device down while its hub is back says so, and that it may be
-        # slow to reconnect (rule STACK-22).
-        back_words = (
-            self.hub_return_words(device_id)  # type: ignore[attr-defined]
-            if device_id is not None and not hub_words and TODO_KIND_UNAVAILABLE in order
-            else None
-        )
-        # A low battery stays low until it is replaced or recharged, so
-        # its item says when it crossed and what to do, never that it is
-        # below the line: a tired cell can read above it (rule BAT-03).
-        crossed_day = self._low_crossed_day(kinds.get(TODO_KIND_LOW_BATTERY))
-        words = [
-            self.flap_words(device_id)
-            if kind == TODO_KIND_FLAPPING and device_id is not None
-            else ", ".join(
-                part for part in (
-                    self._kind_word(kind, level, left, self.battery_level_words(device_id, level)),  # type: ignore[attr-defined]
-                    f"crossed the threshold on {crossed_day}" if crossed_day else "crossed the threshold",
-                ) if part
-            )
-            if kind == TODO_KIND_LOW_BATTERY
-            else hub_words
-            if kind == TODO_KIND_UNAVAILABLE and hub_words
-            else back_words
-            if kind == TODO_KIND_UNAVAILABLE and back_words
-            else self._kind_word(
-                kind, level, left,
-                self.battery_level_words(device_id, level),  # type: ignore[attr-defined]
-            )
-            for kind in order
-        ]
-        # The noun once: a level clause ahead of the falling clause has
-        # already said "battery" (rule BAT-14).
-        if TODO_KIND_FALLING_BATTERY in order and TODO_KIND_LOW_BATTERY in order:
-            index = order.index(TODO_KIND_FALLING_BATTERY)
-            words[index] = words[index].removeprefix("battery ")
-        # What to do comes last, after where the cell is heading.
-        summary = f"{name}: " + ", ".join(words) + (
-            ", replace or recharge" if TODO_KIND_LOW_BATTERY in order else ""
-        )
-        lines = []
-        for kind, word in zip(order, words, strict=True):
-            since = kinds.get(kind)
-            if kind == TODO_KIND_FLAPPING:
-                # The first letter only, because str.capitalize() lowers
-                # the rest and gives "since september 25, 2026 at 2:04 pm".
-                lines.append(f"{word[:1].upper()}{word[1:]}.")
-                continue
-            when = self._plausible_time(since)
-            if kind == TODO_KIND_UNAVAILABLE and hub_words:
-                lines.append(self.hub_problem_line(device_id, when))  # type: ignore[attr-defined]
-                continue
-            # A never-reported device's time is when watching began,
-            # and the brief says "discovered" (rule LIST-10); a stopped
-            # device stopped at a moment, as the brief tells it (rule
-            # LIST-02).
-            if kind == TODO_KIND_NEVER_REPORTED and when is not None:
-                lines.append(f"{word.capitalize()}, discovered {when}.")
-                continue
-            if kind == TODO_KIND_FROZEN and when is not None:
-                lines.append(f"{word.capitalize()} on {when}.")
-                continue
-            if kind == TODO_KIND_LOW_BATTERY:
-                shown = (
-                    self.battery_level_words(device_id, level)  # type: ignore[attr-defined]
-                    if level is not None
-                    else None
-                )
-                # Every part of the reading said together, and a wide,
-                # widening swing, as the device page says them (rule BAT-12).
-                reading, swing = (
-                    self.battery_reading_words(device_id)  # type: ignore[attr-defined]
-                    if device_id is not None else ("", False)
-                )
-                state = f"{reading[:1].lower()}{reading[1:]}" if reading else ""
-                lines.append(
-                    f"Battery crossed the threshold{f' on {when}' if when else ''}."
-                    + (f" Its current level is {shown}" if shown else "")
-                    + (f", {state}." if shown and state else "." if shown else "")
-                    + (" Its readings swing widely." if swing else "")
-                    + " Replace or recharge it."
-                )
-                continue
-            if when is not None:
-                lines.append(f"{word.capitalize()} since {when}.")
-            else:
-                lines.append(f"{word.capitalize()}.")
-            if kind == TODO_KIND_UNAVAILABLE and device_id is not None:
-                # Its alert waits for its hub, and the item may still go
-                # under the hub's (rule STACK-22).
-                note = self.hub_wait_words(device_id, since, dt_util.utcnow().timestamp())  # type: ignore[attr-defined]
-                if note:
-                    lines.append(note)
-        # What the stack says about the same device, where it can say
-        # anything. It goes in the description rather than the
-        # summary, because the summary is a list line read at a
-        # glance and this is a second opinion rather than the verdict
-        # (rule STACK-03). It confirms or it doubts; it never changes
-        # what the kinds above say.
-        if device_id is not None and any(
-            kind not in (
-                TODO_KIND_LOW_BATTERY,
-                TODO_KIND_FALLING_BATTERY,
-                TODO_KIND_RAILED_SIGNAL,
-            )
-            for kind in order
-        ):
-            phrase = self.reachability_phrase(device_id)
-            if phrase:
-                lines.append(phrase)
-        # No line says the device runs on a battery, here or in the
-        # push (rule NOTE-10).
-        return summary, " ".join(lines)
-
     def _journal_addition(
         self, device_id: str, name: str, kind: str
     ) -> None:
@@ -933,8 +746,7 @@ class ProblemListMixin:
         family = TODO_KIND_FAMILIES.get(kind)
         if family == "down":
             # A freeze mute takes what is judged from silence; the
-            # unavailable mute takes the other down kinds, dropping out
-            # included (rule MUTE-06).
+            # unavailable mute takes the other down kinds (rule MUTE-06).
             if self._kind_muted_plain(device_id, kind):
                 return True
             # A kind held from before while a mute took the device's
@@ -1032,8 +844,7 @@ class ProblemListMixin:
             return None
 
     # The down family's plain verdicts, which one silence moves between
-    # as its entities change. Flapping is the family's own problem with
-    # its own ending, and never held (rules UNAV-06, LIST-08).
+    # as its entities change (rule LIST-08).
     _HELD_DOWN = (TODO_KIND_UNAVAILABLE, TODO_KIND_FROZEN, TODO_KIND_UNKNOWN)
 
     def _hold_the_worst(
@@ -1132,7 +943,7 @@ class ProblemListMixin:
         """Return the one sentence a push carries.
 
         Four shapes. A fault in words the caller worked out for the
-        device (`said`: a hub that went down, a count of drop-outs), a
+        device (`said`: a hub that went down, a low battery), a
         fault in the Daily Brief's word for its kind, a fault with a
         written line of its own, and a recovery. Every one of them is a
         sentence a person reads on a phone, so the kind never appears
@@ -1228,15 +1039,12 @@ class ProblemListMixin:
             else clock.day_time_text(moment)
         )
         # The brief's words where they depend on the device: a hub
-        # "went down", and a device dropping out says how often, as the
-        # brief does (rules NOTE-01, UNAV-08). The push adds no line
+        # "went down" (rules NOTE-01, UNAV-08). The push adds no line
         # that the device runs on a battery (rule NOTE-10).
         said = None
         if not recovery and kind == TODO_KIND_UNAVAILABLE:
             words = self.unavailable_words(device_id)  # type: ignore[attr-defined]
             said = words[0] if words else None
-        elif not recovery and kind == TODO_KIND_FLAPPING:
-            said = f"has {self.flap_words(device_id)}. Check its signal"  # type: ignore[attr-defined]
         elif not recovery and kind == TODO_KIND_LOW_BATTERY:
             # A low battery reads as the brief says it, "battery
             # crossed the threshold on <date>. Its current level is
@@ -1665,7 +1473,7 @@ class ProblemListMixin:
         drop on a device that reports twice a day reads five minutes.
         Saved once, it is the same however many times the device reports
         in the minute its recovery waits, and across a restart. Other
-        kinds, never reported and dropping out among them, and a start
+        kinds, never reported and short drop-outs among them, and a start
         that is damaged or later than now, count from the opening.
         """
         began: Any = None
@@ -1799,19 +1607,9 @@ class ProblemListMixin:
             replaced = self._overtaken(kind, gained) or self._still_down(
                 kind, new_kinds
             )
-            # A drop while the dropping-out item stands is a real return,
-            # though the item stays: it is timed from when the device
-            # went, as any other drop, not left to its listing (rules
-            # UNAV-07, SIG-16). Only the headline fires the recovered
-            # event, below.
-            drop_back = (
-                kind == TODO_KIND_UNAVAILABLE
-                and top == TODO_KIND_FLAPPING
-                and TODO_KIND_UNAVAILABLE not in new_kinds
-            )
             down = (
                 self._down_for(device_id, kind, opened, now)
-                if (kind == top and not replaced) or drop_back
+                if kind == top and not replaced
                 else None
             )
             self._resolve_incident(
@@ -2005,6 +1803,10 @@ class ProblemListMixin:
         paths, and shutdown all flush it, so a sync is safe to call
         from any detection path without its own await.
         """
+        # Short drop-outs are not on the list: they are told on their own
+        # (rule SIG-17). First, since a device that has them keeps a new
+        # drop off the list while it may still prove short.
+        self._tell_flaps(dt_util.utcnow().timestamp())  # type: ignore[attr-defined]
         problems = self._current_problems()
         # A device held (its integration still loading after a restart,
         # or a Wi-Fi burst waiting for the router) has its row taken out

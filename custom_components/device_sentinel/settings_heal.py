@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: settings_heal.py, Version: 0.32.7 (2026-12-22)
+# File: settings_heal.py, Version: 0.32.9 (2026-12-24)
 
 """Settings put right at each start (rule STOR-25).
 
@@ -89,6 +89,7 @@ from .const import (
     CONF_SHARE_NAMES,
     CONF_WHATS_NEW,
     CONF_MEASURE_RESPONSE,
+    CONF_SHORT_DROP_ALERT,
     CONF_SHORT_DROP_LIMIT,
     CONF_SIGNAL_MUTED_DEVICES,
     CONF_SIGNAL_MUTED_INTEGRATIONS,
@@ -154,6 +155,7 @@ SETTING_FORMS: dict[str, str] = {
     CONF_REPEAT_FLOOR: NUMBER,
     CONF_RETENTION_DAYS: NUMBER,
     CONF_SHORT_DROP_LIMIT: NUMBER,
+    CONF_SHORT_DROP_ALERT: NUMBER,
     CONF_WIFI_CONFIRM_SECONDS: NUMBER,
     CONF_KEEP_CONFIG_ON_REMOVAL: SWITCH,
     CONF_PERSISTENT_ENABLED: SWITCH,
@@ -190,6 +192,7 @@ SETTING_RANGES: dict[str, tuple[float, float]] = {
     CONF_REPEAT_FLOOR: (1, 4),
     CONF_RETENTION_DAYS: (30, 360),
     CONF_SHORT_DROP_LIMIT: (10, 60),
+    CONF_SHORT_DROP_ALERT: (0, 50),
     CONF_WIFI_CONFIRM_SECONDS: (30, 300),
 }
 

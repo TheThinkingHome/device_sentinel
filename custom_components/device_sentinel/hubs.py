@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: hubs.py, Version: 0.30.20 (2026-12-04)
+# File: hubs.py, Version: 0.32.9 (2026-12-24)
 
 """Judged by its hub (rules STACK-09, STACK-10).
 
@@ -74,7 +74,6 @@ from .const import (
     INCIDENT_RESOLVED,
     LOGGER,
     TODO_DEVICE_ID,
-    TODO_SUMMARY,
 )
 from . import clock
 from .device_fields import device_field
@@ -657,8 +656,7 @@ class HubMixin:
             name = self._device_name(member)  # type: ignore[attr-defined]
             problem = ""
             if item:
-                summary = item.get(TODO_SUMMARY) or ""
-                problem = summary[len(name) + 2:] if summary.startswith(f"{name}: ") else summary
+                problem = self._problem_text(item)  # type: ignore[attr-defined]
             behind.append({
                 "device_id": member,
                 "name": name,

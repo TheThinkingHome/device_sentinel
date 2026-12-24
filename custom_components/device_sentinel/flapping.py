@@ -3,17 +3,20 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: flapping.py, Version: 0.30.18 (2026-12-02)
+# File: flapping.py, Version: 0.32.9 (2026-12-24)
 
 """A device with short drop-outs (rule SIG-17).
 
 A short drop is a device going unavailable and coming back on its own
 within its limit (rule SIG-16): its freeze margin, never more than the
 Short Drop-Out Limit setting. Two short drops within 12 hours
-put a device on the Problem List as having short drop-outs; it stays
+put a device in the Daily Brief's Short Drop-Outs section; it stays
 there until 12 hours pass with no short drop, each short drop starting
-the 12 hours again. One push when it is added and one when it is
-removed; the drops in between push nothing.
+the 12 hours again. It is not on the Problem List and nothing reaches
+the phone: a device that comes back on its own each time is one to look
+at when there is time, and several at once are one cause to find. The
+bus hears one fault when it starts and one recovery when it ends, for
+automations.
 
 While a device has short drop-outs, a drop that has not yet outlasted
 its limit is not reported, because it may still prove short. A
@@ -27,25 +30,51 @@ record, read from the stored drops.
 
 from __future__ import annotations
 
-import math
 from typing import Any
 
 from homeassistant.util import dt as dt_util
 
+from . import clock
 from .const import (
+    ACTION_MUTED,
+    ACTION_REMOVED,
+    ACTION_SET_ASIDE,
+    CONF_SHORT_DROP_ALERT,
     DATA_DEVICES,
     DATA_SHORT_DROPS,
+    DATA_TODO_ITEMS,
+    DEFAULT_SHORT_DROP_ALERT,
     DEV_DOWN_FROM,
     DEV_FLAP_BACK,
     DEV_FLAP_DROPS,
     DEV_FLAP_LONGEST,
     DEV_FLAP_SINCE,
+    DEV_FLAP_TOLD,
     DEV_REMOVED_SINCE,
     DROP_DEVICE_ID,
     DROP_LENGTH,
     DROP_WENT,
-    SHORT_DROP_HOURS,
+    INCIDENT_ACTION,
+    INCIDENT_OPENED,
+    NOTIFY_FAMILY_SIGNAL,
+    SHORT_DROPS_GROUP_ID,
+    SHORT_DROPS_GROUP_LABEL,
+    SHORT_DROPS_GROUP_NAMED,
     SHORT_DROPS_TO_START,
+    SHORT_DROP_ALERT_MAX,
+    SHORT_DROP_CAUSES,
+    SHORT_DROP_DAY_HOURS,
+    SHORT_DROP_HOURS,
+    SHORT_DROP_KEEP_DAYS,
+    SHORT_DROP_TOGETHER_SECONDS,
+    SHORT_DROP_WITH_NAMED,
+    TODO_DEVICE_ID,
+    TODO_KINDS,
+    TODO_KIND_FLAPPING,
+    UPSTREAM_KIND,
+    WITHDRAWN_REASON_MUTED,
+    WITHDRAWN_REASON_REMOVED,
+    WITHDRAWN_REASON_SET_ASIDE,
 )
 from .short_drops import is_short
 
@@ -93,14 +122,9 @@ class FlapMixin:
         self._short_drops_cache = (key, found)
         return found
 
-    def _track_flaps(self, rows: list[dict[str, Any]], now: float) -> None:
-        """Add or remove each device's short drop-outs (rule SIG-17).
-
-        Called before the list is built, so a device added on this pass
-        is listed on it. `rows` is kept for the caller's sake; the state
-        is read from the stored drops.
-        """
-        del rows
+    def _track_flaps(self, now: float) -> None:
+        """Start or end each device's short drop-outs (rule SIG-17), read
+        from the stored drops."""
         hold = SHORT_DROP_HOURS * 3600.0
         by_device = self._short_drops_by_device()
         for device_id, record in self.data[DATA_DEVICES].items():
@@ -133,6 +157,213 @@ class FlapMixin:
             if before != (since, record[DEV_FLAP_DROPS], record[DEV_FLAP_BACK]):
                 self._dirty = True
                 self._critical = True
+
+    def _take_flaps_off_the_list(self) -> None:
+        """Short drop-outs standing on the Problem List from a release
+        that kept them there leave it, with no push and no event: they
+        still stand, and their fault was told when they were listed
+        (rule SIG-17). An item with another problem keeps it."""
+        items = self.data.get(DATA_TODO_ITEMS)
+        if not isinstance(items, list):
+            return
+        kept, moved = [], False
+        for item in items:
+            kinds = item.get(TODO_KINDS) if isinstance(item, dict) else None
+            if not isinstance(kinds, dict) or TODO_KIND_FLAPPING not in kinds:
+                kept.append(item)
+                continue
+            moved = True
+            since = _number(kinds.pop(TODO_KIND_FLAPPING))
+            device_id = item.get(TODO_DEVICE_ID)
+            record = self.data[DATA_DEVICES].get(device_id) if isinstance(device_id, str) else None
+            if isinstance(record, dict) and _number(record.get(DEV_FLAP_TOLD)) is None:
+                record[DEV_FLAP_TOLD] = since if since is not None else dt_util.utcnow().timestamp()
+            if kinds:
+                kept.append(item)
+        if moved:
+            self.data[DATA_TODO_ITEMS] = kept
+            self._dirty = True
+            self._critical = True
+
+    def _tell_flaps(self, now: float) -> None:
+        """Tell the timeline and the bus which devices began or stopped
+        having short drop-outs, and nobody's phone (rule SIG-17).
+
+        What was told is kept on the device's record, so a restart tells
+        nothing twice. An end that is no recovery, because the device was
+        muted, set aside or removed, is told as a withdrawal. One that
+        begins inside the startup grace is told when the grace closes."""
+        self._take_flaps_off_the_list()
+        self._track_flaps(now)
+        listed = {row["device_id"]: row for row in self.flapping_list}
+        for device_id, record in self.data[DATA_DEVICES].items():
+            if not isinstance(record, dict):
+                continue
+            told = _number(record.get(DEV_FLAP_TOLD))
+            row = listed.get(device_id)
+            if (told is None) == (row is None):
+                continue
+            if row is not None and self._in_startup_grace():  # type: ignore[attr-defined]
+                # No fault reaches the bus inside the startup grace, so it
+                # is told once the grace closes (rule SIG-17).
+                continue
+            self._dirty = True
+            self._critical = True
+            if row is not None:
+                record[DEV_FLAP_TOLD] = row["since"]
+                name = row["name"] or device_id
+                self._record_incident(  # type: ignore[attr-defined]
+                    device_id, name, TODO_KIND_FLAPPING, INCIDENT_OPENED, since=row["since"],
+                )
+                self.fire_fault(  # type: ignore[attr-defined]
+                    device_id, name, [TODO_KIND_FLAPPING],
+                    dt_util.utc_from_timestamp(row["since"])
+                    .astimezone(dt_util.DEFAULT_TIME_ZONE)
+                    .isoformat(),
+                )
+                continue
+            record[DEV_FLAP_TOLD] = None
+            name = self._device_name(device_id) or device_id  # type: ignore[attr-defined]
+            withdrawn = self._flaps_withdrawn(device_id, record)
+            if withdrawn is not None:
+                cause, reason = withdrawn
+                self._record_incident(  # type: ignore[attr-defined]
+                    device_id, name, TODO_KIND_FLAPPING, INCIDENT_ACTION, cause=cause,
+                )
+                self.fire_withdrawn(device_id, name, [TODO_KIND_FLAPPING], reason)  # type: ignore[attr-defined]
+                continue
+            # Read before the resolve, which closes it.
+            opened = self._incident_opened_at(device_id, TODO_KIND_FLAPPING)  # type: ignore[attr-defined]
+            opened = told if opened is None else opened
+            down = self._down_for(device_id, TODO_KIND_FLAPPING, opened, now)  # type: ignore[attr-defined]
+            self._resolve_incident(  # type: ignore[attr-defined]
+                device_id, name, TODO_KIND_FLAPPING, now, opened_at=opened, down_for=down, at=now,
+            )
+            self.fire_recovered(device_id, name, TODO_KIND_FLAPPING, down, None)  # type: ignore[attr-defined]
+
+    # ------------------------------------------------- several at once
+
+    def short_drop_alert_at(self) -> int:
+        """How many devices with short drop-outs at once are worth an
+        alert (rule SIG-29): the Short Drop-Out Alert setting, 0 for
+        never."""
+        raw = self.entry.options.get(CONF_SHORT_DROP_ALERT, DEFAULT_SHORT_DROP_ALERT)  # type: ignore[attr-defined]
+        value = _number(raw)
+        if value is None or not 0 <= value <= SHORT_DROP_ALERT_MAX:
+            return DEFAULT_SHORT_DROP_ALERT
+        return int(value)
+
+    def _group_item(self) -> dict[str, Any] | None:
+        """The row that stands for several devices, or None."""
+        for item in self.data.get(DATA_TODO_ITEMS) or []:
+            if isinstance(item, dict) and item.get(TODO_DEVICE_ID) == SHORT_DROPS_GROUP_ID:
+                return item
+        return None
+
+    def _group_problem(self, now: float) -> dict[str, Any] | None:
+        """The one Problem List row for several devices with short
+        drop-outs at once, or None (rule SIG-29).
+
+        One device that drops out is for the brief. As many at once as
+        the setting names probably share a cause, so they make one row
+        and one alert, whichever they are. The row stays while that many
+        have them, with the devices it names kept up to date; nothing
+        more is sent as they change. Inside the startup grace a row that
+        stands is kept as it is and none is added, since nothing is
+        pushed there (rule NOTE-03)."""
+        needed = self.short_drop_alert_at()
+        rows = self.flapping_list
+        standing = self._group_item()
+        # The number this run last judged by. Another number, or none yet,
+        # means a changed setting or a start, and a row that goes then
+        # goes quietly: nothing got better.
+        judged_by = getattr(self, "_group_judged_by", None)
+        self._group_judged_by = needed
+        if self._in_startup_grace():  # type: ignore[attr-defined]
+            if standing is None or needed == 0:
+                return None
+        elif needed == 0 or len(rows) < needed:
+            if standing is not None and needed and judged_by == needed and not self._muted_flaps(needed - len(rows)):
+                line = (
+                    "no device has short drop-outs now" if needed == 1
+                    else f"fewer than {needed} devices have short drop-outs now"
+                )
+                self._pending_events.append(  # type: ignore[attr-defined]
+                    (NOTIFY_FAMILY_SIGNAL, f"At {clock.time_text(dt_util.now())}, {line}.", True)
+                )
+            return None
+        elif standing is None and SHORT_DROPS_GROUP_ID not in self._hand_deleted:  # type: ignore[attr-defined]
+            self._pending_events.append(  # type: ignore[attr-defined]
+                (NOTIFY_FAMILY_SIGNAL, self._group_line(rows), False)
+            )
+        began = _number((standing.get(TODO_KINDS) or {}).get(UPSTREAM_KIND)) if standing else None
+        return {
+            "name": SHORT_DROPS_GROUP_LABEL,
+            "kinds": {UPSTREAM_KIND: began if began is not None else now},
+            "level": len(rows),
+            "left": None,
+        }
+
+    def _muted_flaps(self, short_by: int) -> bool:
+        """Whether a mute, not a recovery, took the row's devices away."""
+        shown = {row["device_id"] for row in self.flapping_list}
+        hidden = sum(
+            1 for device_id in self.data[DATA_DEVICES]
+            if device_id not in shown and device_id in self._watched and self.is_flapping(device_id)
+        )
+        return hidden >= short_by
+
+    def _group_names(self, rows: list[dict[str, Any]], area: bool = False) -> str:
+        """"A, B and C", the first few by name and the rest counted."""
+        names = sorted(
+            (
+                self._with_area(row["device_id"], row["name"] or row["device_id"])  # type: ignore[attr-defined]
+                if area else str(row["name"] or row["device_id"])
+                for row in rows
+            ),
+            key=str.lower,
+        )
+        more = len(names) - SHORT_DROPS_GROUP_NAMED
+        if more > 0:
+            return f"{', '.join(names[:SHORT_DROPS_GROUP_NAMED])} and {more} more"
+        return f"{', '.join(names[:-1])} and {names[-1]}" if len(names) > 1 else "".join(names)
+
+    def _group_line(self, rows: list[dict[str, Any]]) -> str:
+        """The alert when the row is added."""
+        at = clock.time_text(dt_util.now())
+        names = self._group_names(rows, area=True)
+        if len(rows) == 1:
+            return f"At {at}, {names} has short drop-outs. Check its signal, its power, and the router it connects through."
+        return f"At {at}, {len(rows)} devices have short drop-outs: {names}. Look for something they have in common."
+
+    def group_item_text(self) -> tuple[str, str]:
+        """The row's summary and details (rules SIG-29, LIST-15)."""
+        rows = self.flapping_list
+        count = len(rows)
+        if not rows:
+            # Only inside the startup grace, before the devices are read.
+            return SHORT_DROPS_GROUP_LABEL, "Several devices lost their connection for a few minutes and came back."
+        names = self._group_names(rows)
+        if count == 1:
+            return f"{SHORT_DROPS_GROUP_LABEL}: 1 device", (
+                f"{names} lost its connection for a few minutes and came back, twice or more in "
+                f"{SHORT_DROP_HOURS} hours. Check its signal, its power, and the router it connects through."
+            )
+        return f"{SHORT_DROPS_GROUP_LABEL}: {count} devices", (
+            f"{names} each lost their connection for a few minutes and came back, twice or more in "
+            f"{SHORT_DROP_HOURS} hours. Look for something they have in common: {SHORT_DROP_CAUSES}."
+        )
+
+    def _flaps_withdrawn(self, device_id: str, record: dict[str, Any]) -> tuple[str, str] | None:
+        """Why short drop-outs stopped being told though they did not end:
+        the device was removed, set aside or muted. None for an end."""
+        if record.get(DEV_REMOVED_SINCE) is not None:
+            return ACTION_REMOVED, WITHDRAWN_REASON_REMOVED
+        if device_id not in self._watched:
+            return ACTION_SET_ASIDE, WITHDRAWN_REASON_SET_ASIDE
+        if device_id in self._muted_devices or self._signal_muted(device_id):
+            return ACTION_MUTED, WITHDRAWN_REASON_MUTED
+        return None
 
     def is_flapping(self, device_id: str) -> bool:
         """Return whether a device has short drop-outs."""
@@ -167,8 +398,7 @@ class FlapMixin:
 
     @property
     def flapping_list(self) -> list[dict[str, Any]]:
-        """The devices with short drop-outs, for the list, the pages and
-        the brief. Muted devices are left out, as they are from every
+        """The devices with short drop-outs, for the pages and the brief. Muted devices are left out, as they are from every
         other problem; the Signal mute takes short drop-outs and the
         Unavailable mute does not (rule MUTE-06)."""
         rows = []
@@ -210,18 +440,91 @@ class FlapMixin:
         count, _longest = self._recent_short_drops(device_id, dt_util.utcnow().timestamp())
         return f"{count} in the last {SHORT_DROP_HOURS} hours"
 
-    def flap_words(self, device_id: str) -> str:
-        """The words a device with short drop-outs is listed and pushed
-        with: "6 short drop-outs in the last 12 hours, each back within
-        21 minutes". Read by the Problem List, the push and the brief
-        alike; the push adds "Check its signal." and the list and the
-        brief carry the longer check beneath (rules NOTE-01, LIST-02,
-        SIG-17)."""
-        count, longest = self._recent_short_drops(device_id, dt_util.utcnow().timestamp())
-        if not count:
-            return f"short drop-outs in the last {SHORT_DROP_HOURS} hours"
-        minutes = max(1, math.ceil(longest / 60.0))
-        within = f"{minutes} minute" if minutes == 1 else f"{minutes} minutes"
-        noun = "short drop-out" if count == 1 else "short drop-outs"
-        each = "back within" if count == 1 else "each back within"
-        return f"{count} {noun} in the last {SHORT_DROP_HOURS} hours, {each} {within}"
+    def short_drop_rows(self, moment: float | None = None) -> list[dict[str, Any]]:
+        """The Short Drop-Outs section's rows, most drops first (rule
+        BRIEF-19): each device that has them at `moment`, now by default,
+        with how many in the 24 hours before it, the longest, the last,
+        and which devices dropped at the same time.
+
+        A day gone by is read again from the stored drops, which are kept
+        SHORT_DROP_KEEP_DAYS, by the same rule."""
+        at = dt_util.utcnow().timestamp() if moment is None else moment
+        line = at - SHORT_DROP_DAY_HOURS * 3600.0
+        by_device = {
+            device_id: [drop for drop in drops if drop[1] <= at]
+            for device_id, drops in self._short_drops_by_device().items()
+            if device_id in self._watched
+            and device_id not in self._muted_devices
+            and not self._signal_muted(device_id)
+        }
+        listed = (
+            [row["device_id"] for row in self.flapping_list]
+            if moment is None
+            else [device_id for device_id, drops in by_device.items() if _listed_at(drops, at)]
+        )
+        day = {
+            device_id: [drop for drop in drops if drop[1] >= line]
+            for device_id, drops in by_device.items()
+        }
+        rows = []
+        for device_id in listed:
+            drops = day.get(device_id) or []
+            if not drops:
+                continue
+            rows.append({
+                "device_id": device_id,
+                "name": self._device_name(device_id),
+                "network": self._integration_name_of(device_id),  # type: ignore[attr-defined]
+                "times": len(drops),
+                "longest": max(back - went for went, back in drops),
+                "last": max(went for went, _back in drops),
+                "with": self._dropped_with(device_id, drops, day),
+            })
+        rows.sort(key=lambda row: (-row["times"], str(row["name"]).lower()))
+        return rows
+
+    def _dropped_with(
+        self,
+        device_id: str,
+        mine: list[tuple[float, float]],
+        day: dict[str, list[tuple[float, float]]],
+    ) -> str:
+        """The devices that dropped at the same time as this one at least
+        half the times it did, or "alone". Devices that drop together
+        usually share a cause; one shared drop out of many is chance."""
+        together = []
+        for other, drops in day.items():
+            if other == device_id:
+                continue
+            shared = sum(
+                1 for went, _b in mine
+                if any(abs(went - theirs) <= SHORT_DROP_TOGETHER_SECONDS for theirs, _o in drops)
+            )
+            if shared * 2 >= len(mine):
+                together.append(str(self._device_name(other)))
+        if not together:
+            return "alone"
+        together.sort(key=str.lower)
+        named = together[:SHORT_DROP_WITH_NAMED]
+        more = len(together) - len(named)
+        return ", ".join(named) + (f" and {more} more" if more else "")
+
+    def short_drops_known_at(self, moment: float) -> bool:
+        """Whether the drops a past day's section needs are still kept."""
+        kept_from = dt_util.utcnow().timestamp() - SHORT_DROP_KEEP_DAYS * 86400.0
+        return moment - SHORT_DROP_DAY_HOURS * 3600.0 >= kept_from
+
+
+def _listed_at(drops: list[tuple[float, float]], at: float) -> bool:
+    """Whether these drops, oldest first, had the device listed at `at`:
+    two within 12 hours list it, and 12 hours without one end it."""
+    hold = SHORT_DROP_HOURS * 3600.0
+    listed = False
+    run: list[tuple[float, float]] = []
+    for went, back in drops:
+        if listed and went - run[-1][1] > hold:
+            listed, run = False, []
+        run = [drop for drop in run if listed or back - drop[0] <= hold]
+        run.append((went, back))
+        listed = listed or len(run) >= SHORT_DROPS_TO_START
+    return listed and at - run[-1][1] <= hold

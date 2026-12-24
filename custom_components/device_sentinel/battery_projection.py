@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: custom_components/device_sentinel/battery_projection.py, Version: 0.32.8 (2026-12-23)
+# File: custom_components/device_sentinel/battery_projection.py, Version: 0.32.9 (2026-12-24)
 
 """How a falling cell is read, and when it reaches its target (rules
 BAT-12, BAT-13).
@@ -61,6 +61,8 @@ from .const import (
     BATTERY_SWING_BEFORE_DAYS,
     BATTERY_SWING_SHARE,
     BATTERY_WEEK_DAYS,
+    TIME_LEFT_MONTHS_FROM_WEEKS,
+    TIME_LEFT_NEAR_WEEKS,
 )
 from .records import SERIES_MEMO_SIZE, series_key
 
@@ -307,14 +309,12 @@ def accelerating_pace(series: list[Any]) -> float | None:
 def time_left_range(near: float, far: float | None) -> str:
     """The range in words, as time left is said (rule BAT-13).
 
-    "under a week", "about 4 to 5 weeks", "about 8 to 11 weeks", "about
-    13 to 15 weeks", "about 9 weeks to 4 months", "about 3 to 4 months",
-    "about 8 months to over a year", "about a year or more", "over a
-    year". Each end is said in its own unit, so a near end inside Days
-    Till Low never reads as months; an end that never empties reads as
-    over a year. A near end under 13 weeks is said in weeks, and so is a
-    far end beside it under four months, so no range says one span
-    twice, as "about 8 weeks to 2 months" would.
+    "under a week", "about 4 to 5 weeks", "about 3 to 17 weeks", "about
+    2 to 4 months", "about 8 months to over a year", "about a year or
+    more", "over a year". Both ends are said in one unit, and the far
+    end decides it: weeks under 13 weeks, months from there on. A near
+    end under six weeks keeps both in weeks, so a battery that could be
+    empty soon never reads as months away.
     """
     near = max(0.0, near)
     far_days = PROJECTION_LONGEST + 1 if far is None else max(far, near)
@@ -322,38 +322,25 @@ def time_left_range(near: float, far: float | None) -> str:
         return "under a week"
     if near > 365:
         return "over a year"
-    month = 30.4
+    in_weeks = (
+        far_days < TIME_LEFT_MONTHS_FROM_WEEKS * BATTERY_WEEK_DAYS
+        or near < TIME_LEFT_NEAR_WEEKS * BATTERY_WEEK_DAYS
+    )
+    name, length = ("weeks", float(BATTERY_WEEK_DAYS)) if in_weeks else ("months", 30.4)
 
-    def unit(days: float) -> tuple[int, str]:
-        if days < 13 * BATTERY_WEEK_DAYS:
-            return max(1, round(days / BATTERY_WEEK_DAYS)), "weeks"
-        return max(1, round(days / month)), "months"
+    def count(days: float) -> int:
+        return max(1, round(days / length))
 
-    def said(count: int, name: str) -> str:
-        return f"{count} {name}" if count != 1 else f"1 {name[:-1]}"
+    def said(number: int) -> str:
+        return f"{number} {name}" if number != 1 else f"1 {name[:-1]}"
 
-    low, low_unit = unit(near)
-    low_words = "under a week" if near < BATTERY_WEEK_DAYS else None
+    low, high = count(near), count(far_days)
     if far_days > 365:
-        if low_unit == "months" and low >= 12:
+        if not in_weeks and low >= 12:
             # Not "about 12 months to over a year".
             return "about a year or more"
-        start = low_words or f"about {said(low, low_unit)}"
+        start = "under a week" if near < BATTERY_WEEK_DAYS else f"about {said(low)}"
         return f"{start} to over a year"
-    high, high_unit = unit(far_days)
-    if low_words:
-        if high_unit == "weeks" and high <= 1:
-            return "about 1 week"
-        return f"under a week to about {said(high, high_unit)}"
-    if low_unit != high_unit and high < 4:
-        # A far end under four months next to a near end in weeks is
-        # said in weeks too: "13 weeks to 3 months" says one span twice.
-        high, high_unit = max(low, round(far_days / BATTERY_WEEK_DAYS)), low_unit
-    if low_unit != high_unit and high * month <= low * BATTERY_WEEK_DAYS:
-        # Months that round below the near end in weeks would read
-        # backwards ("9 weeks to 2 months"): both ends in weeks then.
-        high, high_unit = max(low, round(far_days / BATTERY_WEEK_DAYS)), low_unit
-    if low_unit == high_unit:
-        high = max(low, high)
-        return f"about {said(low, low_unit)}" if low == high else f"about {low} to {high} {low_unit}"
-    return f"about {said(low, low_unit)} to {said(high, high_unit)}"
+    if near < BATTERY_WEEK_DAYS:
+        return "about 1 week" if high <= 1 else f"under a week to about {said(high)}"
+    return f"about {said(low)}" if low == high else f"about {low} to {high} {name}"

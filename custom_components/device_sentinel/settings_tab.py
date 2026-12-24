@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: custom_components/device_sentinel/settings_tab.py, Version: 0.31.10 (2026-12-15)
+# File: custom_components/device_sentinel/settings_tab.py, Version: 0.32.9 (2026-12-24)
 
 """The dashboard's Settings page (rule DASH-22).
 
@@ -89,6 +89,7 @@ LAYOUT: tuple[tuple[str, str, tuple[tuple[str, str | None, str], ...]], ...] = (
         ("advanced", None, "maintenance_minutes"),
         ("advanced", None, "cached_integrations"),
         ("signal", None, "short_drop_limit"),
+        ("signal", None, "short_drop_alert"),
     )),
     ("extended", "Extended Diagnostics", (
         ("extended", None, "extended_diagnostics"),

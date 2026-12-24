@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: report_brief.py, Version: 0.32.5 (2026-12-21)
+# File: report_brief.py, Version: 0.32.9 (2026-12-24)
 
 """The daily brief: the one report written for a person.
 
@@ -43,6 +43,7 @@ from .const import (
     BRIEF_SEND_NOW_TRIGGER,
     PANEL_URL_PATH,
     TODO_KIND_FLAPPING,
+    SHORT_DROP_HELP,
     STACK_DISPLAY_NAMES,
     STACK_Z2M,
     DEV_SIGNAL_VALUE,
@@ -134,7 +135,6 @@ from .const import (
     SYS_UNCLEAN_RESTART,
     SYS_WHEN,
     TODO_DEVICE_ID,
-    TODO_KINDS,
     TODO_KIND_LOW_BATTERY,
     TODO_KIND_FALLING_BATTERY,
     TODO_KIND_FROZEN,
@@ -142,7 +142,6 @@ from .const import (
     TODO_KIND_RAILED_SIGNAL,
     TODO_KIND_UNAVAILABLE,
     TODO_KIND_UNKNOWN,
-    TODO_SORT_NAME,
     TODO_STATUS,
     SYS_DEVICE_PAGE,
     SYS_EXCLUSION_OFFERED,
@@ -153,6 +152,7 @@ from .const import (
     SYS_DEVICE_ID,
 )
 from .device_recommendations import line_rank
+from .problem_text import reason_tone
 from .outage_detail import FAILED, REMOVED, STALLED, UNWATCHED, parse_detail
 from .response_days import ROW_MAX, ROW_NONE, ROW_SLOW, usual_ms
 from .stack_z2m import instance_label, is_instance as is_z2m_instance
@@ -316,14 +316,6 @@ class BriefMixin:
             candidate -= timedelta(days=1)
         return candidate.timestamp()
 
-    def _brief_battery_text(self, device_id: str) -> str:
-        """Return the battery cell with its level where known."""
-        record = self.data[DATA_DEVICES].get(device_id) or {}
-        level = record.get(DEV_BATTERY_VALUE)
-        if isinstance(level, (int, float)):
-            return f"battery {self.battery_level_words(device_id, level)}{self._brief_power(device_id)}"  # type: ignore[attr-defined]
-        return f"battery low{self._brief_power(device_id)}"
-
     def _brief_power(self, device_id: str) -> str:
         """", 2× CR2032" after a battery cell, or nothing.
 
@@ -418,75 +410,33 @@ class BriefMixin:
         }
         return wording.get(kind, kind)
 
-    def _brief_unavailable_text(self, device_id: str) -> str:
-        """Unavailable, or for a hub what the Problem List says (rule STACK-10).
-
-        "hub down, 2 devices that it controls" while the hub is down,
-        "down" for a hub otherwise.
-        """
-        words = self.hub_problem_words(device_id)  # type: ignore[attr-defined]
-        if words:
-            return f"{words[:1].lower()}{words[1:]}"
-        back = self.hub_return_words(device_id)  # type: ignore[attr-defined]
-        if back:
-            return back
-        hub = self.hub_unavailable_words(device_id)  # type: ignore[attr-defined]
-        return hub[1] if hub else "unavailable"
-
-    def _brief_falling_text(self, device_id: str) -> str:
-        """Return the falling clause with its time left where known.
-
-        Read from the same rows Battery Trends and the sensor use, so a
-        person cannot be told two different times for one cell
-        (rule NOTE-10).
-        """
-        for row in self.battery_falling_list:
-            if row.get("device_id") == device_id:
-                return f"battery {row['words']}{self._brief_power(device_id)}"
-        return f"battery falling and speeding up{self._brief_power(device_id)}"
-
-    def _brief_now_rows(
-        self,
-    ) -> list[tuple[str, str, float, str, str]]:
+    def _brief_now_rows(self) -> list[dict[str, Any]]:
         """Return the standing state: what is wrong right now.
 
         Read from the Problem List rather than worked out again, so the
-        brief and the list never disagree. Devices muted for everything
-        and acknowledged items are left out, because acknowledgment
-        silences each channel a person reads; the diagnostics keep them
-        (rule NOTE-08).
+        brief and the list never disagree: one row for each item, with
+        its reason, its details and when the problem it names began (rule
+        LIST-15). Devices muted for everything and acknowledged items are
+        left out, because acknowledgment silences each channel a person
+        reads; the diagnostics keep them (rule NOTE-08).
         """
         now = dt_util.utcnow().timestamp()
-        # Name, problem, since, kind and device id, as the annotation
-        # says.
-        rows: list[tuple[str, str, float, str, str]] = []
+        lefts = self.falling_clauses()  # type: ignore[attr-defined]
+        rows: list[dict[str, Any]] = []
         for record in self.todo_items:
             device_id = record.get(TODO_DEVICE_ID)
             if not device_id or device_id in self._muted_devices:
                 continue
             if record.get(TODO_STATUS) == "completed":
                 continue
-            name = record.get(TODO_SORT_NAME) or device_id
-            kinds = record.get(TODO_KINDS) or {}
-            for kind, since in kinds.items():
-                hub_down = self.hub_problem_words(device_id)  # type: ignore[attr-defined]
-                if kind == TODO_KIND_FLAPPING and hub_down and TODO_KIND_UNAVAILABLE in kinds:
-                    # A hub that is down is named for that (rule STACK-10).
-                    continue
-                problem = {
-                    TODO_KIND_FLAPPING: self.flap_words(device_id),
-                    TODO_KIND_FROZEN: "stopped reporting",
-                    TODO_KIND_NEVER_REPORTED: "never reported",
-                    TODO_KIND_UNAVAILABLE: self._brief_unavailable_text(device_id),
-                    TODO_KIND_UNKNOWN: "unknown",
-                    TODO_KIND_RAILED_SIGNAL: "signal railed",
-                    TODO_KIND_LOW_BATTERY: self._brief_battery_text(device_id),
-                    TODO_KIND_FALLING_BATTERY: (
-                        self._brief_falling_text(device_id)
-                    ),
-                }.get(kind, kind)
-                rows.append((name, problem, since or now, kind, device_id))
-        rows.sort(key=lambda row: row[2])
+            view = self.problem_view(record, lefts)  # type: ignore[attr-defined]
+            rows.append({
+                **view,
+                "device_id": device_id,
+                "name": view["name"] or device_id,
+                "since": view["since"] or now,
+            })
+        rows.sort(key=lambda row: row["since"])
         return rows
 
     @staticmethod
@@ -2711,6 +2661,34 @@ class BriefMixin:
             return True
         return not self._brief_muted(device_id, row.get(INC_KIND))
 
+    def _short_drops_section(self) -> list[str]:
+        """Return the Short Drop-Outs section, or nothing (rule BRIEF-19).
+
+        Between Now and Repeat Offenders: a device that comes back on its
+        own each time needs no one today, and several at once are one
+        cause to look for, which the paragraph over the table says.
+        """
+        rows = self.short_drop_rows()  # type: ignore[attr-defined]
+        if not rows:
+            return []
+        lines = [
+            "## Short Drop-Outs",
+            "",
+            SHORT_DROP_HELP,
+            "",
+            "| DEVICE | NETWORK | LAST 24 HOURS | LONGEST | LAST ONE | WITH |",
+            "|---|---|---|---|---|---|",
+        ]
+        for row in rows:
+            lines.append(
+                f"| {self._note_brief_device(row['device_id'], row['name'])} "
+                f"| {self._report_cell(row['network'])} | {row['times']} "
+                f"| {self._human_span(row['longest'])} | {self._brief_moment(row['last'])} "
+                f"| {self._report_cell(row['with'])} |"
+            )
+        lines.append("")
+        return lines
+
     def _repeat_offenders_section(self, now: float) -> list[str]:
         """Return the Repeat Offenders section, or nothing.
 
@@ -2794,7 +2772,7 @@ class BriefMixin:
     def _brief_prose(
         self,
         incidents: list[dict[str, Any]],
-        now_rows: list[tuple[str, str, float, str, str]],
+        now_rows: list[dict[str, Any]],
         window_start: float,
         sys_events: list[dict[str, Any]] | None = None,
         window_end: float | None = None,
@@ -2820,8 +2798,8 @@ class BriefMixin:
             self.data.get(DATA_SYSTEM_EVENTS) or [],
         )
         standing: list[str] = []
-        for _name, _problem, _since, _kind, device_id in now_rows:
-            line = self._compose_device_line(device_id)
+        for row in now_rows:
+            line = self._compose_device_line(row["device_id"])
             if line is None:
                 continue
             if line not in standing:
@@ -2960,71 +2938,34 @@ class BriefMixin:
         if not now_rows:
             lines += ["Nothing needs attention.", ""]
         else:
-            devices = len({row[0] for row in now_rows})
-            summary = (
-                f"{devices} device{'s' if devices != 1 else ''} "
-                f"need{'' if devices != 1 else 's'} attention"
-            )
-            # The table lists problems, not devices, so a device with
-            # two faults would give "1 device needs attention" above two
-            # rows.
-            if len(now_rows) != devices:
-                summary += (
-                    f", with {len(now_rows)} problem"
-                    f"{'s' if len(now_rows) != 1 else ''} between them"
-                    if devices != 1
-                    else f", with {len(now_rows)} problems"
-                )
-            summary += "."
+            # Problems, not devices: an outage's row, or several devices'
+            # short drop-outs, stands for more than one.
+            count = len(now_rows)
             now = dt_util.utcnow().timestamp()
             lines += [
-                summary,
+                f"{count} problem{'s' if count != 1 else ''} "
+                f"need{'' if count != 1 else 's'} attention.",
                 "",
-                "| DEVICE | PROBLEM | SINCE | FOR |",
-                "|---|---|---|---|",
+                "| DEVICE | REASON | DETAILS | SINCE | FOR |",
+                "|---|---|---|---|---|",
             ]
-            for name, problem, since, kind, device_id in now_rows:
+            for row in now_rows:
                 # A device that has never reported has no last-seen
                 # time; the stamp is when it was discovered in the
                 # registry, and saying so stops a reader taking it
                 # for the moment the device broke (rule LIST-10).
-                when = (
-                    f"discovered {self._brief_moment(since)}"
-                    if kind == TODO_KIND_NEVER_REPORTED
-                    else self._brief_moment(since)
-                )
+                when = self._brief_moment(row["since"])
+                if row["kind"] == TODO_KIND_NEVER_REPORTED:
+                    when = f"discovered {when}"
                 lines.append(
-                    f"| {self._note_brief_device(device_id, name)} "
-                    f"| {problem} "
+                    f"| {self._note_brief_device(row['device_id'], row['name'])} "
+                    f"| {row['reason']} "
+                    f"| {self._report_cell(row['details'])} "
                     f"| {when} "
-                    f"| {self._human_span(now - since)} |"
+                    f"| {self._human_span(now - row['since'])} |"
                 )
             lines.append("")
-            # What the stack says about the same devices. It follows
-            # the table rather than joining it, because it applies to
-            # some rows and not others and a mostly empty column
-            # would read as a fault of its own. Only devices whose
-            # problem is a freeze verdict are asked: a battery level
-            # is nothing a bridge has an opinion about. It confirms
-            # or it doubts, and it changes no verdict (rule STACK-03).
-            seen: dict[str, str] = {}
-            for name, _problem, _since, kind, device_id in now_rows:
-                if kind in (
-                    TODO_KIND_LOW_BATTERY,
-                    TODO_KIND_FALLING_BATTERY,
-                    TODO_KIND_RAILED_SIGNAL,
-                ):
-                    continue
-                phrase = self.reachability_phrase(device_id)
-                if phrase:
-                    seen[name] = phrase
-            if seen:
-                lines += [
-                    " ".join(
-                        f"{name}: {phrase}" for name, phrase in seen.items()
-                    ),
-                    "",
-                ]
+        lines += self._short_drops_section()
         lines += self._repeat_offenders_section(
             dt_util.utcnow().timestamp()
         )
@@ -3263,6 +3204,9 @@ class BriefMixin:
             if not table:
                 return
             head, *body_rows = table
+            # The reason in its colour, red for a device that is not
+            # working and amber for one that is (rule LIST-15).
+            reason_at = head.index("REASON") if "REASON" in head else None
             html_lines.append("<table>")
             html_lines.append(
                 "<tr>"
@@ -3272,7 +3216,11 @@ class BriefMixin:
             for row in body_rows:
                 html_lines.append(
                     "<tr>"
-                    + "".join(f"<td>{cell}</td>" for cell in row)
+                    + "".join(
+                        f"<td><strong class='{reason_tone(cell)}'>{cell}</strong></td>"
+                        if at == reason_at else f"<td>{cell}</td>"
+                        for at, cell in enumerate(row)
+                    )
                     + "</tr>"
                 )
             html_lines.append("</table>")
@@ -3313,10 +3261,13 @@ table {{ border-collapse: collapse; margin: 8px 0; }}
 td, th {{ border: 1px solid #D3D1C7; padding: 4px 8px;
   text-align: left; }}
 a {{ color: #2a78d6; }}
+.bad {{ color: #c62828; }} .warn {{ color: #9a5b00; }}
+strong {{ white-space: nowrap; }}
 @media (prefers-color-scheme: dark) {{
   body {{ background: #1a1a19; color: #eee; }}
   td, th {{ border-color: #444; }}
-  a {{ color: #6ba6e8; }} }}
+  a {{ color: #6ba6e8; }}
+  .bad {{ color: #ef6c62; }} .warn {{ color: #ffb74d; }} }}
 </style></head><body>
 {body}
 </body></html>

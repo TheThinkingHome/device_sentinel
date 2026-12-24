@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: notifier.py, Version: 0.32.0 (2026-12-18)
+# File: notifier.py, Version: 0.32.9 (2026-12-24)
 
 """The event notification engine: per-family pushes and the card.
 
@@ -67,9 +67,10 @@ from .const import (
     SYS_KIND,
     SYS_SCOPE,
     SYS_WIFI_UP,
+    SHORT_DROPS_GROUP_ID,
+    TODO_KINDS,
     UPSTREAM_KIND,
     WIFI_KEY,
-    TODO_KIND_FLAPPING,
     TODO_KIND_FALLING_BATTERY,
     TODO_KIND_LOW_BATTERY,
     TODO_KIND_SEVERITY,
@@ -136,7 +137,6 @@ _APPLE_SILENT = {"push": {"interruption-level": "passive"}}
 # read the Daily Brief's words, as its Right Now table says them:
 # "stopped reporting", "signal railed" (rules NOTE-01, LIST-02).
 _SUMMARY_WORD = {
-    TODO_KIND_FLAPPING: "has short drop-outs",
     SIGNAL_ROW_LOW: "low signal",
     **BRIEF_STATE_WORDS,
 }
@@ -555,17 +555,16 @@ class NotifierMixin:
                     _rank(TODO_KIND_RAILED_SIGNAL), _since(row),
                     f"{name} {_SUMMARY_WORD.get(kind, kind)}",
                 ))
-            # Short drop-outs are a signal problem, named with how many
-            # (rules NOTE-01, SIG-17).
-            for row in self.flapping_list:
-                if row.get("device_id") in acknowledged:
-                    continue
-                name = self._with_area(row.get("device_id"), row.get("name") or row.get("device_id"))
-                words = (
-                    f"has {self.flap_words(row['device_id'])}"  # type: ignore[attr-defined]
-                    if row.get("device_id") else _SUMMARY_WORD[TODO_KIND_FLAPPING]
-                )
-                entries.append((_rank(TODO_KIND_FLAPPING), _since(row), f"{name} {words}"))
+            # Several devices with short drop-outs, while their one row
+            # stands (rule SIG-29).
+            group = self._group_item()  # type: ignore[attr-defined]
+            if group is not None and SHORT_DROPS_GROUP_ID not in acknowledged:
+                count = len(self.flapping_list)
+                entries.append((
+                    _rank(TODO_KIND_RAILED_SIGNAL),
+                    float((group.get(TODO_KINDS) or {}).get(UPSTREAM_KIND) or 0.0),
+                    "1 device has short drop-outs" if count == 1 else f"{count} devices have short drop-outs",
+                ))
         elif family == NOTIFY_FAMILY_FREEZE:
             down_rows = self.reportable_down_rows
             for row in down_rows:

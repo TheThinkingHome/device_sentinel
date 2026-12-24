@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: networks.py, Version: 0.32.7 (2026-12-23)
+# File: networks.py, Version: 0.32.9 (2026-12-24)
 
 """The Networks tab and each network's page (rule DASH-17).
 
@@ -62,7 +62,6 @@ from .const import (
     SYS_WIFI_DOWN,
     TODO_DEVICE_ID,
     TODO_KIND_FALLING_BATTERY,
-    TODO_KIND_FLAPPING,
     TODO_KIND_FROZEN,
     TODO_KIND_LOW_BATTERY,
     TODO_KIND_NEVER_REPORTED,
@@ -102,9 +101,8 @@ PROBLEM_GROUP_OF = {
     TODO_KIND_LOW_BATTERY: "battery",
     TODO_KIND_FALLING_BATTERY: "battery",
     TODO_KIND_RAILED_SIGNAL: "signal",
-    TODO_KIND_FLAPPING: "drops",
 }
-PROBLEM_GROUPS = ("frozen", "unavailable", "never_reported", "battery", "signal", "drops")
+PROBLEM_GROUPS = ("frozen", "unavailable", "never_reported", "battery", "signal")
 
 # The sensors each network's devices are expected to have, in the order
 # the page lists them. Each is a kind the device page can switch on.

@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: battery_forecasts.py, Version: 0.32.1 (2026-12-18)
+# File: battery_forecasts.py, Version: 0.32.9 (2026-12-24)
 
 """Each battery forecast kept, and scored when the battery gets there.
 
@@ -344,6 +344,45 @@ class BatteryForecastMixin:
             for when, level in zip(dates, series, strict=False)
             if isinstance(level, (int, float)) and not isinstance(level, bool)
         ]
+
+    def battery_chart_history(
+        self, device_id: str | None, record: dict[str, Any], keep: int
+    ) -> tuple[list[float | None], list[dict[str, str]]]:
+        """The levels a chart draws, one slot a day ending yesterday, and
+        the change in it (rule BAT-17).
+
+        The battery that was replaced is drawn before the one in the
+        device, and nothing else reads it: the weeks, the falling rules
+        and the forecasts stay on the battery in the device alone (rule
+        BAT-06). The change is dated as the Battery last replaced row
+        dates it, where that day falls between the two."""
+        end = dt_util.as_local(dt_util.utcnow() - timedelta(days=1)).date()
+        first = end - timedelta(days=max(1, keep) - 1)
+        before = self.battery_previous_dated_levels(record)
+        now = self.battery_dated_levels(record)
+        levels = {day: level for day, level in before + now if first <= day <= end}
+        start = min(levels, default=None)
+        history: list[float | None] = (
+            [levels.get(start + timedelta(days=i)) for i in range((end - start).days + 1)]
+            if start is not None
+            else []
+        )
+        entry = self._battery_entry(device_id, record) if device_id is not None else None  # type: ignore[attr-defined]
+        changed: date | None = None
+        if entry is not None:
+            changed = date.fromisoformat(entry["day"])
+        # A day that is not between the two batteries is not where the
+        # curve breaks: the break is drawn where the levels put it.
+        if before and (
+            changed is None
+            or changed <= before[-1][0]
+            or (now and changed > now[0][0])
+        ):
+            changed = now[0][0] if now else before[-1][0] + timedelta(days=1)
+        if changed is None or changed < first:
+            return history, []
+        done = "charged" if self._rechargeable(device_id) else "changed"  # type: ignore[attr-defined]
+        return history, [{"day": changed.isoformat(), "done": done}]
 
     def battery_forecast_view(self, record: dict[str, Any]) -> list[dict[str, Any]]:
         """A device page's Earlier Forecasts, newest first."""

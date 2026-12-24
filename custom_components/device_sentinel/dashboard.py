@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: dashboard.py, Version: 0.32.7 (2026-12-22)
+# File: dashboard.py, Version: 0.32.9 (2026-12-24)
 
 """What the dashboard reads from the coordinator.
 
@@ -50,6 +50,7 @@ from .report_battery import (
 from . import stacks
 from .removed_days import counted_gaps, gap_dates, is_counted, removed_dates
 from .const import (
+    SHORT_DROP_HELP,
     AUTO_EXCLUDED_INTEGRATIONS,
     CONF_BATTERY_MUTED_INTEGRATIONS,
     CONF_FREEZE_MUTED_INTEGRATIONS,
@@ -99,11 +100,8 @@ from .const import (
     REPEAT_WINDOW_DAYS,
     TODO_KINDS,
     TODO_KIND_FAMILIES,
-    TODO_KIND_FALLING_BATTERY,
     TODO_KIND_FROZEN,
-    TODO_KIND_LOW_BATTERY,
     TODO_KIND_NEVER_REPORTED,
-    TODO_KIND_RAILED_SIGNAL,
     TODO_KIND_UNAVAILABLE,
     TODO_KIND_UNKNOWN,
     TODO_UID,
@@ -184,7 +182,6 @@ from .const import (
     TODO_DEVICE_ID,
     TODO_SORT_NAME,
     TODO_STATUS,
-    TODO_SUMMARY,
     BRIDGE_DOWN,
     BRIDGE_RUNNING,
     BRIDGE_UNKNOWN,
@@ -613,79 +610,20 @@ class IntegrationViewMixin:
                 return STANDING_NOTICES_ONLY
         return "watched" if watched else "service"
 
-    # Which kind a phrase in a problem summary came from.
-    # The summary words each kind through `_kind_word`, so a phrase is
-    # matched back by the word that kind always carries. A phrase that
-    # matches nothing, or matches a kind the item does not hold, is
-    # left without an age rather than given a wrong one.
-    _PROBLEM_TOKENS: tuple[tuple[str, str], ...] = (
-        ("never reported", TODO_KIND_NEVER_REPORTED),
-        ("unavailable", TODO_KIND_UNAVAILABLE),
-        ("frozen", TODO_KIND_FROZEN),
-        ("stopped reporting", TODO_KIND_FROZEN),
-        ("unknown", TODO_KIND_UNKNOWN),
-        ("signal", TODO_KIND_RAILED_SIGNAL),
-        ("speeding up", TODO_KIND_FALLING_BATTERY),
-        ("voltage is falling", TODO_KIND_FALLING_BATTERY),
-        ("empty in", TODO_KIND_FALLING_BATTERY),
-        ("reaches", TODO_KIND_FALLING_BATTERY),
-        ("battery", TODO_KIND_LOW_BATTERY),
-    )
-
-    def _problem_since(self, part: str, kinds: dict[str, Any]) -> float | None:
-        """When the problem this phrase describes began, or None."""
-        lowered = part.lower()
-        for token, kind in self._PROBLEM_TOKENS:
-            if token in lowered:
-                since = kinds.get(kind)
-                return since if isinstance(since, (int, float)) else None
-        return None
-
     def _problem_text(self, item: dict[str, Any]) -> str:
-        """One device's problems, each with its own age.
-
-        One row dated from the older problem would hide the newer one,
-        so a short freeze on a device with an old battery fault would
-        appear nowhere.
-        """
-        name = item.get(TODO_SORT_NAME) or ""
-        summary = item[TODO_SUMMARY]
-        text = summary[len(name) + 2:] if summary.startswith(f"{name}: ") else summary
+        """One device's reasons, worst first, each with its own age where
+        it has more than one, so a short outage on a device with an old
+        battery fault does not take the battery's age (rule LIST-10)."""
         kinds = item.get(TODO_KINDS) or {}
-        if len(kinds) < 2:
-            return text
+        reasons = self.problem_reasons(item.get(TODO_DEVICE_ID), kinds)  # type: ignore[attr-defined]
+        if len(reasons) < 2:
+            return reasons[0][0] if reasons else self.problem_view(item, {})["reason"]  # type: ignore[attr-defined]
         now = dt_util.utcnow().timestamp()
-        aged = []
-        for part in text.split(", "):
-            since = self._problem_since(part, kinds)
-            aged.append(
-                f"{part} {self._human_span(now - since)}"
-                if since is not None
-                else part
-            )
-        return ", ".join(aged)
-
-    def lead_since(self, item: dict[str, Any]) -> float | None:
-        """When the problem a row names first began (rule LIST-10).
-
-        A row says its problems worst first, and its SINCE belongs to
-        the first: "unavailable, battery 0%" is dated from when the
-        device went, not from the older battery fault. Read through the
-        same matcher that ages each phrase, so the row and its phrases
-        cannot disagree. A summary no phrase matches falls back to the
-        oldest problem, as before.
-        """
-        name = item.get(TODO_SORT_NAME) or ""
-        summary = item.get(TODO_SUMMARY) or ""
-        text = summary[len(name) + 2:] if summary.startswith(f"{name}: ") else summary
-        kinds = item.get(TODO_KINDS) or {}
-        for part in text.split(", "):
-            since = self._problem_since(part, kinds)
-            if since is not None:
-                return float(since)
-        return min(
-            (v for v in kinds.values() if isinstance(v, (int, float)) and not isinstance(v, bool)),
-            default=None,
+        return ", ".join(
+            f"{reason} {self._human_span(now - since)}"
+            if (since := self._began_of({kind: kinds.get(kind)}, kind)) is not None  # type: ignore[attr-defined]
+            else reason
+            for reason, kind in reasons
         )
 
     def _problems_by_device(self) -> dict[str, dict[str, Any]]:
@@ -2005,8 +1943,15 @@ class DeviceViewMixin:
             isinstance(level, (int, float))
             and 0.0 <= float(level) <= BATTERY_READABLE_MAX
         )
+        history, changes = self.battery_chart_history(  # type: ignore[attr-defined]
+            device_id, record, self.retention_days
+        )
         page: dict[str, Any] = {
             "daily": battery_calendar(record),
+            # What the charts draw: the battery before it too, and the day
+            # it was changed or charged (rule BAT-17).
+            "history": history,
+            "changes": changes,
             "now": level,
             # Today's high and low so far, beside the reading now (rule BAT-17).
             "today": battery_today(record),
@@ -2302,6 +2247,9 @@ class BriefViewMixin:
                         }
         rows = []
         for (device_id, kind), row in opened.items():
+            if kind == TODO_KIND_FLAPPING:
+                # In the day's Short Drop-Outs section (rule BRIEF-19).
+                continue
             if self._brief_muted(device_id, kind):  # type: ignore[attr-defined]
                 # The kinds its mutes cover, as the written brief (rule BRIEF-08).
                 continue
@@ -2335,16 +2283,17 @@ class BriefViewMixin:
         ones included: the tab can tick them, which the written brief
         cannot, since the file leaves them out (rule NOTE-08)."""
         now = dt_util.utcnow().timestamp()
+        lefts = self.falling_clauses()  # type: ignore[attr-defined]
         rows = []
         for item in self.todo_items:
             device_id = item.get(TODO_DEVICE_ID)
             if not device_id or device_id in self._muted_devices:
                 continue
-            name = item.get(TODO_SORT_NAME) or ""
-            since = self.lead_since(item)
+            view = self.problem_view(item, lefts)  # type: ignore[attr-defined]
+            since = view["since"]
             rows.append({
                 "device_id": device_id,
-                "name": name,
+                "name": view["name"],
                 "problem": self._problem_text(item),
                 "since": _iso(since),
                 "seconds": now - since if since is not None else None,
@@ -2353,6 +2302,19 @@ class BriefViewMixin:
             })
         rows.sort(key=lambda r: (r["acknowledged"], -(r["seconds"] or 0)))
         return rows
+
+    def _brief_drops(self, end: float | None) -> dict[str, Any]:
+        """The Short Drop-Outs section of a day (rule BRIEF-19): its rows,
+        its help, and for a past day whose drops are gone, nothing."""
+        if end is not None and not self.short_drops_known_at(end):  # type: ignore[attr-defined]
+            return {"rows": [], "help": ""}
+        return {
+            "rows": [
+                {**row, "last": _iso(row["last"]), "longest": self._human_span(row["longest"])}
+                for row in self.short_drop_rows(end)  # type: ignore[attr-defined]
+            ],
+            "help": SHORT_DROP_HELP,
+        }
 
     def dashboard_brief(self, day: date) -> dict[str, Any] | None:
         """One day of the brief, or None for a day no longer kept."""
@@ -2448,6 +2410,7 @@ class BriefViewMixin:
             "back": (day - timedelta(days=1)).isoformat() if day - timedelta(days=1) >= earliest else None,
             "forward": (day + timedelta(days=1)).isoformat() if day < today else None,
             "now": self._standing_now() if is_today else self._standing_at(end),
+            "drops": self._brief_drops(None if is_today else end),
             "events": events,
             "counts": {
                 "events": len(events),

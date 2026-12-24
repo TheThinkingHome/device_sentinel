@@ -12,21 +12,33 @@
   "discussion": "https://github.com/TheThinkingHome/device_sentinel/discussions/63",
   "releases": [
     {
-      "version": "0.32.8",
+      "version": "0.32.9",
       "latest": true,
-      "line": "**More accurate battery forecasts.** Device Sentinel now uses the sudden drops in an old battery's level to estimate how long it will last. Previously, a battery could show \"about 1 to 3 weeks\" and die within days. You also get an earlier date when a battery is running down. The Firmware Updates card is now called Firmware and Software Updates. It tells you what each update is for, so an app on your Synology is not called firmware.",
+      "line": "**A clearer Problem List and Daily Brief.** The Problem List now tells you why each device is on it, such as \"Dead battery\" or \"Unavailable\", and you can read it on your phone without scrolling sideways. Short drop-outs have their own section in the Daily Brief. Your phone is alerted when three devices have them at once, and you can change that number in Settings. When you change a battery, the old battery's chart stays on the device's page, with a green line on the day you changed it.",
       "lines": [
+        "**A Clearer Problem List.** You see why each device is on the list, such as \"Dead battery\", \"Unavailable\" or \"Low battery\", with the details beside it. The Daily Brief shows the same. You can read the list on your phone without scrolling sideways.",
+        "**Short Drop-Outs in the Daily Brief.** Devices that lose their connection for a few minutes have their own section, and they no longer alert your phone one by one. You get one alert when three devices have short drop-outs at once, since they probably share a cause.",
         "**Better Battery Forecasts.** Device Sentinel uses the sudden drops in a battery's level to estimate how long it will last, so you are warned sooner. The battery's page tells you everything that was found, such as \"Below the threshold, falling and speeding up\", and shows today's highest, lowest and current reading.",
-        "**Knows When You Change a Battery.** Batteries read higher when the weather warms up. Device Sentinel can tell that from a new battery. If it isn't sure, it asks you at the top of Battery Trends and on the device's page.",
+        "**Knows When You Change a Battery.** Batteries read higher when the weather warms up. Device Sentinel can tell that from a new battery. If it isn't sure, it asks you at the top of Battery Trends and on the device's page. The old battery's chart stays on the device's page, with a green line on the day you changed it.",
         "**Fewer False Wi-Fi Outages.** You get a Wi-Fi outage alert only when three scans in a row miss your network and none of your Wi-Fi devices is reporting. Device Sentinel also keeps scanning when your server loses its own Wi-Fi connection.",
         "**Easier Wi-Fi Setup.** The Networks tab takes you through connecting your server's Wi-Fi adapter and choosing the network your IoT devices use. It also tells you when the adapter is missing or loses its connection.",
         "**A Better Updates Card.** The Firmware Updates card is now called Firmware and Software Updates. It tells you what each update is for, and it shows all the updates waiting for a device."
       ],
       "summary_breaking": [
+        "**Home Assistant's to-do list:** each Problem List item is shorter, such as \"Door Bedroom: Dead battery\", and the details are in its description. Change any automation that looks for the old words.",
+        "**Short drop-outs:** one device with short drop-outs is not on the Problem List, and your phone is not alerted. The `device_sentinel_fault` event is sent as before, so an automation can alert you.",
         "**Confirmation Delay is at least two minutes.** You can set it from 120 to 300 seconds. If you saved a shorter delay, Device Sentinel uses 120.",
-        "**New battery words:** \"battery decay is accelerating\" is now \"battery falling and speeding up\" on the Problem List, in phone alerts and in the Daily Brief. Change any automation that looks for the old words.",
+        "**New battery words:** \"battery decay is accelerating\" is now \"battery falling and speeding up\" in phone alerts and in the Daily Brief. Change any automation that looks for the old words.",
         "**The Confirm Battery Replacement card is gone from Recommendations.** Device Sentinel now asks at the top of Battery Trends and on the device's page."
       ],
+      "breaking": [
+        "**Home Assistant's to-do list:** each Problem List item is shorter, such as \"Door Bedroom: Dead battery\", and the details are in its description. Change any automation that looks for the old words.",
+        "**Short drop-outs:** one device with short drop-outs is not on the Problem List, and your phone is not alerted. The `device_sentinel_fault` event is sent as before, so an automation can alert you."
+      ]
+    },
+    {
+      "version": "0.32.8",
+      "line": "**More accurate battery forecasts.** Device Sentinel now uses the sudden drops in an old battery's level to estimate how long it will last. Previously, a battery could show \"about 1 to 3 weeks\" and die within days. You also get an earlier date when a battery is running down. The Firmware Updates card is now called Firmware and Software Updates. It tells you what each update is for, so an app on your Synology is not called firmware.",
       "breaking": []
     },
     {

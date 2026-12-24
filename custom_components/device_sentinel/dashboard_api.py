@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: dashboard_api.py, Version: 0.32.7 (2026-12-23)
+# File: dashboard_api.py, Version: 0.32.9 (2026-12-24)
 
 """The WebSocket commands behind the dashboard, admins only.
 
@@ -53,9 +53,7 @@ from .const import (
     STACK_ZWAVE,
     TODO_DEVICE_ID,
     TODO_KINDS,
-    TODO_SORT_NAME,
     TODO_STATUS,
-    TODO_SUMMARY,
     TODO_UID,
     WIFI_KEY,
     MAINTENANCE_MINUTES_MAX,
@@ -326,22 +324,27 @@ def ws_problem_list(
         _not_loaded(connection, msg["id"])
         return
     rows = []
+    lefts = coordinator.falling_clauses()
     for item in coordinator.todo_items:
-        name = item.get(TODO_SORT_NAME) or ""
-        summary = item[TODO_SUMMARY]
-        problem = summary[len(name) + 2:] if summary.startswith(f"{name}: ") else summary
         kinds = item[TODO_KINDS]
-        # Dated from the problem it names first (rule LIST-10).
-        since = coordinator.lead_since(item)
+        # Its reason, its details, and when the problem it names began
+        # (rules LIST-10, LIST-15).
+        view = coordinator.problem_view(item, lefts)
+        since = view["since"]
         rows.append({
             "uid": item[TODO_UID],
             "device_id": item[TODO_DEVICE_ID],
-            "name": name,
+            "name": view["name"],
             "integration": coordinator._watched.get(item[TODO_DEVICE_ID], ""),
             # Its name as shown, Zigbee2MQTT for a Zigbee2MQTT device
             # (rule GEN-07); the domain above still opens its page.
             "integration_name": coordinator._integration_name_of(item[TODO_DEVICE_ID]),
-            "problem": problem,
+            "reason": view["reason"],
+            "tone": view["tone"],
+            "rank": view["rank"],
+            "details": view["details"],
+            # For a page still open from the release before this one.
+            "problem": view["reason"],
             "since": dt_util.utc_from_timestamp(since).isoformat() if since is not None else None,
             "acknowledged": item.get(TODO_STATUS) == "completed",
             # So the tab can say "discovered" with the time, in the
@@ -351,12 +354,6 @@ def ws_problem_list(
             # silence is the freeze mute's, a device gone or dropping out
             # the unavailable mute's (rule MUTE-09).
             "mutes": mutes_for_kinds(kinds),
-            # What powers it, beside a battery problem.
-            "power": (
-                coordinator.power_text(item[TODO_DEVICE_ID])
-                if any(TODO_KIND_FAMILIES.get(kind) == "battery" for kind in kinds)
-                else None
-            ),
         })
     connection.send_result(msg["id"], {"rows": rows})
 

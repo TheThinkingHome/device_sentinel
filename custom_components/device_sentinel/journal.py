@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: journal.py, Version: 0.31.5 (2026-12-11)
+# File: journal.py, Version: 0.32.9 (2026-12-24)
 
 """The forensic record: silence episodes, incidents, system events.
 
@@ -34,6 +34,8 @@ from .removed_days import counted_gaps, is_counted
 from .const import (
     DATA_DEVICES,
     DEV_DOWN_BEGAN_AS,
+    DEV_FLAP_TOLD,
+    TODO_KIND_FLAPPING,
     FREEZE_CATEGORY_FROZEN,
     FREEZE_CATEGORY_UNAVAILABLE,
     FREEZE_CATEGORY_UNKNOWN,
@@ -590,6 +592,11 @@ class JournalMixin:
                 continue
             for kind in item.get(TODO_KINDS) or {}:
                 listed.add((device_id, kind))
+        # Short drop-outs stand off the list, and their opening is kept
+        # as long as they last (rule SIG-17).
+        for device_id, record in (self.data.get(DATA_DEVICES) or {}).items():
+            if isinstance(record, dict) and record.get(DEV_FLAP_TOLD) is not None:
+                listed.add((device_id, TODO_KIND_FLAPPING))
         return listed
 
     def _reopens_a_closing_episode(
