@@ -425,6 +425,21 @@ async def test_one_model_with_the_same_update_waiting_is_one_row(hass: HomeAssis
     assert [d["name"] for d in row["behind"]] == ["Backup", "Storage"]
 
 
+async def test_a_shared_row_gives_the_type_and_the_newest_version(hass: HomeAssistant):
+    """Two of a model, a version apart: the row says what they are, both
+    current versions, and the newer of the two waiting."""
+    older = ("photos", "Synology Photos", "on", "1.8.0-10000", "1.9.0-10680")
+    _nas(hass, [DSM_CURRENT, older], name="storage")
+    _nas(hass, [DSM_CURRENT, PHOTOS], name="backup")
+    coord = await _coord(hass)
+    coord.page_set_type(_card(coord)["devices"][0]["device_id"], "Plug", whole_model=True)
+    [row] = _card(coord)["devices"]
+    assert row["text"] == (
+        "2 of your Synology DS224+ plugs have an update for Synology Photos: "
+        "1.8.0-10000, 1.9.0-10680 to 1.9.1-10701."
+    )
+
+
 async def test_nothing_waiting_makes_no_card(hass: HomeAssistant):
     _nas(hass, [DSM_CURRENT, ("photos", "Synology Photos", "off", "1.9.1", "1.9.1")])
     coord = await _coord(hass)
