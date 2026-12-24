@@ -338,7 +338,7 @@ class FirmwareUpdatesMixin:
         first = items[0]
 
         def number(value: Any) -> tuple[int, ...]:
-            # A package's version is not only dots ("1.9.1-10701"), so its
+            # A package's version can hold a dash and a build number, so its
             # numbers are read wherever they stand, to put them in order.
             return tuple(int(part) for part in re.findall(r"[0-9]{1,18}", value))
 
