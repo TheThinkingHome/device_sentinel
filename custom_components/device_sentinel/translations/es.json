@@ -146,14 +146,16 @@
           "badday_drop_rssi": "Bajada de mal día, RSSI",
           "badday_sensitivity": "Sensibilidad de mal día",
           "badday_baseline_days": "Días de historial de señal",
-          "short_drop_limit": "Límite de microcorte (minutos)"
+          "short_drop_limit": "Límite de microcorte (minutos)",
+          "short_drop_alert": "Alerta de microcortes (dispositivos)"
         },
         "data_description": {
           "badday_drop_lqi": "Fija la caída en puntos de LQI necesaria para marcar un mal día de señal. Un día cuenta como malo solo si supera a la vez este umbral y el ajuste de sensibilidad de abajo. Súbelo para marcar menos días.",
           "badday_drop_rssi": "Fija la misma caída en decibelios para los dispositivos que informan en dBm. Funciona igual que el control de LQI de arriba.",
           "badday_sensitivity": "Ajusta la caída necesaria según la variación habitual del propio dispositivo, lo que evita que los sensores irregulares se marquen todos los días. Un sensor estable depende de los controles de caída de arriba. Con un valor de 4, un sensor inestable que varía 10 puntos de forma habitual necesita una caída de 40 puntos para activarse. Bájalo para marcar más días.",
           "badday_baseline_days": "Este ajuste define cuántos días pasados se usan para calcular lo que es normal en un dispositivo. La señal de hoy se compara con ese nivel normal, y una bajada por debajo, según los ajustes de arriba, se marca.",
-          "short_drop_limit": "Un dispositivo que queda no disponible y vuelve por sí solo dentro de este número de minutos ha hecho un microcorte. Dos en 12 horas lo añaden a la Lista de problemas como problema de señal. Mientras un dispositivo tiene microcortes, una caída más larga que este límite se informa como no disponible. Un dispositivo que informa a menudo puede usar un límite propio más corto. Bájalo para enterarte antes de una caída; súbelo si los microcortes de un dispositivo se siguen informando como no disponible."
+          "short_drop_limit": "Un dispositivo que queda no disponible y vuelve por sí solo dentro de este número de minutos ha hecho un microcorte. Dos en 12 horas lo muestran en Short Drop-Outs, en el resumen diario. Mientras un dispositivo tiene microcortes, una caída más larga que este límite se informa como no disponible. Un dispositivo que informa a menudo puede usar un límite propio más corto. Bájalo para enterarte antes de una caída; súbelo si los microcortes de un dispositivo se siguen informando como no disponible.",
+          "short_drop_alert": "Cuántos dispositivos deben tener microcortes a la vez para que Device Sentinel te avise y añada un elemento a la lista de problemas. Cuando son varios a la vez suelen compartir una causa, como un canal Zigbee que se cambió. Ponlo en 0 para no recibir nunca este aviso, o en 1 para enterarte de cualquier dispositivo."
         },
         "sections": {
           "signal_muting": {

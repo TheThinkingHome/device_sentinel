@@ -146,14 +146,16 @@
           "badday_drop_rssi": "Baisse « mauvais jour », RSSI",
           "badday_sensitivity": "Sensibilité « mauvais jour »",
           "badday_baseline_days": "Jours d'historique du signal",
-          "short_drop_limit": "Limite de micro-coupure (minutes)"
+          "short_drop_limit": "Limite de micro-coupure (minutes)",
+          "short_drop_alert": "Alerte de micro-coupures (appareils)"
         },
         "data_description": {
           "badday_drop_lqi": "Définit la baisse en points LQI nécessaire pour signaler un mauvais jour de signal. Un jour n'est compté mauvais que s'il dépasse à la fois ce seuil et le réglage de sensibilité ci-dessous. Augmentez-le pour signaler moins de jours.",
           "badday_drop_rssi": "Définit la même baisse en décibels pour les appareils qui mesurent en dBm. Fonctionne exactement comme le curseur LQI ci-dessus.",
           "badday_sensitivity": "Ajuste la baisse requise selon les variations habituelles de l'appareil, ce qui évite que des capteurs irréguliers soient signalés tous les jours. Un capteur stable dépend des curseurs de baisse ci-dessus. Avec un réglage de 4, un capteur instable qui varie couramment de 10 points doit chuter de 40 points pour déclencher une alerte. Baissez-le pour signaler plus de jours.",
           "badday_baseline_days": "Ce réglage définit combien de jours passés servent à calculer ce qui est habituel pour un appareil. Le signal du jour est comparé à ce niveau habituel, et une baisse en dessous, selon les réglages ci-dessus, est signalée.",
-          "short_drop_limit": "Un appareil qui devient indisponible puis revient de lui-même en moins de ce nombre de minutes a fait une micro-coupure. Deux en 12 heures l'ajoutent à la liste des problèmes comme problème de signal. Tant qu'un appareil fait des micro-coupures, une coupure plus longue que cette limite est signalée comme indisponible. Un appareil qui remonte souvent des données peut avoir sa propre limite, plus courte. Baissez-la pour être prévenu plus tôt d'une panne ; augmentez-la si les micro-coupures d'un appareil sont encore signalées comme indisponibles."
+          "short_drop_limit": "Un appareil qui devient indisponible puis revient de lui-même en moins de ce nombre de minutes a fait une micro-coupure. Deux en 12 heures l'affichent sous Short Drop-Outs dans le bilan quotidien. Tant qu'un appareil fait des micro-coupures, une coupure plus longue que cette limite est signalée comme indisponible. Un appareil qui remonte souvent des données peut avoir sa propre limite, plus courte. Baissez-la pour être prévenu plus tôt d'une panne ; augmentez-la si les micro-coupures d'un appareil sont encore signalées comme indisponibles.",
+          "short_drop_alert": "Le nombre d'appareils qui doivent faire des micro-coupures en même temps pour que Device Sentinel vous alerte et ajoute une ligne à la liste des problèmes. Quand il y en a plusieurs à la fois, ils ont souvent une cause commune, comme un canal Zigbee qui a été changé. Mettez 0 pour ne jamais recevoir cette alerte, ou 1 pour être prévenu dès le premier appareil."
         },
         "sections": {
           "signal_muting": {

@@ -146,14 +146,16 @@
           "badday_drop_rssi": "Spadek złego dnia, RSSI",
           "badday_sensitivity": "Czułość złego dnia",
           "badday_baseline_days": "Dni historii sygnału",
-          "short_drop_limit": "Limit krótkiego zaniku (minuty)"
+          "short_drop_limit": "Limit krótkiego zaniku (minuty)",
+          "short_drop_alert": "Alert o krótkich zanikach (urządzenia)"
         },
         "data_description": {
           "badday_drop_lqi": "Ustawia spadek w punktach LQI wymagany do oznaczenia złego dnia sygnału. Dzień jest zły tylko wtedy, gdy przekroczy zarówno ten próg, jak i ustawienie czułości poniżej. Zwiększ, aby oznaczać mniej dni.",
           "badday_drop_rssi": "Ustawia taki sam spadek w decybelach dla urządzeń raportujących w dBm. Działa dokładnie jak suwak LQI powyżej.",
           "badday_sensitivity": "Skaluje wymagany spadek względem własnej historycznej zmienności urządzenia, co chroni niestabilne czujniki przed codziennym oznaczaniem. Stabilny czujnik podlega suwakom spadku powyżej. Przy ustawieniu 4 niestabilny czujnik, który regularnie waha się o 10 punktów, potrzebuje 40-punktowego spadku, by wywołać oznaczenie. Zmniejsz, aby oznaczać więcej dni.",
           "badday_baseline_days": "To ustawienie określa, ile minionych dni służy do obliczenia tego, co jest typowe dla urządzenia. Dzisiejszy sygnał jest porównywany z tym typowym poziomem, a spadek poniżej niego, zgodnie z ustawieniami powyżej, jest oznaczany.",
-          "short_drop_limit": "Urządzenie, które staje się niedostępne i samo wraca w ciągu tylu minut, miało krótki zanik. Dwa w ciągu 12 godzin dodają je do Listy problemów jako problem z sygnałem. Gdy urządzenie ma krótkie zaniki, dłuższy zanik jest zgłaszany jako niedostępność. Urządzenie raportujące często może używać własnego, krótszego limitu. Zmniejsz, aby szybciej dowiadywać się o awarii; zwiększ, jeśli zaniki urządzenia nadal są zgłaszane jako niedostępność."
+          "short_drop_limit": "Urządzenie, które staje się niedostępne i samo wraca w ciągu tylu minut, miało krótki zanik. Dwa w ciągu 12 godzin pokazują je w sekcji Short Drop-Outs dziennego podsumowania. Gdy urządzenie ma krótkie zaniki, dłuższy zanik jest zgłaszany jako niedostępność. Urządzenie raportujące często może używać własnego, krótszego limitu. Zmniejsz, aby szybciej dowiadywać się o awarii; zwiększ, jeśli zaniki urządzenia nadal są zgłaszane jako niedostępność.",
+          "short_drop_alert": "Ile urządzeń musi mieć krótkie zaniki jednocześnie, aby Device Sentinel wysłał alert i dodał jedną pozycję do Listy problemów. Kilka naraz ma zwykle wspólną przyczynę, na przykład zmieniony kanał Zigbee. Ustaw 0, aby nigdy nie otrzymywać tego alertu, albo 1, aby dowiadywać się o każdym urządzeniu."
         },
         "sections": {
           "signal_muting": {
