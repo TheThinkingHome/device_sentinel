@@ -14,18 +14,18 @@
     {
       "version": "0.32.8",
       "latest": true,
-      "line": "**More accurate battery forecasts.** A low battery's time left now comes from how far its readings drop, because one deep drop is enough to stop a device. Previously, a battery could read \"about 1 to 3 weeks\" and stop within days. Falling batteries now warn you sooner too. The Firmware Updates card is now Firmware and Software Updates: a device with several updates waiting, such as a Synology and its packages, shows each one by name.",
+      "line": "**More accurate battery forecasts.** Device Sentinel now uses the sudden drops in an old battery's level to estimate how long it will last. Previously, a battery could show \"about 1 to 3 weeks\" and die within days. You also get an earlier date when a battery is running down. The Firmware Updates card is now called Firmware and Software Updates. It tells you what each update is for, so an app on your Synology is not called firmware.",
       "lines": [
-        "**Better Battery Forecasts.** A falling battery's time left comes from the smoothed line on its chart and how far its readings drop, so you are warned sooner. Its page says everything found together, such as \"Below the threshold, falling and speeding up\", and shows today's highest, lowest and current reading.",
-        "**New Batteries Told Apart From the Cold.** A battery counts as changed or charged when its daily low and daily high both rise and hold for two days, or at once when the device proves it. Until Device Sentinel is sure, it asks you at the top of Battery Trends and on the device's page.",
-        "**Fewer False Wi-Fi Outages.** A Wi-Fi outage is reported only when three scans in a row have missed your network and none of your Wi-Fi devices is reporting. Device Sentinel also keeps listening when your server loses its own Wi-Fi connection.",
-        "**Wi-Fi Setup, One Question at a Time.** The Networks tab walks you through connecting your server's Wi-Fi adapter and choosing the network your IoT devices use, and tells you when the adapter is missing or loses its connection.",
-        "**Updates Shown by Name.** The Firmware Updates card is now Firmware and Software Updates. A device with several updates waiting, such as a Synology and its packages, shows each one by name."
+        "**Better Battery Forecasts.** Device Sentinel uses the sudden drops in a battery's level to estimate how long it will last, so you are warned sooner. The battery's page tells you everything that was found, such as \"Below the threshold, falling and speeding up\", and shows today's highest, lowest and current reading.",
+        "**Knows When You Change a Battery.** Batteries read higher when the weather warms up. Device Sentinel can tell that from a new battery. If it isn't sure, it asks you at the top of Battery Trends and on the device's page.",
+        "**Fewer False Wi-Fi Outages.** You get a Wi-Fi outage alert only when three scans in a row miss your network and none of your Wi-Fi devices is reporting. Device Sentinel also keeps scanning when your server loses its own Wi-Fi connection.",
+        "**Easier Wi-Fi Setup.** The Networks tab takes you through connecting your server's Wi-Fi adapter and choosing the network your IoT devices use. It also tells you when the adapter is missing or loses its connection.",
+        "**A Better Updates Card.** The Firmware Updates card is now called Firmware and Software Updates. It tells you what each update is for, and it shows all the updates waiting for a device."
       ],
       "summary_breaking": [
-        "**Confirmation Delay is at least two minutes.** It runs from 120 to 300 seconds, and a shorter delay you saved counts as 120.",
-        "**New battery words:** \"battery decay is accelerating\" reads \"battery falling and speeding up\" on the Problem List, in phone alerts and in the Daily Brief. Change any automation that looks for the old words.",
-        "**The Confirm Battery Replacement card is gone from Recommendations.** The question is asked at the top of Battery Trends and on the device's page."
+        "**Confirmation Delay is at least two minutes.** You can set it from 120 to 300 seconds. If you saved a shorter delay, Device Sentinel uses 120.",
+        "**New battery words:** \"battery decay is accelerating\" is now \"battery falling and speeding up\" on the Problem List, in phone alerts and in the Daily Brief. Change any automation that looks for the old words.",
+        "**The Confirm Battery Replacement card is gone from Recommendations.** Device Sentinel now asks at the top of Battery Trends and on the device's page."
       ],
       "breaking": []
     },
