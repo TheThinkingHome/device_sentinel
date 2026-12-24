@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_battery_watch.py, Version: 0.32.0 (2026-12-18)
+# File: tests/test_battery_watch.py, Version: 0.32.8 (2026-12-23)
 
 """Two warning levels for a falling battery, and a time left that runs to
 the low threshold (rules BAT-14, BAT-13).
@@ -68,10 +68,10 @@ async def test_a_battery_speeding_up_gets_the_full_warning(hass: HomeAssistant):
 
 async def test_the_time_left_runs_to_the_threshold(hass: HomeAssistant):
     """At 25 percent losing half a point a day, 0 is about 50 days away
-    and 15 percent about 20: the range is to 15."""
+    and 15 percent about 20: the range is to 15, its near end half way."""
     coord, device = await _house(hass, STEADY)
     row = coord.battery_watch_rows()[0]
-    assert 12 <= row["days"] <= 28, row["days"]
+    assert 8 <= row["days"] <= 14 and 16 <= row["days_far"] <= 28, row
 
 
 def test_a_battery_under_the_threshold_runs_to_empty():

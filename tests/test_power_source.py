@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_power_source.py, Version: 0.31.3 (2026-12-10)
+# File: tests/test_power_source.py, Version: 0.32.8 (2026-12-23)
 
 """What powers each device (rules DEV-06, DEV-07, DEV-08, DEV-09).
 
@@ -667,3 +667,23 @@ async def test_a_wired_source_typed_as_a_battery_reads_as_the_choice(hass: HomeA
     view = coord.power_view(device.id)
     assert view["words"] == "USB Direct to Server"
     assert view["entry"]["kind"] == "usb" and view["entry"]["quantity"] is None
+
+
+async def test_a_model_battery_notes_no_longer_answers_keeps_the_owners_answer(hass: HomeAssistant, hass_ws_client):
+    """Battery Notes can take a type back, as it did for three Tuya leak
+    sensors sold with different batteries: the library then gives none,
+    and what the owner typed stands (rule DEV-06)."""
+    library = load_library()
+    for maker, model in (
+        ("_TZ3000_ww9i3e0y", "TS0207"),
+        ("TuYa", "Water leak detector (TS0207_water_leak_detector)"),
+        ("TuYa", "Zigbee water leak sensor (TS0207_water_leak_detector_2)"),
+    ):
+        assert library.match(maker, model) is None, model
+    coord, client, device = await _setup(
+        hass, hass_ws_client, "TuYa", "Water leak detector (TS0207_water_leak_detector)", None, None)
+    assert coord.power_view(device.id)["words"] == "Not known"
+    reply = await _ws(client, type="device_sentinel/device_power", device_id=device.id, choice="AAA", quantity=2)
+    assert reply["success"], reply
+    view = coord.power_view(device.id)
+    assert (view["words"], view["source"]) == ("2× AAA", "owner")

@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_coin_cell_voltage_falling.py, Version: 0.31.3 (2026-12-10)
+# File: tests/test_coin_cell_voltage_falling.py, Version: 0.32.8 (2026-12-23)
 
 """A coin cell whose voltage is falling is a state of its own (rule BAT-03).
 
@@ -96,7 +96,7 @@ async def test_a_falling_voltage_is_listed_and_counted_but_not_low(hass: HomeAss
     assert not record.get(DEV_BATTERY_LOW)
     assert record[DEV_BATTERY_VOLTS_FALLING_SINCE]
     assert coord.battery_low_count == 0
-    assert coord.battery_falling_count == 1
+    assert len(coord.battery_falling_list) == 1
     problems = coord._current_problems()
     assert TODO_KIND_FALLING_BATTERY in problems[device.id]["kinds"]
     assert problems[device.id]["left"] == WORDS
@@ -172,7 +172,7 @@ async def test_low_wins_and_says_its_voltage(hass: HomeAssistant):
     record = await _read(hass, coord, device, entity, 9, 2.4)
     assert record.get(DEV_BATTERY_LOW)
     assert record[DEV_BATTERY_VOLTS_FALLING_SINCE] is None
-    assert coord.battery_falling_count == 0
+    assert len(coord.battery_falling_list) == 0
     problems = coord._current_problems()
     summary, _ = coord._problem_item_text(
         "Thermometer", problems[device.id]["kinds"], problems[device.id]["level"],

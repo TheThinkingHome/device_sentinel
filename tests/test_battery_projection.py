@@ -3,15 +3,17 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_battery_projection.py, Version: 0.32.1 (2026-12-18)
+# File: tests/test_battery_projection.py, Version: 0.32.8 (2026-12-23)
 
 """When a falling battery reaches its target, as a range read from the
 orange line (rule BAT-13), and the sentence that says it (rule BAT-12).
 
-The pace is the faster of the line's 14-day and 28-day falls; the far
-end is the line reaching the target at that pace; the near end is the
-line's low side, widened by the bounce and its growth; the range starts
-where the line ends. Every days-left figure reads the range in words.
+The pace is the faster of the line's 14-day and 28-day falls. To the
+threshold, the far end is the line reaching it at that pace, and the near
+end the line's low side. To empty, both ends are read from the dips, an
+ordinary one and a deep one, since a device stops when a dip reaches the
+end. The near end is never more than half the far end, and the range
+starts where the line ends. Every days-left figure reads it in words.
 """
 
 from __future__ import annotations
@@ -53,15 +55,15 @@ DOOR = [
 STRAIGHT = [30.0 - 0.2 * i for i in range(60)]
 
 
-def test_door_2nd_bedroom_reads_one_to_three_weeks():
-    """The battery read "about 3 to 14 weeks" at 6.5%, its readings at 0%
-    on busy days. From the orange line it reads "about 1 to 3 weeks":
-    the faster pace, 2.1 points a week, and a bounce of 2.9 points that
-    grew from 2.3 four weeks before (rule BAT-13)."""
+def test_door_2nd_bedroom_reads_under_a_week_to_two():
+    """The battery read "about 1 to 3 weeks" three days before its device
+    stopped, with its usual level at 7%: its readings dipped to 0% on busy
+    days, and one of those dips was the end. Read from its dips it says
+    "under a week to about 2 weeks" (rule BAT-13)."""
     found = battery_projection(DOOR_2ND_BEDROOM, DOOR_2ND_BEDROOM_NOW, 0.0)
     assert found is not None
-    assert time_left_range(found["near"], found["far"]) == "about 1 to 3 weeks"
-    assert 7.0 <= found["near"] <= 10.0 and 19.0 <= found["far"] <= 23.0
+    assert time_left_range(found["near"], found["far"]) == "under a week to about 2 weeks"
+    assert 1.0 <= found["near"] <= 3.0 and 10.0 <= found["far"] <= 13.0
     assert found["pace"] == 2.1 and found["bounce"] == 2.9
 
 
@@ -94,8 +96,53 @@ def test_a_wider_bounce_brings_the_near_end_in():
     calm = battery_projection(STRAIGHT, STRAIGHT[-1], 10.0)
     wild = [v + ((-1) ** i) * (0.2 + 0.05 * i) for i, v in enumerate(STRAIGHT)]
     rough = battery_projection(wild, wild[-1], 10.0)
-    assert calm["near"] == calm["far"] == 40.0
+    assert calm["far"] == 40.0 and calm["near"] == 20.0
     assert rough["near"] < rough["far"] / 2
+
+
+def test_the_near_end_is_never_more_than_half_the_far_end():
+    """A battery falling evenly has almost no bounce, so its low side is
+    the line itself: the range would be one day wide, and the batteries
+    that got there sooner would all be missed (rule BAT-13)."""
+    for target in (10.0, 5.0, 0.0):
+        found = battery_projection(STRAIGHT, STRAIGHT[-1], target)
+        assert 0 < found["near"] <= found["far"] / 2 + 0.1
+
+
+# Door 2nd Bedroom's last three days heard, after the history above. Its
+# device stopped reporting on the third.
+LAST_DAYS = [6.0, 8.5, 8.0]
+
+
+def test_the_forecasts_before_the_end_hold_the_end():
+    """The forecast written two days before the device stopped said 6 to
+    18 days, and the one the day before said 9 to 23. Read from the dips,
+    both ranges hold the day it stopped (rules BAT-13, BAT-15)."""
+    for heard, left in ((1, 2), (2, 1)):
+        series = DOOR_2ND_BEDROOM + LAST_DAYS[:heard]
+        found = battery_projection(series, series[-1], 0.0)
+        assert found["near"] - 0.5 <= left <= found["far"], (found["near"], found["far"], left)
+        assert found["far"] < 13
+
+
+def test_only_a_forecast_to_empty_is_read_from_the_dips():
+    """To the threshold the far end is the line itself: half the batteries
+    replayed lasted past it, so it is not brought in (rule BAT-13)."""
+    wild = [v + ((-1) ** i) * 2.0 for i, v in enumerate(STRAIGHT)]
+    read = battery_reading(wild)
+    to_low = battery_projection(wild, wild[-1], 10.0)
+    assert round((read["level"] - 10.0) / read["faster"] - to_low["from_ago"], 1) == to_low["far"] + 0.0
+    to_empty = battery_projection(wild, wild[-1], 0.0)
+    assert to_empty["far"] < read["level"] / read["faster"] - 1
+
+
+def test_the_chart_draws_each_end_where_it_was_worked_out():
+    """Each line on the Future chart reaches empty on its own day."""
+    for series, target in ((DOOR_2ND_BEDROOM, 0.0), (STRAIGHT, 10.0), (STRAIGHT, 0.0)):
+        found = battery_projection(series, series[-1], target)
+        for end, path in (("near", "near_path"), ("far", "far_path")):
+            day = (found["start"] - target) / -found[path][0] - found["from_ago"]
+            assert abs(day - found[end]) < 0.2, (end, day, found[end])
 
 
 def test_a_level_or_rising_battery_has_no_range():
@@ -126,7 +173,7 @@ def test_the_sentence_as_james_wrote_it():
         "Battery charge is below the 10% threshold and falling, about 2.1 points a week and speeding up. "
         "Its readings swing about 3 points from average, up from about 1 point eight weeks ago. "
         "A battery near its end does this: it holds its charge at rest but sags each time the device is active. "
-        "Expected empty in about 1 to 3 weeks."
+        "Expected empty in under a week to about 2 weeks."
     )
 
 
@@ -134,7 +181,7 @@ def test_a_steady_battery_says_its_pace_and_where_it_reaches():
     trend = battery_trend(STRAIGHT, STRAIGHT[-1], True, 30.0)
     found = battery_projection(STRAIGHT, STRAIGHT[-1], 10.0)
     assert battery_sentence(trend, found, 10, False) == (
-        "Battery charge is falling, about 1.4 points a week. Expected to reach 10% in about 6 weeks."
+        "Battery charge is falling, about 1.4 points a week. Expected to reach 10% in about 3 to 6 weeks."
     )
     assert battery_sentence(trend) == "Battery charge is falling, about 1.4 points a week."
 

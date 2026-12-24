@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_whats_new.py, Version: 0.32.4 (2026-12-20)
+# File: tests/test_whats_new.py, Version: 0.32.8 (2026-12-23)
 
 """The What's New tab (rules DASH-21, REL-18).
 
@@ -168,6 +168,23 @@ def test_the_0_31_line_latest_carries_its_summary():
     assert latest["line"] == latest["lines"][-1] and latest["line"].startswith("**Fixed.**")
     assert latest["breaking"] == []
     assert [text.split(":**")[0] for text in latest["summary_breaking"]] == ["**More Recommendations in Simple Mode"]
+
+
+async def test_an_update_to_the_0_32_latest_shows_its_summary(hass: HomeAssistant):
+    """0.32.8 is tested as a pre-release and goes Latest with no rebuild:
+    from the 0.31 Latest or any 0.32 pre-release, its five lines and the
+    line's three breaking changes, once each (rules DASH-21, REL-18)."""
+    coord = await setup_coordinator(hass)
+    lines = load_whats_new()
+    row = next(r for r in lines["releases"] if r["version"] == "0.32.8")
+    assert row["latest"] is True and row["breaking"] == [] and "\n" not in row["line"]
+    coord.version = "0.32.8"
+    for came_from in ("0.30.23", "0.31.12", "0.32.0", "0.32.7"):
+        coord.data[DATA_WHATS_NEW] = {WHATS_NEW_FROM: came_from}
+        view = coord.whats_new_view(lines)
+        assert view["latest"] is True, came_from
+        assert len(view["releases"]) == 5, came_from
+        assert len(view["breaking"]) == 3, came_from
 
 
 async def test_an_update_to_the_0_31_latest_shows_one_breaking_change(hass: HomeAssistant):

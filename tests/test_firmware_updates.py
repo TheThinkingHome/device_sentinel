@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_firmware_updates.py, Version: 0.29.2 (2026-11-15)
+# File: tests/test_firmware_updates.py, Version: 0.32.8 (2026-12-23)
 
 """Devices behind on firmware, and the update check switched off
 (rule REC-12).
@@ -17,6 +17,7 @@ model name can hold different hardware on its own current firmware.
 from __future__ import annotations
 
 from homeassistant.config_entries import ConfigEntryState
+import pytest
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
@@ -98,7 +99,7 @@ async def test_the_update_entity_decides_and_one_row_names_the_model(hass: HomeA
     _device(hass, "socket_quiet", update=("off", None, None))
     coord = await _coord(hass)
     card = _card(coord)
-    assert card is not None and card["title"] == "Firmware Updates"
+    assert card is not None and card["title"] == "Firmware and Software Updates"
     [row] = card["devices"]
     assert row["name"] == "Acme Socket"
     assert {d["device_id"] for d in row["behind"]} == {d.id for d in behind}
@@ -245,18 +246,20 @@ async def test_a_first_generation_shelly_is_read_by_its_version(hass: HomeAssist
 
 async def test_any_check_offering_an_update_makes_the_device_behind(hass: HomeAssistant):
     """A coordinator with two update entities, its own firmware and its
-    radio's: the second one offering an update is enough."""
+    radio's: the second one offering an update is enough, and the row says
+    which one it is."""
     source = _source(hass, "smlight")
     device = _device(hass, "slzb", domain="smlight", maker="SMLIGHT", model="SLZB-06M",
                      update=("off", "v2.9.6", "v2.9.6"))
     entry = er.async_get(hass).async_get_or_create(
         "update", "smlight", "slzb_zigbee_firmware", device_id=device.id, config_entry=source,
+        original_name="Zigbee firmware",
     )
     hass.states.async_set(entry.entity_id, "on", {"installed_version": "20240314", "latest_version": "20250120"})
     coord = await _coord(hass)
     [row] = _card(coord)["devices"]
     assert [d["device_id"] for d in row["behind"]] == [device.id]
-    assert "The new firmware is 20250120." in row["text"]
+    assert row["text"] == "Slzb has an update for Zigbee firmware: 20240314 to 20250120."
 
 
 # ----------------------------------------------- Simple, brief and ticks
@@ -270,13 +273,13 @@ async def test_the_card_is_in_simple_and_the_brief_and_is_ticked_per_model(hass:
     card = _card(coord)
     assert card["simple"] is True and card["active"] == 2
     assert card["brief"] == (
-        "2 models have devices that need a firmware update. See them on the Recommendations tab."
+        "2 updates are waiting for your devices. See them on the Recommendations tab."
     )
     first = card["devices"][0]["device_id"]
     coord.set_recommendation_ack(True, kind="firmware", device_id=first)
     card = _card(coord)
     assert card["active"] == 1
-    assert card["brief"].startswith("1 model has devices")
+    assert card["brief"].startswith("1 update is waiting for your devices")
 
 
 async def test_a_zigbee2mqtt_row_says_so(hass: HomeAssistant):
@@ -329,3 +332,141 @@ def test_version_numbers_and_type_plurals():
     assert plural_type("UPS") == "devices"
     assert plural_type("Zigbee Coordinator (Zigbee2MQTT)") == "devices"
     assert plural_type(None) == "devices"
+
+
+# ------------------------------------- a device with several updates
+
+
+def _nas(hass, updates, name="storage", model="DS224+"):
+    """A Synology as Home Assistant 2026.12 gives it: an update entity for
+    its system and one for each installed package. None is firmware to
+    Home Assistant, and each gives its own title."""
+    source = _source(hass, "synology_dsm")
+    device = dr.async_get(hass).async_get_or_create(
+        config_entry_id=source.entry_id, identifiers={("synology_dsm", name)},
+        name=name.replace("_", " ").title(), manufacturer="Synology", model=model,
+        sw_version="DSM 7.4.1-90080",
+    )
+    registry = er.async_get(hass)
+    sensor = registry.async_get_or_create(
+        "sensor", "synology_dsm", f"{name}_temperature", device_id=device.id, config_entry=source,
+    )
+    hass.states.async_set(sensor.entity_id, "40")
+    for uid, title, state, installed, latest in updates:
+        entry = registry.async_get_or_create(
+            "update", "synology_dsm", f"{name}_{uid}", device_id=device.id, config_entry=source,
+            original_name=f"{uid} update",
+        )
+        hass.states.async_set(entry.entity_id, state, {
+            "installed_version": installed, "latest_version": latest, "title": title,
+        })
+    return device
+
+
+DSM_WAITS = ("dsm", "Synology DSM", "on", "DSM 7.4.1-90080", "DSM 7.4.2-91000")
+DSM_CURRENT = ("dsm", "Synology DSM", "off", "DSM 7.4.1-90080", "DSM 7.4.1-90080")
+PHOTOS = ("photos", "Synology Photos", "on", "1.9.0-10680", "1.9.1-10701")
+MANAGER = ("containermanager", "Container Manager", "on", "24.0.2", "27.1.0")
+
+
+async def test_a_package_is_named_and_never_called_firmware(hass: HomeAssistant):
+    _nas(hass, [DSM_CURRENT, PHOTOS])
+    coord = await _coord(hass)
+    [row] = _card(coord)["devices"]
+    assert row["name"] == "Storage"
+    assert row["text"] == "Storage has an update for Synology Photos: 1.9.0-10680 to 1.9.1-10701."
+    assert [(d["name"], d["installed"]) for d in row["behind"]] == [("Storage", "1.9.0-10680")]
+
+
+async def test_one_update_never_hides_another(hass: HomeAssistant):
+    """The package waiting was shown and the system's own update was not:
+    each has a row."""
+    _nas(hass, [PHOTOS, DSM_WAITS, MANAGER])
+    coord = await _coord(hass)
+    card = _card(coord)
+    assert sorted(row["text"] for row in card["devices"]) == [
+        "Storage has an update for Container Manager: 24.0.2 to 27.1.0.",
+        "Storage has an update for Synology DSM: DSM 7.4.1-90080 to DSM 7.4.2-91000.",
+        "Storage has an update for Synology Photos: 1.9.0-10680 to 1.9.1-10701.",
+    ]
+    assert card["active"] == 3
+    assert card["brief"] == "3 updates are waiting for your devices. See them on the Recommendations tab."
+
+
+async def test_each_update_is_ticked_on_its_own(hass: HomeAssistant):
+    """A tick on a package leaves the system's update waiting, and holds
+    through the midnight clearing (rule REC-07)."""
+    _nas(hass, [PHOTOS, DSM_WAITS])
+    coord = await _coord(hass)
+    keys = {row["text"].split(" for ")[1].split(":")[0]: row["ack"] for row in _card(coord)["devices"]}
+    coord.set_recommendation_ack(True, kind="firmware", device_id=keys["Synology Photos"])
+    coord.prune_recommendation_acks()
+    ticked = {row["ack"]: row["acknowledged"] for row in _card(coord)["devices"]}
+    assert ticked == {keys["Synology Photos"]: True, keys["Synology DSM"]: False}
+    assert _card(coord)["active"] == 1
+
+
+async def test_a_tick_for_the_device_itself_is_refused(hass: HomeAssistant):
+    """Its updates are ticked one at a time, never as one device."""
+    device = _nas(hass, [PHOTOS, DSM_WAITS])
+    coord = await _coord(hass)
+    with pytest.raises(ValueError):
+        coord.set_recommendation_ack(True, kind="firmware", device_id=device.id)
+
+
+async def test_one_model_with_the_same_update_waiting_is_one_row(hass: HomeAssistant):
+    _nas(hass, [DSM_CURRENT, PHOTOS], name="storage")
+    _nas(hass, [DSM_CURRENT, PHOTOS], name="backup")
+    coord = await _coord(hass)
+    [row] = _card(coord)["devices"]
+    assert row["text"] == (
+        "2 of your Synology DS224+ devices have an update for Synology Photos: 1.9.0-10680 to 1.9.1-10701."
+    )
+    assert [d["name"] for d in row["behind"]] == ["Backup", "Storage"]
+
+
+async def test_nothing_waiting_makes_no_card(hass: HomeAssistant):
+    _nas(hass, [DSM_CURRENT, ("photos", "Synology Photos", "off", "1.9.1", "1.9.1")])
+    coord = await _coord(hass)
+    assert _card(coord) is None
+
+
+async def test_two_updates_with_one_title_are_told_apart(hass: HomeAssistant):
+    """A coordinator with two radios can give both updates one title: each
+    takes its entity's own name, without the device's before it."""
+    device = _nas(hass, [("zigbee", "SLZB", "on", "1", "2"), ("thread", "SLZB", "on", "3", "4")], name="hub")
+    registry = er.async_get(hass)
+    for entry in er.async_entries_for_device(registry, device.id):
+        if entry.domain == "update":
+            radio = "Zigbee" if "zigbee" in entry.unique_id else "Thread"
+            registry.async_update_entity(entry.entity_id, original_name=f"Hub {radio} radio update")
+    coord = await _coord(hass)
+    assert sorted(row["text"] for row in _card(coord)["devices"]) == [
+        "Hub has an update for Thread radio: 3 to 4.", "Hub has an update for Zigbee radio: 1 to 2.",
+    ]
+
+
+async def test_an_update_with_no_words_of_its_own_is_still_told(hass: HomeAssistant):
+    """No title, no name, no versions, or a title of another kind: a row,
+    never an error."""
+    device = _nas(hass, [("a", None, "on", None, None), ("b", 7, "on", 3, "2.0")])
+    registry = er.async_get(hass)
+    for entry in er.async_entries_for_device(registry, device.id):
+        if entry.domain == "update":
+            registry.async_update_entity(entry.entity_id, original_name=None)
+    coord = await _coord(hass)
+    texts = sorted(row["text"] for row in _card(coord)["devices"])
+    assert len(texts) == 2 and all(text.startswith("Storage has an update for firmware (update.") for text in texts)
+    assert [text.rsplit(")", 1)[1] for text in texts] == [".", ": 2.0."]
+
+
+async def test_the_network_page_lists_each_update_waiting(hass: HomeAssistant):
+    device = _nas(hass, [PHOTOS, DSM_WAITS])
+    lone = _device(hass, "socket", update=("on", "6.06.0", "6.10.0"))
+    coord = await _coord(hass)
+    updates = coord._network_firmware([device.id, lone.id])["updates"]
+    assert [(u["name"], u["title"], u["latest"]) for u in updates] == [
+        ("Socket", None, "6.10.0"),
+        ("Storage", "Synology DSM", "DSM 7.4.2-91000"),
+        ("Storage", "Synology Photos", "1.9.1-10701"),
+    ]

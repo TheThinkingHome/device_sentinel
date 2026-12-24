@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_storage_shape.py, Version: 0.31.5 (2026-12-11)
+# File: tests/test_storage_shape.py, Version: 0.32.8 (2026-12-23)
 
 """The shape check names what does not fit, and last-good follows it
 (rules STOR-04, STOR-05, STOR-06, STOR-07, STOR-09, STOR-12).
@@ -1636,7 +1636,7 @@ async def test_every_real_writer_goes_through_the_seam(hass: HomeAssistant):
 
 
 SENSOR_PROPERTIES = [
-    "device_recommendations", "battery_falling_count", "battery_falling_list",
+    "device_recommendations", "battery_falling_list",
     "battery_low_count", "battery_low_list", "bridge_stacks",
     "broker_attributes", "broker_state", "classification_breakdown",
     "deviceless_count", "frozen_devices_count", "frozen_devices_list", "last_good_taken",

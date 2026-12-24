@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: test_battery_report.py, Version: 0.32.0 (2026-12-18)
+# File: test_battery_report.py, Version: 0.32.8 (2026-12-23)
 
 """Which cells are going to be low (rules BAT-11, BAT-13, BAT-14).
 
@@ -97,10 +97,9 @@ async def test_the_dying_cell_is_first_and_the_healthy_one_is_not(
     hass: HomeAssistant,
 ):
     """Both cells are falling. One is at 12 percent and its last week
-    averaged 6.6 points below the week before, about two weeks left;
-    the other is at 82 percent and fell 4.7, about a month. Their
-    paces are within two points a week of each other, and time
-    remaining still tells them apart (rule BAT-13).
+    averaged 6.6 points below the week before; the other is at 82
+    percent and fell 4.7. Their paces are within two points a week of
+    each other, and time remaining still tells them apart (rule BAT-13).
     """
     coord = await setup_coordinator(hass, thresholds(15))
     # Judged only at or under three times the low threshold (rule BAT-10):
@@ -123,7 +122,7 @@ async def test_the_dying_cell_is_first_and_the_healthy_one_is_not(
     # than the curve's day (rule BAT-13).
     # The range starts where the orange line ends, near 21 percent, not at
     # the reading of 12 (rule BAT-13).
-    assert coord.battery_time_left(falling[0]["days"]) == "about a month"
+    assert coord.battery_time_left(falling[0]["days"]) == "about 2 weeks"
     assert falling[0]["days"] < falling[0]["days_far"]
     # Flat, the sag, then the fall: a bend, called accelerating
     # (rule BAT-12).
@@ -133,7 +132,7 @@ async def test_the_dying_cell_is_first_and_the_healthy_one_is_not(
     # About three months: the orange line's last fortnight falls 3.5
     # points a week, slower than the last week's 6, since the fall is
     # under two weeks old (rule BAT-11).
-    assert coord.battery_time_left(falling[1]["days"]) == "about 3 months"
+    assert coord.battery_time_left(falling[1]["days"]) == "about 2 months"
     assert falling[1]["target"] == 49.0 and falling[0]["target"] == 0.0
 
 
@@ -215,7 +214,7 @@ async def test_the_falling_sensor_is_a_different_set_from_low(
 
     names = [row["name"] for row in coord.battery_falling_list]
     assert names == ["Nearly Out"]
-    assert coord.battery_falling_count == 1
+    assert len(coord.battery_falling_list) == 1
     # Already counted as low, so not counted twice.
     assert "Already Low" not in names
     # And the sensor agrees with the report and the brief.

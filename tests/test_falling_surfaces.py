@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_falling_surfaces.py, Version: 0.32.0 (2026-12-18)
+# File: tests/test_falling_surfaces.py, Version: 0.32.8 (2026-12-23)
 
 """The falling battery on the phone and the card, and the crossing
 (rules LIST-02, NOTE-03, NOTE-10).
@@ -350,3 +350,31 @@ async def test_an_acknowledged_falling_cell_leaves_the_card(
     await coord.async_update_card()
     # Not named, and counted rather than called all well (rule NOTE-11).
     assert card_message(hass).startswith("No new problems. 1 acknowledged on the Problem List.")
+
+
+async def test_the_falling_sensor_works_its_list_out_once_a_write(hass: HomeAssistant):
+    """Home Assistant asks a sensor for its state and then its attributes
+    at each write: the count and the list come from one reading, so the
+    list is worked out once and the two always agree (rule BAT-14)."""
+    from homeassistant.helpers.entity_component import DATA_INSTANCES
+
+    coord = await setup_coordinator(hass)
+    registry = er.async_get(hass)
+    entity_id = registry.async_get_entity_id("sensor", "device_sentinel", f"{coord.entry.entry_id}_falling_batteries")
+    registry.async_update_entity(entity_id, disabled_by=None)
+    await hass.config_entries.async_reload(coord.entry.entry_id)
+    await hass.async_block_till_done()
+    coord = coord.entry.runtime_data
+    sensor = hass.data[DATA_INSTANCES]["sensor"].get_entity(entity_id)
+    rows = [{"device_id": "d1", "name": "Garage Door"}]
+    with patch.object(type(coord), "battery_falling_list", new_callable=PropertyMock) as falling:
+        falling.return_value = rows
+        for write in (1, 2):
+            sensor.async_write_ha_state()
+            state = hass.states.get(entity_id)
+            assert state.state == "1" and state.attributes["devices"] == rows
+            assert falling.call_count == write
+        # Attributes read with no state before them are worked out anew,
+        # never the list of an earlier write.
+        falling.return_value = []
+        assert sensor.extra_state_attributes["devices"] == []

@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_battery_empty_forecasts.py, Version: 0.32.1 (2026-12-18)
+# File: tests/test_battery_empty_forecasts.py, Version: 0.32.8 (2026-12-23)
 
 """Forecasts to empty after a cell's first low (rules BAT-13, BAT-15).
 
@@ -326,7 +326,7 @@ async def test_batteries_with_problems_says_empty_only_once_the_device_stopped(h
     hass.states.async_set(entity_id, "0", {"device_class": "battery", "unit_of_measurement": "%"})
     await hass.async_block_till_done()
     row = next(r for r in coord.battery_trends()["problems"] if r["device_id"] == device.id)
-    assert row["stopped"] is False and row["left"] == "empty in about 1 week"
+    assert row["stopped"] is False and row["left"] == "empty in under a week"
     record[DEV_FROZEN_CATEGORY] = FREEZE_CATEGORY_UNAVAILABLE
     record[DEV_FROZEN_SINCE] = dt_util.utcnow().timestamp() - 86400
     assert next(r for r in coord.battery_trends()["problems"] if r["device_id"] == device.id)["stopped"] is False
@@ -345,7 +345,7 @@ async def test_the_device_page_says_empty_once_the_device_stopped(hass: HomeAssi
     record[DEV_BATTERY_VALUE] = 0.0
     record[DEV_BATTERY_LOW] = True
     page = coord._page_battery(record)
-    assert page["stopped"] is False and page["projection"] and page["left"].startswith("about")
+    assert page["stopped"] is False and page["projection"] and page["left"] == "under a week"
     record[DEV_FROZEN_CATEGORY] = FREEZE_CATEGORY_UNAVAILABLE
     record[DEV_FROZEN_SINCE] = dt_util.utcnow().timestamp() - 3 * 86400
     page = coord._page_battery(record)
