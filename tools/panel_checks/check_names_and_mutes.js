@@ -1,4 +1,4 @@
-// File: tools/panel_checks/check_names_and_mutes.js, Version: 0.27.15 (2026-10-30)
+// File: tools/panel_checks/check_names_and_mutes.js, Version: 0.32.9 (2026-12-24)
 // Panel checks: names, Last seen and mutes on the device page and the
 // Problem List (rule MUTE-09). The Last
 // seen fallback is checked on real_device.json, a real mains plug's page
@@ -219,9 +219,9 @@ const realPage = (tweak = () => {}) => (m) => {
   {
     const problems = { rows: [
       { uid: "z", device_id: DEVICE, name: "S73 Door Tilt", integration: "mqtt", integration_name: "Zigbee2MQTT",
-        problem: "unavailable", since: new Date(Date.now() - 3600e3).toISOString(), acknowledged: false, mutes: ["freeze"], power: null },
+        reason: "Unavailable", tone: "bad", rank: 7, details: "Home Assistant shows it as unavailable.", since: new Date(Date.now() - 3600e3).toISOString(), acknowledged: false, mutes: ["freeze"], power: null },
       { uid: "p", device_id: ROWS[0].device_id, name: "Kitchen Panel", integration: "mqtt", integration_name: "MQTT",
-        problem: "unavailable", since: new Date(Date.now() - 3600e3).toISOString(), acknowledged: false, mutes: ["freeze"], power: null },
+        reason: "Unavailable", tone: "bad", rank: 7, details: "Home Assistant shows it as unavailable.", since: new Date(Date.now() - 3600e3).toISOString(), acknowledged: false, mutes: ["freeze"], power: null },
     ] };
     const { root } = await open({ path: `${PREFIX}/problem-list`, answers: { problem_list: () => problems } });
     const cells = [...root.querySelectorAll("tbody tr")].map((tr) => [...tr.querySelectorAll("td")].map((td) => td.textContent));

@@ -1,6 +1,7 @@
-// File: tools/panel_checks/check_short_drop_outs.js, Version: 0.28.6 (2026-11-08)
-// Panel checks: a device with short drop-outs, on its page and on Signal
-// Trends (rules SIG-16, SIG-17).
+// File: tools/panel_checks/check_short_drop_outs.js, Version: 0.32.9 (2026-12-24)
+// Panel checks: a device with short drop-outs, on its page, on Signal
+// Trends and in the Daily Brief's own section (rules SIG-16, SIG-17,
+// BRIEF-19).
 // Run with: LC_ALL=en_US.UTF-8 node check_short_drop_outs.js [path/to/panel.js]
 // The harness behaves like Home Assistant's router: whenever the
 // address changes, by a link, a pushState or the back button, it hands
@@ -153,13 +154,28 @@ const DEVICE = payloads._ids.bravo;
     const { root } = await open(`${PREFIX}/signal-trends`, { signal_trends: (s) => ({ ...s, dropping_out: [] }) });
     check("an empty section says so", text(root).includes("No device has short drop-outs."));
   }
-  console.log("The Integrations tab's TROUBLE column");
-  for (const [count, words] of [[1, "1 short drop-out"], [2, "2 short drop-outs"]]) {
-    const { root } = await open(`${PREFIX}/integrations`, {
-      integrations: (r) => ({ ...r, rows: r.rows.map((row) => row.domain === "test" ? { ...row, trouble: { short_drop_outs: count } } : row) }),
-    });
-    const said = text(root);
-    check(`reads "${words}"`, said.includes(words) && (count !== 1 || !said.includes("1 short drop-outs")), said.slice(0, 300));
+  console.log("The Daily Brief's section (rule BRIEF-19)");
+  const DROPS = { help: "A short drop-out is a device that lost its connection for a few minutes.", rows: [
+    { device_id: DEVICE, name: "Door Laundry", network: "Zigbee2MQTT", times: 3, longest: "9m", last: "2026-09-25T09:00:00+00:00", with: "Leak Laundry, Plug Laundry" },
+  ] };
+  const sections = (root) => [...root.querySelectorAll(".pane h3.section")].map((h) => h.textContent);
+  {
+    const { root } = await open(PREFIX, { brief: (b) => ({ ...b, drops: DROPS }) });
+    check("between the Problem List and Repeat Offenders", JSON.stringify(sections(root))
+      === JSON.stringify(["Problem List", "Short Drop-Outs", "Repeat Offenders", "What Happened"]), sections(root));
+    const table = [...root.querySelectorAll(".pane table")].find((t) => t.textContent.includes("LAST 24 HOURS"));
+    check("its columns", !!table && [...table.querySelectorAll("th")].map((th) => th.textContent).join()
+      === "DEVICE,NETWORK,LAST 24 HOURS,LONGEST,LAST ONE,WITH");
+    const cells = table ? [...table.querySelectorAll("tbody td")].map((td) => td.textContent) : [];
+    check("the device linked, with its count, longest and companions", cells[0] === "Door Laundry" && cells[2] === "3" && cells[3] === "9m"
+      && cells[5] === "Leak Laundry, Plug Laundry" && !!table.querySelector("tbody a"), cells);
+    check("its help sits over the table", text(root).indexOf(DROPS.help) > 0 && text(root).indexOf(DROPS.help) < text(root).indexOf("LAST 24 HOURS"));
+  }
+  {
+    const { root } = await open(PREFIX, { brief: (b) => ({ ...b, drops: { rows: [], help: DROPS.help } }) });
+    check("nothing at all on a day with none", !sections(root).includes("Short Drop-Outs") && !text(root).includes(DROPS.help), sections(root));
+    const older = await open(PREFIX, { brief: (b) => { delete b.drops; return b; } });
+    check("an older server's answer draws as before", sections(older.root).length === 3, sections(older.root));
   }
   console.log(`${passed} passed, ${failed} failed`);
   process.exit(failed ? 1 : 0);

@@ -1,4 +1,4 @@
-// File: tools/panel_checks/check_problem_list.js, Version: 0.30.13 (2026-11-28)
+// File: tools/panel_checks/check_problem_list.js, Version: 0.32.9 (2026-12-24)
 // Panel checks: the Problem List, a section of the Daily Brief tab
 // (rule DASH-02). Today it is the list to act on, with its filters,
 // sorts, ticks and mutes; a past day's is the problems that stood that
@@ -64,9 +64,11 @@ async function open(path, answers = {}) {
   const at = (minutes) => new Date(Date.now() - minutes * 60e3).toISOString();
   const rows = [
     { uid: "u1", device_id: "n1", name: "Never Sensor", integration: "test", integration_name: "Test",
-      problem: "never reported", since: at(90), acknowledged: false, mutes: [], power: null, never_reported: true },
+      reason: "Never reported", tone: "bad", rank: 8, details: "It has never reported since Device Sentinel first saw it.",
+      since: at(90), acknowledged: false, mutes: [], never_reported: true },
     { uid: "u2", device_id: "f1", name: "Frozen Sensor", integration: "test", integration_name: "Test",
-      problem: "frozen", since: at(30), acknowledged: false, mutes: [], power: null, never_reported: false },
+      reason: "Dead battery", tone: "bad", rank: 5, details: "Stopped reporting with its battery at 8%. Replace or recharge 2× AAA.",
+      since: at(30), acknowledged: false, mutes: [], never_reported: false },
   ];
   const { root } = await open(PREFIX, { problem_list: () => ({ rows: JSON.parse(JSON.stringify(rows)) }) });
   const pane = root.querySelector(".pane");
@@ -82,6 +84,34 @@ async function open(path, answers = {}) {
   check("A never-reported device reads discovered, with the time", /^discovered \S.*\d{1,2}:\d\d/.test(since("Never Sensor") || ""), since("Never Sensor"));
   check("Any other problem keeps its bare time", !!since("Frozen Sensor") && !since("Frozen Sensor").startsWith("discovered")
     && /\d{1,2}:\d\d/.test(since("Frozen Sensor")), since("Frozen Sensor"));
+
+  console.log("\nThe reason and the details (rule LIST-15)");
+  check("REASON sits beside DEVICE, then DETAILS", heads.slice(1, 7).join() === "DEVICE,REASON,DETAILS,INTEGRATION,SINCE,FOR", heads);
+  const cell = (r, name, head) => {
+    const tr = [...r.querySelectorAll(".pane tbody tr")].find((row) => row.textContent.includes(name));
+    return tr ? tr.cells[heads.indexOf(head)] : null;
+  };
+  check("a dead battery reads so, in red", cell(root, "Frozen Sensor", "REASON").textContent === "Dead battery"
+    && !!cell(root, "Frozen Sensor", "REASON").querySelector("strong.reason.bad"));
+  check("its details say the rest", cell(root, "Frozen Sensor", "DETAILS").textContent.includes("Replace or recharge 2× AAA."));
+  {
+    const mixed = [
+      { ...rows[0], uid: "a1", name: "Amber", reason: "Low battery", tone: "warn", rank: 10 },
+      { ...rows[1], uid: "b1", name: "Bad" },
+      { ...rows[1], uid: "g1", device_id: "upstream:short_drop_outs", name: "3 devices", integration: "", integration_name: "",
+        reason: "Short drop-outs", tone: "warn", rank: 12, details: "A, B and C each lost their connection." },
+    ];
+    const m = await open(PREFIX, { problem_list: () => ({ rows: JSON.parse(JSON.stringify(mixed)) }) });
+    check("one that works is amber", !!cell(m.root, "Amber", "REASON").querySelector("strong.reason.warn"));
+    check("several devices' row is no link", !cell(m.root, "3 devices", "DEVICE").querySelector("a")
+      && !!cell(m.root, "Amber", "DEVICE").querySelector("a"));
+    [...m.root.querySelectorAll(".pane thead button.sort")].find((b) => b.textContent === "REASON").click();
+    await settle();
+    const names = [...m.root.querySelectorAll(".pane table.problems tbody tr")].map((tr) => tr.cells[1].textContent);
+    check("sorted by reason, the worst comes first", names.join() === "Bad,Amber,3 devices", names);
+    check("the phone's blocks and the reason's colours are in the page's style", /table\.problems tr \{ display: grid/.test(m.root.innerHTML)
+      && m.root.innerHTML.includes(".reason.warn"));
+  }
 
   console.log("\nThe Problem List inside the Daily Brief (rule DASH-02)");
   const sections = (r) => [...r.querySelectorAll(".pane h3.section")].map((h) => h.textContent);

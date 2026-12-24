@@ -1,4 +1,4 @@
-# File: tools/panel_checks/check_words_whole.py, Version: 0.32.7 (2026-12-22)
+# File: tools/panel_checks/check_words_whole.py, Version: 0.32.9 (2026-12-24)
 """Words stay whole in the dashboard's tables and the device page's
 label chips on a phone (rule DASH-04).
 
@@ -100,7 +100,7 @@ MEASURE = """() => {
   const shown = [...root.querySelectorAll(".pane table")].filter((table) => table.getClientRects().length);
   for (const table of shown) {
     for (const cell of table.querySelectorAll("th, td")) {
-      if (cell.querySelector("table")) continue;
+      if (cell.querySelector("table") || !cell.getClientRects().length) continue;
       const style = getComputedStyle(cell);
       const room = cell.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
       probe.style.cssText = `position:absolute;visibility:hidden;white-space:nowrap;font:${style.font};letter-spacing:${style.letterSpacing};text-transform:${style.textTransform}`;
@@ -146,6 +146,22 @@ def main() -> int:
     weeks = json.loads((HERE / "payloads_fleet.json").read_text())["device"]["battery"]
     payloads["device"]["battery"] = {**weeks, "weeks": [93.9, 93.0, 94.0, 100.0], "now": 100}
     payloads["networks"] = NETWORKS
+    # A Problem List and short drop-outs to lay out (rules LIST-15, BRIEF-19).
+    device_id = payloads["_ids"]["bravo"]
+    payloads["problem_list"] = {"rows": [
+        {"uid": f"u{i}", "device_id": device_id, "name": name, "integration": "mqtt", "integration_name": "Zigbee2MQTT",
+         "reason": reason, "tone": tone, "rank": i, "details": details, "since": "2026-09-24T12:00:00+00:00",
+         "acknowledged": False, "mutes": mutes, "never_reported": False}
+        for i, (name, reason, tone, details, mutes) in enumerate((
+            ("Temperature Refrigerator Downstairs", "Stopped reporting", "bad", "It normally reports within 1h 20m.", ["freeze"]),
+            ("Door Laundry", "Dead battery", "bad", "Stopped reporting with its battery at 8%. Replace or recharge 2× AAA.", ["freeze", "battery"]),
+            ("Leak Bathroom", "Never reported", "bad", "It has never reported since Device Sentinel first saw it.", ["freeze"]),
+        ))
+    ]}
+    payloads["brief"]["drops"] = {"help": "A short drop-out is a device that lost its connection.", "rows": [
+        {"device_id": device_id, "name": "Plug Terrace Twinkle Lights", "network": "Zigbee2MQTT", "times": 12, "longest": "28m",
+         "last": "2026-09-25T09:00:00+00:00", "with": "Plug Master Router, Switch Master Entryway"},
+    ]}
     payloads["device"]["identity"]["actions"] = ACTIONS
     device = payloads["_ids"]["bravo"]
     paths = ["", "/integrations", "/networks", "/devices", "/battery-trends", "/signal-trends",

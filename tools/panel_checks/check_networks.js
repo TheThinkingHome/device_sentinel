@@ -1,4 +1,4 @@
-// File: tools/panel_checks/check_networks.js, Version: 0.32.7 (2026-12-22)
+// File: tools/panel_checks/check_networks.js, Version: 0.32.9 (2026-12-24)
 // Panel checks: the Networks tab and a network's page (rule DASH-17).
 // Simple shows the tab, each network's state, its devices and anything to
 // turn on; Advanced adds the last outage, the coordinator, the outages,
@@ -122,8 +122,8 @@ const noStrays = (root) => !/\b(null|undefined|NaN)\b|\[object/.test(text(root))
     [...root.querySelectorAll(".pane tbody a")].map((a) => a.getAttribute("href").split("?")[0]).join() === "/device-sentinel/network/z2m,/device-sentinel/network/mqtt");
   check("the problem kinds in brackets", text(root).includes("(1 battery)"), text(root));
   const bracketRoot = (await open("/networks", "advanced", { networks: async () => ({ rows: [{ ...JSON.parse(JSON.stringify(NETWORKS.rows[0])),
-    with_problem: 2, counts: COUNTS({ frozen: 1, drops: 1 }) }] }) })).root;
-  check("short drop-outs in the brackets read so", text(bracketRoot).includes("(1 frozen, 1 with short drop-outs)"), text(bracketRoot));
+    with_problem: 2, counts: COUNTS({ frozen: 1, never_reported: 1 }) }] }) })).root;
+  check("two problem kinds in the brackets read so", text(bracketRoot).includes("(1 frozen, 1 never reported)"), text(bracketRoot));
   check("the broker's devices read through it", text(root).includes("1 through it"));
   check("a network with no outage says so", text(root).includes("None in 30 days"));
   check("no stray words", noStrays(root), text(root));
