@@ -338,9 +338,11 @@ class FirmwareUpdatesMixin:
         first = items[0]
 
         def number(value: Any) -> tuple[int, ...]:
-            return comparable_version(value) or version_number(value) or ()
+            # A package's version is not only dots ("1.9.1-10701"), so its
+            # numbers are read wherever they stand, to put them in order.
+            return tuple(int(part) for part in re.findall(r"[0-9]{1,18}", value))
 
-        new = max((item["latest"] for item in items if item["latest"]), key=number, default=None)
+        new = max((item["latest"] for item in items if item["latest"]), key=lambda v: (number(v), v), default=None)
         olds = sorted({item["installed"] for item in items if item["installed"]}, key=lambda v: (number(v), v))
         if len(items) == 1:
             name = first["name"]
