@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: test_problem_words.py, Version: 0.30.5 (2026-11-23)
+# File: test_problem_words.py, Version: 0.32.9 (2026-12-24)
 
 """One set of words for each problem, the Daily Brief's (rules NOTE-01,
 NOTE-10, LIST-02, LIST-10, UNAV-08).
@@ -29,7 +29,6 @@ from custom_components.device_sentinel.const import (
     CONF_PERSISTENT_ENABLED,
     DATA_DEVICES,
     DEV_DAILY_MAX,
-    DEV_FLAP_SINCE,
     DEV_FROZEN_CATEGORY,
     DEV_FROZEN_SINCE,
     DEV_LAST_ACTIVITY,
@@ -37,7 +36,6 @@ from custom_components.device_sentinel.const import (
     FREEZE_CATEGORY_NEVER_REPORTED,
     FREEZE_CATEGORY_UNAVAILABLE,
     TODO_DESCRIPTION,
-    TODO_KIND_FLAPPING,
     TODO_KIND_RAILED_SIGNAL,
     TODO_KIND_UNAVAILABLE,
     TODO_SUMMARY,
@@ -106,17 +104,18 @@ async def test_every_surface_uses_the_brief_words(hass: HomeAssistant):
     # The push's Summary line, the card and the brief agree.
     assert "Summary: Frozen Sensor stopped reporting" in pushed
     assert "Frozen Sensor stopped reporting" in card_message(hass)
-    brief = {row[0]: row[1] for row in coord._brief_now_rows()}
-    assert brief["Frozen Sensor"] == "stopped reporting"
-    assert brief["Never Sensor"] == "never reported"
+    # The list and the brief lead with the reason (rule LIST-15).
+    brief = {row["name"]: row["reason"] for row in coord._brief_now_rows()}
+    assert brief["Frozen Sensor"] == "Stopped reporting"
+    assert brief["Never Sensor"] == "Never reported"
 
     items = {i[TODO_SUMMARY]: i[TODO_DESCRIPTION] for i in coord.todo_items}
-    assert "Frozen Sensor: stopped reporting" in items
-    assert items["Frozen Sensor: stopped reporting"].startswith("Stopped reporting on ")
+    assert "Frozen Sensor: Stopped reporting" in items
+    assert items["Frozen Sensor: Stopped reporting"].startswith("Stopped reporting on ")
     # A date written out with its year takes "on", never "at" twice (rule LIST-02).
-    assert " at " in items["Frozen Sensor: stopped reporting"] and items["Frozen Sensor: stopped reporting"].count(" at ") == 1
+    assert " at " in items["Frozen Sensor: Stopped reporting"] and items["Frozen Sensor: Stopped reporting"].count(" at ") == 1
     # Never reported is dated "discovered", as in the brief (rule LIST-10).
-    assert items["Never Sensor: never reported"].startswith("Never reported, discovered ")
+    assert items["Never Sensor: Never reported"].startswith("Never reported, discovered ")
 
 
 async def test_unavailable_push_has_no_battery_sentence(hass: HomeAssistant):
@@ -137,23 +136,37 @@ async def test_a_hub_went_down(hass: HomeAssistant):
     assert coord._pending_events[-1][1].endswith(", Lutron Bridge went down.")
 
 
-async def test_railed_and_dropping_out_words(hass: HomeAssistant):
-    assert ProblemListMixin._kind_word(TODO_KIND_RAILED_SIGNAL, None) == "signal railed"
+def test_railed_words():
     assert ProblemListMixin._event_line(
         TODO_KIND_RAILED_SIGNAL, "Plug", "5:29 pm", False, None
     ) == "At 5:29 pm, Plug signal railed."
 
-    dev, _eid = _device(hass, "p1", "Plug")
+
+async def test_each_kind_of_outage_has_its_reason(hass: HomeAssistant, monkeypatch):
+    """The row that stands in for its devices says what went down (rule
+    LIST-15)."""
+    from custom_components.device_sentinel.const import BROKER_LABEL, SHORT_DROPS_GROUP, WIFI_KEY
+
     coord, _calls = await _house(hass)
-    rec = coord.data[DATA_DEVICES][dev.id]
-    now = dt_util.utcnow().timestamp()
-    coord.data["short_drops"] = [
-        {"device_id": dev.id, "went": now - 3600 * k, "length": 300.0 * k, "window": 1200.0,
-         "signal_went": None, "signal_back": None, "signal_usual": None}
-        for k in (1, 2, 3)
+    kind = type(coord)
+    monkeypatch.setattr(kind, "integration_stalled", lambda self, name: name == "tado")
+    monkeypatch.setattr(kind, "upstream_recovering_at", lambda self, name: 1.0 if name == "zha" else None)
+    coord._stacks = {"matter": object(), "zha": object()}
+    monkeypatch.setattr(kind, "wifi_recovering_at", None)
+    assert [coord._upstream_reason(name) for name in (
+        WIFI_KEY, BROKER_LABEL, "matter", "zha", "tado", "shelly", SHORT_DROPS_GROUP
+    )] == [
+        "Network down", "Broker down", "Network down", "Recovering", "Stopped updating",
+        "Integration down", "Short drop-outs",
     ]
-    rec[DEV_FLAP_SINCE] = now - 3 * 3600
-    words = coord.flap_words(dev.id)
-    assert words == "3 short drop-outs in the last 12 hours, each back within 15 minutes"
-    coord._collect_event(TODO_KIND_FLAPPING, "Plug", False, dev.id)
-    assert coord._pending_events[-1][1].endswith(f", Plug has {words}. Check its signal.")
+    monkeypatch.setattr(kind, "wifi_recovering_at", 5.0)
+    assert coord._upstream_reason(WIFI_KEY) == "Recovering"
+
+
+async def test_a_dead_battery_is_one_reason_for_two_problems(hass: HomeAssistant, monkeypatch):
+    dev, _eid = _device(hass, "d9", "Dead Door")
+    coord, _calls = await _house(hass)
+    monkeypatch.setattr(type(coord), "_battery_dead", lambda self, device_id, kinds: True)
+    assert coord.problem_reasons(dev.id, {"low_battery": 1.0, "frozen": 2.0, "railed_signal": 3.0}) == [
+        ("Dead battery", "frozen"), ("Signal stuck", "railed_signal"),
+    ]

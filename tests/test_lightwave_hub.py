@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: test_lightwave_hub.py, Version: 0.30.15 (2026-11-30)
+# File: test_lightwave_hub.py, Version: 0.32.9 (2026-12-24)
 
 """A Lightwave hub judged by its Cloud Link sensor (rule STACK-17).
 
@@ -130,7 +130,7 @@ async def test_cloud_link_off_is_one_row_and_its_devices_wait(hass: HomeAssistan
     assert _item(coord, dev["hub"].id) is None, "one reading is not an outage"
     await walk(hass, freezer, 4 * HOUR, step=600)
     item = _item(coord, dev["hub"].id)
-    assert item is not None and "Hub down, 2 devices that it controls" in item["summary"]
+    assert item is not None and "Hub down" in item["summary"]
     since = coord.data[DATA_DEVICES][dev["hub"].id][DEV_FROZEN_SINCE]
     assert lost_at <= since <= lost_at + 62
     for name in ("radio", "socket"):

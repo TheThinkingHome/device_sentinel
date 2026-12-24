@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: test_settings.py, Version: 0.31.3 (2026-12-10)
+# File: test_settings.py, Version: 0.32.9 (2026-12-24)
 
 """The settings screens and the brief wording they govern (rules
 CFG-02, LIST-10, BRIEF-13).
@@ -196,7 +196,7 @@ async def test_brief_says_discovered_for_never_reported(
 
 
 async def test_counts_line_reads_naturally(hass: HomeAssistant):
-    """'2 devices need attention, one of them acknowledged.' rather than
+    """'2 problems need attention, one of them acknowledged.' rather than
     clipped fragments."""
     names = ["Counts One", "Counts Two"]
     devices = [_register(hass, f"c{i}", name) for i, name in enumerate(names)]
@@ -215,7 +215,7 @@ async def test_counts_line_reads_naturally(hass: HomeAssistant):
     text = _brief_text(hass)
     # The acknowledged device leaves the brief entirely, so the count is
     # of what the reader still needs to act on (rule NOTE-08).
-    assert "1 device needs attention." in text
+    assert "1 problem needs attention." in text
     assert "acknowledged" not in text
 
 

@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_battery_trend.py, Version: 0.32.4 (2026-12-20)
+# File: tests/test_battery_trend.py, Version: 0.32.9 (2026-12-24)
 
 """The battery trend by the week, and the reading from the orange line
 (rules BAT-10, BAT-11, BAT-12).
@@ -262,7 +262,8 @@ async def test_every_surface_reads_the_same_trend(hass: HomeAssistant):
     assert [row["name"] for row in coord.battery_falling_list] == ["Garage Door"]
     coord._sync_problem_list()
     item = next(item for item in coord.todo_items if item["device_id"] == fast.id)
-    assert item["summary"] == "Garage Door: battery falling and speeding up, reaches 15% in about 1 to 3 weeks"
+    assert item["summary"] == "Garage Door: Battery falling"
+    assert item["description"].startswith("Battery 21.5%, falling and speeding up. Reaches 15% in about 1 to 3 weeks."), item["description"]
 
 
 async def test_a_low_items_description_says_its_reading(hass: HomeAssistant):
@@ -279,8 +280,8 @@ async def test_a_low_items_description_says_its_reading(hass: HomeAssistant):
     await hass.async_block_till_done()
     coord._sync_problem_list()
     item = next(i for i in coord.data["todo_items"] if i["device_id"] == device.id)
-    assert "Its current level is 6.5%, below the threshold, falling and speeding up. Its readings swing widely." in (
-        item["description"]), item["description"]
+    assert item["description"].startswith("Battery 6.5%, falling and speeding up. It crossed the threshold on "), item["description"]
+    assert " Its readings swing widely. Replace or recharge " in item["description"], item["description"]
 
 
 async def test_the_diagnostics_carry_each_cells_weeks(hass: HomeAssistant):

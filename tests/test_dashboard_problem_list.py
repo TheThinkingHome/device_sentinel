@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_dashboard_problem_list.py, Version: 0.32.5 (2026-12-21)
+# File: tests/test_dashboard_problem_list.py, Version: 0.32.9 (2026-12-24)
 
 """The Problem List and Recommendations tabs (rules LIST-03, GEN-07).
 
@@ -62,13 +62,16 @@ async def test_the_problem_list_carries_every_item(hass: HomeAssistant, hass_ws_
     assert [row["uid"] for row in rows] == ["u1", "u2"]
     first = rows[0]
     assert first["name"] == "Soil Irrigation (Monstera)"
-    assert first["problem"] == "battery 0%"
+    # The reason, its colour and the details (rule LIST-15).
+    assert (first["reason"], first["tone"]) == ("Low battery", "warn")
+    assert first["details"] == "Battery low. It crossed the threshold on Jul 22. Replace or recharge its battery."
     assert first["device_id"] == soil.id
     assert first["integration"] == coord._watched[soil.id]
     assert first["acknowledged"] is False
     assert first["since"].startswith("2026-07-22")
     assert rows[1]["acknowledged"] is True
-    assert rows[1]["problem"] == "signal (rail)"
+    assert (rows[1]["reason"], rows[1]["tone"]) == ("Signal stuck", "warn")
+    assert first["rank"] < rows[1]["rank"], "worst first"
 
 
 async def test_acknowledging_is_the_to_do_lists_own_act(hass: HomeAssistant, hass_ws_client):

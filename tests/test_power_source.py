@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_power_source.py, Version: 0.32.8 (2026-12-23)
+# File: tests/test_power_source.py, Version: 0.32.9 (2026-12-24)
 
 """What powers each device (rules DEV-06, DEV-07, DEV-08, DEV-09).
 
@@ -332,16 +332,19 @@ async def test_the_brief_problem_list_event_and_diagnostics_carry_it(hass: HomeA
                       choice="Other", other="CR2|32")
     assert reply["success"], reply
     coord.data[DATA_DEVICES][device.id][DEV_BATTERY_VALUE] = 12
-    assert coord._brief_battery_text(device.id) == "battery 12%, CR2\\|32", "a pipe would split the brief's table"
+    kinds = {TODO_KIND_LOW_BATTERY: None}
+    assert coord.problem_details(device.id, kinds, 12).endswith("Replace or recharge CR2|32.")
     other, _ = register_device(hass, "pw8", "Unknown Cell")
-    assert coord._brief_battery_text(other.id) == "battery low", "nothing is added when nothing is known"
+    assert coord.problem_details(other.id, kinds, None).endswith("Replace or recharge its battery.")
 
     item = {TODO_UID: "u1", TODO_DEVICE_ID: device.id, TODO_SORT_NAME: "Button Randy Night Table",
             TODO_SUMMARY: "Button Randy Night Table: battery 12%", TODO_KINDS: {TODO_KIND_LOW_BATTERY: 1.0},
             TODO_STATUS: "needs_action"}
     monkeypatch.setattr(type(coord), "todo_items", property(lambda _self: [item]))
     reply = await _ws(client, type="device_sentinel/problem_list")
-    assert reply["result"]["rows"][0]["power"] == "CR2|32"
+    assert reply["result"]["rows"][0]["details"].endswith("Replace or recharge CR2|32.")
+    # A pipe would split the brief's table, so its cell escapes it.
+    assert coord._report_cell(coord._brief_now_rows()[0]["details"]).endswith("CR2\\|32.")
 
     seen = []
     coord._grace_until = 0.0  # events are held through the startup grace

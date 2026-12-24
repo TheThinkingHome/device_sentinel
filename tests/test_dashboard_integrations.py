@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_dashboard_integrations.py, Version: 0.28.8 (2026-11-09)
+# File: tests/test_dashboard_integrations.py, Version: 0.32.9 (2026-12-24)
 
 """The Integrations tab and each integration's page (rule DASH-16).
 
@@ -106,7 +106,7 @@ async def test_an_integrations_page(hass: HomeAssistant, hass_ws_client):
     assert page["standing"] == "watched"
     names = [device["name"] for device in page["devices"]]
     assert names[0] == "Soil Irrigation (Monstera)", "problems first"
-    assert page["devices"][0]["problem"] == "battery 0%"
+    assert page["devices"][0]["problem"] == "Low battery"
     assert "Door Entryway" in names
     assert len(page["outages"]) == 1
     outage = page["outages"][0]

@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_quiet_devices.py, Version: 0.31.3 (2026-12-10)
+# File: tests/test_quiet_devices.py, Version: 0.32.9 (2026-12-24)
 
 """What the surfaces say about a device that is not speaking
 (rules FRZ-08, WATCH-12).
@@ -113,14 +113,13 @@ async def test_each_problem_carries_its_own_age(hass: HomeAssistant):
     record[DEV_FROZEN_CATEGORY] = FREEZE_CATEGORY_FROZEN
     coord.data["todo_items"] = [{
         "uid": "u1", "device_id": device.id,
-        "summary": "Watering Kit: frozen, battery 0%",
+        "summary": "Watering Kit: Stopped reporting",
         "description": "", "status": "needs_action", "acked_at": None,
         "sort_name": "Watering Kit",
         "kinds": {"frozen": now - 3600 * 17, "low_battery": now - 86400 * 62},
     }]
     text = coord._problems_by_device()[device.id]["problem"]
-    assert text.startswith("frozen 17h")
-    assert "battery 0% 8 and a half weeks" in text
+    assert text == "Stopped reporting 17h, Low battery 8 and a half weeks"
     assert coord._standing_now()[0]["problem"] == text
 
 

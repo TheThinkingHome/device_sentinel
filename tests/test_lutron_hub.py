@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: test_lutron_hub.py, Version: 0.31.3 (2026-12-10)
+# File: test_lutron_hub.py, Version: 0.32.9 (2026-12-24)
 
 """Lutron: judged by its hub (rules STACK-09, STACK-10).
 
@@ -154,7 +154,7 @@ async def test_a_hub_whose_session_drops_is_one_problem_naming_what_it_controls(
     await _tick(hass, freezer)
     item = _item(h.coord, h.g_hub.id)
     assert item is not None
-    assert item["summary"] == "Garage Lutron Caseta: Hub down, 2 devices that it controls"
+    assert item["summary"] == "Garage Lutron Caseta: Hub down"
     assert "The 2 devices it controls are listed on its page, not on the Problem List, until it is back." in item["description"]
     # Dated from when the session was first seen gone, inside the first minute.
     since = h.coord.data[DATA_DEVICES][h.g_hub.id]["frozen_since"]
@@ -261,7 +261,7 @@ async def test_a_hub_whose_integration_cannot_start_is_down(hass: HomeAssistant,
     # One row, the hub's: not one for the integration, and none for the
     # two switches whose entities read unavailable.
     assert set(i["device_id"] for i in h.coord.todo_items) == {h.g_hub.id}
-    assert _item(h.coord, h.g_hub.id)["summary"].endswith("Hub down, 2 devices that it controls")
+    assert _item(h.coord, h.g_hub.id)["summary"].endswith("Hub down")
 
 
 async def test_a_frozen_light_from_before_the_upgrade_stays_until_it_reports(hass: HomeAssistant, freezer):
@@ -405,7 +405,7 @@ async def test_a_freeze_muted_hub_that_goes_down_is_reported(hass: HomeAssistant
     await _past_grace(hass, freezer)
     h.garage.runtime_data.bridge._leap = None
     await _tick(hass, freezer, n=3)
-    assert _item(h.coord, h.g_hub.id)["summary"].endswith("Hub down, 2 devices that it controls")
+    assert _item(h.coord, h.g_hub.id)["summary"].endswith("Hub down")
     h.garage.runtime_data.bridge._leap = SESSION
     await _tick(hass, freezer, n=2)
     assert [e["device_id"] for e in faults] == [h.g_hub.id]
@@ -439,12 +439,12 @@ async def test_a_retry_between_readings_does_not_end_the_outage(hass: HomeAssist
     h.garage.runtime_data.bridge._leap = None
     h.garage.mock_state(hass, ConfigEntryState.SETUP_RETRY)
     await _tick(hass, freezer, n=3)
-    assert _item(h.coord, h.g_hub.id)["summary"].endswith("Hub down, 2 devices that it controls")
+    assert _item(h.coord, h.g_hub.id)["summary"].endswith("Hub down")
     h.garage.mock_state(hass, ConfigEntryState.SETUP_IN_PROGRESS)
     await _tick(hass, freezer)
     h.garage.mock_state(hass, ConfigEntryState.SETUP_RETRY)
     await _tick(hass, freezer)
-    assert _item(h.coord, h.g_hub.id)["summary"].endswith("Hub down, 2 devices that it controls")
+    assert _item(h.coord, h.g_hub.id)["summary"].endswith("Hub down")
     assert recovered == []
 
 
@@ -587,7 +587,7 @@ async def test_unmuting_a_hub_mid_outage_reports_only_the_hub(hass: HomeAssistan
     lights = (h.flood.id, h.garage_lights.id)
     await _mute_garage(hass, h, False)
     await _tick(hass, freezer, n=3)
-    assert [i["summary"] for i in c.todo_items] == ["Garage Lutron Caseta: Hub down, 2 devices that it controls"]
+    assert [i["summary"] for i in c.todo_items] == ["Garage Lutron Caseta: Hub down"]
     assert _kinds(c, SYS_INTEGRATION_DOWN) == [] and _kinds(c, SYS_INTEGRATION_UP) == []
     assert not any(str(i["device_id"]).startswith("upstream:") for i in c.todo_items)
     # Muted again: silent, and nothing about the lights.
@@ -612,7 +612,7 @@ async def test_an_outage_from_before_the_upgrade_still_down_waits_for_the_integr
     await _past_grace(hass, freezer)
     await _tick(hass, freezer, n=3)
     assert _kinds(c, SYS_INTEGRATION_UP) == []
-    assert _item(c, h.g_hub.id)["summary"].endswith("Hub down, 2 devices that it controls")
+    assert _item(c, h.g_hub.id)["summary"].endswith("Hub down")
     assert not any(str(i["device_id"]).startswith("upstream:") for i in c.todo_items)
     await _garage_back(hass, h)
     await _tick(hass, freezer, n=2)
@@ -637,7 +637,7 @@ async def test_unmuting_a_cut_off_hub_does_not_list_its_lights(hass: HomeAssista
     faults = record_events(hass, EVENT_FAULT)
     await _mute_garage(hass, h, False)
     await _tick(hass, freezer, n=3)
-    assert [i["summary"] for i in c.todo_items] == ["Garage Lutron Caseta: Hub down, 2 devices that it controls"]
+    assert [i["summary"] for i in c.todo_items] == ["Garage Lutron Caseta: Hub down"]
     assert [e["device_id"] for e in faults] == [h.g_hub.id]
 
 
@@ -685,13 +685,13 @@ async def test_a_light_still_down_when_its_hub_is_back_is_listed(hass: HomeAssis
         hass.states.async_set(eid, "unavailable")
     await hass.async_block_till_done()
     await _tick(hass, freezer, n=6)
-    assert [i["summary"] for i in c.todo_items] == ["Garage Lutron Caseta: Hub down, 2 devices that it controls"]
+    assert [i["summary"] for i in c.todo_items] == ["Garage Lutron Caseta: Hub down"]
     h.garage.runtime_data.bridge._leap = SESSION
     hass.states.async_set("switch.garage_smart_away", "off")
     hass.states.async_set("switch.garage_main_lights", "on")
     await hass.async_block_till_done()
     await _tick(hass, freezer, n=5)
-    assert _item(c, h.flood.id)["summary"] == "Backyard Flood Lights: unavailable"
+    assert _item(c, h.flood.id)["summary"] == "Backyard Flood Lights: Unavailable"
     assert _item(c, h.garage_lights.id) is None
     assert _item(c, h.g_hub.id) is None
 
@@ -708,7 +708,7 @@ async def test_the_card_and_the_brief_say_hub_down(hass: HomeAssistant, freezer)
     assert "Garage Lutron Caseta unavailable" not in card
     await write_reports(hass, c, "test")
     text = c._last_brief_text
-    assert "hub down, 2 devices that it controls" in text
+    assert "| Hub down | The 2 devices it controls can't be reached until it is back. |" in text
     assert "Garage Lutron Caseta went down at" in text
     assert "Garage Lutron Caseta became unavailable" not in text
 

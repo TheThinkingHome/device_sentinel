@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_battery_projection.py, Version: 0.32.8 (2026-12-23)
+# File: tests/test_battery_projection.py, Version: 0.32.9 (2026-12-24)
 
 """When a falling battery reaches its target, as a range read from the
 orange line (rule BAT-13), and the sentence that says it (rule BAT-12).
@@ -234,37 +234,47 @@ async def test_a_battery_falling_evenly_is_watched_not_warned(hass: HomeAssistan
     assert coord._page_battery(record)["words"] == "Falling"
 
 
-def test_each_end_of_the_range_has_its_own_unit():
-    """A near end inside Days Till Low Warning never reads as months
+def test_both_ends_of_a_range_are_said_in_one_unit():
+    """Weeks under 13 weeks, months from there on; the far end decides
     (rule BAT-13)."""
-    assert time_left_range(3, 75) == "under a week to about 11 weeks"
-    assert time_left_range(13, 72) == "about 2 to 10 weeks"
-    assert time_left_range(0, None) == "under a week to over a year"
-    assert time_left_range(50, 100) == "about 7 to 14 weeks"
-    # Never backwards.
-    assert time_left_range(69, 72) == "about 10 weeks"
-    assert time_left_range(66, 75) == "about 9 to 11 weeks"
-
-
-def test_a_range_under_three_months_is_said_in_weeks():
-    """A range under three months is said in weeks, so it never reads
-    "about 8 weeks to 2 months", one span said twice. Weeks run to just
-    under 13; months only past that (rule BAT-13)."""
+    assert time_left_range(56, 122) == "about 2 to 4 months"
+    assert time_left_range(84, 180) == "about 3 to 6 months"
     assert time_left_range(56, 75) == "about 8 to 11 weeks"
     assert time_left_range(84, 90) == "about 12 to 13 weeks"
-    assert time_left_range(60, 120) == "about 9 weeks to 4 months"
+    assert time_left_range(60, 120) == "about 2 to 4 months"
+    assert time_left_range(50, 100) == "about 2 to 3 months"
     assert time_left_range(91, 113) == "about 3 to 4 months"
-    # Never one span said twice near the turn.
-    assert time_left_range(88, 92) == "about 13 weeks"
-    assert time_left_range(88, 100) == "about 13 to 14 weeks"
-    assert time_left_range(365, 400) == "about a year or more"
-    assert time_left_range(350, 400) == "about a year or more"
     assert time_left_range(300, 500) == "about 10 months to over a year"
+    assert time_left_range(350, 400) == "about a year or more"
+    assert time_left_range(365, 400) == "about a year or more"
+
+
+def test_a_battery_that_could_be_empty_soon_never_reads_as_months_away():
+    """A near end under six weeks keeps both ends in weeks."""
+    assert time_left_range(21, 122) == "about 3 to 17 weeks"
+    assert time_left_range(41, 200) == "about 6 to 29 weeks"
+    assert time_left_range(42, 200) == "about 1 to 7 months"
+    assert time_left_range(3, 75) == "under a week to about 11 weeks"
+    assert time_left_range(3, 120) == "under a week to about 17 weeks"
+    assert time_left_range(13, 72) == "about 2 to 10 weeks"
+    assert time_left_range(30, 500) == "about 4 weeks to over a year"
+    assert time_left_range(0, None) == "under a week to over a year"
+
+
+def test_no_range_mixes_units_or_runs_backwards():
+    for near in range(0, 420, 3):
+        for far in range(near, 460, 7):
+            words = time_left_range(near, far)
+            assert not ("week" in words and "month" in words), words
+            numbers = [int(part) for part in words.split() if part.isdigit()]
+            assert numbers == sorted(numbers) and len(set(numbers)) == len(numbers), words
 
 
 def test_the_range_edges_found_by_review():
     assert time_left_range(60, 72) == "about 9 to 10 weeks"
     assert time_left_range(3, 9) == "about 1 week"
+    assert time_left_range(69, 72) == "about 10 weeks"
+    assert time_left_range(66, 75) == "about 9 to 11 weeks"
 
 
 async def test_a_forecast_alone_is_not_counted_among_listed_faults(hass: HomeAssistant):

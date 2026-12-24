@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_falling_surfaces.py, Version: 0.32.8 (2026-12-23)
+# File: tests/test_falling_surfaces.py, Version: 0.32.9 (2026-12-24)
 
 """The falling battery on the phone and the card, and the crossing
 (rules LIST-02, NOTE-03, NOTE-10).
@@ -40,8 +40,7 @@ from custom_components.device_sentinel.const import (
     DEV_LAST_ACTIVITY,
     NOTIFY_KIND_FAMILY,
     FREEZE_CATEGORY_NEVER_REPORTED,
-    TODO_KINDS_ALL,
-    TODO_KIND_FLAPPING,
+    TODO_KINDS_LISTED,
     TODO_KIND_FROZEN,
     TODO_KIND_FALLING_BATTERY,
     TODO_KIND_LOW_BATTERY,
@@ -53,13 +52,12 @@ from custom_components.device_sentinel.const import (
 from tests.helpers import card_message, record_events, setup_coordinator, thresholds
 
 # Every kind, and the list row that puts it on the card. Iterated
-# against TODO_KINDS_ALL below, so a kind added without a route to the
+# against TODO_KINDS_LISTED below, so a kind added without a route to the
 # card fails here rather than showing a person an all-clear while the
 # list says otherwise (rule NOTE-10).
 from tests.battery_histories import SPEEDING_UP
 
 CARD_SOURCE = {
-    TODO_KIND_FLAPPING: ("flapping_list", {"since": 1790000000.0, "drops": 3}),
     TODO_KIND_FROZEN: ("frozen_devices_list", {"category": "frozen"}),
     TODO_KIND_UNAVAILABLE: (
         "frozen_devices_list",
@@ -292,12 +290,12 @@ async def test_every_kind_has_a_family_and_a_sentence(hass: HomeAssistant):
     """The two tables the notifier owns: every kind has a family and a
     sentence (rule LIST-02).
 
-    Read from TODO_KINDS_ALL rather than a list here, so a kind added
+    Read from TODO_KINDS_LISTED rather than a list here, so a kind added
     without a family or without a line fails on this test instead of
     arriving on a phone titled Device with an underscore in it.
     """
     coord = await setup_coordinator(hass)
-    for kind in TODO_KINDS_ALL:
+    for kind in TODO_KINDS_LISTED:
         assert kind in NOTIFY_KIND_FAMILY, kind
         assert NOTIFY_KIND_FAMILY[kind] in ("battery", "signal", "freeze")
         for recovery in (False, True):
@@ -317,8 +315,8 @@ async def test_every_kind_reaches_the_card(hass: HomeAssistant):
     to compare against (rule NOTE-10).
     """
     coord = await setup_coordinator(hass)
-    assert set(CARD_SOURCE) == set(TODO_KINDS_ALL), (
-        set(CARD_SOURCE) ^ set(TODO_KINDS_ALL)
+    assert set(CARD_SOURCE) == set(TODO_KINDS_LISTED), (
+        set(CARD_SOURCE) ^ set(TODO_KINDS_LISTED)
     )
     for kind, (prop, extra) in CARD_SOURCE.items():
         row = {"device_id": "d1", "name": "Probe"}

@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_coin_cell_voltage_falling.py, Version: 0.32.8 (2026-12-23)
+# File: tests/test_coin_cell_voltage_falling.py, Version: 0.32.9 (2026-12-24)
 
 """A coin cell whose voltage is falling is a state of its own (rule BAT-03).
 
@@ -17,7 +17,6 @@ voltage beside its level. A new battery clears the mark.
 
 from __future__ import annotations
 
-import re
 
 import os
 
@@ -100,12 +99,12 @@ async def test_a_falling_voltage_is_listed_and_counted_but_not_low(hass: HomeAss
     problems = coord._current_problems()
     assert TODO_KIND_FALLING_BATTERY in problems[device.id]["kinds"]
     assert problems[device.id]["left"] == WORDS
-    summary, _ = coord._problem_item_text(
+    summary, details = coord._problem_item_text(
         "Thermometer", problems[device.id]["kinds"], problems[device.id]["level"],
         problems[device.id]["left"], device.id,
     )
-    assert summary == f"Thermometer: battery {WORDS}"
-    assert coord._brief_falling_text(device.id).startswith(f"battery {WORDS}")
+    assert summary == "Thermometer: Battery falling"
+    assert details.startswith(f"Battery {WORDS}.")
 
 
 async def test_a_falling_voltage_sends_no_push_at_its_start_or_its_end(hass: HomeAssistant, freezer):
@@ -174,11 +173,12 @@ async def test_low_wins_and_says_its_voltage(hass: HomeAssistant):
     assert record[DEV_BATTERY_VOLTS_FALLING_SINCE] is None
     assert len(coord.battery_falling_list) == 0
     problems = coord._current_problems()
-    summary, _ = coord._problem_item_text(
+    summary, details = coord._problem_item_text(
         "Thermometer", problems[device.id]["kinds"], problems[device.id]["level"],
         problems[device.id]["left"], device.id,
     )
-    assert re.fullmatch(r"Thermometer: battery 9%, 2\.4 V" + r", crossed the threshold on [A-Z][a-z]{2} \d{1,2}, replace or recharge", summary), summary
+    assert summary == "Thermometer: Low battery"
+    assert details.startswith("Battery 9%, 2.4 V."), details
 
 
 async def test_a_new_battery_clears_the_mark(hass: HomeAssistant):

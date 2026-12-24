@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: test_freeze_and_unavailable_mutes.py, Version: 0.31.3 (2026-12-10)
+# File: test_freeze_and_unavailable_mutes.py, Version: 0.32.9 (2026-12-24)
 
 """The freeze mute and the unavailable mute, each its own kind (rules
 MUTE-06, MUTE-07, MUTE-08).
@@ -1016,14 +1016,13 @@ async def test_r21_2_signal_mute_lifted_on_short_drop_outs(hass: HomeAssistant, 
     coord.page_set_mute(device.id, "signal", True)
     await hass.async_block_till_done()
     await walk(hass, freezer, 120)
-    assert not [i for i in coord.todo_items if i["device_id"] == device.id]
+    assert not [row for row in coord.short_drop_rows() if row["device_id"] == device.id]
     faults = record_events(hass, EVENT_FAULT)
     coord.page_set_mute(device.id, "signal", False)
     await hass.async_block_till_done()
     await walk(hass, freezer, 10 * 60)
-    items = [i for i in coord.todo_items if i["device_id"] == device.id]
-    assert items, "not listed again"
-    assert _mine(faults, device.id), ("not pushed again", items, record.get(DEV_FLAP_SINCE))
+    assert [row for row in coord.short_drop_rows() if row["device_id"] == device.id], "not in the brief again"
+    assert _mine(faults, device.id), ("not told again", record.get(DEV_FLAP_SINCE))
 
 
 async def _gone_then_unknown(hass, freezer, coord, ids):

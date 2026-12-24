@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: test_todo.py, Version: 0.32.0 (2026-12-18)
+# File: test_todo.py, Version: 0.32.9 (2026-12-24)
 
 """The problem list: one item per device, maintained by the sync
 (rules LIST-01, LIST-03, LIST-05, LIST-06, LIST-07, NOTE-12).
@@ -184,7 +184,7 @@ async def test_check_acknowledges_and_delete_removes(hass: HomeAssistant):
 
     items = await _items(hass)
     assert len(items) == 1
-    assert items[0]["summary"] == "Attic Sensor: stopped reporting"
+    assert items[0]["summary"] == "Attic Sensor: Stopped reporting"
 
     # Checking acknowledges: the item stays, marked completed.
     await hass.services.async_call(
@@ -335,7 +335,7 @@ async def test_detection_adds_and_recovery_deletes(hass: HomeAssistant):
     coord._sync_problem_list()
     item = _item_for(coord, device.id)
     assert item is not None
-    assert item["summary"] == "Presence Guest: stopped reporting"
+    assert item["summary"] == "Presence Guest: Stopped reporting"
     assert item["sort_name"] == "Presence Guest"
     assert item["status"] == "needs_action"
     assert item["kinds"] == {FREEZE_CATEGORY_FROZEN: 1_780_000_000.0}
@@ -361,7 +361,10 @@ async def test_one_item_per_device_across_lists(hass: HomeAssistant):
 
     assert len(coord.todo_items) == 1
     item = _item_for(coord, device.id)
-    assert item["summary"] == "FJ40 Vibration: unavailable, battery 14%, crossed the threshold on Jul 20, replace or recharge"
+    # Silent for longer than two days with its battery low: the battery
+    # is taken as empty (rules BAT-15, LIST-15).
+    assert item["summary"] == "FJ40 Vibration: Dead battery"
+    assert "with its battery at 14%. It crossed the threshold on Jul 20. Replace or recharge its battery." in item["description"]
     assert set(item["kinds"]) == {
         FREEZE_CATEGORY_UNAVAILABLE, TODO_KIND_LOW_BATTERY,
     }
@@ -387,13 +390,15 @@ async def test_kind_joins_and_leaves_one_item(hass: HomeAssistant):
     coord._sync_problem_list()
     item = _item_for(coord, device.id)
     assert item["uid"] == uid  # same item, not a duplicate
-    assert item["summary"] == "Laundry Leak: stopped reporting, battery 9%, crossed the threshold on Jul 20, replace or recharge"
+    assert item["summary"] == "Laundry Leak: Dead battery"
 
     _clear_freeze(coord, device.id)
     coord._sync_problem_list()
     item = _item_for(coord, device.id)
     assert item["uid"] == uid
-    assert item["summary"] == "Laundry Leak: battery 9%, crossed the threshold on Jul 20, replace or recharge"
+    assert item["summary"] == "Laundry Leak: Low battery"
+    assert item["description"].startswith("Battery 9%")
+    assert "It crossed the threshold on Jul 20." in item["description"]
     assert list(item["kinds"]) == [TODO_KIND_LOW_BATTERY]
 
 
@@ -498,7 +503,11 @@ async def test_battery_flip_syncs_without_a_tick(hass: HomeAssistant):
     coord._evaluate_battery(device.id)
     item = _item_for(coord, device.id)
     assert item is not None
-    assert re.fullmatch(r"Door Contact: battery 14%" + r", crossed the threshold on [A-Z][a-z]{2} \d{1,2}, replace or recharge", item["summary"]), item["summary"]
+    assert item["summary"] == "Door Contact: Low battery"
+    assert re.fullmatch(
+        r"Battery 14%\. It crossed the threshold on [A-Z][a-z]{2} \d{1,2}\. Replace or recharge its battery\.",
+        item["description"],
+    ), item["description"]
 
     # A new cell: 35 would still be the tired one (rule BAT-03).
     hass.states.async_set(eids["pct"], "60")
@@ -635,32 +644,29 @@ async def test_a_falling_cell_reaches_the_problem_list(
     item = _item_for(coord, device.id)
     assert item is not None
     # The time left runs to the 20 percent threshold of a battery whose type is not set (rules BAT-03, BAT-13).
-    assert item["summary"] == (
-        "Falling Cell: battery falling and speeding up, reaches 20% in under a week"
-    )
+    assert item["summary"] == "Falling Cell: Battery falling"
+    assert item["description"] == "Battery 22%, falling and speeding up. Reaches 20% in under a week."
 
 
-async def test_low_and_falling_read_as_one_line(
+async def test_low_and_falling_read_as_one_reason(
     hass: HomeAssistant,
 ):
-    """One device, one item, one line: the level then where it is
-    heading, rather than two phrases stacked (rule BAT-14)."""
+    """One device, one item, one reason: the low battery, the worse of
+    the two, and the battery's level said once (rules BAT-14, LIST-15)."""
     device, eids = _register_device(hass, "bf2", "Dying Cell",
                                     battery=True)
     entry = await setup_entry(hass)
     coord = entry.runtime_data
     hass.states.async_set(eids["plain"], "on")
 
-    summary, _description = coord._problem_item_text(
+    summary, description = coord._problem_item_text(
         "Dying Cell",
         {TODO_KIND_LOW_BATTERY: None, TODO_KIND_FALLING_BATTERY: None},
         16.0,
         "falling and speeding up, empty in about 2 weeks",
     )
-    assert summary == (
-        "Dying Cell: battery 16%, crossed the threshold, falling and speeding up, empty in about 2 weeks, "
-        "replace or recharge"
-    )
+    assert summary == "Dying Cell: Low battery"
+    assert description == "Battery 16%. It crossed the threshold. Replace or recharge its battery."
 
 
 async def test_the_falling_kind_keeps_an_acknowledgment(
@@ -704,39 +710,23 @@ async def test_the_falling_kind_keeps_an_acknowledgment(
 async def test_the_falling_line_says_what_is_empty(
     hass: HomeAssistant,
 ):
-    """The item may carry the forecast and nothing else, and "Door 2nd
-    Bedroom: empty in about 2 weeks" beside "Soil Irrigation: battery
-    0%" leaves a reader to guess what is empty. It reads once when both
-    kinds are present, because the level clause ahead of it has already
-    said the word (rule BAT-14).
-    """
+    """A forecast names the battery, so nobody has to guess what is
+    empty in about 2 weeks (rule BAT-14)."""
     coord = await setup_coordinator(hass)
 
-    alone, _ = coord._problem_item_text(
+    _, alone = coord._problem_item_text(
         "Falling Cell",
         {TODO_KIND_FALLING_BATTERY: None},
         None,
         "falling and speeding up, empty in about 2 weeks",
     )
-    assert alone == "Falling Cell: battery falling and speeding up, empty in about 2 weeks"
-
-    both, _ = coord._problem_item_text(
-        "Dying Cell",
-        {TODO_KIND_LOW_BATTERY: None, TODO_KIND_FALLING_BATTERY: None},
-        16.0,
-        "falling and speeding up, empty in about 2 weeks",
-    )
-    assert both == (
-        "Dying Cell: battery 16%, crossed the threshold, falling and speeding up, empty in about 2 weeks, "
-        "replace or recharge"
-    )
-    assert both.count("battery") == 1
+    assert alone == "Battery falling and speeding up. Empty in about 2 weeks."
 
     # No projection yet, so it says the direction without a time.
-    vague, _ = coord._problem_item_text(
+    _, vague = coord._problem_item_text(
         "Vague Cell", {TODO_KIND_FALLING_BATTERY: None}, None, None
     )
-    assert vague == "Vague Cell: battery falling and speeding up"
+    assert vague == "Battery falling and speeding up."
 
 
 # --------------------------------------------------------- bus events

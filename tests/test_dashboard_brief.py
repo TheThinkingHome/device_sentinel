@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_dashboard_brief.py, Version: 0.31.3 (2026-12-10)
+# File: tests/test_dashboard_brief.py, Version: 0.32.9 (2026-12-24)
 
 """The Daily Brief tab, and stepping back through the days
 (rules BRIEF-07, BRIEF-10).
@@ -100,10 +100,11 @@ async def test_today_runs_from_midnight_to_now(hass: HomeAssistant, hass_ws_clie
     assert page["day"] == dt_util.now().date().isoformat()
     assert page["forward"] is None, "no day after today"
     assert page["now"][0]["name"] == "Soil Irrigation (Monstera)"
-    assert page["now"][0]["problem"] == "battery 0%"
+    assert page["now"][0]["problem"] == "Low battery"
     assert page["now"][0]["acknowledged"] is False
     assert page["events"] == [], "nothing happened today in this house"
     assert page["counts"] == {"events": 0, "opened": 0, "resolved": 0}
+    assert page["drops"]["rows"] == []
 
 
 async def test_a_past_day_rebuilds_what_stood_that_night(hass: HomeAssistant, hass_ws_client):

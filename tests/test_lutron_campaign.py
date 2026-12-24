@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: test_lutron_campaign.py, Version: 0.28.1 (2026-11-03)
+# File: test_lutron_campaign.py, Version: 0.32.9 (2026-12-24)
 
 """A real Lutron campaign of two hubs, replayed (rules STACK-09, STACK-10).
 
@@ -247,8 +247,7 @@ async def test_his_day_reads_as_five_hub_outages_and_nothing_else(hass: HomeAssi
         await _until(hass, freezer, _at(back))
         hub_id = hub_ids[hub.title]
         assert hub_id in _items(coord), f"{hub.title} at {back}"
-        assert _items(coord)[hub_id].endswith("Hub down, 17 devices that it controls" if hub is basement
-                                              else "Hub down, 2 devices that it controls")
+        assert _items(coord)[hub_id].endswith(": Hub down")
         # Nothing the hub controls is listed on its own.
         assert set(_items(coord)) == {hub_id}
         hub.plug_in()
@@ -290,7 +289,7 @@ async def test_his_day_reads_as_five_hub_outages_and_nothing_else(hass: HomeAssi
     # One row: the Garage hub's, as when it went down with Home
     # Assistant running.
     assert [i["device_id"] for i in coord.todo_items] == [hub_ids["Garage"]]
-    assert coord.todo_items[0]["summary"].endswith("Hub down, 2 devices that it controls")
+    assert coord.todo_items[0]["summary"].endswith("Hub down")
     garage.plug_in()
     await _reload(hass, entries["Garage"])
     assert entries["Garage"].state is ConfigEntryState.LOADED

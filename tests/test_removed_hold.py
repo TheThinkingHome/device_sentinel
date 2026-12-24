@@ -1,7 +1,7 @@
 """The 30-day hold of a removed device's record (rule WATCH-07).
 
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
-# File: test_removed_hold.py, Version: 0.31.3 (2026-12-10)
+# File: test_removed_hold.py, Version: 0.32.9 (2026-12-24)
 # Copyright (C) 2026 James Lander
 # SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -727,7 +727,7 @@ async def test_a_hold_carries_no_flap_or_low_battery_back(hass: HomeAssistant):
     assert (record["battery_low"], record["battery_value"], record["battery_since"]) == (False, None, None)
     assert record["battery_daily_value"] == [90.0, 80.0], "the history stays"
     flapping_before = record["flap_back"]
-    coord._track_flaps([], dt_util.utcnow().timestamp())
+    coord._track_flaps(dt_util.utcnow().timestamp())
     assert record["flap_back"] == flapping_before, "a held record was judged for flapping"
 
 

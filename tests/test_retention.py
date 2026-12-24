@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: test_retention.py, Version: 0.31.3 (2026-12-10)
+# File: test_retention.py, Version: 0.32.9 (2026-12-24)
 
 """How much is kept, and what reads only a window of it (rule STOR-14).
 
@@ -61,6 +61,7 @@ from custom_components.device_sentinel.const import (
     SYS_RESTART,
     SYS_WHEN,
     TODO_KINDS_ALL,
+    TODO_KINDS_LISTED,
     TODO_KIND_LOW_BATTERY,
     TODO_KIND_FROZEN,
     TODO_KIND_NEVER_REPORTED,
@@ -193,9 +194,9 @@ async def test_every_kind_has_words_everywhere(
         # falling through to the key is correct for them. What is
         # never correct is a raw key reaching a person: an underscore
         # in the output is the tell.
-        assert "_" not in coord._kind_word(
-            kind, 20.0, "about a month"
-        ), kind
+        if kind in TODO_KINDS_LISTED:
+            summary, details = coord._problem_item_text("Probe", {kind: None}, 20.0, "about a month")
+            assert "_" not in summary + details, kind
         # The events table, which takes an incident row.
         assert "_" not in coord._brief_phrase(
             {

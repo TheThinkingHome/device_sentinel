@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_config_screens.py, Version: 0.30.0 (2026-11-21)
+# File: tests/test_config_screens.py, Version: 0.32.9 (2026-12-24)
 
 """What the configuration screens promise a person reading them (rules
 CFG-01, CFG-02, CFG-05).
@@ -295,8 +295,9 @@ async def test_every_sectioned_screen_keeps_its_settings_loose(
         # Three low lines, one per battery type, and the warning days
         # (rule BAT-03).
         "battery": (("battery_muting",), 4),
-        # Four bad-day settings and the Short Drop-Out Limit (rule SIG-16).
-        "signal": (("signal_muting",), 5),
+        # Four bad-day settings, the Short Drop-Out Limit and the Short
+        # Drop-Out Alert (rules SIG-16, SIG-29).
+        "signal": (("signal_muting",), 6),
         "freeze": (("freeze_muting", "unavailable_muting"), 2),
         "exclusions": (("muting",), 1),
     }

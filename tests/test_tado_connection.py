@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: test_tado_connection.py, Version: 0.30.15 (2026-11-30)
+# File: test_tado_connection.py, Version: 0.32.9 (2026-12-24)
 
 """Tado devices judged by their Connection State sensors (rules STACK-16,
 STACK-17, WATCH-03, REC-05).
@@ -172,7 +172,7 @@ async def test_the_bridge_down_is_one_row_and_its_valves_wait(hass: HomeAssistan
     await hass.async_block_till_done()
     await walk(hass, freezer, 2 * HOUR, step=300)
     item = _item(coord, bridge)
-    assert item is not None and "Hub down, 1 device that it controls" in item["summary"], item
+    assert item is not None and "Hub down" in item["summary"], item
     assert _item(coord, dev["valve"].id) is None and record[DEV_FROZEN_CATEGORY] is None
     hass.states.async_set(ids["bridge"], "on")
     await hass.async_block_till_done()
