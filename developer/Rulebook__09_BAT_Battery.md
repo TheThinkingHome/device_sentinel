@@ -1,6 +1,6 @@
 # Device Sentinel Rulebook: Battery (BAT)
 
-*Version: rulebook, 20 December 2026, on Device Sentinel 0.32.4*
+*Version: rulebook, 23 December 2026, on Device Sentinel 0.32.8*
 
 This section covers how Device Sentinel reads a battery, says when it is low, judges where it is heading, and keeps what a better forecast will need. What powers a device (the Power row and its answers) is under [DEV](Rulebook__04_DEV_Device_Identity.md). Battery mutes are in [BAT-04](#bat-04-battery-mutes), and muting in general is under [MUTE](Rulebook__03_MUTE_Muting_and_Exclusion.md).
 
@@ -156,7 +156,7 @@ This section covers how Device Sentinel reads a battery, says when it is low, ju
 - **The threshold:** a battery at or under its threshold leads with "Below the threshold"; a low battery that has climbed back over it leads with "Crossed the threshold" ([BAT-03](#bat-03-low-battery)).
 - **The words:** "Falling", "Falling, speeding up", "Stable", "Below the threshold and falling", "Below the threshold, falling and speeding up", "Below the threshold but stable". Battery Trends and the Daily Brief use them.
 - **A wide, widening swing:** the bounce, the spread of the readings around the orange line over the last 14 days, is at least a fifth of the line's level and wider than the bounce eight weeks before. A battery near its end does this: it holds its charge at rest but sags each time the device is active.
-- **The sentence on the device page:** the reading with its pace, the swing when it is wide and widening, and the time left. James's wording: "Battery charge is below the 10% threshold and falling, about 2.1 points a week and speeding up. Its readings swing about 3 points from average, up from about 1 point eight weeks ago. A battery near its end does this: it holds its charge at rest but sags each time the device is active. Expected empty in about 1 to 3 weeks." A steady battery reads "Battery charge is falling, about 1.2 points a week."
+- **The sentence on the device page:** the reading with its pace, the swing when it is wide and widening, and the time left. James's wording: "Battery charge is below the 10% threshold and falling, about 2.1 points a week and speeding up. Its readings swing about 3 points from average, up from about 1 point eight weeks ago. A battery near its end does this: it holds its charge at rest but sags each time the device is active. Expected empty in under a week to about 2 weeks." A steady battery reads "Battery charge is falling, about 1.2 points a week."
 - **Before 0.32.0:** accelerating was a six-week curve that fitted clearly better than a straight line.
 
 *Proof:* [`test_battery_trend.py`](../tests/test_battery_trend.py), [`test_battery_projection.py`](../tests/test_battery_projection.py).
@@ -165,10 +165,14 @@ This section covers how Device Sentinel reads a battery, says when it is low, ju
 
 **A judged, falling battery is given a time left as a range, read from its orange line (since 0.32.0; James, 18 December 2026).**
 - **Where it starts:** the end of the orange line, on the newest day heard, not today's reading. Today's reading can sit far above the line, or at 0% on a busy day. Today's reading still decides the target: a battery reading under the threshold runs to empty.
-- **The far end:** the day the orange line reaches the target at the faster pace ([BAT-11](#bat-11-falling)).
-- **The near end:** the day the line's low side reaches the target. The low side is the level only one reading in ten falls under, the line less 1.28 times the bounce ([BAT-12](#bat-12-the-reading)), and it widens as fast as the bounce has grown over the last four weeks. A battery that swings wildly gets an early near end.
+- **To the threshold, the far end:** the day the orange line reaches it at the faster pace ([BAT-11](#bat-11-falling)).
+- **To the threshold, the near end:** the day the line's low side reaches it. The low side is the level only one reading in ten falls under, the line less 1.28 times the bounce ([BAT-12](#bat-12-the-reading)), and it widens as fast as the bounce has grown over the last four weeks. A battery that swings wildly gets an early near end.
+- **To empty, both ends are read from the dips (since 0.32.8; James, 23 December 2026):** a device stops when a dip reaches the end, not when its usual level does. The far end is the day an ordinary dip, the line less one bounce, reaches 0. The near end is the day a deep dip, one reading in forty, the line less two bounces, reaches 0. Both dips widen as the bounce has grown.
+- **The near end is never more than half the far end (since 0.32.8; James, 23 December 2026):** an even fall has almost no bounce, so its range was days wide and missed the batteries that got there sooner.
+- **Why the dips:** Door 2nd Bedroom was followed to its end on 20 December. Its line was at 7% when its device stopped, and its readings had dipped to 0% on most of its last days. The two forecasts before the end said 6 to 18 days and 9 to 23; it lasted 2 and 1. Replayed over its last 41 days, 28 of 31 forecasts said longer than it lasted, against 8 from the dips, with 21 inside. To the threshold the far end is left alone: over 19 batteries in three houses, half lasted past it, and the half-way near end took the ones that got there sooner from 38% to 19%.
+- **What no forecast can see:** a battery that falls off a cliff, as from 25% to 4% in two days.
 - **Said from today:** both ends are counted from today, never under nothing, and held to three years.
-- **Why:** the six-week straight line it replaced lagged a fall that had sped up, and its reshuffled range was wider than the time left itself: Door 2nd Bedroom read "about 3 to 14 weeks" at 6.5% with its readings at 0% on 9 of 11 days. The new range reads "about 1 to 3 weeks".
+- **Why:** the six-week straight line it replaced lagged a fall that had sped up, and its reshuffled range was wider than the time left itself: Door 2nd Bedroom read "about 3 to 14 weeks" at 6.5% with its readings at 0% on 9 of 11 days. The range from the line read "about 1 to 3 weeks", and from the dips "under a week to about 2 weeks".
 - **To the threshold:** the time left runs to the low threshold and reads "reaches 10% in about 3 to 5 weeks".
 - **To empty:** a battery already under the threshold, or one that has been low and not yet replaced, runs to empty and reads "empty in about …". Empty is when the device stops reporting ([BAT-15](#bat-15-forecasts-are-kept-and-scored)).
 - **Units:** each end is said in its own unit. A near end under 13 weeks is said in weeks, and so is a far end beside it that rounds to under four months.
