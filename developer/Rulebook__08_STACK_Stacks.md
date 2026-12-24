@@ -1,6 +1,6 @@
 # Device Sentinel Rulebook: Stacks (STACK)
 
-*Version: rulebook, 14 December 2026, on Device Sentinel 0.31.9. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
+*Version: rulebook, 24 December 2026, on Device Sentinel 0.32.9. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
 
 What Device Sentinel knows about each radio stack and hub a house runs, and what it reads from each: Zigbee2MQTT, ZHA, Z-Wave, Matter and Thread, Lutron Caséta hubs, ESPHome, Lightwave and Tado. This section also covers when an integration's private state may be read, Extended Diagnostics and its probe file, and what Device Sentinel never sends to a stack. A stack going down and coming back is under [UP](Rulebook__07_UP_Upstream_Outages.md). Frozen and unavailable in general are under [FRZ](Rulebook__05_FRZ_Freeze.md) and UNAV. Mutes, including a hub's, are under [MUTE](Rulebook__03_MUTE_Muting_and_Exclusion.md).
 
@@ -115,9 +115,9 @@ What Device Sentinel knows about each radio stack and hub a house runs, and what
 ### STACK-10 What a Hub's Rows and Pages Say
 
 **A hub's rows and pages say the following.**
-- **Problem List:** "Hub down, 2 devices that it controls", with "Down since 1:28 PM. The 2 devices it controls are listed on its page, not on the Problem List, until it is back."
+- **Problem List:** its reason is "Hub down" ([LIST-15](Rulebook__11_LIST_Problem_List.md#list-15-the-reason-comes-first)), and its Home Assistant item says when, with "Down since 1:28 PM. The 2 devices it controls are listed on its page, not on the Problem List, until it is back."
 - **Notification card:** "Garage Lutron Caseta hub down, 2 devices that it controls".
-- **Daily Brief:** it says a hub "went down" and "has been down", and lists a hub that is down as "hub down, 2 devices that it controls".
+- **Daily Brief:** it says a hub "went down" and "has been down", and lists a hub that is down as "Hub down", with "The 2 devices it controls can't be reached until it is back."
 - **Hub's page:** Up or Down with when, how it is judged, Devices This Hub Controls (DEVICE, TYPE, STANDING, LAST SEEN, PROBLEM) and its outages over 14 days (WENT DOWN, BACK, DOWN FOR, DEVICES IT CONTROLS), with no Reporting group. The TYPE column shows Device Sentinel's type.
 - **Controlled device's page:** it reads "Judged by its hub", links the hub and says why its silence cannot be judged. While the hub's connection cannot be read it says "Device Sentinel cannot read {Hub}'s connection right now."
 - **Muted with its hub:** the device reads "Muted with its hub" on the hub's page and "Freeze is muted with its hub. Change it on {Hub}'s page." on its own.

@@ -1,21 +1,22 @@
 # Device Sentinel Rulebook: Problem List (LIST)
 
-*Version: rulebook, 30 November 2026, on Device Sentinel 0.30.15. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
+*Version: rulebook, 24 December 2026, on Device Sentinel 0.32.9. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
 
 The Problem List is Home Assistant's to-do list of what is wrong with the house's devices. This section covers what an item is, the kinds of problem and their words, acknowledgment, the order, when a problem is announced, what counts as a recovery and how an item leaves. What a push, the persistent card and the bus events do with an item is under [NOTE](Rulebook__12_NOTE_Notifications.md). How each problem is judged is under [FRZ](Rulebook__05_FRZ_Freeze.md), UNAV, BAT and SIG. An upstream outage is under [UP](Rulebook__07_UP_Upstream_Outages.md), muting is under [MUTE](Rulebook__03_MUTE_Muting_and_Exclusion.md), and the Problem List at the head of the dashboard's Daily Brief tab ([DASH-02](Rulebook__14_DASH_Dashboard.md)) is under [DASH](Rulebook__14_DASH_Dashboard.md).
 
 ### LIST-01 One Item Per Device
 
 **The Problem List holds one item per device.** The item is keyed by its Home Assistant device and named by the person's name for it.
-- **Several problems:** a device with several problems carries them as kinds on that one item, never as two items.
+- **Several problems:** a device with several problems carries them as kinds on that one item, never as two items. The item names the worst of them ([LIST-15](#list-15-the-reason-comes-first)).
+- **Not on it (since 0.32.9; James, 24 December 2026):** one device with short drop-outs, which the Daily Brief lists instead ([BRIEF-19](Rulebook__13_BRIEF_Daily_Brief.md#brief-19-short-drop-outs)). Several at once make one item ([SIG-29](Rulebook__10_SIG_Signal.md#sig-29-several-devices-with-short-drop-outs-at-once)).
 - **Device Sentinel owns the list:** there is no add box, and an item typed by hand is removed at setup. Each item's text is rewritten from the detections at each change, so an edit does not stick.
 
 *Proof:* [`test_todo.py`](../tests/test_todo.py).
 
 ### LIST-02 The Kinds and Their Words
 
-**There are eight kinds: flapping, unavailable, frozen, unknown, never reported, low battery, falling battery and railed signal.** Worst first, the order is the one above.
-- **The words people see:** each surface that puts a kind into words, the push, the notification card and the Problem List among them, uses the Daily Brief's word for it in its own sentence shape, so a raw key never reaches a person.
+**There are eight kinds: flapping, unavailable, frozen, unknown, never reported, low battery, falling battery and railed signal.** Worst first, the order is the one above. Since 0.32.9 flapping is recorded and fired on the bus but is no Problem List item ([SIG-17](Rulebook__10_SIG_Signal.md#sig-17-short-drop-outs)).
+- **The words people see:** each surface that puts a kind into words, the push and the notification card among them, uses the Daily Brief's word for it in its own sentence shape, so a raw key never reaches a person. The Problem List's items lead with a reason ([LIST-15](#list-15-the-reason-comes-first)).
 - **A full date takes "on" (since 0.30.5):** an item's sentence puts "on" before a date written out with its year, "Stopped reporting on November 23, 2026 at 2:23 AM.", never "at" twice. "Since" and "discovered" stay.
 - **Each kind's words:** flapping "dropped out N times", unavailable "became unavailable" (a hub "went down"), frozen "stopped reporting", unknown "went unknown", "never reported", a low battery "battery crossed the threshold on Oct 24. Its current level is 14%" (see [BAT](Rulebook__09_BAT_Battery.md)), a falling battery "battery running down" and "signal railed".
 - **Stored names:** these are fixed, because automations trigger on them: flapping, unavailable, frozen, unknown, never_reported, low_battery, falling_battery, railed_signal.
@@ -136,3 +137,18 @@ The Problem List is Home Assistant's to-do list of what is wrong with the house'
 - **When Home Assistant's exposure settings are not loaded:** nothing is marked, and it is tried at the next start.
 
 *Proof:* [`test_problem_list_assist.py`](../tests/test_problem_list_assist.py).
+
+### LIST-15 The Reason Comes First
+
+**Each Problem List item leads with one short reason for why the device is on it, and what else is known follows as details in whole sentences (since 0.32.9; James, 24 December 2026).** James: "For a person who scans when looking at the screen, I have to stop and read each problem."
+- **The reasons, worst first:** Hub down, Network down, Broker down, Integration down, Stopped updating, Dead battery, Stopped reporting, Unavailable, Never reported, Recovering, Low battery, Battery falling, Short drop-outs, Signal stuck. A device with several problems shows the worst; its details tell each.
+- **Dead battery:** a device that was low on battery and has been unavailable or frozen for two days or more, the same test that ends a forecast ([BAT-15](Rulebook__09_BAT_Battery.md#bat-15-forecasts-are-kept-and-scored)). Under two days it reads Stopped reporting or Unavailable, with the low battery in its details.
+- **Unknown** reads Unavailable, since the device cannot be used either way; its details say Home Assistant has no reading for it.
+- **Colour:** red for a device that is not working, amber for one that is and needs attention: Recovering, Low battery, Battery falling, Short drop-outs and Signal stuck.
+- **On the dashboard:** the columns are DEVICE, REASON, DETAILS, INTEGRATION, SINCE and FOR. The mute that fits the reason sits under the details. REASON sorts worst first. On a screen 640 pixels wide or less each problem is a block, the name and the reason first, so nothing is off the edge.
+- **In the brief:** Now has DEVICE, REASON, DETAILS, SINCE and FOR, in the file and the email alike, with the reason coloured in the email.
+- **In Home Assistant's to-do list:** the item is the name and the reason, "Door 2nd Bedroom: Dead battery", and its description gives the details with when each problem began, since that card has no SINCE. Before 0.32.9 the item was the whole sentence. An outage's item keeps its words ([UP-11](Rulebook__07_UP_Upstream_Outages.md), [STACK-10](Rulebook__08_STACK_Stacks.md#stack-10-what-a-hubs-rows-and-pages-say)).
+- **What to do about a battery:** "Replace or recharge 2× AAA.", with the type where it is known and "its battery" where it is not or the device is set to Rechargeable.
+- **A phone alert keeps the brief's own sentence** ([NOTE-01](Rulebook__12_NOTE_Notifications.md#note-01-one-record-many-readers)).
+
+*Proof:* [`test_problem_words.py`](../tests/test_problem_words.py), [`test_todo.py`](../tests/test_todo.py), [`test_dashboard_problem_list.py`](../tests/test_dashboard_problem_list.py), [`test_dashboard_brief.py`](../tests/test_dashboard_brief.py), [`tools/panel_checks/check_problem_list.js`](../tools/panel_checks/check_problem_list.js).

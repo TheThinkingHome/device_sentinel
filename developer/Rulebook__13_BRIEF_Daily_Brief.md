@@ -1,13 +1,13 @@
 # Device Sentinel Rulebook: Daily Brief (BRIEF)
 
-*Version: rulebook, 10 December 2026, on Device Sentinel 0.31.3. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
+*Version: rulebook, 24 December 2026, on Device Sentinel 0.32.9. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
 
 The Daily Brief: what it says and in what order, how In Short tells a day, the tables, how causes are named, when and where it is sent, the links in it, and the maintainer files written beside it in `/config/device_sentinel/`. The brief's battery lines (Batteries falling faster each week, Batteries to Watch) are under [BAT](Rulebook__09_BAT_Battery.md), and its Recommendations section is under [REC](Rulebook__15_REC_Recommendations.md). Phone pushes and the Problem List are under [NOTE](Rulebook__12_NOTE_Notifications.md) and LIST. What a mute covers is under [MUTE](Rulebook__03_MUTE_Muting_and_Exclusion.md).
 
 ### BRIEF-01 What the Brief Is
 
 **The Daily Brief is a report for a person, not a diagnostic dump: plain language, human units, and none of the machinery (basis, window, lag, learning).**
-- **Order:** a line saying the hours it covers, In Short, Now (a table of what needs attention, with SINCE and FOR), Repeat Offenders, the battery lines (BAT), Recommendations (REC) and Last 24 Hours.
+- **Order:** a line saying the hours it covers, In Short, Now (a table of what needs attention, with DEVICE, REASON, DETAILS, SINCE and FOR, [LIST-15](Rulebook__11_LIST_Problem_List.md#list-15-the-reason-comes-first)), Short Drop-Outs ([BRIEF-19](#brief-19-short-drop-outs)), Repeat Offenders, the battery lines (BAT), Recommendations (REC) and Last 24 Hours.
 - **Acknowledged problems:** an acknowledged problem is absent from Now, In Short and Last 24 Hours (see [NOTE](Rulebook__12_NOTE_Notifications.md)). Repeat Offenders keeps the device, since it shows a seven-day pattern.
 - **Mutes:** the rows a device's mutes cover are absent too ([BRIEF-08](#brief-08-what-a-mute-leaves-out)).
 
@@ -83,7 +83,7 @@ The Daily Brief: what it says and in what order, how In Short tells a day, the t
 
 ### BRIEF-08 What a Mute Leaves Out
 
-**Last 24 Hours, Repeat Offenders, In Short and the dashboard's Daily Brief tab leave out a device's rows of the kinds its mutes cover, read as the device is muted today.**
+**Last 24 Hours, Short Drop-Outs, Repeat Offenders, In Short and the dashboard's Daily Brief tab leave out a device's rows of the kinds its mutes cover, read as the device is muted today.**
 - **Which kinds:** Mute everything covers each kind. A freeze mute covers frozen and never reported. An unavailable mute covers unavailable and unknown. The battery mute covers its own, and the signal mute covers a railed signal and short drop-outs.
 - **What stays:** the row saying a device was muted stays, unless it is muted for everything. House events are never left out for a device's mute.
 
@@ -92,7 +92,7 @@ The Daily Brief: what it says and in what order, how In Short tells a day, the t
 ### BRIEF-09 Repeat Offenders
 
 **Repeat Offenders lists devices that failed in one way, with nothing to explain it, as often in the last seven days as Repeat Offender Threshold asks (two by default; see [CFG](Rulebook__17_CFG_Settings.md)).**
-- **Where:** a table under its own heading below Now, with DEVICE, WHAT HAPPENED, TIMES, WHEN, TYPICAL and WITH.
+- **Where:** a table under its own heading below Now and Short Drop-Outs, with DEVICE, WHAT HAPPENED, TIMES, WHEN, TYPICAL and WITH.
 - **Left off:** a device whose whole pattern is today, and already told in In Short.
 - **A hub's outage explains it (since 0.30.20):** a device that went down with its hub, or came back within 30 minutes of its hub's return, is not counted for that time ([STACK-22](Rulebook__08_STACK_Stacks.md#stack-22-a-hubs-outage-and-the-devices-marked-down-around-it)). Before, a tester's valves that went down with their bridge were listed as failing on their own.
 - **WITH:** it names a device that failed in the same second more than once, since one shared second is not a pattern. Where the device has only one failure, a partner in that one is named. It says "every time" only when the partner matched each time.
@@ -154,7 +154,7 @@ The Daily Brief: what it says and in what order, how In Short tells a day, the t
 
 **`device_telemetry.md` opens with Devices With A Fault.**
 - **Devices With A Fault:** each device with a fault, grouped Freeze, Short Drop-Outs, Battery, Signal, alphabetical within each. The header counts distinct devices.
-- **Each line:** the fault, its age from that family's own start, and the Problem List state: [○ open], [✓ acknowledged] or [✗ removed from list]. An acknowledged fault is shown, since the tick silences notifications, never diagnostics.
+- **Each line:** the fault, its age from that family's own start, and the Problem List state: [○ open], [✓ acknowledged] or [✗ removed from list]. A device with short drop-outs has no state there, since it is not a Problem List item (since 0.32.9). An acknowledged fault is shown, since the tick silences notifications, never diagnostics.
 - **STATUS:** the column reads plain grammar, Reported or Muted with its reasons.
 - **GAPS:** shows the last 14 days' longest gaps. The 14-Day Trimmed Maximum is bold inside that series, and the day it sets aside is struck.
 - **Rhythms:** beside it, TRIMMED and LOG-NORMAL give the two rhythms, and RULE IN USE names the shorter one.
@@ -193,3 +193,14 @@ The Daily Brief: what it says and in what order, how In Short tells a day, the t
 - **No action for automations:** only a person sends it, from the dashboard.
 
 *Proof:* [`test_send_brief_now.py`](../tests/test_send_brief_now.py).
+
+### BRIEF-19 Short Drop-Outs
+
+**The devices that have short drop-outs ([SIG-17](Rulebook__10_SIG_Signal.md#sig-17-short-drop-outs)) have a section of their own, below the Problem List (Now in the file and the email) and above Repeat Offenders (since 0.32.9; James, 24 December 2026).**
+- **Its columns:** DEVICE, NETWORK, LAST 24 HOURS (how many), LONGEST, LAST ONE and WITH, the most drops first.
+- **WITH:** the devices that went within a minute of this one at least half the times it did, three named and the rest counted, or "alone". Devices that drop together usually share the cause.
+- **Its help, over the table, in James's words:** what a short drop-out is, what to check for one device and for several, that a device leaves after 12 hours without one, and the setting that decides what is short.
+- **A day gone by:** read again from the stored drops, by the same rule, for the seven days each drop is kept ([SIG-16](Rulebook__10_SIG_Signal.md#sig-16-short-drops-recorded)). On an earlier day the section is left out.
+- **Empty:** the section is left out.
+
+*Proof:* [`test_short_drop_outs.py`](../tests/test_short_drop_outs.py), [`tools/panel_checks/check_short_drop_outs.js`](../tools/panel_checks/check_short_drop_outs.js).

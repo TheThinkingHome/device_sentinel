@@ -1,13 +1,13 @@
 # Device Sentinel Rulebook: Notifications (NOTE)
 
-*Version: rulebook, 15 December 2026, on Device Sentinel 0.31.11. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
+*Version: rulebook, 24 December 2026, on Device Sentinel 0.32.9. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
 
 This section covers how Device Sentinel tells people and automations about the Problem List: phone pushes, the two priority tiers, quiet hours, the persistent card, the bus events, and the words they share with the Daily Brief. What reaches the Problem List, and when a change counts as new or as a recovery, is under [LIST](Rulebook__11_LIST_Problem_List.md). The Daily Brief itself, its targets and its email are under [BRIEF](Rulebook__13_BRIEF_Daily_Brief.md). The push for an upstream outage is under [UP](Rulebook__07_UP_Upstream_Outages.md). Repairs cards are under [REP](Rulebook__16_REP_Repairs.md).
 
 ### NOTE-01 One Record, Many Readers
 
 **The incident record is the one source.** Each channel (push, card, Daily Brief, email) is a reader over it, and none works out its own truth.
-- **One word per problem:** each problem has one word, the Daily Brief's. Each surface uses it in its own sentence shape, so an event is never described two ways.
+- **One word per problem:** each problem has one word, the Daily Brief's. Each surface uses it in its own sentence shape, so an event is never described two ways. The Problem List and the brief's Now table lead with the reason instead, one short phrase for the worst of a device's problems ([LIST-15](Rulebook__11_LIST_Problem_List.md#list-15-the-reason-comes-first)).
 - **Time:** an event sentence carries its time. A line about a device carries its state and no time.
 - **The same time as the brief (since 0.31.5; James, 11 December 2026):** a fault's push says the moment its incident is dated from, which the Problem List and the Daily Brief say too: a device unavailable at 10:15 is pushed "At 10:15 AM" though the push goes minutes later, after the three-minute check and its own wait. When the device went matters more than when it reached the list. A problem that began on an earlier day says its day, "At Dec 9, 3:12 PM". An outage's return push says its time with no day when it was today, as the other pushes do; the brief keeps the day. Before, the push said when the problem reached the list (Hall Motion: "At 10:25 AM", the brief 10:15).
 
