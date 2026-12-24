@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: detect_battery.py, Version: 0.32.4 (2026-12-20)
+# File: detect_battery.py, Version: 0.32.8 (2026-12-23)
 
 """Battery: the level threshold and what is tracked.
 
@@ -1602,11 +1602,6 @@ class BatteryMixin:
                 "words": self.volts_falling_words(device_id, record),
             })
         return rows
-
-    @property
-    def battery_falling_count(self) -> int:
-        """Return how many cells are inside the horizon."""
-        return len(self.battery_falling_list)
 
     @property
     def battery_low_count(self) -> int:

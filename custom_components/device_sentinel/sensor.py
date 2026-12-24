@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: sensor.py, Version: 0.30.9 (2026-11-27)
+# File: sensor.py, Version: 0.32.8 (2026-12-23)
 
 """Sensor platform for the Device Sentinel integration.
 
@@ -556,18 +556,25 @@ class DeviceSentinelFallingBatteriesSensor(DeviceSentinelBaseSensor):
     # count is for a dashboard builder, who enables exactly what they
     # chart (rule CFG-08).
     sentinel_type = SENTINEL_TYPE_FALLING_BATTERIES
+    # The list the state was counted from, held for its attributes.
+    _cells: list[dict[str, Any]] | None = None
 
     @property
     def native_value(self) -> int:
         """Return how many cells are inside the horizon."""
-        return self._coordinator.battery_falling_count
+        # Home Assistant reads the state, then the attributes, in one
+        # write, so the list worked out here serves both.
+        cells = self._cells = self._coordinator.battery_falling_list
+        return len(cells)
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         """Return the cells, nearest the end first, and the horizon."""
+        # Used once: attributes read on their own work the list out anew.
+        cells, self._cells = self._cells, None
         return {
             **self._identity(),
-            "devices": self._coordinator.battery_falling_list,
+            "devices": self._coordinator.battery_falling_list if cells is None else cells,
             "days_till_empty": self._coordinator._battery_days(),
         }
 

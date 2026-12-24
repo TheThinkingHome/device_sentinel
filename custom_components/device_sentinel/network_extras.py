@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: network_extras.py, Version: 0.30.20 (2026-12-04)
+# File: network_extras.py, Version: 0.32.8 (2026-12-23)
 
 """More on each network's page (rules DASH-17, DASH-18).
 
@@ -780,10 +780,6 @@ class NetworkExtrasMixin:
 
     # -------------------------------------------------------- firmware
 
-    def _update_entities(self, device_id: str) -> list[Any]:
-        """The device's own firmware update entities (rule REC-05)."""
-        return self._own_entities_of(device_id, "firmware")  # type: ignore[attr-defined]
-
     def _network_firmware(self, members: list[str]) -> dict[str, Any]:
         """Firmware on the network: updates Home Assistant offers, the
         versions that changed in the window, and models whose devices run
@@ -796,19 +792,17 @@ class NetworkExtrasMixin:
         models: dict[tuple[str, str], dict[str, int]] = {}
         for device_id in members:
             name = self._device_name(device_id)  # type: ignore[attr-defined]
-            for ent in self._update_entities(device_id):
-                if ent.disabled_by is not None:
-                    continue
-                state = self.hass.states.get(ent.entity_id)  # type: ignore[attr-defined]
+            # Each one waiting: a device may have several (rule REC-12).
+            for item in self.device_updates(device_id):  # type: ignore[attr-defined]
+                state = item["state"]
                 if state is None or state.state != "on":
                     continue
                 attributes = state.attributes or {}
                 updates.append({
-                    "device_id": device_id, "name": name, "entity_id": ent.entity_id,
+                    "device_id": device_id, "name": name, "entity_id": item["entity_id"], "title": item["title"],
                     "installed": attributes.get("installed_version") if isinstance(attributes.get("installed_version"), str) else None,
                     "latest": attributes.get("latest_version") if isinstance(attributes.get("latest_version"), str) else None,
                 })
-                break
             record = records.get(device_id)
             history = record.get(DEV_FIRMWARE_HISTORY) if isinstance(record, dict) else None
             if isinstance(history, list):
@@ -836,7 +830,7 @@ class NetworkExtrasMixin:
             for (maker, model), versions in sorted(models.items())
             if len(versions) > 1
         ]
-        updates.sort(key=lambda r: str(r["name"]).lower())
+        updates.sort(key=lambda r: (str(r["name"]).lower(), str(r["title"] or "").lower()))
         changed.sort(key=lambda r: r["when"] or "", reverse=True)
         return {"updates": updates, "changed": changed[:OFFENDER_ROWS], "mixed": mixed}
 

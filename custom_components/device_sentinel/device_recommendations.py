@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: custom_components/device_sentinel/device_recommendations.py, Version: 0.32.5 (2026-12-21)
+# File: custom_components/device_sentinel/device_recommendations.py, Version: 0.32.8 (2026-12-23)
 
 """Recommendations about single devices, for the Recommendations tab.
 
@@ -80,6 +80,7 @@ KIND_VOLTAGE_OFF = "voltage_off"
 KIND_SWITCH_ON_TO_WATCH = "switch_on_to_watch"
 # Models with devices behind on firmware, one row a model (rule REC-12).
 KIND_FIRMWARE = "firmware"
+FIRMWARE_TITLE = "Firmware and Software Updates"
 # A Lightwave or Tado connection sensor switched off, a hub's or a
 # device's: it has no word to give until it is on (rules STACK-16,
 # STACK-17). Its key is the old Cloud Link card's, so a tick given to
@@ -135,6 +136,12 @@ SEVERITY_ORDER: tuple[str, ...] = (
 # An item not named above, which a later release may add, goes last
 # rather than ahead of a named one.
 SEVERITY_UNKNOWN = len(SEVERITY_ORDER)
+
+
+def tick_key(row: dict[str, Any]) -> str:
+    """What a row's tick is kept under: its device, or its own key where
+    several rows can open the same device (rules REC-07, REC-12)."""
+    return str(row.get("ack") or row["device_id"])
 
 
 def card_rank(kind: str) -> int:
@@ -579,24 +586,25 @@ class DeviceRecommendationsMixin:
         builders.append(("restart", "Models That May Report Live or Cached Values", build_restart))
 
         def build_firmware() -> None:
-            # Models with devices behind on firmware, one row a model, opened
-            # to the devices that are behind (rule REC-12). In the brief,
+            # Models with devices behind on firmware, one row a model, and
+            # each update waiting on a device that has several, opened to
+            # the devices that are behind (rule REC-12). In the brief,
             # because a device behind is something to put right.
             firmware = self.firmware_rows()  # type: ignore[attr-defined]
             if firmware:
                 cards.append({
                     "kind": KIND_FIRMWARE,
-                    "title": "Firmware Updates",
+                    "title": FIRMWARE_TITLE,
                     "body": "",
                     "devices": [
                         {**row, "area": None} for row in firmware
                     ],
                     "brief_words": lambda n: (
-                        f"{_count(n, 'model has', 'models have')} devices that need a firmware "
-                        "update. See them on the Recommendations tab."
+                        f"{_count(n, 'update is', 'updates are')} waiting for your devices. "
+                        "See them on the Recommendations tab."
                     ),
                 })
-        builders.append((KIND_FIRMWARE, "Firmware Updates", build_firmware))
+        builders.append((KIND_FIRMWARE, FIRMWARE_TITLE, build_firmware))
 
         def build_types() -> None:
             # Last: a missing or mixed type. The type decides a Matter
@@ -689,7 +697,7 @@ class DeviceRecommendationsMixin:
             active = 0
             for row in card["devices"]:
                 default = bool(row.get("by_user"))
-                row["acknowledged"] = bool(own.get(row["device_id"], default))
+                row["acknowledged"] = bool(own.get(tick_key(row), default))
                 if not row["acknowledged"]:
                     active += 1
             # The whole card ticked silences every row in it, rows added
@@ -757,7 +765,7 @@ class DeviceRecommendationsMixin:
         its tick. The new dictionaries are put in place whole.
         """
         acks = self._acks()
-        cards = {card["kind"]: {row["device_id"] for row in card["devices"]}
+        cards = {card["kind"]: {tick_key(row) for row in card["devices"]}
                  for card in self.device_recommendations()}
         old_devices: dict[str, dict[str, bool]] = acks.get("devices") or {}
         devices = {
@@ -814,7 +822,7 @@ class DeviceRecommendationsMixin:
         else:
             cards = {c["kind"]: c for c in self.device_recommendations()}
             shown = cards.get(kind or "")
-            if shown is None or device_id not in {row["device_id"] for row in shown["devices"]}:
+            if shown is None or device_id not in {tick_key(row) for row in shown["devices"]}:
                 raise ValueError("That device is no longer on that card")
             acks.setdefault("devices", {}).setdefault(str(kind), {})[str(device_id)] = bool(on)
             acks.setdefault("cards", {}).pop(str(kind), None)

@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: custom_components/device_sentinel/battery_projection.py, Version: 0.32.1 (2026-12-18)
+# File: custom_components/device_sentinel/battery_projection.py, Version: 0.32.8 (2026-12-23)
 
 """How a falling cell is read, and when it reaches its target (rules
 BAT-12, BAT-13).
@@ -19,11 +19,16 @@ line already smooths the rough days, so no reading is left out.
 - The bounce is how far the readings stray from the line, over the
   last 14 days. A battery near its end swings wider each week: it holds
   its charge at rest and sags each time the device is active.
-- The far end is the day the line reaches the target at the faster
-  pace. The near end is the day the line's low side, the level only one
-  reading in ten falls under, reaches it, with the bounce still growing
-  as it has over the last four weeks. A battery that swings wildly gets
-  an early near end.
+- To the threshold, the far end is the day the line reaches it at the
+  faster pace. The near end is the day the line's low side, the level
+  only one reading in ten falls under, reaches it.
+- To empty, both ends are read from the dips: a device stops when a dip
+  reaches the end, while its usual level is still above it. The far end
+  is the day an ordinary dip, the line less one bounce, reaches empty,
+  and the near end the day a deep one, less two, does.
+- The bounce goes on growing as it has over the last four weeks, so a
+  battery that swings wildly gets early ends. The near end is never more
+  than half the far end.
 - The fall starts at the end of the line, not at today's reading,
   which can be high one day and 0% the next.
 - Speeding up: the last 14 days fell at least half as fast again as the
@@ -42,9 +47,12 @@ from .const import (
     BATTERY_BOUNCE_DAYS,
     BATTERY_BOUNCE_LOW_Z,
     BATTERY_BOUNCE_MIN_DAYS,
+    BATTERY_DEEP_DIP_Z,
+    BATTERY_DIP_Z,
     BATTERY_FALLING_MIN_PACE,
     BATTERY_FIT_MIN_DAYS,
     BATTERY_FIT_WINDOW_DAYS,
+    BATTERY_NEAR_SHARE,
     BATTERY_ORANGE_GAP_DAYS,
     BATTERY_ORANGE_HALF_DAYS,
     BATTERY_PACE_LONG_DAYS,
@@ -240,17 +248,28 @@ def _project(series: list[Any], level: float, target: float) -> dict[str, Any] |
     if room <= 0:
         far_line = near_line = 0.0
     else:
-        far_line = room / pace
-        # The low side: one reading in ten falls under it, and it widens
-        # as the bounce has grown over the last four weeks.
+        # The readings' low side widens as the bounce has grown over the
+        # last four weeks.
         earlier = read["earlier"]
         growth = max(0.0, (read["bounce"] - earlier) / BATTERY_PACE_LONG_DAYS) if earlier is not None else 0.0
-        low_room = room - BATTERY_BOUNCE_LOW_Z * read["bounce"]
-        near_line = min(max(0.0, low_room / (pace + BATTERY_BOUNCE_LOW_Z * growth)), far_line)
+
+        def reached(times: float) -> float:
+            # The day the line less this many bounces reaches the target.
+            return max(0.0, (room - times * read["bounce"]) / (pace + times * growth))
+
+        # To empty, by the dips; to the threshold, by the line and its
+        # low side (rule BAT-13).
+        empty = target <= 0
+        far_line = reached(BATTERY_DIP_Z if empty else 0.0)
+        near_line = min(reached(BATTERY_DEEP_DIP_Z if empty else BATTERY_BOUNCE_LOW_Z), far_line)
     # Said from today, held to the longest said.
     far_day = min(max(0.0, far_line - ago), PROJECTION_LONGEST)
     near_day = min(max(0.0, near_line - ago), far_day)
+    if near_day > BATTERY_NEAR_SHARE * far_day:
+        near_day = BATTERY_NEAR_SHARE * far_day
+        near_line = near_day + ago
     near_slope = -room / max(near_line, 0.5) if room > 0 else 0.0
+    far_slope = -room / max(far_line, 0.5) if room > 0 else 0.0
     return {
         "curved": False,
         "level": level,
@@ -272,7 +291,7 @@ def _project(series: list[Any], level: float, target: float) -> dict[str, Any] |
         # days from the end of the line, so the chart draws what was
         # worked out rather than working it again.
         "near_path": [round(near_slope, 5), 0.0],
-        "far_path": [round(-pace, 5), 0.0],
+        "far_path": [round(far_slope, 5), 0.0],
     }
 
 

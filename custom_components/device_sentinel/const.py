@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: const.py, Version: 0.32.7 (2026-12-22)
+# File: const.py, Version: 0.32.8 (2026-12-23)
 
 """Constants for the Device Sentinel integration."""
 
@@ -3945,6 +3945,22 @@ BATTERY_BOUNCE_MIN_DAYS = 7
 # The line's low side, the level one reading in ten falls under: the line
 # less this many times the bounce (rule BAT-13).
 BATTERY_BOUNCE_LOW_Z = 1.28
+# To empty, the time left is read from the dips, since a device stops
+# when a dip reaches the end, not when its usual level does (rule
+# BAT-13): an ordinary dip is the line less one bounce, and a deep one,
+# which one reading in forty falls under, the line less two.
+BATTERY_DIP_Z = 1.0
+BATTERY_DEEP_DIP_Z = 2.0
+# The near end is never more than this share of the far end (rule BAT-13).
+BATTERY_NEAR_SHARE = 0.5
+# To empty, a battery is read by its dips, since a device stops when a
+# dip reaches the end, not when its usual level does (rule BAT-13): an
+# ordinary dip, the line less one bounce, and a deep one that only one
+# reading in forty falls under, the line less two.
+BATTERY_DIP_Z = 1.0
+BATTERY_DEEP_DIP_Z = 2.0
+# The near end is never more than this share of the far end (rule BAT-13).
+BATTERY_NEAR_SHARE = 0.5
 # A wide, widening swing: a bounce at least this share of the level, and
 # wider than this many days before (rule BAT-12).
 BATTERY_SWING_SHARE = 0.2

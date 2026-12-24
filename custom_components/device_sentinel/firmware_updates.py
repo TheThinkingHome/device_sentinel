@@ -3,16 +3,21 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: custom_components/device_sentinel/firmware_updates.py, Version: 0.29.2 (2026-11-15)
+# File: custom_components/device_sentinel/firmware_updates.py, Version: 0.32.8 (2026-12-23)
 
-"""Devices behind on firmware, one Recommendations row a model (rule REC-12).
+"""Devices with an update waiting, one Recommendations row a model, or a
+row for each update of a device that has several (rule REC-12).
 
 Which devices are behind, in this order:
 
 1. A device with a firmware update entity of its own, switched on: the
    entity decides. It is behind only while Home Assistant offers it an
    update. A device whose model stands for none (rule DEV-06), such as
-   an ESPHome board, has a row of its own, named for the device.
+   an ESPHome board, has a row of its own, named for the device. A
+   device with several update entities, such as a Synology with one for
+   its system and one for each package, has a row for each update
+   waiting, by the update's own name: what it updates may not be
+   firmware, and one update must not hide another.
 2. A device with no update entity switched on that gives a hardware
    version: it is compared with the devices of its maker, model and
    hardware version, counting only versions written with dots. It is
@@ -120,31 +125,68 @@ def _is_z2m(device: Any) -> bool:
     return False
 
 
+def _text(value: Any) -> str | None:
+    return value.strip() if isinstance(value, str) and value.strip() else None
+
+
+def _versions(state: Any) -> tuple[str | None, str | None]:
+    """An update's current and new version, None for one not given."""
+    attributes = (state.attributes if state is not None else None) or {}
+    return _text(attributes.get("installed_version")), _text(attributes.get("latest_version"))
+
+
+def _own_name(ent: Any, device_names: tuple[Any, ...]) -> str | None:
+    """An update entity's own name, without the device's before it or
+    "update" after it: "Zigbee firmware" for "SLZB-06M Zigbee firmware
+    update"."""
+    name = _text(getattr(ent, "name", None)) or _text(getattr(ent, "original_name", None))
+    if name is None:
+        return None
+    for device in device_names:
+        if isinstance(device, str) and device and name.lower().startswith(device.lower() + " "):
+            name = name[len(device):].strip()
+            break
+    return re.sub(r"\s+update$", "", name, flags=re.IGNORECASE).strip() or None
+
+
 class FirmwareUpdatesMixin:
     """The coordinator's firmware card (rule REC-12)."""
 
-    def _firmware_entity(self, device_id: str) -> tuple[bool, Any]:
-        """Whether the device has a firmware update entity of its own
-        switched on, and the state to read: the first one offering an
-        update, as a device may have several (a coordinator's own
-        firmware and its radio's), or else the first one switched on.
-        One switched off counts as none."""
-        found = False
-        first = None
-        for ent in self._own_entities_of(device_id, "firmware"):  # type: ignore[attr-defined]
-            if ent.disabled_by is not None:
-                continue
-            state = self.hass.states.get(ent.entity_id)  # type: ignore[attr-defined]
-            if state is not None and state.state == "on":
-                return True, state
-            if not found:
-                found, first = True, state
-        return found, first
+    def device_updates(self, device_id: str) -> list[dict[str, Any]]:
+        """The device's own update entities switched on, each with its
+        entity and state (None before it has one), and, where the device
+        has several, the name each update goes by: its title, or the
+        entity's own name where it gives none or two share one."""
+        found = [
+            {"entity_id": ent.entity_id, "ent": ent, "state": self.hass.states.get(ent.entity_id), "title": None}  # type: ignore[attr-defined]
+            for ent in self._own_entities_of(device_id, "firmware")  # type: ignore[attr-defined]
+            if ent.disabled_by is None
+        ]
+        if len(found) < 2:
+            return found
+        device = dr.async_get(self.hass).async_get(device_id)  # type: ignore[attr-defined]
+        names = (getattr(device, "name_by_user", None), getattr(device, "name", None))
+        titles = [
+            _text((item["state"].attributes or {}).get("title")) if item["state"] is not None else None
+            for item in found
+        ]
+        said = [title.casefold() for title in titles if title]
+        for item, title in zip(found, titles, strict=True):
+            if title is None or said.count(title.casefold()) > 1:
+                title = _own_name(item["ent"], names) or title or "firmware"
+            item["title"] = title
+        shown = [item["title"].casefold() for item in found]
+        for item in found:
+            if shown.count(item["title"].casefold()) > 1:
+                item["title"] = f"{item['title']} ({item['entity_id']})"
+        return found
 
     def firmware_rows(self) -> list[dict[str, Any]]:
-        """One row a model with devices behind on firmware, in name order."""
+        """One row a model with devices behind on firmware, and one for
+        each update waiting on devices that have several, in name order."""
         registry = dr.async_get(self.hass)  # type: ignore[attr-defined]
         models: dict[str, list[dict[str, Any]]] = {}
+        named: dict[tuple[str, str], list[dict[str, Any]]] = {}
         for device_id in self._watched:  # type: ignore[attr-defined]
             device = registry.async_get(device_id)
             if device is None:
@@ -155,22 +197,36 @@ class FirmwareUpdatesMixin:
                 None if not maker or not model or stands_for_none(maker, model)
                 else model_key(maker, model, device_field(device, "model_id"))
             )
-            has_entity, state = self._firmware_entity(device_id)
+            updates = self.device_updates(device_id)
+            has_entity = bool(updates)
+            # With several, each is told on its own below, and the device
+            # is never behind as a whole.
+            state = updates[0]["state"] if len(updates) == 1 else None
             if key is None:
                 # No model: only its own update entity can say it is
                 # behind, and it is a row of its own.
                 if not has_entity:
                     continue
                 key = f"device:{device_id}"
+            for item in updates if len(updates) > 1 else ():
+                if item["state"] is None or item["state"].state != "on":
+                    continue
+                current, new = _versions(item["state"])
+                named.setdefault((key, item["title"].casefold()), []).append({
+                    "device_id": device_id,
+                    "name": self._device_name(device_id),  # type: ignore[attr-defined]
+                    "model": " ".join(str(part) for part in (maker, model) if part),
+                    "title": item["title"],
+                    "installed": current,
+                    "latest": new,
+                    "z2m": _is_z2m(device),
+                })
             installed = device_field(device, "sw_version")
             latest = None
             offered = False
             if state is not None:
-                attributes = state.attributes or {}
-                if isinstance(attributes.get("installed_version"), str):
-                    installed = attributes["installed_version"]
-                if isinstance(attributes.get("latest_version"), str):
-                    latest = attributes["latest_version"]
+                current, latest = _versions(state)
+                installed = current or installed
                 offered = state.state == "on"
             models.setdefault(key, []).append({
                 "device_id": device_id,
@@ -190,6 +246,7 @@ class FirmwareUpdatesMixin:
             row = self._firmware_row(key, devices)
             if row is not None:
                 rows.append(row)
+        rows.extend(self._update_row(key, title, items) for (key, title), items in named.items())
         rows.sort(key=lambda row: (str(row["name"]).casefold(), row["model_key"]))
         return rows
 
@@ -271,6 +328,41 @@ class FirmwareUpdatesMixin:
             "behind": [
                 {"device_id": item["device_id"], "name": item["name"], "installed": item["installed"]}
                 for item in behind
+            ],
+        }
+
+    def _update_row(self, key: str, title: str, items: list[dict[str, Any]]) -> dict[str, Any]:
+        """One update waiting on a device that has several, or on the
+        devices of one model, by the update's own name."""
+        items = sorted(items, key=lambda item: (str(item["name"]).casefold(), item["device_id"]))
+        first = items[0]
+
+        def number(value: Any) -> tuple[int, ...]:
+            return comparable_version(value) or version_number(value) or ()
+
+        new = max((item["latest"] for item in items if item["latest"]), key=number, default=None)
+        olds = sorted({item["installed"] for item in items if item["installed"]}, key=lambda v: (number(v), v))
+        if len(items) == 1:
+            name = first["name"]
+            text = f"{name} has an update for {first['title']}"
+        else:
+            name = first["model"]
+            kinds = {self.type_words(item["device_id"]) for item in items}  # type: ignore[attr-defined]
+            noun = plural_type(next(iter(kinds)) if len(kinds) == 1 else None)
+            text = f"{len(items)} of your {name} {noun} have an update for {first['title']}"
+        versions = " to ".join(part for part in (", ".join(olds), new) if part)
+        return {
+            "model_key": f"{key}|{title}",
+            # Several rows can open the same device, so each has a tick of
+            # its own (rule REC-07).
+            "ack": f"{key}|{title}",
+            "device_id": first["device_id"],
+            "name": name,
+            "text": f"{text}: {versions}." if versions else f"{text}.",
+            "zigbee2mqtt": any(item["z2m"] for item in items),
+            "behind": [
+                {"device_id": item["device_id"], "name": item["name"], "installed": item["installed"]}
+                for item in items
             ],
         }
 
