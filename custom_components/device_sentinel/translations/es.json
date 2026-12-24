@@ -254,14 +254,14 @@
       },
       "wifi": {
         "title": "Wi-Fi",
-        "description": "Device Sentinel puede vigilar la disponibilidad de tu red Wi-Fi e informar de una caída del Wi-Fi como un solo recuento de los dispositivos afectados, en lugar de informar de cada dispositivo por separado. Para que funcione, tu servidor de Home Assistant debe tener un adaptador inalámbrico bien conectado a tu red. Configúralo primero en Ajustes, Sistema, Red, y luego vuelve aquí. [Wi-Fi en la wiki]({wiki_link})",
+        "description": "Device Sentinel puede vigilar la disponibilidad de tu red Wi-Fi e informar de una caída del Wi-Fi como un solo recuento de los dispositivos afectados, en lugar de informar de cada dispositivo por separado. Para que funcione, tu servidor de Home Assistant necesita un adaptador Wi-Fi con el que vigilar la red IoT de tus dispositivos. Si la pestaña Networks dice que el adaptador no está conectado, te recomendamos conectarlo a tu red IoT en Ajustes, Sistema, Red, porque un escaneo puede no detectar una red a la que el adaptador no está conectado. Luego vuelve aquí. [Wi-Fi en la wiki]({wiki_link})",
         "data": {
           "wifi_networks": "Tus redes Wi-Fi de IoT",
           "wifi_confirm_seconds": "Retardo de confirmación"
         },
         "data_description": {
-          "wifi_networks": "Las redes que usan tus dispositivos y sensores para comunicarse con Home Assistant. Device Sentinel no puede saber qué red usa cada uno de tus dispositivos. Si eliges más de una, cuando cualquiera de ellas caiga, la integración informará de que el Wi-Fi no está disponible. Para un mejor funcionamiento se recomienda usar una sola red para todos tus dispositivos.",
-          "wifi_confirm_seconds": "Los segundos que una red elegida debe faltar antes de informar de una caída. Un router que se reinicia por la noche desaparece unos treinta segundos."
+          "wifi_networks": "Elige la red que usa la mayoría de tus dispositivos IoT. Si solo tienes una red Wi-Fi, elige esa. Para obtener los mejores resultados, conecta el adaptador Wi-Fi de tu servidor a la misma red en Ajustes, Sistema, Red. Así Device Sentinel sabe que esa red funciona porque está conectado a ella. Si eliges más de una red, se informa de una caída cuando cualquiera de ellas deja de funcionar.",
+          "wifi_confirm_seconds": "Los segundos que una red elegida debe faltar antes de informar de una caída. La espera vuelve a empezar cada vez que uno de tus dispositivos Wi-Fi envía datos, porque un escaneo puede no detectar una red que funciona. Elige un tiempo más largo si tu router tarda más de dos minutos en reiniciarse."
         }
       },
       "extended": {

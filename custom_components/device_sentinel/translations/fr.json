@@ -254,14 +254,14 @@
       },
       "wifi": {
         "title": "Wi-Fi",
-        "description": "Device Sentinel peut surveiller la disponibilité de votre réseau Wi-Fi et signaler une panne Wi-Fi en un seul décompte des appareils touchés, au lieu de signaler chaque appareil séparément. Pour cela, votre serveur Home Assistant doit disposer d'un adaptateur sans fil correctement connecté à votre réseau. Configurez-le d'abord dans Paramètres, Système, Réseau, puis revenez ici. [Wi-Fi sur le wiki]({wiki_link})",
+        "description": "Device Sentinel peut surveiller la disponibilité de votre réseau Wi-Fi et signaler une panne Wi-Fi en un seul décompte des appareils touchés, au lieu de signaler chaque appareil séparément. Pour cela, votre serveur Home Assistant a besoin d'un adaptateur Wi-Fi afin de surveiller le réseau IoT de vos appareils. Si l'onglet Networks indique que l'adaptateur n'est pas connecté, nous vous recommandons de le connecter à votre réseau IoT dans Paramètres, Système, Réseau, car un scan peut manquer un réseau auquel l'adaptateur n'est pas connecté. Revenez ensuite ici. [Wi-Fi sur le wiki]({wiki_link})",
         "data": {
           "wifi_networks": "Vos réseaux Wi-Fi IoT",
           "wifi_confirm_seconds": "Délai de confirmation"
         },
         "data_description": {
-          "wifi_networks": "Les réseaux que vos appareils et capteurs utilisent pour communiquer avec Home Assistant. Device Sentinel ne peut pas savoir quel réseau utilise chacun de vos appareils. Si vous en choisissez plusieurs, dès que l'un d'eux tombe, l'intégration signalera que le Wi-Fi est indisponible. Pour de meilleures performances, il est recommandé d'utiliser un seul réseau pour tous vos appareils.",
-          "wifi_confirm_seconds": "Nombre de secondes pendant lesquelles un réseau choisi doit être absent avant qu'une panne soit signalée. Un routeur qui redémarre la nuit disparaît environ trente secondes."
+          "wifi_networks": "Choisissez le réseau que la plupart de vos appareils IoT utilisent. Si vous n'avez qu'un seul réseau Wi-Fi, choisissez celui-là. Pour de meilleurs résultats, connectez l'adaptateur Wi-Fi de votre serveur au même réseau dans Paramètres, Système, Réseau. Device Sentinel sait alors que ce réseau fonctionne, puisqu'il y est connecté. Si vous choisissez plusieurs réseaux, une panne est signalée dès que l'un d'eux tombe.",
+          "wifi_confirm_seconds": "Nombre de secondes pendant lesquelles un réseau choisi doit être absent avant qu'une panne soit signalée. L'attente recommence chaque fois qu'un de vos appareils Wi-Fi envoie une information, car un scan peut manquer un réseau qui fonctionne. Choisissez un délai plus long si votre routeur met plus de deux minutes à redémarrer."
         }
       },
       "extended": {

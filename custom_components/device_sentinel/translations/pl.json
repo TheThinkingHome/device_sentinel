@@ -254,14 +254,14 @@
       },
       "wifi": {
         "title": "Wi-Fi",
-        "description": "Device Sentinel może obserwować dostępność Twojej sieci Wi-Fi i zgłaszać awarię Wi-Fi, która wyłącza kilka urządzeń, jako jedną zbiorczą liczbę zamiast zgłaszać każde urządzenie osobno. Aby to działało, serwer Home Assistant musi mieć adapter bezprzewodowy prawidłowo połączony z Twoją siecią. Skonfiguruj to najpierw w Ustawienia, System, Sieć, a potem wróć tutaj. [Wi-Fi na wiki]({wiki_link})",
+        "description": "Device Sentinel może obserwować dostępność Twojej sieci Wi-Fi i zgłaszać awarię Wi-Fi jako jedną zbiorczą liczbę urządzeń zamiast zgłaszać każde urządzenie osobno. Aby to działało, serwer Home Assistant potrzebuje adaptera Wi-Fi, dzięki któremu może monitorować sieć IoT Twoich urządzeń. Jeśli karta Networks informuje, że adapter nie jest połączony, zalecamy połączenie go z siecią IoT w Ustawienia, System, Sieć, ponieważ skanowanie może pominąć sieć, z którą adapter nie jest połączony. Potem wróć tutaj. [Wi-Fi na wiki]({wiki_link})",
         "data": {
           "wifi_networks": "Twoje sieci Wi-Fi dla IoT",
           "wifi_confirm_seconds": "Opóźnienie potwierdzenia"
         },
         "data_description": {
-          "wifi_networks": "Sieci, których Twoje urządzenia i czujniki używają do komunikacji z Home Assistant. Device Sentinel nie jest w stanie stwierdzić, której sieci używa dane urządzenie. Jeśli wybierzesz więcej niż jedną, gdy któraś z nich przestanie działać, integracja zgłosi, że Wi-Fi jest niedostępne. Dla najlepszej wydajności zalecane jest używanie jednej sieci dla wszystkich urządzeń.",
-          "wifi_confirm_seconds": "Liczba sekund, przez które wybrana sieć musi być niewidoczna, zanim zostanie zgłoszona awaria. Router restartujący się w nocy znika na około trzydzieści sekund."
+          "wifi_networks": "Wybierz sieć, której używa większość Twoich urządzeń IoT. Jeśli masz tylko jedną sieć Wi-Fi, wybierz właśnie ją. Aby uzyskać najlepsze wyniki, połącz adapter Wi-Fi serwera z tą samą siecią w Ustawienia, System, Sieć. Device Sentinel wie wtedy, że ta sieć działa, ponieważ jest z nią połączony. Jeśli wybierzesz więcej niż jedną sieć, awaria jest zgłaszana, gdy którakolwiek z nich przestanie działać.",
+          "wifi_confirm_seconds": "Liczba sekund, przez które wybrana sieć musi być niewidoczna, zanim zostanie zgłoszona awaria. Odliczanie zaczyna się od nowa za każdym razem, gdy jedno z Twoich urządzeń Wi-Fi przesyła dane, ponieważ skanowanie może pominąć działającą sieć. Wybierz dłuższy czas, jeśli router uruchamia się ponownie dłużej niż dwie minuty."
         }
       },
       "extended": {
