@@ -56,7 +56,7 @@ If a battery is projected to reach empty inside your chosen horizon, say thirty 
 |---|---|
 | **Frozen** | Silent while still showing a healthy value. Your automations are acting on a dead reading. |
 | **Unavailable** | Home Assistant knows it's gone. You probably don't. |
-| **Short drop-outs** | Becomes unavailable for a few minutes and recovers, again and again. One alert, not dozens. |
+| **Short drop-outs** | Becomes unavailable for a few minutes and recovers, again and again. One device is in your Daily Brief; three at once send one alert, since they probably share a cause. |
 | **Never reported** | Devices that have never sent a reading, including ones that died before you installed Device Sentinel. |
 | **Low or falling battery** | Warned while you can still act, before it reaches your low threshold. |
 | **Weak or stuck signal** | Links degrade before they fail. |
@@ -72,7 +72,7 @@ If a battery is projected to reach empty inside your chosen horizon, say thirty 
 Device Sentinel watches the devices in Home Assistant from the moment you install it. Non-hardware entries (like Sun or the Marketplace) and disabled devices are automatically ignored, and hardware that two integrations both list is watched once.
 
 **One Unified Problem List**
-Every fault lands in one Home Assistant to-do list. A device that is both frozen and low on battery is one line, not two. Tick the item to acknowledge it, and it stops making noise on your phone while staying on the list until it recovers.
+Every device that needs you is in one Home Assistant to-do list, with the reason first: "Door Bedroom: Dead battery". A device that is both frozen and low on battery is one line, not two. Tick the item to acknowledge it, and it stops making noise on your phone while staying on the list until it recovers.
 
 **One Alert When a Coordinator, Broker, Hub or Wi-Fi Network Goes Down**
 When a coordinator, broker, hub or Wi-Fi network goes down, every device that depends on it goes quiet. Device Sentinel reports the one failure you can fix, rather than giving you sixty separate alerts for sixty silent devices. When it comes back, Device Sentinel gives each device time to rejoin, then reports only the ones that didn't. A house with two or more Zigbee2MQTT bridges gets this for each bridge on its own, so one bridge going down never takes the blame for the devices on another. A Tado or Lightwave hub works the same way: one "Hub down" alert, and when the hub comes back, its devices get 30 minutes to reconnect before any alert is sent.
