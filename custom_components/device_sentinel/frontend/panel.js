@@ -2,7 +2,7 @@
 // Licensed under GPL-3.0-or-later. See the LICENSE file in this repository.
 // Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 //   Repository: https://github.com/TheThinkingHome/device_sentinel
-// File: panel.js, Version: 0.32.7 (2026-12-23)
+// File: panel.js, Version: 0.32.8 (2026-12-23)
 //
 // The Device Sentinel dashboard. One plain custom element: no framework,
 // no build step. Data comes from the integration's WebSocket commands
@@ -3501,7 +3501,7 @@ class DeviceSentinelPanel extends HTMLElement {
   _recDeviceCard(card, open) {
     // Previous and Next step only through the devices with a page here
     // (rule DASH-12).
-    const ids = card.devices.map((row) => row.device_id).filter((id) => this._pageOf(id) !== "home_assistant");
+    const ids = [...new Set(card.devices.map((row) => row.device_id))].filter((id) => this._pageOf(id) !== "home_assistant");
     // A whole card ticked counts nothing until it is unticked or opened
     // (rule REC-07).
     const unticked = card.card_acknowledged ? 0 : card.devices.filter((row) => !row.acknowledged).length;
@@ -3617,7 +3617,9 @@ class DeviceSentinelPanel extends HTMLElement {
           : card.kind.startsWith("restart_") || card.kind === "firmware" ? null
           : this._areaWords(row.area, row.device_id)),
         el("td", {}, el("div", { class: "actrow" }, action, note)),
-        el("td", { class: "ackhold" }, this._ackBox(row.acknowledged, { kind: card.kind, device_id: row.device_id })));
+        // Several updates can wait on one device, each with its own tick
+        // (rule REC-12).
+        el("td", { class: "ackhold" }, this._ackBox(row.acknowledged, { kind: card.kind, device_id: row.ack || row.device_id })));
     });
     if (card.grouped) return this._recModelCard(card, open, rows, nameLink, refresh, pick);
     // Every sensor Home Assistant switched off, turned on at once; one
@@ -3645,7 +3647,9 @@ class DeviceSentinelPanel extends HTMLElement {
       this._recHead(card, unticked ? `${card.title} (${unticked})` : card.title),
       card.body ? el("p", {}, card.body) : null,
       this._recDetails(card.kind, open, card,
-        el("summary", {}, card.kind.startsWith("restart_") || card.kind === "firmware"
+        el("summary", {}, card.kind === "firmware"
+          ? `Show the ${card.devices.length} ${card.devices.length === 1 ? "update" : "updates"}`
+          : card.kind.startsWith("restart_")
           ? `Show the ${card.devices.length} ${card.devices.length === 1 ? "model" : "models"}`
           : `Show the ${card.devices.length} ${card.devices.length === 1 ? "device" : "devices"}`),
         allOn,
@@ -5095,9 +5099,11 @@ class DeviceSentinelPanel extends HTMLElement {
       if ((fw.updates || []).length || (fw.changed || []).length || (fw.mixed || []).length) {
         sections.push(el("h3", { class: "section" }, "Firmware"));
         if ((fw.updates || []).length) {
-          sections.push(el("p", { style: "margin:0" }, `Home Assistant offers an update for ${fw.updates.length} ${fw.updates.length === 1 ? "device" : "devices"}:`),
+          // A device with several waiting has a line for each, by name.
+          const offered = new Set(fw.updates.map((u) => u.device_id)).size;
+          sections.push(el("p", { style: "margin:0" }, `Home Assistant offers an update for ${offered} ${offered === 1 ? "device" : "devices"}:`),
             el("ul", { class: "offlist" }, ...fw.updates.map((u) => el("li", {},
-              this._nameLink(u.name, u.device_id),
+              this._nameLink(u.name, u.device_id), u.title ? `, ${u.title}` : "",
               u.installed && u.latest ? `: ${u.installed} to ${u.latest}` : u.latest ? `: ${u.latest}` : ""))));
         }
         if ((fw.changed || []).length) {
