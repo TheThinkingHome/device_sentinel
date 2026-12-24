@@ -2,7 +2,7 @@
 // Licensed under GPL-3.0-or-later. See the LICENSE file in this repository.
 // Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 //   Repository: https://github.com/TheThinkingHome/device_sentinel
-// File: panel.js, Version: 0.32.8 (2026-12-23)
+// File: panel.js, Version: 0.32.9 (2026-12-24)
 //
 // The Device Sentinel dashboard. One plain custom element: no framework,
 // no build step. Data comes from the integration's WebSocket commands
@@ -208,17 +208,16 @@ const smoothBattery = (points) => points.map(([i]) => {
 });
 // The kept days split where a smoothed line must not run across
 // (rule BAT-17): a gap of more than three days with no reading, which
-// a line would bridge as if it were data. A new battery needs no split
-// here: the history the charts draw is the battery in the device,
-// started again at each replacement detected or entered (rules BAT-06,
-// BAT-07), so a rise left in it is one Device Sentinel did not count
-// as a new battery. Each stretch is smoothed on its own.
-const batteryStretches = (points) => {
+// a line would bridge as if it were data, and the day the battery was
+// changed or charged (`cut`, the new battery's first slot), so the line
+// never climbs from the old battery to the new one. Each stretch is
+// smoothed on its own.
+const batteryStretches = (points, cut = null) => {
   const stretches = [];
   let run = [];
   for (const point of points) {
     const last = run[run.length - 1];
-    if (last && point[0] - last[0] > 4) {
+    if (last && (point[0] - last[0] > 4 || (cut !== null && last[0] < cut && point[0] >= cut))) {
       stretches.push(run);
       run = [];
     }
@@ -226,6 +225,22 @@ const batteryStretches = (points) => {
   }
   if (run.length) stretches.push(run);
   return stretches;
+};
+// The line where the battery was changed (rule BAT-17): green, thicker
+// than an outage's, and named above the chart. `at` is where the new
+// battery's first day begins.
+const CHANGE_COLOUR = "var(--success-color, #43a047)";
+const changeLine = (change, at) => {
+  const day = fmtDay(new Date(`${change.day}T12:00:00`), { local: true });
+  const words = change.done === "charged" ? `Battery charged, ${day}` : `Battery changed, ${day}`;
+  // Centred on its line, and inside the chart at either end.
+  const half = words.length * 3.4;
+  const [anchor, label] = at + half > 1090 ? ["end", 1090] : at - half < 44 ? ["start", 44] : ["middle", at];
+  return [
+    svg("line", { class: "changeline", x1: at, y1: 18, x2: at, y2: 190, stroke: CHANGE_COLOUR, "stroke-width": 4 }),
+    svg("text", { class: "axis changelabel", x: label, y: 12, "text-anchor": anchor, "font-weight": 700,
+      style: `fill:${CHANGE_COLOUR}` }, words),
+  ];
 };
 // The usual bounce around the smoothed line (rule BAT-17): at each day,
 // the 10th to the 90th percentile of the readings' distance from the
@@ -388,8 +403,6 @@ const TROUBLE_WORDS = [
   ["never_reported", "never reported"],
   ["low_battery", "battery low"],
   ["falling_battery", "battery falling"],
-  // A count of one reads singular: "1 short drop-out" (rule SIG-17).
-  ["short_drop_outs", "short drop-outs", "short drop-out"],
   ["railed_signal", "signal railed"],
 ];
 // The Devices tab's chips (rule DASH-12): it opens on Watched; Set
@@ -409,15 +422,13 @@ const NETWORK_GROUPS = [
   ["battery", "Battery"],
   ["signal", "Signal railed"],
   ["never_reported", "Never reported"],
-  ["drops", "Short drop-outs"],
 ];
-// How each group reads in a row's brackets, "(1 frozen, 2 with short drop-outs)",
+// How each group reads in a row's brackets, "(1 frozen, 2 never reported)",
 // and in the Devices tab's "Showing" line.
 const NETWORK_GROUP_BRACKET = { frozen: "frozen", unavailable: "unavailable", battery: "battery",
-  signal: "signal railed", never_reported: "never reported", drops: "with short drop-outs" };
+  signal: "signal railed", never_reported: "never reported" };
 const NETWORK_GROUP_SHOWING = { frozen: "that are frozen", unavailable: "that are unavailable",
-  battery: "with a battery problem", signal: "with a railed signal", never_reported: "that never reported",
-  drops: "with short drop-outs" };
+  battery: "with a battery problem", signal: "with a railed signal", never_reported: "that never reported" };
 const NETWORK_COLOURS = {
   ok: "var(--success-color, #43a047)",
   pairing: "var(--warning-color, #ffa600)",
@@ -726,6 +737,9 @@ const DEVICES_SHARE = {
 const INTEGRATION_SHARE = { "INTEGRATION": 3, "EXCLUDE AND MUTE": 4.6, "SET ASIDE": 0.9, "OUTAGES, 14 DAYS": 1.1, "TROUBLE": 1.6 };
 // The history table's own widths, the ones its printout uses.
 const HISTORY_WIDTHS = [8, 8, 11, 9, 11, 9, 44];
+// The Problem List: the reason beside the name, and the details with the
+// room (rule LIST-15).
+const PROBLEM_SHARE = { "": 0.45, "DEVICE": 2.2, "REASON": 1.25, "DETAILS": 4.3, "INTEGRATION": 1.25, "SINCE": 1.35, "FOR": 0.8 };
 
 // A list of areas or labels this long or longer gets a search box over
 // it on the device page (rule DASH-09).
@@ -742,7 +756,8 @@ function pinTable(table) {
   const base = Number(table.dataset.base) || 0;
   const own = table.dataset.shares === "battery" ? BATTERY_SHARE
     : table.dataset.shares === "integrations" ? INTEGRATION_SHARE
-      : table.dataset.shares === "devices" ? DEVICES_SHARE : null;
+      : table.dataset.shares === "devices" ? DEVICES_SHARE
+        : table.dataset.shares === "problems" ? PROBLEM_SHARE : null;
   if (own && heads) shares = heads.map((head) => own[head] ?? 1);
   else if (table.classList.contains("days") && count === HISTORY_WIDTHS.length) shares = HISTORY_WIDTHS;
   else if (!heads) {
@@ -1292,6 +1307,27 @@ const STYLE = `
   .sort[aria-sort="ascending"]::after { content: "\\25B2"; font-size: 9px; }
   .sort[aria-sort="descending"]::after { content: "\\25BC"; font-size: 9px; }
   .ackcell { width: 56px; }
+  .reason { white-space: nowrap; }
+  .reason.bad { color: var(--error-color, #db4437); }
+  .reason.warn { color: var(--warning-color, #ffa600); }
+  /* The Problem List on a phone: each problem a block, its reason beside
+     its name, in place of seven columns that run off the side. */
+  @media (max-width: 640px) {
+    table.problems { display: block; width: 100% !important; min-width: 0 !important; }
+    table.problems colgroup, table.problems thead { display: none; }
+    table.problems tbody { display: block; }
+    table.problems tr { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; align-items: baseline;
+      padding: 10px 0; border-bottom: 1px solid var(--divider-color); }
+    table.problems tr:last-child { border-bottom: 0; }
+    table.problems td { border: 0; padding: 3px 4px; width: auto; }
+    table.problems td:nth-child(1) { grid-area: 1 / 1; }
+    table.problems td:nth-child(2) { grid-area: 1 / 2; }
+    table.problems td:nth-child(3) { grid-area: 1 / 3; text-align: right; }
+    table.problems td:nth-child(4) { grid-area: 3 / 2 / 4 / 4; }
+    table.problems td:nth-child(5) { display: none; }
+    table.problems td:nth-child(6) { grid-area: 2 / 2; font-size: 13px; color: var(--secondary-text-color); }
+    table.problems td:nth-child(7) { grid-area: 2 / 3; font-size: 13px; color: var(--secondary-text-color); text-align: right; }
+  }
   .ackbox { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; cursor: pointer; }
   .ackbox input { width: 20px; height: 20px; accent-color: var(--primary-color); cursor: pointer; }
   .rec { border: 1px solid var(--divider-color); border-radius: 10px; padding: 14px 16px; display: flex;
@@ -2810,6 +2846,8 @@ class DeviceSentinelPanel extends HTMLElement {
         acknowledged: (row) => (row.acknowledged ? 1 : 0),
         name: (row) => row.name.toLowerCase(),
         integration: (row) => (row.integration_name || row.integration).toLowerCase(),
+        // Worst first (rule LIST-15).
+        reason: (row) => row.rank || 0,
         since: (row) => (row.since ? new Date(row.since).getTime() : 0),
       }[sort.key];
       rows = [...rows].sort((a, b) => (value(a) < value(b) ? -1 : value(a) > value(b) ? 1 : 0) * sort.dir);
@@ -2834,12 +2872,15 @@ class DeviceSentinelPanel extends HTMLElement {
       }, "Worst first") : null);
     const ackHead = this._sortHeader("", "acknowledged");
     ackHead.append(checkIcon("Acknowledged"));
-    const table = el("table", {},
+    // On a phone each problem is a block of its own, its reason beside its
+    // name, in place of a table that runs off the side (rule LIST-15).
+    const table = el("table", { class: "problems", "data-shares": "problems" },
       el("thead", {}, el("tr", {},
         el("th", { class: "ackcell" }, ackHead),
         el("th", {}, this._sortHeader("DEVICE", "name")),
+        el("th", {}, this._sortHeader("REASON", "reason")),
+        el("th", {}, "DETAILS"),
         el("th", {}, this._sortHeader("INTEGRATION", "integration")),
-        el("th", {}, "PROBLEM"),
         el("th", {}, this._sortHeader("SINCE", "since")),
         el("th", {}, "FOR"))),
       el("tbody", {}, ...rows.map((row) => el("tr", { class: row.acknowledged ? "acked" : "" },
@@ -2849,14 +2890,19 @@ class DeviceSentinelPanel extends HTMLElement {
             ...(row.acknowledged ? { checked: "" } : {}),
             onchange: (ev) => this._acknowledge(row.uid, ev.target.checked),
           }))),
-        el("td", {}, this._nameLink(row.name, row.device_id)),
+        // An outage's row, or several devices' short drop-outs, is no
+        // device's and has no page.
+        el("td", {}, String(row.device_id).startsWith("upstream:") ? row.name : this._nameLink(row.name, row.device_id)),
+        // The one thing that put it here, red for a device that is not
+        // working and amber for one that is (rule LIST-15).
+        el("td", {}, el("strong", { class: `reason ${row.tone === "warn" ? "warn" : "bad"}` }, row.reason)),
+        // The mute that matches each problem, beside it (rule MUTE-09).
+        el("td", {}, el("div", { class: "actrow" }, el("span", {}, row.details),
+          ...(row.mutes || []).map((kind) => el("button", { class: "chip", type: "button",
+            onclick: () => this._muteFromList(row.device_id, kind) }, `Mute ${kind}`)))),
         el("td", {}, row.integration
           ? this._link(row.integration_name || row.integration, this._integrationPath(row.integration))
           : ""),
-        // The mute that matches each problem, beside it (rule MUTE-09).
-        el("td", {}, el("div", { class: "actrow" }, el("span", {}, row.power ? `${row.problem}, ${row.power}` : row.problem),
-          ...(row.mutes || []).map((kind) => el("button", { class: "chip", type: "button",
-            onclick: () => this._muteFromList(row.device_id, kind) }, `Mute ${kind}`)))),
         // A device that never reported has no moment it stopped: the
         // time is when it was discovered, and it says so, as the Daily
         // Brief does (rule LIST-10).
@@ -5283,6 +5329,25 @@ class DeviceSentinelPanel extends HTMLElement {
             el("td", {}, row.with))))))]
       : [el("p", { class: "muted", style: "margin:0" }, brief.repeat.words)];
 
+    // Devices with short drop-outs, between the problems and the repeat
+    // offenders, with the help that says what several at once mean (rule
+    // BRIEF-19). Nothing at all on a day with none.
+    const dropRows = (brief.drops && brief.drops.rows) || [];
+    const drops = dropRows.length
+      ? [el("h3", { class: "section" }, "Short Drop-Outs"),
+        el("p", { class: "small", style: "margin:0 0 8px;line-height:1.5" }, brief.drops.help),
+        el("div", { class: "scroll" }, el("table", {},
+          el("thead", {}, el("tr", {}, ...["DEVICE", "NETWORK", "LAST 24 HOURS", "LONGEST", "LAST ONE", "WITH"]
+            .map((h) => el("th", {}, h)))),
+          el("tbody", {}, ...dropRows.map((row) => el("tr", {},
+            el("td", {}, this._deviceLink(row.name, row.device_id)),
+            el("td", {}, row.network || ""),
+            el("td", { class: "num" }, String(row.times)),
+            el("td", {}, row.longest),
+            el("td", {}, row.last ? moment(row.last) : ""),
+            el("td", {}, row.with))))))]
+      : [];
+
     const counts = brief.counts;
     const eventsLine = counts.events
       ? `${counts.events} ${counts.events === 1 ? "event" : "events"}. ${counts.opened} `
@@ -5312,6 +5377,7 @@ class DeviceSentinelPanel extends HTMLElement {
       // day's are the ones that stood that night, to read (rule DASH-02).
       el("h3", { class: "section" }, "Problem List"),
       ...(brief.is_today ? this._problemParts() : [nowLine ? el("p", { style: "margin:0" }, nowLine) : null, nowTable]),
+      ...drops,
       el("h3", { class: "section" }, "Repeat Offenders"), ...repeat,
       el("h3", { class: "section" }, "What Happened"),
       el("p", { style: "margin:0" }, eventsLine), eventsTable].filter((part) => part));
@@ -7388,7 +7454,7 @@ class DeviceSentinelPanel extends HTMLElement {
     const ownVerdict = ["frozen", "unavailable", "unknown", "never_reported", "short_drop_outs"].includes(status.category);
     // The hub's words, greyed and said muted when a mute covers what the
     // page shows, as on any page (rules STACK-10, SIG-17).
-    // A hub with short drop-outs reads them, as the Problem List lists it.
+    // A hub with short drop-outs reads them (rule SIG-17).
     if ((hub && !ownVerdict) || (hubSelf && status.category !== "short_drop_outs")) {
       const up = hubSelf ? hubSelf.up : hub.up !== false;
       word = hubSelf ? (up ? "Up" : "Down") : (up ? "Judged by its hub" : "Its hub is down");
@@ -7866,7 +7932,7 @@ class DeviceSentinelPanel extends HTMLElement {
       // for a device frozen or never reported, and the battery as one
       // chart with its expected fall (rule BAT-17).
       const b = page.battery || {};
-      const batteryChart = (b.daily || []).some((v) => typeof v === "number") && b.readable !== false
+      const batteryChart = (b.history || b.daily || []).some((v) => typeof v === "number") && b.readable !== false
         ? el("div", { class: "chart" },
           el("div", { class: "statusline" }, el("strong", {}, "Battery"),
             el("span", { class: "small" }, b.now != null ? `${levelText(b.now)} now${todayRange(b.today) ? `, ${todayRange(b.today)}` : ""}` : "")),
@@ -7906,7 +7972,9 @@ class DeviceSentinelPanel extends HTMLElement {
   // Till Low, whichever is longer, and says "empty after N days" past
   // that.
   _batteryFutureChart(battery, { future }) {
-    const daily = battery.daily || [];
+    // The battery before this one is drawn too, and read by nothing here
+    // but the drawing (rules BAT-06, BAT-17).
+    const daily = battery.history || battery.daily || [];
     const n = daily.length;
     const proj = battery.projection;
     const level = typeof battery.now === "number" ? battery.now : null;
@@ -7976,7 +8044,11 @@ class DeviceSentinelPanel extends HTMLElement {
     }
     // One smoothed line for each stretch, so it never runs across a new
     // battery or a gap in the readings (rule BAT-17).
-    const lines = batteryStretches(points).map((stretch) => smoothBattery(stretch));
+    const changes = (battery.changes || []).map((change) =>
+      ({ change, slot: Math.round((new Date(`${change.day}T12:00:00`) - dayAt(0)) / 86400000) }))
+      .filter(({ slot }) => slot >= 0 && slot <= n);
+    const cut = changes.length ? changes[changes.length - 1].slot : null;
+    const lines = batteryStretches(points, cut).map((stretch) => smoothBattery(stretch));
     // Where the expected fall begins: the fit's value today when there is
     // a range, since the time left starts there (rule BAT-13), or else
     // today's reading. The newest stretch runs into it, and today's
@@ -7992,7 +8064,7 @@ class DeviceSentinelPanel extends HTMLElement {
       // (rule BAT-17).
       const newest = lines.length ? lines[lines.length - 1] : null;
       const last = newest ? newest[newest.length - 1] : null;
-      const joins = last && n - last[0] <= 4 && from - last[1] < 15;
+      const joins = last && n - last[0] <= 4 && from - last[1] < 15 && (cut === null || last[0] >= cut);
       if (joins) newest.push([n, from]);
     }
     for (const smooth of lines) {
@@ -8013,8 +8085,13 @@ class DeviceSentinelPanel extends HTMLElement {
     // Right of the line, or left of it where the words would pass the
     // right edge, as when no fall is drawn and the history is long.
     const wordLeft = x(n) + 6.5 * todayWords.length > right + 10;
+    for (const { change, slot } of changes) g.append(...changeLine(change, Math.max(left, x(slot - 0.5))));
+    // Left of the change's line too, where that line would cross the words.
+    const changeAt = cut !== null ? Math.max(left, x(cut - 0.5)) : null;
+    const wordAt = !wordLeft ? x(n) + 4
+      : changeAt !== null && x(n) - changeAt < 6.5 * todayWords.length + 8 ? changeAt - 8 : x(n) - 4;
     g.append(svg("line", { x1: x(n), y1: 20, x2: x(n), y2: 190, stroke: "var(--secondary-text-color)", "stroke-opacity": 0.6 }),
-      svg("text", { class: "axis todaylabel", x: wordLeft ? x(n) - 4 : x(n) + 4, y: 32,
+      svg("text", { class: "axis todaylabel", x: wordAt, y: 32,
         "text-anchor": wordLeft ? "end" : "start" }, todayWords));
     let lowest = points.length ? Math.min(...points.map(([, v]) => v)) : 100;
     // Each zero falls on its own day, said under the axis (rule BAT-17).
@@ -8100,7 +8177,10 @@ class DeviceSentinelPanel extends HTMLElement {
   }
 
   _graphs(page) {
-    const battery = page.battery.daily;
+    // Drawn with the battery before this one; the weekly averages are this
+    // battery's alone (rules BAT-06, BAT-17).
+    const battery = page.battery.history || page.battery.daily;
+    const thisBattery = page.battery.daily;
     const p5 = page.signal.p5;
     const p50 = page.signal.p50;
     const rail = page.signal.railed_days;
@@ -8141,6 +8221,14 @@ class DeviceSentinelPanel extends HTMLElement {
       if (d.getDate() === 1 && b > 3 && b < days - 4) ticks.push([b, d, "middle"]);
     }
     ticks.push(todayBattery ? [-1, dayOf(-1), "end"] : [0, end, "end"]);
+    // Where the battery was changed, by how many days back its new
+    // battery's first day is; today's only where today has a slot.
+    const changes = (page.battery.changes || [])
+      .map((change) => ({ change, back: Math.round((end - new Date(`${change.day}T12:00:00`)) / 86400000) }))
+      .filter(({ back }) => back >= (todayBattery ? -1 : 0) && back < days)
+      .map((row) => ({ ...row, at: Math.max(44, x(row.back) - step / 2) }));
+    // The new battery's first slot in the history, or null.
+    const cut = changes.length ? battery.length - 1 - changes[changes.length - 1].back : null;
     // Outages on this device's path, placed at their hour of the day.
     const bands = outages.map((o) => {
       const start = new Date(o.start);
@@ -8227,12 +8315,17 @@ class DeviceSentinelPanel extends HTMLElement {
     // The histories are laid out one slot a day (rule STOR-16): a day with no
     // measurement is empty, and a line breaks there rather than joining
     // across it. Each run of measured days is its own stretch of path.
-    const runsOf = (arr, y) => {
+    // `split` breaks it at a slot too, as between two batteries.
+    const runsOf = (arr, y, split = null) => {
       const runs = [];
       let run = [];
       arr.forEach((v, i) => {
         const back = arr.length - 1 - i;
         if (back >= days) return;
+        if (i === split && run.length) {
+          runs.push(run);
+          run = [];
+        }
         if (v === null || v === undefined) {
           if (run.length) runs.push(run);
           run = [];
@@ -8243,10 +8336,11 @@ class DeviceSentinelPanel extends HTMLElement {
       if (run.length) runs.push(run);
       return runs;
     };
-    const pathOf = (arr, y) => runsOf(arr, y)
+    const pathOf = (arr, y, split = null) => runsOf(arr, y, split)
       .map((r) => `M${r[0]}${r.length > 1 ? ` L${r.slice(1).join(" L")}` : ""}`)
       .join(" ");
     const addHover = (g) => {
+      for (const { change, at: where } of changes) g.append(...changeLine(change, where));
       const line = svg("line", { x1: 44, y1: 16, x2: 44, y2: 194, stroke: "var(--primary-text-color)", opacity: 0 });
       lines.push(line);
       g.append(line);
@@ -8277,8 +8371,10 @@ class DeviceSentinelPanel extends HTMLElement {
         || b.short === true;
       const unit = percent ? "%" : "";
       // Today's high is drawn too, so the scale holds it (rule BAT-17).
-      const shown = battery.filter((v, i) => battery.length - 1 - i < days && v != null)
+      const inView = battery.filter((v, i) => battery.length - 1 - i < days && v != null)
         .concat(todayBattery ? [todayBattery.high] : []);
+      // No reading in the days shown: the scale is the whole history's.
+      const shown = inView.length ? inView : battery.filter((v) => v != null).concat(typeof b.now === "number" ? [b.now] : []);
       const lowB = Math.max(0, Math.floor(Math.min(...shown)) - 1);
       const highB = percent ? Math.min(100, Math.ceil(Math.max(...shown)) + 1)
         : Math.ceil(Math.max(...shown)) + 1;
@@ -8293,7 +8389,9 @@ class DeviceSentinelPanel extends HTMLElement {
       if (showThreshold) {
         bat.g.append(svg("line", { x1: 44, y1: bat.y(b.threshold), x2: 1090, y2: bat.y(b.threshold),
           stroke: "var(--error-color, #db4437)", "stroke-dasharray": "4 4" }),
-        svg("text", { x: 1086, y: bat.y(b.threshold) - 5, class: "axis", "text-anchor": "end", fill: "var(--error-color, #db4437)" },
+        // Left of a battery change near the right edge.
+        svg("text", { x: Math.min(1086, ...changes.map(({ at: where }) => where).filter((where) => where > 960).map((where) => where - 8)),
+          y: bat.y(b.threshold) - 5, class: "axis", "text-anchor": "end", fill: "var(--error-color, #db4437)" },
           `your threshold, ${b.threshold}%`));
       }
       // At 90 days and longer, the usual bounce as a shaded band, under
@@ -8306,7 +8404,7 @@ class DeviceSentinelPanel extends HTMLElement {
         const at = (i) => x(battery.length - 1 - i);
         const inside = (v) => bat.y(Math.max(lowAxis, Math.min(highB, v)));
         smoothed = [];
-        for (const stretch of batteryStretches(kept)) {
+        for (const stretch of batteryStretches(kept, cut)) {
           if (stretch.length < 3) continue;
           const smooth = smoothBattery(stretch);
           const band = bounceBand(stretch, smooth);
@@ -8317,22 +8415,26 @@ class DeviceSentinelPanel extends HTMLElement {
         }
         if (!smoothed.length) smoothed = null;
       }
-      bat.g.append(svg("path", { d: pathOf(battery, bat.y), fill: "none", stroke: "var(--primary-color)", "stroke-width": 1.5, "stroke-linejoin": "round" }));
+      bat.g.append(svg("path", { d: pathOf(battery, bat.y, cut), fill: "none", stroke: "var(--primary-color)", "stroke-width": 1.5, "stroke-linejoin": "round" }));
       // Today's highest level so far, the daily line's last point, and
       // the day said in words: its high, its low and the reading now
       // (rule BAT-17).
       if (todayBattery) {
         const inside = (v) => bat.y(Math.max(lowAxis, Math.min(highB, v)));
         const last = battery.length ? battery[battery.length - 1] : null;
-        if (typeof last === "number") {
+        if (typeof last === "number" && cut !== battery.length) {
           bat.g.append(svg("line", { class: "todayline", x1: x(0), y1: inside(last), x2: x(-1), y2: inside(todayBattery.high),
             stroke: "var(--primary-color)", "stroke-width": 1.5 }));
         }
+        const words = `today: high ${levelText(todayBattery.high)}, low ${levelText(todayBattery.low)}${typeof b.now === "number" ? `, now ${levelText(b.now)}` : ""}`;
+        // Left of the line where the battery was changed, where that line
+        // would cross the words.
+        const crossed = changes.map(({ at: where }) => where).filter((where) => where > 1080 - 6.5 * words.length);
         bat.g.append(svg("circle", { class: "todayhigh", cx: x(-1), cy: inside(todayBattery.high), r: 2.2, fill: "var(--primary-color)" }),
           // Under the threshold's words where those sit at the top.
-          svg("text", { class: "axis todaylabel", x: 1086,
+          svg("text", { class: "axis todaylabel", x: crossed.length ? Math.min(...crossed) - 8 : 1086,
             y: showThreshold && Math.abs(bat.y(b.threshold) - 5 - 32) < 14 ? Math.min(186, bat.y(b.threshold) + 16) : 32, "text-anchor": "end" },
-            `today: high ${levelText(todayBattery.high)}, low ${levelText(todayBattery.low)}${typeof b.now === "number" ? `, now ${levelText(b.now)}` : ""}`));
+            words));
       }
       for (const points of smoothed || []) {
         bat.g.append(svg("polyline", { class: "smoothline", points, fill: "none",
@@ -8355,7 +8457,7 @@ class DeviceSentinelPanel extends HTMLElement {
         for (let k = 0; k < 5; k += 1) {
           const endAgo = 7 * k;
           if (endAgo >= days) break;
-          const week = battery.slice(battery.length - 7 * (k + 1), battery.length - 7 * k).filter((v) => v != null);
+          const week = thisBattery.slice(Math.max(0, thisBattery.length - 7 * (k + 1)), Math.max(0, thisBattery.length - 7 * k)).filter((v) => v != null);
           if (week.length !== 7) break;
           const avg = week.reduce((a, v) => a + v, 0) / 7;
           const startAgo = Math.min(endAgo + 6, days - 1);
@@ -8588,7 +8690,9 @@ class DeviceSentinelPanel extends HTMLElement {
       if (p50.length < days) {
         const first = x(p50.length - 1);
         const roomRight = first < (x(0) + x(days - 1)) / 2;
-        sig.g.append(svg("text", { x: roomRight ? first + 8 : first - 8, y: 14, class: "axis", "text-anchor": roomRight ? "start" : "end" },
+        // Under the battery change's words where they would meet.
+        const meets = changes.some(({ at: where }) => Math.abs(where - (roomRight ? first + 90 : first - 90)) < 170);
+        sig.g.append(svg("text", { x: roomRight ? first + 8 : first - 8, y: meets ? 34 : 14, class: "axis", "text-anchor": roomRight ? "start" : "end" },
           roomRight ? `\u2039 recording began ${fmt(dayOf(p50.length - 1))}` : `recording began ${fmt(dayOf(p50.length - 1))} \u203a`));
       }
       // The day its comparison started again (rule SIG-21): a dashed
