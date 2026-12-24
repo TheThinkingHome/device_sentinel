@@ -1,4 +1,4 @@
-// File: tools/panel_checks/check_network_page_extras.js, Version: 0.32.7 (2026-12-23)
+// File: tools/panel_checks/check_network_page_extras.js, Version: 0.32.8 (2026-12-23)
 // Panel checks: more on a network's page (rules DASH-17, DASH-18). The
 // Open buttons for the network's own page and its app, its devices and
 // makeup, outage patterns with their one sentence used twice, Yes it is
@@ -202,6 +202,14 @@ const noStrays = (root) => !/\b(null|undefined|NaN)\b|\[object/.test(text(root))
     && text(root).includes("1.50.2 to 1.122.2") && text(root).includes("2.0 to 3.0") && text(root).includes("Philips LCT015: 1.50.2 on 3, 1.88.1 on 1"), text(root));
   check("a switched-off update check is offered to turn on", text(root).includes("Firmware update checks") && button(root, "Turn it on"));
   check("no stray words", noStrays(root), text(root));
+
+  const SEVERAL = clone(PAGE);
+  SEVERAL.firmware = { changed: [], mixed: [], updates: [
+    { device_id: "dev-lamp", name: "Lamp Hall", entity_id: "update.a", title: "Synology DSM", installed: "7.4.1", latest: "7.4.2" },
+    { device_id: "dev-lamp", name: "Lamp Hall", entity_id: "update.b", title: "Synology Photos", installed: "1.9.0", latest: "1.9.1" }] };
+  ({ root } = await open("/network/z2m?from=networks", { answers: { network: () => clone(SEVERAL) } }));
+  check("a device with several updates waiting is counted once, each by name", text(root).includes("Home Assistant offers an update for 1 device:")
+    && text(root).includes("Lamp Hall, Synology DSM: 7.4.1 to 7.4.2") && text(root).includes("Lamp Hall, Synology Photos: 1.9.0 to 1.9.1"), text(root));
 
   console.log("Simple");
   ({ root } = await open("/network/z2m?from=networks", { mode: "simple" }));
