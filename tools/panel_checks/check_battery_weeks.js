@@ -1,4 +1,4 @@
-// File: tools/panel_checks/check_battery_weeks.js, Version: 0.32.4 (2026-12-20)
+// File: tools/panel_checks/check_battery_weeks.js, Version: 0.32.10 (2026-12-24)
 // Panel checks: battery trends by the week on a device's
 // page and on Battery Trends.
 // A model's pace is the slowest to the fastest of the other cells of
@@ -346,9 +346,12 @@ const trends = {
     /Devices by State of Charge.*Batteries With Problems.*How to read this table.*By Model.*Other Devices/s.test(tabText), tabText.slice(0, 600));
   check("How to read this table says where judging starts",
     tabText.includes("A battery is judged, and given a time left, only at or under three times its type's threshold."), tabText.slice(0, 1600));
-  check("a steady fall is an other cell with its time left, and no Batteries to Watch section",
-    !tabText.includes("Batteries to Watch") && rowCells(tab.root, "Back Door").some((td) => td.textContent === "Falling"),
-    rowCells(tab.root, "Back Door").map((td) => td.textContent));
+  // In sight between the problems and By Model, not in the shut box
+  // (rules BAT-14, BAT-18).
+  const watchTable = [...tab.root.querySelectorAll("h3")].find((h) => h.textContent === "Batteries to Watch");
+  check("a steady fall that may run low soon is under Batteries to Watch, with its time left",
+    !!watchTable && /Batteries With Problems.*Batteries to Watch.*Back Door.*reaches 15% in.*By Model.*Other Devices/s.test(tabText)
+    && !/Other Devices.*Back Door/s.test(tabText), rowCells(tab.root, "Back Door").map((td) => td.textContent));
   const leftCells = [...tab.root.querySelectorAll("td")].filter((td) => td.textContent.startsWith("reaches 15% in"));
   check("the time left reaches the threshold", leftCells.length === 2, leftCells.map((td) => td.textContent));
   check("the speeding-up cell's state is red",

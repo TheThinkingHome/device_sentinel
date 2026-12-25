@@ -1,4 +1,4 @@
-<!-- File: tools/panel_checks/README.md, Version: 0.32.9 (2026-12-24) -->
+<!-- File: tools/panel_checks/README.md, Version: 0.32.10 (2026-12-24) -->
 # Panel Checks
 
 The dashboard is JavaScript, which pytest cannot run. These checks load
@@ -19,7 +19,7 @@ written rather than what it proves).
 | Networks | `check_wifi_adapter_card.js` | 108 | the Wi-Fi adapter card at the top of the Networks tab: its four cases, "Networks (1)", Yes and where it goes, No folding it and Show opening it, a kept No, a refused No, the empty tab, and no card where the server reports none |
 | Every tab | `check_clock.js` | 26 | times and dates follow the viewer's Home Assistant profile as Home Assistant stores it, never the browser: 12 or 24 hours, the order of day and month, "use system locale" following the language, Home Assistant's own time zone and day whatever the profile or browser says, Home Assistant's language when nothing is saved, the profile read again when it changes, English words, and a device page on 24 hours |
 | Every tab | `check_tables_hold_columns.js` | 17 | every table pinned, so filters and sorts leave the columns still, and a table on a narrow screen as wide as each of its columns needs, measured column by column |
-| Every tab | `check_words_whole.py` | 54 | in a real browser at 360 and 390 pixels, and on a phone turned from its side, in Simple and Advanced, each word of each heading and cell fits inside its column, in every table on show, on each tab and on a device's page with its battery weeks |
+| Every tab | `check_words_whole.py` | 56 | the Settings page opened out is no wider than a phone; in a real browser at 360 and 390 pixels, and on a phone turned from its side, in Simple and Advanced, each word of each heading and cell fits inside its column, in every table on show, on each tab and on a device's page with its battery weeks |
 | Every tab | `check_stale_tab.js` | 35 | a tab left open across an update: no error from the new copy, a line offering a reload, and its glow |
 | Every tab | `check_release_line.js` | 11 | the release running at the foot, in Simple and Advanced, linked to its notes, with Talk to the Developers beside it |
 | Every tab | `check_type_filters.js` | 40 | types on Battery Trends, Devices and Recommendations (a device that names no product kept a row of its own when a type is chosen), a type in a row as a link that narrows the tab and Not Set to set one, a type set from a card saying so, and no "null" on a quiet day |
@@ -70,7 +70,7 @@ written rather than what it proves).
 | Every tab | `check_text_sizes.js` | 60 | the text sizes of 0.30.13: rows and buttons 15px, small help, column headings and their sort buttons 13px, chips, "As of" and the header labels 14px, Bank counts and chart axes 12px, no grey paragraph with a size of its own, a device's page at 15px, and the printout unchanged |
 | Devices | `check_device_finders.js` | 55 | the Devices tab's search, Area and Label filters, an area in a row as a link that narrows the list, its Excluded chip, information only, and Set aside chip, each chip's own choices, the known type of an excluded device, the page a name opens, and an integration's page with the Integrations tab's five buttons, lit when on and undone by a second press, saying whether its history is still kept, and wording and counting its devices as the Devices tab does |
 | Battery | `check_battery_steps.js` | 9 | how a battery reports, "Battery reports in" on its page in Advanced, and on Battery Trends |
-| Battery | `check_battery_weeks.js` | 70 | five weekly averages, a model's pace as the slowest to the fastest of its other cells, an accelerating cell's sentence and no knee, a cell above twice the threshold not judged, the weekly columns, each battery named under Other Cells, with Not set where none is known, and a summary whose parts add up |
+| Battery | `check_battery_weeks.js` | 77 | five weekly averages, a model's pace as the slowest to the fastest of its other cells, an accelerating cell's sentence and no knee, a cell above twice the threshold not judged, the weekly columns, a battery that may run low soon under Batteries to Watch, each other battery under Other Devices, with Not set where none is known, and a summary whose parts add up |
 | Battery | `check_battery_future.js` | 44 | the device page's Future view: the expected fall as a shaded range, drawn as Simple's chart is, and today's reading kept clear of the word "today" |
 | Battery | `check_battery_chart.js` | 26 | the weekly bars and the fitted line only at 30 and 14 days, no straight line beside an accelerating cell's curve, and the smoothed line broken by more than three days with no reading, never by a rise not counted as a new battery |
 | Signal | `check_short_drop_outs.js` | 19 | a device with short drop-outs, on its page, on Signal Trends and in the Daily Brief's own section, and its Short drop-outs row |
@@ -91,7 +91,7 @@ written rather than what it proves).
 | Recommendations | `check_switch_on_to_watch.js` | 5 | the Switch On to Watch card: each row's button naming the sensor it turns on, and Turn All On sending only what Home Assistant switched off |
 | Networks, a device's page | `check_thread_role.js` | 26 | the Thread role: a Matter device's role, what it carries, its best link and the Matter map link in Advanced; the Matter page's Thread counts, border routers and routers; the Networks tab's Thread line; a missing or damaged map leaving the rest drawn |
 
-1900 checks in 71 files, as of 7 December 2026 (0.31.1).
+2296 checks in 81 files, as of 24 December 2026 (0.32.10).
 
 ## Running Them
 

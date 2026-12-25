@@ -1,4 +1,4 @@
-# File: tools/panel_checks/check_words_whole.py, Version: 0.32.9 (2026-12-24)
+# File: tools/panel_checks/check_words_whole.py, Version: 0.32.10 (2026-12-24)
 """Words stay whole in the dashboard's tables and the device page's
 label chips on a phone (rule DASH-04).
 
@@ -10,6 +10,10 @@ chip may be split over two lines: Walter's "Lutron" read "Lutr" and
 "on" on his iPhone. Every table counts, in a scrolling box or not: the
 battery weeks had their own table on a phone, outside a box, and read
 "AVERA GE". A phone turned on its side and back is read too.
+
+The Settings page is opened out at the same widths and must be no wider
+than the screen: a list to add a device from was as wide as the longest
+name in it, and pushed the page off a phone's edge.
 
 Run with: python3 check_words_whole.py [path/to/panel.js]
 Needs Playwright and Google Chrome (or Chromium) on this machine.
@@ -130,6 +134,13 @@ MEASURE = """() => {
 }"""
 
 
+OPEN_SETTINGS = """() => {
+  const boxes = [...document.querySelector("device-sentinel-panel").shadowRoot.querySelectorAll("details")];
+  for (const box of boxes) box.open = true;
+  return [boxes.length, document.documentElement.scrollWidth];
+}"""
+
+
 class Quiet(http.server.SimpleHTTPRequestHandler):
     """Serves the page without a line for each request."""
 
@@ -163,6 +174,15 @@ def main() -> int:
          "last": "2026-09-25T09:00:00+00:00", "with": "Plug Master Router, Switch Master Entryway"},
     ]}
     payloads["device"]["identity"]["actions"] = ACTIONS
+    # Settings with a device name as long as a house gives one.
+    settings = json.loads((HERE / "settings_page.json").read_text())
+    for heading in settings["headings"]:
+        for group in heading["groups"]:
+            for field in group["fields"]:
+                if field["selector"].get("multiple"):
+                    field["selector"]["options"] = [
+                        {"value": "long", "label": "Temperature and Humidity Sensor, Upstairs Bathroom Cabinet (zigbee2mqtt)"}]
+    payloads["settings"] = settings
     device = payloads["_ids"]["bravo"]
     paths = ["", "/integrations", "/networks", "/devices", "/battery-trends", "/signal-trends",
              "/recommendations", "/whats-new", f"/device/{device}?from=devices"]
@@ -200,6 +220,18 @@ def main() -> int:
                         else:
                             passed += 1
                             print(f"  ok    {label}")
+            for width in WIDTHS:
+                page = browser.new_page(viewport={"width": width, "height": 800})
+                page.goto(f"http://127.0.0.1:{port}/page.html?p=/settings&m=simple")
+                page.wait_for_timeout(900)
+                opened, wide = page.evaluate(OPEN_SETTINGS)
+                page.close()
+                if opened and wide <= width:
+                    passed += 1
+                    print(f"  ok    {width}px settings: {opened} headings open, no wider than the screen")
+                else:
+                    failed += 1
+                    print(f"  FAIL  {width}px settings: {opened} headings open, the page is {wide} pixels wide")
             browser.close()
         server.shutdown()
     print(f"\n{passed} passed, {failed} failed")
