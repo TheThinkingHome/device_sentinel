@@ -91,7 +91,7 @@ written rather than what it proves).
 | Recommendations | `check_switch_on_to_watch.js` | 5 | the Switch On to Watch card: each row's button naming the sensor it turns on, and Turn All On sending only what Home Assistant switched off |
 | Networks, a device's page | `check_thread_role.js` | 26 | the Thread role: a Matter device's role, what it carries, its best link and the Matter map link in Advanced; the Matter page's Thread counts, border routers and routers; the Networks tab's Thread line; a missing or damaged map leaving the rest drawn |
 
-2296 checks in 81 files, as of 24 December 2026 (0.32.10).
+2298 checks in 81 files, as of 25 December 2026 (0.32.11).
 
 ## Running Them
 

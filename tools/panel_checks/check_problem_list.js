@@ -1,4 +1,4 @@
-// File: tools/panel_checks/check_problem_list.js, Version: 0.32.9 (2026-12-24)
+// File: tools/panel_checks/check_problem_list.js, Version: 0.32.11 (2026-12-25)
 // Panel checks: the Problem List, a section of the Daily Brief tab
 // (rule DASH-02). Today it is the list to act on, with its filters,
 // sorts, ticks and mutes; a past day's is the problems that stood that
@@ -134,6 +134,15 @@ async function open(path, answers = {}) {
   check("a past day lists the problems that stood that night", pastPane.textContent.includes("Old Frozen") && !pastPane.textContent.includes("Frozen Sensor"));
   check("to read: no ticks, no mutes, no filters", !pastPane.querySelector('input[type="checkbox"]')
     && ![...pastPane.querySelectorAll("button.chip")].some((b) => /^Mute |^Open |^All /.test(b.textContent)));
+  check("one device with one problem reads as one device", pastPane.textContent.includes("1 device needed attention."), pastPane.textContent.slice(0, 200));
+  const two = await open(PREFIX, {
+    problem_list: () => ({ rows: JSON.parse(JSON.stringify(rows)) }),
+    brief: () => ({ ...JSON.parse(JSON.stringify(payloads.brief)), is_today: false, day: "2026-09-20", back: null, forward: "2026-09-21",
+      now: [["f1", "Old Frozen", "unavailable"], ["f1", "Old Frozen", "battery low"], ["f2", "Old Door", "frozen"]]
+        .map(([id, name, problem]) => ({ uid: null, device_id: id, name, problem, since: at(3000), seconds: 3600, acknowledged: false })) }),
+  });
+  check("a device with two problems on a past day is counted once",
+    two.root.querySelector(".pane").textContent.includes("3 problems on 2 devices."), two.root.querySelector(".pane").textContent.slice(0, 200));
   const old = await open(`${PREFIX}/problem-list`);
   check("the Problem List's old address opens the Daily Brief at its own", old.window.location.pathname === PREFIX
     && old.root.querySelector('.tab[aria-selected="true"]').textContent === "Daily Brief", old.window.location.pathname);
