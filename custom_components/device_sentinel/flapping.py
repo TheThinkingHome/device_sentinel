@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: flapping.py, Version: 0.32.9 (2026-12-24)
+# File: flapping.py, Version: 0.32.10 (2026-12-24)
 
 """A device with short drop-outs (rule SIG-17).
 
@@ -60,6 +60,8 @@ from .const import (
     SHORT_DROPS_GROUP_ID,
     SHORT_DROPS_GROUP_LABEL,
     SHORT_DROPS_GROUP_NAMED,
+    SHORT_DROPS_GROUP_QUIET,
+    SHORT_DROPS_GROUP_SETTLE,
     SHORT_DROPS_TO_START,
     SHORT_DROP_ALERT_MAX,
     SHORT_DROP_CAUSES,
@@ -76,6 +78,7 @@ from .const import (
     WITHDRAWN_REASON_REMOVED,
     WITHDRAWN_REASON_SET_ASIDE,
 )
+from .push_lines import named
 from .short_drops import is_short
 
 
@@ -267,35 +270,33 @@ class FlapMixin:
         One device that drops out is for the brief. As many at once as
         the setting names probably share a cause, so they make one row
         and one alert, whichever they are. The row stays while that many
-        have them, with the devices it names kept up to date; nothing
-        more is sent as they change. Inside the startup grace a row that
-        stands is kept as it is and none is added, since nothing is
-        pushed there (rule NOTE-03)."""
+        have them, with the devices it names kept up to date.
+
+        The alert waits a few minutes, since devices come back one after
+        another and the first moment the number is reached always counts
+        exactly that many. Nothing is sent when the row goes: fewer
+        devices with short drop-outs can mean that they recovered, that a
+        person muted or excluded one, or that they died. Inside the
+        startup grace a row that stands is kept as it is and none is
+        added, since nothing is pushed there (rule NOTE-03)."""
         needed = self.short_drop_alert_at()
-        rows = self.flapping_list
         standing = self._group_item()
-        # The number this run last judged by. Another number, or none yet,
-        # means a changed setting or a start, and a row that goes then
-        # goes quietly: nothing got better.
-        judged_by = getattr(self, "_group_judged_by", None)
-        self._group_judged_by = needed
         if self._in_startup_grace():  # type: ignore[attr-defined]
             if standing is None or needed == 0:
                 return None
-        elif needed == 0 or len(rows) < needed:
-            if standing is not None and needed and judged_by == needed and not self._muted_flaps(needed - len(rows)):
-                line = (
-                    "no device has short drop-outs now" if needed == 1
-                    else f"fewer than {needed} devices have short drop-outs now"
-                )
-                self._pending_events.append(  # type: ignore[attr-defined]
-                    (NOTIFY_FAMILY_SIGNAL, f"At {clock.time_text(dt_util.now())}, {line}.", True)
-                )
-            return None
-        elif standing is None and SHORT_DROPS_GROUP_ID not in self._hand_deleted:  # type: ignore[attr-defined]
-            self._pending_events.append(  # type: ignore[attr-defined]
-                (NOTIFY_FAMILY_SIGNAL, self._group_line(rows), False)
-            )
+            rows = self.flapping_list
+        else:
+            rows = self._group_rows()
+            if needed == 0 or len(rows) < needed:
+                self._drop_hold((SHORT_DROPS_GROUP_ID, UPSTREAM_KIND))  # type: ignore[attr-defined]
+                return None
+            if standing is None and SHORT_DROPS_GROUP_ID not in self._hand_deleted:  # type: ignore[attr-defined]
+                last = getattr(self, "_group_alerted_at", None)
+                if last is None or not 0 <= now - last < SHORT_DROPS_GROUP_QUIET:
+                    self._hold_alert(  # type: ignore[attr-defined]
+                        (SHORT_DROPS_GROUP_ID, UPSTREAM_KIND), NOTIFY_FAMILY_SIGNAL,
+                        self._group_line(rows), SHORT_DROPS_GROUP_SETTLE,
+                    )
         began = _number((standing.get(TODO_KINDS) or {}).get(UPSTREAM_KIND)) if standing else None
         return {
             "name": SHORT_DROPS_GROUP_LABEL,
@@ -304,29 +305,34 @@ class FlapMixin:
             "left": None,
         }
 
-    def _muted_flaps(self, short_by: int) -> bool:
-        """Whether a mute, not a recovery, took the row's devices away."""
-        shown = {row["device_id"] for row in self.flapping_list}
-        hidden = sum(
-            1 for device_id in self.data[DATA_DEVICES]
-            if device_id not in shown and device_id in self._watched and self.is_flapping(device_id)
-        )
-        return hidden >= short_by
+    def _group_rows(self) -> list[dict[str, Any]]:
+        """The devices the row counts: those with short drop-outs that are
+        not on the list for being down. Such a device did not come back,
+        and its own row says so (rule SIG-29)."""
+        down = {row["device_id"] for row in self.reportable_down_rows}  # type: ignore[attr-defined]
+        return [row for row in self.flapping_list if row["device_id"] not in down]
+
+    def group_count(self) -> int:
+        """How many devices the row stands for, the same number wherever it
+        is said: the list, the brief and the phone's summary."""
+        return len(self._group_rows() or self.flapping_list)
+
+    def _group_alert(self) -> str | None:
+        """The alert as it stands when its wait is over, or None when the
+        row has no devices left to tell of."""
+        rows = self._group_rows()
+        if not rows:
+            return None
+        self._group_alerted_at = dt_util.utcnow().timestamp()
+        return self._group_line(rows)
 
     def _group_names(self, rows: list[dict[str, Any]], area: bool = False) -> str:
         """"A, B and C", the first few by name and the rest counted."""
-        names = sorted(
-            (
-                self._with_area(row["device_id"], row["name"] or row["device_id"])  # type: ignore[attr-defined]
-                if area else str(row["name"] or row["device_id"])
-                for row in rows
-            ),
-            key=str.lower,
-        )
-        more = len(names) - SHORT_DROPS_GROUP_NAMED
-        if more > 0:
-            return f"{', '.join(names[:SHORT_DROPS_GROUP_NAMED])} and {more} more"
-        return f"{', '.join(names[:-1])} and {names[-1]}" if len(names) > 1 else "".join(names)
+        return named([
+            self._with_area(row["device_id"], row["name"] or row["device_id"])  # type: ignore[attr-defined]
+            if area else str(row["name"] or row["device_id"])
+            for row in rows
+        ], SHORT_DROPS_GROUP_NAMED)
 
     def _group_line(self, rows: list[dict[str, Any]]) -> str:
         """The alert when the row is added."""
@@ -338,7 +344,7 @@ class FlapMixin:
 
     def group_item_text(self) -> tuple[str, str]:
         """The row's summary and details (rules SIG-29, LIST-15)."""
-        rows = self.flapping_list
+        rows = self._group_rows() or self.flapping_list
         count = len(rows)
         if not rows:
             # Only inside the startup grace, before the devices are read.

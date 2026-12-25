@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: narrative.py, Version: 0.32.0 (2026-12-18)
+# File: narrative.py, Version: 0.32.10 (2026-12-24)
 
 """How to say what happened: the composer.
 
@@ -489,6 +489,10 @@ class NarrativeMixin:
         if event == INCIDENT_RESOLVED:
             span = self._human_span(row.get(INC_DURATION))
             tail = self._recovery_tail(row)
+            if kind == TODO_KIND_FLAPPING:
+                # The device was not gone for that long: it had short
+                # drop-outs over it (rule SIG-17).
+                return f"{name} stopped having short drop-outs at {when}."
             # A closed signal problem says so: the device never stopped
             # reporting, and "recovered" alone reads as if it had.
             what = "signal recovered" if kind == TODO_KIND_RAILED_SIGNAL else "recovered"

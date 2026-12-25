@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: const.py, Version: 0.32.9 (2026-12-24)
+# File: const.py, Version: 0.32.10 (2026-12-24)
 
 """Constants for the Device Sentinel integration."""
 
@@ -3496,6 +3496,11 @@ NO_DELIVERY_MIN_DAYS = 7.0
 # 17 or more for real ones. Two minutes would name the nightly reboot
 # every night; five names only what was abnormal.
 BRIEF_NOTEWORTHY_SECONDS = 300.0
+# On a phone the brief's page shows a table of more columns than this as
+# a block for each row, and these columns need no name there (rule
+# BRIEF-12).
+BRIEF_PHONE_COLUMNS = 3
+BRIEF_PHONE_UNNAMED = ("REASON", "DETAILS", "WHAT HAPPENED")
 # A restart with no clean-stop marker behind it (rule FRZ-20). Distinct
 # from SYS_RESTART because the consequences differ: an ordinary restart
 # keeps every clock, this one resets all but the devices already in
@@ -3554,6 +3559,20 @@ SHORT_DROPS_GROUP = "short_drop_outs"
 SHORT_DROPS_GROUP_ID = f"upstream:{SHORT_DROPS_GROUP}"
 SHORT_DROPS_GROUP_NAMED = 6
 SHORT_DROPS_GROUP_LABEL = "Short drop-outs"
+# The alert waits this long after the row is added, so it counts the
+# devices that come back in the minutes after the first of them, and is
+# sent at most once in this many hours (rule SIG-29).
+SHORT_DROPS_GROUP_SETTLE = 300.0
+SHORT_DROPS_GROUP_QUIET = 24 * 3600.0
+# A drop that began this long before its upstream was seen to go down, or
+# in the hand-back after, belongs to that outage (rule SIG-16).
+SHORT_DROP_OUTAGE_LEAD = 120.0
+# A phone alert names this many devices and counts the rest (rule NOTE-05).
+PUSH_NAMED = 3
+# This many devices of one integration that went unavailable within this
+# many seconds of each other are one alert (rule NOTE-15).
+TOGETHER_DEVICES = 3
+TOGETHER_SECONDS = 180.0
 # What several at once may share, in the section's help and the row alike.
 SHORT_DROP_CAUSES = (
     "a Zigbee or Wi-Fi channel that was changed, a Zigbee router that was "

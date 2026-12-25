@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: report_brief.py, Version: 0.32.9 (2026-12-24)
+# File: report_brief.py, Version: 0.32.10 (2026-12-24)
 
 """The daily brief: the one report written for a person.
 
@@ -60,6 +60,8 @@ from .const import (
     REPEAT_FLOOR_MIN,
     REPEAT_WINDOW_DAYS,
     BRIEF_NOTEWORTHY_SECONDS,
+    BRIEF_PHONE_COLUMNS,
+    BRIEF_PHONE_UNNAMED,
     ACTION_ACKNOWLEDGED,
     ACTION_DELETED,
     ACTION_READDED,
@@ -351,6 +353,10 @@ class BriefMixin:
             # carries a number.
             seconds = row.get(INC_DURATION)
             cause = row.get(INC_CAUSE)
+            if kind == TODO_KIND_FLAPPING:
+                # "recovered after 12h" would read as a device gone for 12
+                # hours (rule SIG-17).
+                return "stopped having short drop-outs"
             # A closed signal problem says so, as the sentence does.
             what = "signal recovered" if kind == TODO_KIND_RAILED_SIGNAL else "recovered"
             base = (
@@ -3207,21 +3213,35 @@ class BriefMixin:
             # The reason in its colour, red for a device that is not
             # working and amber for one that is (rule LIST-15).
             reason_at = head.index("REASON") if "REASON" in head else None
-            html_lines.append("<table>")
+            # A table too wide for a phone is a block for each row there,
+            # as on the dashboard: the device first, and each figure with
+            # its column's name (rules LIST-15, BRIEF-12). The names are
+            # hidden in the markup itself, so a mail program that drops
+            # the styles shows the table alone.
+            blocks = len(head) > BRIEF_PHONE_COLUMNS
+
+            def _cell(at: int, cell: str) -> str:
+                inner = f"<strong class='{reason_tone(cell)}'>{cell}</strong>" if at == reason_at else cell
+                if not blocks:
+                    return f"<td>{inner}</td>"
+                if not cell:
+                    return "<td class='none'></td>"
+                if at == 0:
+                    return f"<td class='who'>{inner}</td>"
+                if head[at] in BRIEF_PHONE_UNNAMED or cell.startswith("discovered "):
+                    return f"<td>{inner}</td>"
+                name = head[at][:1] + head[at][1:].lower()
+                return f"<td><span class='col' style='display:none'>{name}: </span>{inner}</td>"
+
+            html_lines.append("<table class='blocks'>" if blocks else "<table>")
             html_lines.append(
-                "<tr>"
+                ("<tr class='head'>" if blocks else "<tr>")
                 + "".join(f"<th>{cell}</th>" for cell in head)
                 + "</tr>"
             )
             for row in body_rows:
                 html_lines.append(
-                    "<tr>"
-                    + "".join(
-                        f"<td><strong class='{reason_tone(cell)}'>{cell}</strong></td>"
-                        if at == reason_at else f"<td>{cell}</td>"
-                        for at, cell in enumerate(row)
-                    )
-                    + "</tr>"
+                    "<tr>" + "".join(_cell(at, cell) for at, cell in enumerate(row)) + "</tr>"
                 )
             html_lines.append("</table>")
             table.clear()
@@ -3261,11 +3281,21 @@ table {{ border-collapse: collapse; margin: 8px 0; }}
 td, th {{ border: 1px solid #D3D1C7; padding: 4px 8px;
   text-align: left; }}
 a {{ color: #2a78d6; }}
+/* The device column: a long name with no spaces must not widen the page. */
+td:nth-child(2), .blocks td {{ overflow-wrap: anywhere; }}
 .bad {{ color: #c62828; }} .warn {{ color: #9a5b00; }}
 strong {{ white-space: nowrap; }}
+@media (max-width: 640px) {{
+  .blocks, .blocks tbody, .blocks tr, .blocks td {{ display: block; }}
+  .blocks tr {{ border-bottom: 1px solid #D3D1C7; padding: 8px 0; }}
+  .blocks td {{ border: 0; padding: 2px 0; }}
+  .blocks .head, .blocks .none {{ display: none; }}
+  .blocks .who {{ font-weight: bold; font-size: 14px; }}
+  .blocks .col {{ display: inline !important; color: #6b6a65; }} }}
 @media (prefers-color-scheme: dark) {{
   body {{ background: #1a1a19; color: #eee; }}
-  td, th {{ border-color: #444; }}
+  td, th, .blocks tr {{ border-color: #444 !important; }}
+  .blocks .col {{ color: #a5a49e; }}
   a {{ color: #6ba6e8; }}
   .bad {{ color: #ef6c62; }} .warn {{ color: #ffb74d; }} }}
 </style></head><body>

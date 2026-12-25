@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: dashboard.py, Version: 0.32.9 (2026-12-24)
+# File: dashboard.py, Version: 0.32.10 (2026-12-24)
 
 """What the dashboard reads from the coordinator.
 
@@ -2619,6 +2619,8 @@ class TrendsViewMixin:
                         "left": self.battery_time_left_range(row["days"], row.get("days_far")),
                         "until": self.battery_until_words(row),
                         "left_soon": row["days"] <= self._battery_days(),
+                        # The near end, which Batteries to Watch sorts by.
+                        "days_left": row["days"],
                         # Falling at a steady pace inside Days Till Low:
                         # Batteries to Watch, with no warning (rule BAT-14).
                         "watch": row["days"] <= self._battery_days() and not row.get("low")
@@ -2640,7 +2642,9 @@ class TrendsViewMixin:
                 # What TIME LEFT says for a cell with no forecast: under
                 # four weeks heard it is learning, and a device that is
                 # unavailable has no reading to forecast from (rule BAT-13).
-                item["learning"] = battery_heard_days(record.get(DEV_BATTERY_DAILY) or []) < BATTERY_FIT_MIN_DAYS
+                # Counted over the last 42 days, days with no reading among
+                # them, as the forecast counts them (rule BAT-10).
+                item["learning"] = battery_heard_days(battery_calendar(record)) < BATTERY_FIT_MIN_DAYS
                 item["unavailable"] = record.get(DEV_FROZEN_CATEGORY) == FREEZE_CATEGORY_UNAVAILABLE
                 # Empty: the device has been unavailable or frozen for two days
                 # or more, as forecasts to empty are scored (rule BAT-15). A
@@ -2772,7 +2776,7 @@ class TrendsViewMixin:
             level = record.get(DEV_BATTERY_VALUE)
             if not isinstance(level, (int, float)) or isinstance(level, bool) or float(level) > BATTERY_READABLE_MAX:
                 continue
-            heard = battery_heard_days(record.get(DEV_BATTERY_DAILY) or [])
+            heard = battery_heard_days(battery_calendar(record))
             if heard >= BATTERY_FIT_MIN_DAYS:
                 return None
             most = max(most, heard)

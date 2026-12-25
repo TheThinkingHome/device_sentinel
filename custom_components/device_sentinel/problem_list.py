@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: problem_list.py, Version: 0.32.9 (2026-12-24)
+# File: problem_list.py, Version: 0.32.10 (2026-12-24)
 
 """The problem list: the single memory every channel renders.
 
@@ -36,6 +36,7 @@ import math
 import uuid
 from collections.abc import Callable
 from typing import Any
+from homeassistant.const import STATE_UNAVAILABLE
 from homeassistant.core import callback
 from homeassistant.helpers.event import (
     async_call_later,
@@ -47,8 +48,11 @@ from .narrative import BRIEF_EVENT_WORDS
 from .problem_text import ProblemTextMixin
 from .normalise import row_damage
 from .removed_days import counted_gaps
-from . import clock
+from . import clock, push_lines
 from .const import (
+    NODE_DEAD_STATE,
+    TOGETHER_DEVICES,
+    TOGETHER_SECONDS,
     INCIDENT_SETTLE_SECONDS,
     ACTION_ACKNOWLEDGED,
     ACTION_DELETED,
@@ -65,6 +69,7 @@ from .const import (
     ACTION_UNACKNOWLEDGED,
     DATA_DEVICES,
     DEV_DOWN_FROM,
+    DEV_DOWN_SINCE,
     DEV_FROZEN_CATEGORY,
     DATA_TODO_ITEMS,
     DATA_TODO_JOURNAL,
@@ -148,6 +153,9 @@ class ProblemListMixin(ProblemTextMixin):
     _matured_in_park: dict[tuple[str, str], tuple[str, str]]
     # Each held fault as stored (rule NOTE-06).
     _held_fault_rows: dict[tuple[str, str], list[Any]]
+    # Each device counted in one alert for several, and when it went
+    # (rule NOTE-15).
+    _told_together: dict[str, float]
 
 
     def _todo_tag_of(self, device_id: str) -> str:
@@ -541,10 +549,17 @@ class ProblemListMixin(ProblemTextMixin):
             if when
             else f"{display} is not reporting."
         )
+        # Before any has gone there is nothing to count or to blame on it
+        # (rule UP-11).
+        took = self._took_words(devices, behind)
+        counted = (
+            f"{took}. Any that do are counted here instead of listed."
+            if devices <= 0 else
+            f"{took}, because of it rather than on their own, so they "
+            f"are counted here instead of listed."
+        )
         return summary, (
-            f"{opening} {self._took_words(devices, behind)}, because of "
-            f"it rather than on their own, so they are counted here "
-            f"instead of listed. Each device keeps its own state while "
+            f"{opening} {counted} Each device keeps its own state while "
             f"it is down. Anything still down afterwards is listed on "
             f"its own."
         )
@@ -951,14 +966,14 @@ class ProblemListMixin(ProblemTextMixin):
         was missed (rules LIST-02, NOTE-01, UNAV-08).
         """
         if not recovery and said:
-            return f"At {when}, {name} {said}."
+            return push_lines.PushLine(when, name, said)
         if not recovery and kind in BRIEF_EVENT_WORDS:
-            return f"At {when}, {name} {BRIEF_EVENT_WORDS[kind]}."
+            return push_lines.PushLine(when, name, BRIEF_EVENT_WORDS[kind])
         if recovery:
             written = _RECOVERY_LINE.get(kind)
             if written is not None:
                 return f"At {when}, {written.format(name=name)}."
-            return f"At {when}, {name} recovered."
+            return push_lines.PushLine(when, name, "recovered")
         pair = _FAULT_LINE.get(kind)
         if pair is not None:
             with_left, without = pair
@@ -1013,9 +1028,7 @@ class ProblemListMixin(ProblemTextMixin):
             # start or end (rule BAT-03).
             if recovery:
                 self._volts_falling_items.discard(device_id)
-                cancel = self._held_events.pop(key, None)
-                if cancel is not None:
-                    cancel()
+                self._drop_hold(key)
             return
         if not final and self._todo_status_of(device_id) == "completed":
             # Ticked: nothing reaches the phone until the item leaves
@@ -1023,9 +1036,8 @@ class ProblemListMixin(ProblemTextMixin):
             # dropped by its release, which reads the list; a recovery
             # here still cancels its own fault's hold.
             if recovery:
-                cancel = self._held_events.pop(key, None)
-                if cancel is not None:
-                    cancel()
+                self._drop_hold(key)
+                self._told_together.pop(device_id, None)
             return
         family = NOTIFY_KIND_FAMILY.get(kind, "freeze")
         if isinstance(at, bool) or not isinstance(at, (int, float)) or not 0 < at <= dt_util.utcnow().timestamp() + 60:
@@ -1068,10 +1080,11 @@ class ProblemListMixin(ProblemTextMixin):
             # A person pressed It's Back: the push says who said the
             # device was working (rule WATCH-12).
             line = f"At {when}, {name} was {confirmed}."
+        together = kind == TODO_KIND_UNAVAILABLE and self._was_told_together(device_id, back=recovery)
         if recovery:
-            cancel = self._held_events.pop(key, None)
-            if cancel is not None:
-                cancel()
+            if kind == TODO_KIND_UNAVAILABLE:
+                self._told_together.pop(device_id, None)
+            if self._drop_hold(key) and not together:
                 return
             # A fault a restart left held, not yet armed again, was never
             # sent either, so its recovery is no news; dropping the row
@@ -1080,8 +1093,9 @@ class ProblemListMixin(ProblemTextMixin):
             waiting = getattr(self, "_held_fault_waiting", {})
             if waiting.pop(key, None) is not None:
                 self._store_held_faults()
-                return
-            if self._matured_in_park.pop(key, None) is not None:
+                if not together:
+                    return
+            if self._matured_in_park.pop(key, None) is not None and not together:
                 # Its fault matured while it waited its minute and was
                 # never sent, so its recovery is no news (rule LIST-06).
                 return
@@ -1090,6 +1104,7 @@ class ProblemListMixin(ProblemTextMixin):
             self._pending_events.append((family, line, recovery))
             return
         delay = self._notification_delay(device_id)
+        waiting_on_hub: set[tuple[str, str]] = set()
         if kind == TODO_KIND_UNAVAILABLE:
             # A device behind a hub that can be marked down before its
             # hub waits for it, so one hub outage is one alert (rule
@@ -1108,9 +1123,21 @@ class ProblemListMixin(ProblemTextMixin):
                 waits.add(key)
             else:
                 waits.discard(key)
+            waiting_on_hub = waits
+        if together and key not in waiting_on_hub:
+            # Its integration's other devices went with it, and the one
+            # alert for them all has counted it (rule NOTE-15).
+            return
         if delay <= 0:
+            if kind == TODO_KIND_UNAVAILABLE:
+                line = self._together_line(device_id) or line
             self._pending_events.append((family, line, recovery))
             return
+        self._hold_alert(key, family, line, delay)
+
+    def _hold_alert(self, key: tuple[str, str], family: str, line: str, delay: float) -> None:
+        """Hold an alert for its wait, kept in the stored file so a
+        restart does not lose it (rule NOTE-06)."""
         # A second fault of the same kind on the same device replaces
         # the hold rather than stacking a second timer on it.
         previous = self._held_events.pop(key, None)
@@ -1125,9 +1152,114 @@ class ProblemListMixin(ProblemTextMixin):
             self.hass, delay, _release
         )
         self._held_fault_rows[key] = [
-            device_id, kind, family, line, dt_util.utcnow().timestamp() + delay,
+            *key, family, str(line), dt_util.utcnow().timestamp() + delay,
         ]
         self._store_held_faults()
+
+    def _drop_hold(self, key: tuple[str, str]) -> bool:
+        """Cancel a held alert and take its stored row away with it, so a
+        restart cannot bring it back (rule NOTE-06). Whether one was held."""
+        cancel = self._held_events.pop(key, None)
+        if cancel is None:
+            return False
+        cancel()
+        self._store_held_faults()
+        return True
+
+    @staticmethod
+    def _went_of(record: Any) -> float | None:
+        """When a device that is unavailable now went, or None."""
+        saved = record.get(DEV_DOWN_SINCE) if isinstance(record, dict) else None
+        if not isinstance(saved, list) or len(saved) != 2 or saved[1] not in (STATE_UNAVAILABLE, NODE_DEAD_STATE):
+            return None
+        went = saved[0]
+        if isinstance(went, bool) or not isinstance(went, (int, float)) or not math.isfinite(went):
+            return None
+        return float(went)
+
+    def _was_told_together(self, device_id: str, back: bool = False) -> bool:
+        """Whether this outage of the device was counted in one alert for
+        its integration's devices (rule NOTE-15). By when it went, so its
+        next outage is told as any other. `back` when its recovery is
+        being told: its record no longer says when it went."""
+        told = self._told_together.get(device_id)
+        if told is None:
+            return False
+        went = self._went_of((self.data.get(DATA_DEVICES) or {}).get(device_id))
+        return back if went is None else abs(went - told) < 1.0
+
+    def _together_line(self, device_id: str) -> str | None:
+        """One sentence for the devices of one integration that became
+        unavailable with this one, or None where it went with fewer than
+        TOGETHER_DEVICES (rule NOTE-15).
+
+        An integration can lose its cloud or its hub while Home Assistant
+        keeps it loaded, so no outage is seen and each device is a problem
+        of its own. The list keeps a row for each; the phone needs one
+        alert, not twenty. Each device counted here is remembered, so its
+        own alert is not sent when its wait is over."""
+        records = self.data.get(DATA_DEVICES) or {}
+        went = self._went_of(records.get(device_id))
+        domain = self._watched.get(device_id)  # type: ignore[attr-defined]
+        if went is None or not domain:
+            return None
+        title = self._integration_name_of(device_id, domain)  # type: ignore[attr-defined]
+        same = [
+            other for other, its in self._watched.items()  # type: ignore[attr-defined]
+            if its == domain and (other == device_id or self._integration_name_of(other, its) == title)  # type: ignore[attr-defined]
+        ]
+        now = dt_util.utcnow().timestamp()
+        listed = {row["device_id"] for row in self.reportable_down_rows}  # type: ignore[attr-defined]
+        with_it: dict[str, float] = {}
+        told_before = 0
+        for other in same:
+            its_went = self._went_of(records.get(other))
+            if its_went is None or abs(its_went - went) > TOGETHER_SECONDS:
+                continue
+            if other != device_id and (
+                self._was_told_together(other)
+                or (key := (other, TODO_KIND_UNAVAILABLE)) not in self._held_events
+                and self._still_on_the_list(*key)
+            ):
+                # On the list with no alert waiting: told, alone or with
+                # others, perhaps before a restart. Not told twice.
+                told_before += 1
+                continue
+            if other != device_id and (
+                other in self._muted_devices  # type: ignore[attr-defined]
+                or self._unavailable_muted(other)  # type: ignore[attr-defined]
+                or self._todo_status_of(other) == "completed"
+                or self.upstream_down_since(other) is not None  # type: ignore[attr-defined]
+                or self.hub_claims(other, its_went, now) is not None  # type: ignore[attr-defined]
+                or self.hub_return_hold(other, now) > 0  # type: ignore[attr-defined]
+                or self.short_drop_waiting(other, its_went, now)  # type: ignore[attr-defined]
+                or other in self._hand_deleted  # type: ignore[attr-defined]
+                # The alert counts what the list shows, so each device it
+                # counts is told back when it recovers.
+                or other not in listed
+            ):
+                continue
+            with_it[other] = its_went
+        if len(with_it) < 2 or len(with_it) + told_before < TOGETHER_DEVICES:
+            return None
+        self._told_together.update(with_it)
+        for other in with_it:
+            # Told here: a restart must not send its own (rule NOTE-06).
+            self._drop_hold((other, TODO_KIND_UNAVAILABLE))
+        moment = dt_util.as_local(dt_util.utc_from_timestamp(min(with_it.values())))
+        when = clock.time_text(moment) if moment.date() == dt_util.now().date() else clock.day_time_text(moment)
+        count = len(with_it)
+        which = (
+            f"{count} more {title} devices" if told_before
+            else f"all {count} {title} devices" if count == len(same)
+            else f"{count} of {len(same)} {title} devices"
+        )
+        names = push_lines.named([self._with_area(other, self._device_name(other) or other) for other in with_it])  # type: ignore[attr-defined]
+        did = "became unavailable" if told_before else "became unavailable together"
+        return (
+            f"At {when}, {which} {did}: {names}. "
+            "Look for one cause, such as a hub, a router or a cloud service."
+        )
 
     def _store_held_faults(self) -> None:
         """Keep the faults still held in the stored file (rule NOTE-06)."""
@@ -1285,10 +1417,7 @@ class ProblemListMixin(ProblemTextMixin):
         if not claimed and returned is None:
             return False
         key = (device_id, TODO_KIND_UNAVAILABLE)
-        cancel = self._held_events.pop(key, None)
-        if cancel is not None:
-            cancel()
-            self._store_held_faults()
+        self._drop_hold(key)
         getattr(self, "_hub_return_held", set()).discard(key)
         if claimed:
             self._record_incident(
@@ -1347,9 +1476,7 @@ class ProblemListMixin(ProblemTextMixin):
                 # sending and would find nothing, so this changes no
                 # outcome; it stops a timer outliving what it was
                 # timing.
-                cancel = self._held_events.pop((device_id, kind), None)
-                if cancel is not None:
-                    cancel()
+                self._drop_hold((device_id, kind))
                 # A hand deletion is forgotten with the item, as the
                 # verdict is: the incident it belonged to is closed here
                 # as set aside, so the device returning later is a fresh
@@ -1381,9 +1508,7 @@ class ProblemListMixin(ProblemTextMixin):
         if grew is not None:
             # Its wait grew past its silence; it has not spoken, so
             # nothing recovered and nothing is pushed (rule FRZ-26).
-            cancel = self._held_events.pop((device_id, TODO_KIND_FROZEN), None)
-            if cancel is not None:
-                cancel()
+            self._drop_hold((device_id, TODO_KIND_FROZEN))
             self._record_incident(
                 device_id, name, TODO_KIND_FROZEN, INCIDENT_ACTION,
                 cause=ACTION_GAP_GREW, windows=grew,
@@ -1397,9 +1522,7 @@ class ProblemListMixin(ProblemTextMixin):
         ):
             kinds = {k: v for k, v in kinds.items() if k != TODO_KIND_UNAVAILABLE}
         for kind in silenced:
-            cancel = self._held_events.pop((device_id, kind), None)
-            if cancel is not None:
-                cancel()
+            self._drop_hold((device_id, kind))
             self._record_incident(
                 device_id, name, kind, INCIDENT_ACTION, cause=ACTION_MUTED
             )
@@ -1572,9 +1695,7 @@ class ProblemListMixin(ProblemTextMixin):
             if grew is not None:
                 # Its wait grew past its silence; it has not spoken, so
                 # nothing recovered (rule FRZ-26).
-                cancel = self._held_events.pop((device_id, kind), None)
-                if cancel is not None:
-                    cancel()
+                self._drop_hold((device_id, kind))
                 self._record_incident(
                     device_id, problem["name"], kind, INCIDENT_ACTION,
                     cause=ACTION_GAP_GREW, windows=grew,
@@ -1589,9 +1710,7 @@ class ProblemListMixin(ProblemTextMixin):
                 continue
             if self._kind_muted(device_id, kind):
                 # A person muted it; nothing recovered (rule MUTE-07).
-                cancel = self._held_events.pop((device_id, kind), None)
-                if cancel is not None:
-                    cancel()
+                self._drop_hold((device_id, kind))
                 self._record_incident(
                     device_id, problem["name"], kind, INCIDENT_ACTION,
                     cause=ACTION_MUTED,
@@ -2038,6 +2157,8 @@ class ProblemListMixin(ProblemTextMixin):
         ticked = self._todo_status_of(device_id) == "completed"
         for key in [k for k in self._matured_in_park if k[0] == device_id]:
             family, line = self._matured_in_park.pop(key)
+            if key[1] == TODO_KIND_UNAVAILABLE and self._was_told_together(device_id):
+                continue
             if not ticked:
                 self._pending_events.append((family, line, False))
 
@@ -2137,6 +2258,12 @@ class ProblemListMixin(ProblemTextMixin):
         self._held_events.pop(key, None)
         self._store_held_faults()
         device_id, kind = key
+        if device_id == SHORT_DROPS_GROUP_ID:
+            # Counted now, not when the row was added (rule SIG-29).
+            told = self._group_alert() if self._still_on_the_list(device_id, kind) else None  # type: ignore[attr-defined]
+            if told is not None:
+                self.hass.async_create_task(self.async_fire_events([(family, told, False)]))
+            return
         if device_id in self._parked:
             if self._todo_status_of(device_id) == "completed":
                 # Ticked: silent until its last problem clears (rule
@@ -2157,6 +2284,10 @@ class ProblemListMixin(ProblemTextMixin):
                 device_id, self._device_name(device_id), kind,  # type: ignore[attr-defined]
                 INCIDENT_ACTION, cause=ACTION_NOT_BACK_WITH_HUB,
             )
+        if kind == TODO_KIND_UNAVAILABLE:
+            if self._was_told_together(device_id):
+                return
+            line = self._together_line(device_id) or line
         self.hass.async_create_task(
             self.async_fire_events([(family, line, False)])
         )

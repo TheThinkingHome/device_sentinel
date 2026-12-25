@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: short_drops.py, Version: 0.30.18 (2026-12-02)
+# File: short_drops.py, Version: 0.32.10 (2026-12-24)
 
 """Each drop a device makes, recorded (rule SIG-16).
 
@@ -30,6 +30,7 @@ from typing import Any
 from homeassistant.util import dt as dt_util
 
 from .const import (
+    BRIDGE_HANDBACK_SECONDS,
     DATA_SHORT_DROP_DAYS,
     DATA_SHORT_DROPS,
     DATA_SYSTEM_EVENTS,
@@ -54,6 +55,7 @@ from .const import (
     DEFAULT_SHORT_DROP_LIMIT,
     SHORT_DROP_DAY_LIMIT,
     SHORT_DROP_LIMIT_MAX,
+    SHORT_DROP_OUTAGE_LEAD,
     SHORT_DROP_LIMIT_MIN,
     SHORT_DROP_HOURS,
     SHORT_DROP_KEEP_DAYS,
@@ -228,8 +230,8 @@ class ShortDropMixin:
         """Record one drop that ended now (rule SIG-16).
 
         Only a drop the device made on its own: not one its broker,
-        bridge, network or integration took it down with, and not one
-        that spans Device Sentinel's own restart, whose end measures
+        bridge, network or integration took it down with, not one made
+        while Maintenance Mode was on, and not one that spans Device Sentinel's own restart, whose end measures
         the restart rather than the device. The signal at the recovery
         is the first reading after it, filled in when it arrives.
         """
@@ -254,6 +256,17 @@ class ShortDropMixin:
         if isinstance(grace, (int, float)) and went < grace:
             return
         if self.upstream_down_since(device_id) is not None:  # type: ignore[attr-defined]
+            return
+        # One that began with an outage, on a device slow to return once
+        # it was over, is that outage's, which has been told.
+        if any(
+            start - SHORT_DROP_OUTAGE_LEAD <= went <= end + BRIDGE_HANDBACK_SECONDS
+            for start, end in self._device_outages(device_id)  # type: ignore[attr-defined]
+        ):
+            return
+        # A person was at work on the hardware: the drop is theirs (rule
+        # FRZ-18).
+        if self._maintenance_covers(went, back):  # type: ignore[attr-defined]
             return
         window = self._short_drop_limit(record)
         row = {

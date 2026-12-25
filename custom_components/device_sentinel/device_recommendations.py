@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: custom_components/device_sentinel/device_recommendations.py, Version: 0.32.8 (2026-12-23)
+# File: custom_components/device_sentinel/device_recommendations.py, Version: 0.32.10 (2026-12-24)
 
 """Recommendations about single devices, for the Recommendations tab.
 
@@ -315,9 +315,15 @@ class DeviceRecommendationsMixin:
                         "of that model, and a low battery warning names the battery to buy."
                     ),
                     "devices": listed,
-                    "brief_words": lambda n: (
+                    # The title counts the answers still needed, one for
+                    # each model, and the words the devices: where the two
+                    # differ, the words say so (rule REC-08).
+                    "brief_words": lambda n, answers: (
                         f"{_count(n, 'device has', 'devices have')} no battery or power "
-                        "source set. Set them from the Recommendations tab, and a low battery "
+                        "source set. "
+                        + (f"{_count(answers, 'answer covers', 'answers cover')} them all, since devices "
+                           "of one model share an answer. " if answers < n else "")
+                        + "Set them from the Recommendations tab, and a low battery "
                         "warning names the battery to buy."
                     ),
                 })
@@ -724,7 +730,8 @@ class DeviceRecommendationsMixin:
             words = card.pop("brief_words", None)
             if callable(words):
                 # The brief's words count the devices still waiting.
-                card["brief"] = words(active) if active else None
+                counts = (active, card["active"]) if card.get("grouped") else (active,)
+                card["brief"] = words(*counts) if active else None
         # Most severe first; the order within a place is the order built
         # (rule REC-01).
         cards.sort(key=lambda card: card["rank"])

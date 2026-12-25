@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: coordinator.py, Version: 0.32.7 (2026-12-23)
+# File: coordinator.py, Version: 0.32.10 (2026-12-24)
 
 """Coordinator for the Device Sentinel integration.
 
@@ -321,6 +321,7 @@ from .const import (
     SYS_EPOCH_RESET,
     SYS_KIND,
     SYS_MAINTENANCE_CLOSED,
+    SYS_WHEN,
     SYS_MAINTENANCE_OPEN,
     SYS_OPTIONS_CHANGED,
     SYS_CLOCK_RESET,
@@ -828,10 +829,15 @@ class DeviceSentinelCoordinator(
         # hold still sends it when the next grace closes (rule NOTE-06):
         # key -> [device_id, kind, family, line, release_at].
         self._held_fault_rows: dict[tuple[str, str], list[Any]] = {}
-        # The last recovery line of each family that fell inside the
+        # Each device counted in one alert for several devices of its
+        # integration, and when it went, so its own is not sent too (rule
+        # NOTE-15). In memory only: after a restart the holds that are
+        # left decide.
+        self._told_together: dict[str, float] = {}
+        # The recovery lines of each family that fell inside the
         # startup grace, sent when it closes so the phone's summary is
         # not left claiming a problem that cleared (rule NOTE-03).
-        self._grace_recoveries: dict[str, str] = {}
+        self._grace_recoveries: dict[str, list[str]] = {}
         # Items whose last problem cleared, kept on the list for a
         # minute before they leave (rule LIST-06): when it cleared, and
         # the timer that comes back to retire them.
@@ -7465,6 +7471,27 @@ class DeviceSentinelCoordinator(
         self._expire_maintenance(now)
         return self._maintenance_until is not None
 
+    def _maintenance_covers(self, start: float, end: float) -> bool:
+        """Whether Maintenance Mode was on at any moment from `start` to
+        `end` (rule FRZ-18): the window open now, or one closed since,
+        read from the stored events so a restart changes nothing."""
+        self._expire_maintenance(end)
+        if self._maintenance_until is not None and (self._maintenance_opened_at or 0.0) <= end:
+            return True
+        opened: float | None = None
+        for row in self.data.get(DATA_SYSTEM_EVENTS) or []:
+            if not isinstance(row, dict):
+                continue
+            kind, when = row.get(SYS_KIND), row.get(SYS_WHEN)
+            if isinstance(when, bool) or not isinstance(when, (int, float)):
+                continue
+            if kind == SYS_MAINTENANCE_OPEN:
+                opened = float(when)
+            elif kind == SYS_MAINTENANCE_CLOSED:
+                if opened is not None and opened <= end and when >= start:
+                    return True
+                opened = None
+        return False
 
     @property
     def clock_source_split(self) -> dict[str, Any]:

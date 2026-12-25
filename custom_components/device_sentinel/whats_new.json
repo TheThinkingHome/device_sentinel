@@ -12,13 +12,14 @@
   "discussion": "https://github.com/TheThinkingHome/device_sentinel/discussions/63",
   "releases": [
     {
-      "version": "0.32.9",
+      "version": "0.32.10",
       "latest": true,
-      "line": "**A clearer Problem List and Daily Brief.** The Problem List now tells you why each device is on it, such as \"Dead battery\" or \"Unavailable\", and you can read it on your phone without scrolling sideways. Short drop-outs have their own section in the Daily Brief. Your phone is alerted when three devices have them at once, and you can change that number in Settings. When you change a battery, the old battery's chart stays on the device's page, with a green line on the day you changed it.",
+      "line": "**One alert when several devices fail together.** When three or more devices of one integration become unavailable at the same time, you get one alert for all of them instead of one for each device. When several devices come back, the alert counts them. The emailed Daily Brief fits on your phone, and Battery Trends shows which batteries may run low soon.",
       "lines": [
-        "**A Clearer Problem List.** You see why each device is on the list, such as \"Dead battery\", \"Unavailable\" or \"Low battery\", with the details beside it. The Daily Brief shows the same. You can read the list on your phone without scrolling sideways.",
+        "**A Clearer Problem List.** You see why each device is on the list, such as \"Dead battery\", \"Unavailable\" or \"Low battery\", with the details beside it. The Daily Brief shows the same. You can read the list and the emailed Daily Brief on your phone without scrolling sideways.",
+        "**One Alert When Several Devices Fail Together.** When three or more devices of one integration become unavailable at the same time, you get one alert for all of them instead of one for each device. When several devices come back, the alert counts them.",
         "**Short Drop-Outs in the Daily Brief.** Devices that lose their connection for a few minutes have their own section, and they no longer alert your phone one by one. You get one alert when three devices have short drop-outs at once, since they probably share a cause.",
-        "**Better Battery Forecasts.** Device Sentinel uses the sudden drops in a battery's level to estimate how long it will last, so you are warned sooner. The battery's page tells you everything that was found, such as \"Below the threshold, falling and speeding up\", and shows today's highest, lowest and current reading.",
+        "**Better Battery Forecasts.** Device Sentinel uses the sudden drops in a battery's level to estimate how long it will last, so you are warned sooner. The battery's page tells you everything that was found, such as \"Below the threshold, falling and speeding up\", and shows today's highest, lowest and current reading. Battery Trends shows the batteries that may run low soon.",
         "**Knows When You Change a Battery.** Batteries read higher when the weather warms up. Device Sentinel can tell that from a new battery. If it isn't sure, it asks you at the top of Battery Trends and on the device's page. The old battery's chart stays on the device's page, with a green line on the day you changed it.",
         "**Fewer False Wi-Fi Outages.** You get a Wi-Fi outage alert only when three scans in a row miss your network and none of your Wi-Fi devices is reporting. Device Sentinel also keeps scanning when your server loses its own Wi-Fi connection.",
         "**Easier Wi-Fi Setup.** The Networks tab takes you through connecting your server's Wi-Fi adapter and choosing the network your IoT devices use. It also tells you when the adapter is missing or loses its connection.",
@@ -31,6 +32,11 @@
         "**New battery words:** \"battery decay is accelerating\" is now \"battery falling and speeding up\" in phone alerts and in the Daily Brief. Change any automation that looks for the old words.",
         "**The Confirm Battery Replacement card is gone from Recommendations.** Device Sentinel now asks at the top of Battery Trends and on the device's page."
       ],
+      "breaking": []
+    },
+    {
+      "version": "0.32.9",
+      "line": "**A clearer Problem List and Daily Brief.** The Problem List now tells you why each device is on it, such as \"Dead battery\" or \"Unavailable\", and you can read it on your phone without scrolling sideways. Short drop-outs have their own section in the Daily Brief. Your phone is alerted when three devices have them at once, and you can change that number in Settings. When you change a battery, the old battery's chart stays on the device's page, with a green line on the day you changed it.",
       "breaking": [
         "**Home Assistant's to-do list:** each Problem List item is shorter, such as \"Door Bedroom: Dead battery\", and the details are in its description. Change any automation that looks for the old words.",
         "**Short drop-outs:** one device with short drop-outs is not on the Problem List, and your phone is not alerted. The `device_sentinel_fault` event is sent as before, so an automation can alert you."

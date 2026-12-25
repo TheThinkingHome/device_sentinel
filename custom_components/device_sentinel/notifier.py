@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: notifier.py, Version: 0.32.9 (2026-12-24)
+# File: notifier.py, Version: 0.32.10 (2026-12-24)
 
 """The event notification engine: per-family pushes and the card.
 
@@ -102,6 +102,7 @@ from homeassistant.helpers import device_registry as dr
 from .device_fields import area_name_of
 from .house_name import house_name_of
 from .naming import with_area
+from .push_lines import headline
 
 async def async_notify(hass: Any, domain: str, service: str, payload: dict[str, Any]) -> None:
     """Call a notify action, and once more without `data` where the
@@ -357,7 +358,7 @@ class NotifierMixin:
     """
 
     # Set in the coordinator's constructor (rule NOTE-03).
-    _grace_recoveries: dict[str, str]
+    _grace_recoveries: dict[str, list[str]]
 
     def _high_priority_targets(self) -> list[str]:
         """Return the configured high-priority targets, cleaned."""
@@ -559,7 +560,7 @@ class NotifierMixin:
             # stands (rule SIG-29).
             group = self._group_item()  # type: ignore[attr-defined]
             if group is not None and SHORT_DROPS_GROUP_ID not in acknowledged:
-                count = len(self.flapping_list)
+                count = self.group_count()  # type: ignore[attr-defined]
                 entries.append((
                     _rank(TODO_KIND_RAILED_SIGNAL),
                     float((group.get(TODO_KINDS) or {}).get(UPSTREAM_KIND) or 0.0),
@@ -724,7 +725,9 @@ class NotifierMixin:
         held, self._grace_recoveries = self._grace_recoveries, {}
         if held:
             self.hass.async_create_task(
-                self.async_fire_events([(family, line, True) for family, line in held.items()])
+                self.async_fire_events([
+                    (family, line, True) for family, lines in held.items() for line in lines
+                ])
             )
 
     async def async_fire_events(
@@ -748,13 +751,13 @@ class NotifierMixin:
             # Nothing is pushed inside the startup grace, for any
             # reason, a change to a device already on the list included
             # (rule NOTE-03). The list and the card carry what is true
-            # when the window shuts. A recovery is kept, one line per
-            # family, and sent when the window shuts, so the phone's
+            # when the window shuts. A recovery is kept, and sent with
+            # its family's others when the window shuts, so the phone's
             # last message does not go on claiming a problem that
             # cleared.
             for family, line, recovery in events:
                 if recovery:
-                    self._grace_recoveries[family] = line
+                    self._grace_recoveries.setdefault(family, []).append(line)
             LOGGER.debug(
                 "Device Sentinel: %d event(s) fell inside the startup "
                 "grace and were not pushed",
@@ -762,14 +765,16 @@ class NotifierMixin:
             )
             return
         # One push per family, so several devices in one family that
-        # change together become one message, not a burst. The last
-        # event line for a family is the headline; the summary carries
-        # the rest.
-        latest: dict[str, tuple[str, bool]] = {}
+        # change together become one message, not a burst: one sentence
+        # for them all where they did the same thing, the last of them
+        # otherwise, and the summary carries the rest. A fault is told
+        # before a recovery, which is silent (rules NOTE-03, NOTE-04).
+        by_family: dict[str, dict[bool, list[str]]] = {}
         for family, line, recovery in events:
-            latest[family] = (line, recovery)
-        for family, (line, recovery) in latest.items():
-            await self._push_family_event(family, line, recovery)
+            by_family.setdefault(family, {}).setdefault(recovery, []).append(line)
+        for family, lines in by_family.items():
+            recovery = False not in lines
+            await self._push_family_event(family, headline(lines[recovery]), recovery)
 
     def _card_show(self, message: str) -> None:
         """Raise or replace the state card, under its one fixed id.

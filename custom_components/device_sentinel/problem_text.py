@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: problem_text.py, Version: 0.32.9 (2026-12-24)
+# File: problem_text.py, Version: 0.32.10 (2026-12-24)
 
 """What a Problem List item says: its reason and its details.
 
@@ -72,7 +72,7 @@ _KIND_REASON = {
     TODO_KIND_NEVER_REPORTED: "Never reported",
     TODO_KIND_LOW_BATTERY: "Low battery",
     TODO_KIND_FALLING_BATTERY: "Battery falling",
-    TODO_KIND_RAILED_SIGNAL: "Signal stuck",
+    TODO_KIND_RAILED_SIGNAL: "Signal railed",
 }
 
 # Worst first: the order the REASON column sorts in.
@@ -90,11 +90,11 @@ REASON_ORDER = (
     "Low battery",
     "Battery falling",
     REASON_DROPS,
-    "Signal stuck",
+    "Signal railed",
 )
 
 _WARNING_REASONS = frozenset(
-    (REASON_RECOVERING, "Low battery", "Battery falling", REASON_DROPS, "Signal stuck")
+    (REASON_RECOVERING, "Low battery", "Battery falling", REASON_DROPS, "Signal railed")
 )
 
 
@@ -146,7 +146,7 @@ class ProblemTextMixin:
         """The name of what went down, as its row shows it; for short
         drop-outs, how many devices have them (rule SIG-29)."""
         if name == SHORT_DROPS_GROUP:
-            count = len(self.flapping_list)  # type: ignore[attr-defined]
+            count = self.group_count()  # type: ignore[attr-defined]
             return "1 device" if count == 1 else f"{count} devices"
         if name in STACK_DISPLAY_NAMES or name == BROKER_LABEL:
             return STACK_DISPLAY_NAMES.get(name, name)
@@ -217,16 +217,17 @@ class ProblemTextMixin:
         return [said] + ([f"It takes {buy}."] if buy != "its battery" else [])
 
     def _silent_sentences(
-        self, device_id: str | None, kind: str, since: Any, dated: bool
+        self, device_id: str | None, kind: str, since: Any, dated: bool, led: bool = False
     ) -> list[str]:
         """A device that is not reporting. `dated` says when, for a place
-        that shows no time beside it."""
+        that shows no time beside it. `led` is the problem the reason
+        beside the details names: where nothing more is known than that
+        reason, nothing is said again (rule LIST-15)."""
         when = self._plausible_time(since) if dated else None  # type: ignore[attr-defined]
         if kind == TODO_KIND_NEVER_REPORTED:
-            return [
-                f"Never reported, discovered {when}." if when
-                else "It has never reported since Device Sentinel first saw it."
-            ]
+            if when:
+                return [f"Never reported, discovered {when}."]
+            return [] if led else ["It has never reported since Device Sentinel first saw it."]
         if kind == TODO_KIND_UNKNOWN:
             return [f"Unknown since {when}." if when else "Home Assistant has no reading for it."]
         if kind == TODO_KIND_UNAVAILABLE:
@@ -237,7 +238,7 @@ class ProblemTextMixin:
                 count = len(self.hub_members(device_id))  # type: ignore[attr-defined]
                 devices = "The device it controls" if count == 1 else f"The {count} devices it controls"
                 return [f"{devices} can't be reached until it is back."]
-            said = [f"Unavailable since {when}." if when else "Home Assistant shows it as unavailable."]
+            said = [f"Unavailable since {when}."] if when else [] if led else ["Home Assistant shows it as unavailable."]
             back = self.hub_return_words(device_id)  # type: ignore[attr-defined]
             if back:
                 # "its hub came back at 11:55; it may be slow to reconnect"
@@ -249,7 +250,7 @@ class ProblemTextMixin:
         rhythm = self._rhythm_in_use(record) if isinstance(record, dict) else None  # type: ignore[attr-defined]
         if rhythm:
             said.append(f"It normally reports within {compact_span(float(rhythm))}.")
-        return said or ["It stopped reporting."]
+        return said or ([] if led else ["It stopped reporting."])
 
     def _dead_sentences(
         self, device_id: str | None, kind: str, kinds: dict[str, Any], level: Any, dated: bool
@@ -287,7 +288,7 @@ class ProblemTextMixin:
                     lines += self._dead_sentences(device_id, kind, kinds, level, dated)
                 told_dead = True
             elif _down(kind):
-                lines += self._silent_sentences(device_id, kind, since, dated)
+                lines += self._silent_sentences(device_id, kind, since, dated, kind == order[0])
                 if kind == TODO_KIND_UNAVAILABLE and device_id is not None:
                     # Its alert waits for its hub, and the item may still
                     # go under the hub's (rule STACK-22).
