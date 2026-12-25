@@ -32,7 +32,7 @@ Home Assistant can't tell a quiet device from a dead one: a door sensor with a d
 | **Weak or stuck signal** | A radio link weaker than normal, or a reading stuck at one value. |
 | **Slow to respond** | A device that takes longer than its normal to carry out a command from Home Assistant. |
 
-When a Zigbee coordinator, the MQTT broker, your Wi-Fi network, or a Tado or Lightwave hub goes down, Device Sentinel reports that one failure, not each of its devices individually.
+When a Zigbee coordinator, the MQTT broker, your Wi-Fi network, or a Tado or Lightwave hub goes down, Device Sentinel reports that one failure, not each of its devices individually. When three or more devices of one integration become unavailable together, you get one alert for all of them.
 
 The story behind Device Sentinel, with more pictures, is in the [overview](docs/OVERVIEW.md).
 
