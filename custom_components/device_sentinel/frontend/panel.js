@@ -2,7 +2,7 @@
 // Licensed under GPL-3.0-or-later. See the LICENSE file in this repository.
 // Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 //   Repository: https://github.com/TheThinkingHome/device_sentinel
-// File: panel.js, Version: 0.32.9 (2026-12-24)
+// File: panel.js, Version: 0.32.10 (2026-12-24)
 //
 // The Device Sentinel dashboard. One plain custom element: no framework,
 // no build step. Data comes from the integration's WebSocket commands
@@ -182,6 +182,9 @@ const levelNumber = (v) => {
   const tenth = Number(`${Math.round(Number(`${Math.abs(v)}e1`))}e-1`) * Math.sign(v);
   return Number.isInteger(tenth) ? String(Math.abs(tenth) === 0 ? 0 : tenth) : tenth.toFixed(1);
 };
+// The first day of a run of days ending yesterday: "14 days ago", and
+// nothing when the run is yesterday alone, which its other end says.
+const daysAgo = (n) => (n > 1 ? `${n} days ago` : "");
 const levelText = (v) => (typeof v === "number" && Number.isFinite(v) ? `${levelNumber(v)}%` : "");
 // Today's lowest and highest level so far, said under a level when the
 // two differ (rule BAT-17): "today 0 to 8%".
@@ -1089,6 +1092,10 @@ const STYLE = `
   .setgroup { display: flex; flex-direction: column; gap: 12px; }
   .setgroup h4 { margin: 0; font-size: 14px; font-weight: 500; }
   .setfield { display: flex; flex-direction: column; gap: 4px; }
+  /* A list as wide as its longest device name pushed the page off a
+     phone's screen. */
+  .setpicks, .setpicks .actrow { max-width: 100%; min-width: 0; }
+  .setfield select, .setfield input { max-width: 100%; box-sizing: border-box; }
   .setfield.greyed .setlabel { opacity: 0.6; }
   .setlabel { font-weight: 500; }
   .sethelp { line-height: 1.5; white-space: pre-line; }
@@ -5342,7 +5349,7 @@ class DeviceSentinelPanel extends HTMLElement {
           el("tbody", {}, ...dropRows.map((row) => el("tr", {},
             el("td", {}, this._deviceLink(row.name, row.device_id)),
             el("td", {}, row.network || ""),
-            el("td", { class: "num" }, String(row.times)),
+            el("td", {}, String(row.times)),
             el("td", {}, row.longest),
             el("td", {}, row.last ? moment(row.last) : ""),
             el("td", {}, row.with))))))]
@@ -5625,7 +5632,10 @@ class DeviceSentinelPanel extends HTMLElement {
     // Batteries With Problems and every other cell, as the server groups
     // them, so this page says what the Problem List says (rule BAT-18).
     const problemsAll = (page.problems || []).filter(keep);
-    const steadyAll = (page.others || []).filter(keep);
+    // Falling, with a time left inside Days Till Low Warning: in sight,
+    // under the name the Daily Brief gives them (rule BAT-14).
+    const watchAll = (page.others || []).filter((row) => keep(row) && row.watch);
+    const steadyAll = (page.others || []).filter((row) => keep(row) && !row.watch);
     const unreadableRows = page.unreadable.filter(keep);
     const noBattery = chosen
       ? ((page.no_battery_types || {})[chosen === NOT_KNOWN_TYPE ? "" : chosen] || 0) : page.no_battery;
@@ -5743,7 +5753,7 @@ class DeviceSentinelPanel extends HTMLElement {
           : el("td", { class: "num", style: row.rate <= -1 ? "color:var(--error-color, #db4437)" : "" }, perWeek(row.rate)),
         ...(fewer ? [] : [
           el("td", { class: "num" }, pct(row.typical)),
-          el("td", { class: "num" }, pct(row.lowest), todayRange(row.lowest_today) ? el("div", { class: "small" }, todayRange(row.lowest_today)) : null),
+          el("td", { class: "num" }, levelText(row.lowest), todayRange(row.lowest_today) ? el("div", { class: "small" }, todayRange(row.lowest_today)) : null),
           el("td", {}, this._link(row.lowest_name, this._devicePath(row.lowest_id)))])))));
     const byType = (row) => (row.type || "￿").toLowerCase();
     const byName = (row) => (row.name || "").toLowerCase();
@@ -5872,13 +5882,33 @@ class DeviceSentinelPanel extends HTMLElement {
         el("td", {}, cellWords(row)),
         // How fast the others of its model fall (rule BAT-16).
         simpleView ? null : el("td", { class: "num" }, modelPaceRange(row.model_pace) || "\u2013"))))));
+    // Batteries to Watch, soonest first: no alert, but the time to buy the
+    // battery (rule BAT-14). Nothing at all with none.
+    const watchRows = [...watchAll].sort((x, y) => (x.days_left ?? Infinity) - (y.days_left ?? Infinity) || (x.level ?? 0) - (y.level ?? 0));
+    const watchPart = watchRows.length ? [
+      el("h3", { class: "section" }, "Batteries to Watch"),
+      el("p", { class: "small", style: "margin:0;line-height:1.5" },
+        watchRows.length === 1
+          ? "This battery is falling at a steady pace and may run low soon. Device Sentinel does not alert you about it yet."
+          : "These batteries are falling at a steady pace and may run low soon. Device Sentinel does not alert you about them yet."),
+      el("div", { class: "scroll" }, el("table", { "data-shares": "battery", "data-base": BATTERY_BASE },
+        el("thead", {}, el("tr", {}, el("th", {}, "DEVICE"), el("th", {}, "TYPE"), el("th", { class: "num" }, "LEVEL"),
+          el("th", {}, "TIME LEFT"), el("th", {}, "CELL"), el("th", { class: "num" }, "4 WEEKS"))),
+        el("tbody", {}, ...watchRows.map((row) => el("tr", {},
+          el("td", {}, this._nameLink(row.name, row.device_id)),
+          el("td", {}, this._typeLink(row.type, row.device_id, pick)),
+          el("td", { class: "num" }, ...levelWithToday(row.level, row.today)),
+          el("td", {}, row.left || ""),
+          el("td", {}, cellWords(row)),
+          el("td", { class: "num" }, fourWeeks(row)))))))] : [];
     // Other Devices in a box across the page, shut until opened (rule BAT-18).
     this._otherCellsOpen = !!this._otherCellsOpen;
     const othersBox = el("div", { class: "otherbox" },
       el("div", { class: "otherhead" },
         el("span", { class: "othertitle" }, "Other Devices"),
         el("span", { class: "small muted" },
-          `${steadyAll.length} ${steadyAll.length === 1 ? "device that is" : "devices that are"} not low, not falling by voltage and not speeding up`),
+          steadyAll.length === 1 ? "1 device whose battery is not low and not expected to run low soon"
+            : `${steadyAll.length} devices whose batteries are not low and not expected to run low soon`),
         el("button", { class: "chip", type: "button", "aria-expanded": String(this._otherCellsOpen),
           onclick: () => { this._otherCellsOpen = !this._otherCellsOpen; again(); } },
         this._otherCellsOpen ? "Hide" : "Show")),
@@ -5918,7 +5948,7 @@ class DeviceSentinelPanel extends HTMLElement {
       this._typeShowing(chosen, pick),
       el("h3", { class: "section" }, "Devices by State of Charge"), bank,
       // A table's help sits above it, on every tab (rule DASH-04).
-      el("h3", { class: "section" }, "Batteries With Problems"), howTo, chips, problemTable,
+      el("h3", { class: "section" }, "Batteries With Problems"), howTo, chips, problemTable, ...watchPart,
       el("h3", { class: "section" }, "By Model ",
         el("span", { class: "small" }, modelRows.length
           ? `${modelRows.length} ${modelRows.length === 1 ? "model" : "models"}, ${cellTotal} ${cellTotal === 1 ? "device" : "devices"}${chosen ? "" : ", all of them"}`
@@ -7818,11 +7848,11 @@ class DeviceSentinelPanel extends HTMLElement {
     const charts = [
       ruleChart(`${trimmedDays}-Day Trimmed Maximum`, rhythmBox.in_use === "trimmed",
         "Each bar is one day's longest gap. The hatched day is set aside as a possible fluke; the red line is the longest of the rest.",
-        page.rhythm.gaps || [], page.rhythm.set_aside || [], "aside", rhythmBox.trimmed, `${(page.rhythm.gaps || []).length} days ago`,
+        page.rhythm.gaps || [], page.rhythm.set_aside || [], "aside", rhythmBox.trimmed, daysAgo((page.rhythm.gaps || []).length),
         page.rhythm.gap_days, page.rhythm.gaps_removed, "trimmed"),
       rhythmBox.lognormal_days ? ruleChart(`${rhythmBox.lognormal_days}-Day Log-Normal Percentile`, rhythmBox.in_use === "lognormal",
         "Each bar is one day's longest gap. Grey days sit too far from the device's usual to count; the red line is the gap it stays under on nine days out of ten.",
-        rhythmBox.lognormal_gaps || [], rhythmBox.lognormal_set_aside || [], "grey", rhythmBox.lognormal, `${rhythmBox.lognormal_days} days ago`,
+        rhythmBox.lognormal_gaps || [], rhythmBox.lognormal_set_aside || [], "grey", rhythmBox.lognormal, daysAgo(rhythmBox.lognormal_days),
         rhythmBox.lognormal_dates, rhythmBox.lognormal_removed, "lognormal") : null,
     ].filter(Boolean);
     // Where the 42-day chart stood while it counts again (rule FRZ-22).
@@ -8790,13 +8820,13 @@ class DeviceSentinelPanel extends HTMLElement {
           el("td", {}, resp.learning ? `Learning: ${resp.learned} of ${resp.learn_needed} commands` : respText(resp.usual_ms)),
           el("td", {}, respText(t.max_ms)),
           el("td", {}, respText(resp.slow_line_ms)),
-          el("td", { style: resp.slow_days_7 ? "color:var(--error-color, #db4437)" : "" }, `${resp.slow_days_7} of the last ${resp.days_7} days`),
+          el("td", { style: resp.slow_days_7 ? "color:var(--error-color, #db4437)" : "" }, `${resp.slow_days_7} of the last ${resp.days_7} ${resp.days_7 === 1 ? "day" : "days"}`),
           el("td", {}, String(resp.no_response_7 + (t.no_response || 0))),
           el("td", {}, resp.commands_a_day != null ? `about ${resp.commands_a_day}` : "\u2013")))));
       const words = resp.learning
         ? "Device Sentinel is still learning how fast this device usually carries out a command."
         : resp.slow_days_7
-          ? `A slow day has three commands over its slow line, or one the device did not carry out. ${resp.slow_days_7} of the last ${resp.days_7} days ${resp.slow_days_7 === 1 ? "was" : "were"} slow.`
+          ? `A slow day has three commands over its slow line, or one the device did not carry out. ${resp.slow_days_7} of the last ${resp.days_7} ${resp.days_7 === 1 ? "day" : "days"} ${resp.slow_days_7 === 1 ? "was" : "were"} slow.`
           : "No slow day in the last week: it carried out commands at its usual speed.";
       responseCard = card("Response", "how long it takes to carry out a command from Home Assistant", figures,
         el("p", { class: "small", style: "margin:0;line-height:1.5" }, words), figuresOnly, chartPart,
