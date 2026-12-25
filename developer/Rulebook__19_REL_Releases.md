@@ -1,6 +1,6 @@
 # Device Sentinel Rulebook: Releases (REL)
 
-*Version: rulebook, 16 December 2026, on Device Sentinel 0.31.12 Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
+*Version: rulebook, 25 December 2026, on Device Sentinel 0.32.11 Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
 
 This section covers how a release reaches a house, how much proof it gets before it is tagged, when it counts as stable, and what is written about it: release notes, the README and the wiki. It also covers the Battery Notes library refresh that rides with each Latest. How the code and the tests are written is under [CODE](Rulebook__20_CODE_Code_and_Tests.md). The battery library's use on the device page is under [DEV](Rulebook__04_DEV_Device_Identity.md).
 
@@ -151,4 +151,4 @@ This section covers how a release reaches a house, how much proof it gets before
 - **A fix release that goes Latest (since 0.30.22, James, 6 December 2026):** it is first a pre-release, tested by the person who found the fault, then promoted with no rebuild, so its entry is marked `latest` from the start. It carries the summary of the Latest it fixes word for word, its fix line last, and that Latest's summary breaking changes; its own line is the fix line, and its own breaking list is empty unless the fix itself breaks something.
 - **A shipped line changes only on James's word:** 0.30.20 changed 0.30.19's line and the welcome to say "developers", plural, with the page's new name (James, 3 December 2026).
 
-*Proof:* [`test_whats_new.py`](../tests/test_whats_new.py) (the running release has its line; every line is one line with a bold lead; a Latest's summary shows from any version; a fix release carries the summary before it unchanged; a pre-release after Latests lists each change once; the 0.31 Latest carries its summary).
+*Proof:* [`test_whats_new.py`](../tests/test_whats_new.py) (the running release has its line; every line is one line with a bold lead; a Latest's summary shows from any version; a fix release carries the summary before it unchanged; a pre-release after Latests lists each change once; the 0.31 and 0.32 Latests carry theirs).
