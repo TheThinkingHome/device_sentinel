@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_battery_watch.py, Version: 0.32.8 (2026-12-23)
+# File: tests/test_battery_watch.py, Version: 0.32.10 (2026-12-24)
 
 """Two warning levels for a falling battery, and a time left that runs to
 the low threshold (rules BAT-14, BAT-13).
@@ -17,7 +17,10 @@ Till Low Warning is listed as a battery to watch, with no push.
 
 from __future__ import annotations
 
+from datetime import timedelta
+
 from homeassistant.core import HomeAssistant
+from homeassistant.util import dt as dt_util
 
 from custom_components.device_sentinel.const import (
     CONF_BATTERY_DAYS,
@@ -72,6 +75,35 @@ async def test_the_time_left_runs_to_the_threshold(hass: HomeAssistant):
     coord, device = await _house(hass, STEADY)
     row = coord.battery_watch_rows()[0]
     assert 8 <= row["days"] <= 14 and 16 <= row["days_far"] <= 28, row
+
+
+async def test_battery_trends_marks_what_to_watch(hass: HomeAssistant):
+    """The same cells the Daily Brief lists under Batteries to Watch, with
+    the near end they are sorted by (rules BAT-14, BAT-18)."""
+    coord, device = await _house(hass, STEADY)
+    row = next(r for r in coord.battery_trends()["falling"] if r["device_id"] == device.id)
+    near = coord.battery_watch_rows()[0]["days"]
+    assert row["watch"] is True and row["days_left"] == near
+
+    coord, device = await _house(hass, SPEEDING)
+    rows = [r for r in coord.battery_trends()["falling"] if r["device_id"] == device.id]
+    assert rows and not rows[0].get("watch")
+
+
+async def test_days_with_nothing_heard_count_as_learning(hass: HomeAssistant):
+    """A battery heard on 10 days of the last 42 is Learning, not Stable,
+    however many days it has been known (rule BAT-12)."""
+    from custom_components.device_sentinel.daily_dates import FAMILY_BATTERY, set_dates
+
+    sparse = [80.0] * 30
+    coord, device = await _house(hass, sparse)
+    record = coord.data["devices"][device.id]
+    page = lambda: next(  # noqa: E731
+        r for r in coord.battery_trends()["steady"] if r["device_id"] == device.id)
+    assert page()["learning"] is False
+    yesterday = dt_util.now().date() - timedelta(days=1)
+    set_dates(record, FAMILY_BATTERY, [yesterday - timedelta(days=3 * back) for back in range(29, -1, -1)])
+    assert page()["learning"] is True
 
 
 def test_a_battery_under_the_threshold_runs_to_empty():

@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_fleet_invariants.py, Version: 0.31.3 (2026-12-10)
+# File: tests/test_fleet_invariants.py, Version: 0.32.10 (2026-12-24)
 
 """The retire path, the verdict lifecycle, the grace rules and the
 incident log stay consistent, and every report still renders (rules
@@ -586,6 +586,6 @@ async def test_the_worst_night_a_fleet_could_have(hass: HomeAssistant):
     assert "<h2>Repeat Offenders</h2>" in brief
     block = brief[brief.index("<h2>Repeat Offenders</h2>"):]
     block = block[: block.index("<h2>", 30)]
-    rows = re.findall(r"<tr><td>.*?</tr>", block)
+    rows = re.findall(r"<tr[^>]*><td.*?</tr>", block)
     assert len(rows) == 1, len(rows)
     assert rogue.name in rows[0]

@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_short_drops.py, Version: 0.28.2 (2026-11-04)
+# File: tests/test_short_drops.py, Version: 0.32.10 (2026-12-24)
 
 """Each drop a device makes is recorded, and a drop is timed from when
 the device went (rules SIG-16, UNAV-07).
@@ -274,3 +274,55 @@ async def test_a_return_inside_the_three_minute_debounce_is_not_a_drop(hass: Hom
     assert _drops(coord, device.id) == []
     coord._note_drop(device.id, record, now - 200, now)
     assert len(_drops(coord, device.id)) == 1
+
+
+async def test_a_drop_made_in_maintenance_mode_is_the_work_not_the_device(hass: HomeAssistant, freezer):
+    """Two hours of work on the hardware put five devices under Short
+    Drop-Outs and alerted the phone (rules SIG-16, FRZ-18)."""
+    coord, device, entity_id, _phone = await _shed(hass, freezer)
+    await coord.async_toggle_maintenance(10)
+    await _drop(hass, coord, freezer, entity_id, down=5, back=1)
+    assert _drops(coord, device.id) == []
+    # Begun inside the window and back after it closed: still the work.
+    await _drop(hass, coord, freezer, entity_id, down=6, back=1)
+    assert coord.maintenance_until is None
+    assert _drops(coord, device.id) == []
+    # The next one is the device's own.
+    await _drop(hass, coord, freezer, entity_id, down=5, back=1)
+    assert len(_drops(coord, device.id)) == 1
+
+
+async def test_the_window_is_read_from_the_stored_events(hass: HomeAssistant, freezer):
+    """A window before a restart counts too, and a damaged row does not
+    stop the rest being read."""
+    coord, _device, _entity_id, _phone = await _shed(hass, freezer)
+    now = dt_util.utcnow().timestamp()
+    coord.data["system_events"] = [
+        None, {"kind": "maintenance_open", "when": "x"},
+        {"kind": "maintenance_open", "when": now - 1000}, {"kind": "maintenance_closed", "when": now - 400},
+    ]
+    assert coord._maintenance_covers(now - 500, now - 300)
+    assert coord._maintenance_covers(now - 1200, now - 900)
+    assert not coord._maintenance_covers(now - 300, now - 100)
+    assert not coord._maintenance_covers(now - 1300, now - 1100)
+
+
+async def test_a_device_slow_to_return_after_an_outage_made_no_drop_of_its_own(hass: HomeAssistant, freezer):
+    """The outage was told. Its devices came back four minutes after it,
+    past the hand-back, and were told again as short drop-outs (rule
+    SIG-16)."""
+    coord, device, entity_id, _phone = await _shed(hass, freezer)
+    now = dt_util.utcnow().timestamp()
+    record = coord.data[DATA_DEVICES][device.id]
+    record[DEV_DAILY_MAX] = [3600.0] * (LEARNING_MIN_DAYS + 2)
+    coord._started_at = now - 86400
+    outages = [(now - 1500.0, now - 900.0)]
+    coord._device_outages = lambda device_id: outages if device_id == device.id else []
+    # It went with the outage, and just before it was seen to go down.
+    for went in (now - 1500.0, now - 1600.0, now - 800.0):
+        coord._note_drop(device.id, record, went, went + 400.0)
+    assert _drops(coord, device.id) == []
+    # One well before the outage, and one well after, are its own.
+    for went in (now - 2500.0, now - 500.0):
+        coord._note_drop(device.id, record, went, went + 400.0)
+    assert [row["went"] for row in _drops(coord, device.id)] == [now - 2500.0, now - 500.0]

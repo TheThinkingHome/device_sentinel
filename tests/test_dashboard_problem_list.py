@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_dashboard_problem_list.py, Version: 0.32.9 (2026-12-24)
+# File: tests/test_dashboard_problem_list.py, Version: 0.32.10 (2026-12-24)
 
 """The Problem List and Recommendations tabs (rules LIST-03, GEN-07).
 
@@ -70,7 +70,7 @@ async def test_the_problem_list_carries_every_item(hass: HomeAssistant, hass_ws_
     assert first["acknowledged"] is False
     assert first["since"].startswith("2026-07-22")
     assert rows[1]["acknowledged"] is True
-    assert (rows[1]["reason"], rows[1]["tone"]) == ("Signal stuck", "warn")
+    assert (rows[1]["reason"], rows[1]["tone"]) == ("Signal railed", "warn")
     assert first["rank"] < rows[1]["rank"], "worst first"
 
 

@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_short_drop_outs.py, Version: 0.32.9 (2026-12-24)
+# File: tests/test_short_drop_outs.py, Version: 0.32.10 (2026-12-24)
 
 """A device with short drop-outs has its own section in the Daily Brief
 (rules SIG-17, BRIEF-19).
@@ -23,7 +23,7 @@ from __future__ import annotations
 import pytest
 from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
-from pytest_homeassistant_custom_component.common import async_mock_service
+from pytest_homeassistant_custom_component.common import async_fire_time_changed, async_mock_service
 
 from custom_components.device_sentinel.const import (
     CONF_HIGH_PRIORITY_TARGETS,
@@ -38,10 +38,14 @@ from custom_components.device_sentinel.const import (
     EVENT_RECOVERED,
     EVENT_WITHDRAWN,
     LEARNING_MIN_DAYS,
+    SHORT_DROPS_GROUP,
+    SHORT_DROPS_GROUP_QUIET,
+    SHORT_DROPS_GROUP_SETTLE,
     TODO_KINDS,
     TODO_SUMMARY,
 )
 from custom_components.device_sentinel.normalise import check_records
+from custom_components.device_sentinel.problem_list import DATA_HELD_FAULTS
 
 from .helpers import record_events, register_device, setup_entry
 
@@ -616,6 +620,19 @@ async def test_the_brief_tells_repeated_listings_without_a_length(hass: HomeAssi
     assert "in total" not in sentence
 
 
+async def test_the_end_is_not_called_a_recovery(hass: HomeAssistant, freezer):
+    """It was never gone for the length of the row, so the brief says it
+    stopped having short drop-outs, in the table and the sentence
+    (rule SIG-17)."""
+    from custom_components.device_sentinel.const import INCIDENT_RESOLVED
+
+    coord, device, _entity_id, _phone = await _shed(hass, freezer)
+    row = {"device_id": device.id, "name": NAME, "kind": KIND, "event": INCIDENT_RESOLVED,
+           "when": dt_util.utcnow().timestamp(), "cause": None, "duration": 12 * 3600.0}
+    assert coord._brief_phrase(row) == "stopped having short drop-outs"
+    assert coord._compose_event(row).startswith(f"{NAME} stopped having short drop-outs at ")
+
+
 async def test_a_signal_muted_device_s_real_outage_is_not_held(hass: HomeAssistant, freezer, monkeypatch):
     """Muted for signal, the device is off the list, so a drop is not held
     as one that may still prove short: it goes unavailable after its own
@@ -753,6 +770,13 @@ async def _sync(hass, coord):
     await hass.async_block_till_done()
 
 
+async def _settle(hass, freezer, seconds: float = SHORT_DROPS_GROUP_SETTLE + 5):
+    """The alert's wait goes by."""
+    freezer.tick(seconds)
+    async_fire_time_changed(hass, dt_util.utcnow())
+    await hass.async_block_till_done()
+
+
 async def test_three_at_once_are_one_item_and_one_alert(hass: HomeAssistant, freezer):
     """The default is three (rule SIG-29)."""
     coord, ids, phone = await _several(hass, freezer, 3)
@@ -762,6 +786,8 @@ async def test_three_at_once_are_one_item_and_one_alert(hass: HomeAssistant, fre
     assert item[TODO_SUMMARY] == "Short drop-outs: 3 devices"
     assert item["description"].startswith(f"{NAME}, Sensor 1 and Sensor 2 each lost their connection for a few minutes")
     assert "Look for something they have in common: a Zigbee or Wi-Fi channel that was changed" in item["description"]
+    assert _said(phone) == []
+    await _settle(hass, freezer)
     alerts = [line for line in _said(phone) if "drop-out" in line]
     assert len(alerts) == 1, _said(phone)
     assert "3 devices have short drop-outs: " in alerts[0]
@@ -803,31 +829,111 @@ async def test_one_device_is_enough_at_one(hass: HomeAssistant, freezer):
     [item] = coord.todo_items
     assert item[TODO_SUMMARY] == "Short drop-outs: 1 device"
     assert item["description"].startswith(f"{NAME} lost its connection for a few minutes and came back, twice or more")
+    await _settle(hass, freezer)
     assert any(f"{NAME} has short drop-outs. Check its signal" in line for line in _said(phone)), _said(phone)
 
 
-@pytest.mark.parametrize(("needed", "words"), [
-    (1, "no device has short drop-outs now."),
-    (2, "fewer than 2 devices have short drop-outs now."),
-])
-async def test_the_closing_alert_reads_right_for_a_small_number(hass: HomeAssistant, freezer, needed, words):
-    coord, _ids, phone = await _several(hass, freezer, needed, {"short_drop_alert": needed})
-    await _sync(hass, coord)
-    before = len(phone)
-    coord.data["short_drops"] = []
-    await _sync(hass, coord)
-    assert words in _said(phone, before)[0], _said(phone, before)
-
-
-async def test_it_ends_with_one_alert_when_fewer_have_them(hass: HomeAssistant, freezer):
+async def test_the_alert_counts_who_has_them_when_its_wait_is_over(hass: HomeAssistant, freezer):
+    """Devices come back one after another, so the first moment the
+    number is reached always counts exactly that many: with forty devices
+    dropping out the phone said three (rule SIG-29)."""
     coord, ids, phone = await _several(hass, freezer, 3)
     await _sync(hass, coord)
-    before = len(phone)
-    coord.data["short_drops"] = [row for row in coord.data["short_drops"] if row["device_id"] != ids[2]]
+    more = [register_device(hass, f"m{n}", name=f"More {n}")[0].id for n in range(5)]
+    coord._rebuild_registry_view()
+    _put_drops(coord, *((d, ago, 5) for d in (*ids, *more) for ago in (400, 300)))
     await _sync(hass, coord)
-    assert coord.todo_items == []
-    [line] = _said(phone, before)
-    assert "fewer than 3 devices have short drop-outs now." in line
+    await _settle(hass, freezer)
+    [line] = _said(phone)
+    assert "8 devices have short drop-outs: More 0, More 1, More 2, More 3, More 4, S73 Door tilt sensor and 2 more." in line
+
+
+@pytest.mark.parametrize("needed", [1, 2, 3])
+async def test_its_end_sends_no_alert(hass: HomeAssistant, freezer, needed):
+    """Fewer devices with short drop-outs can mean that they died, so the
+    row leaves and the phone is not told it got better (rule SIG-29)."""
+    coord, _ids, phone = await _several(hass, freezer, needed, {"short_drop_alert": needed})
+    await _sync(hass, coord)
+    await _settle(hass, freezer)
+    assert len(phone) == 1
+    coord.data["short_drops"] = []
+    await _sync(hass, coord)
+    await _settle(hass, freezer)
+    assert coord.todo_items == [] and len(phone) == 1
+
+
+async def test_a_row_that_goes_inside_the_wait_is_not_told(hass: HomeAssistant, freezer):
+    coord, _ids, phone = await _several(hass, freezer, 3)
+    await _sync(hass, coord)
+    assert coord.data.get(DATA_HELD_FAULTS)
+    coord.data["short_drops"] = []
+    await _sync(hass, coord)
+    await _settle(hass, freezer)
+    assert _said(phone) == [] and not coord.data.get(DATA_HELD_FAULTS)
+
+
+async def test_it_is_told_once_a_day(hass: HomeAssistant, freezer):
+    """A house with several weak devices crosses the number again and
+    again; the row comes back and the phone hears of it once."""
+    coord, ids, phone = await _several(hass, freezer, 3)
+    drops = list(coord.data["short_drops"])
+    await _sync(hass, coord)
+    await _settle(hass, freezer)
+    assert len(phone) == 1
+    for _ in range(3):
+        coord.data["short_drops"] = []
+        await _sync(hass, coord)
+        assert coord.todo_items == []
+        coord.data["short_drops"] = list(drops)
+        await _sync(hass, coord)
+        assert len(coord.todo_items) == 1
+        await _settle(hass, freezer)
+    assert len(phone) == 1
+    coord.data["short_drops"] = []
+    await _sync(hass, coord)
+    freezer.tick(SHORT_DROPS_GROUP_QUIET)
+    _put_drops(coord, *((d, ago, 5) for d in ids for ago in (400, 300)))
+    await _sync(hass, coord)
+    await _settle(hass, freezer)
+    assert len(phone) == 2
+
+
+async def test_a_device_that_died_is_not_counted(hass: HomeAssistant, freezer, monkeypatch):
+    """It did not come back, and its own row says so (rule SIG-29)."""
+    coord, ids, phone = await _several(hass, freezer, 4)
+    down = [{"device_id": ids[1], "name": "Sensor 1", "category": "unavailable", "since": dt_util.utcnow().timestamp()}]
+    monkeypatch.setattr(type(coord), "reportable_down_rows", property(lambda self: down))
+    await _sync(hass, coord)
+    group = next(i for i in coord.todo_items if i["device_id"] == GROUP)
+    assert group[TODO_SUMMARY] == "Short drop-outs: 3 devices" and "Sensor 1," not in group["description"]
+    # The brief's row and the phone's summary say the same number.
+    assert coord._upstream_label(SHORT_DROPS_GROUP) == "3 devices"
+    assert "3 devices have short drop-outs" in coord._family_summary("signal")
+    down.append({**down[0], "device_id": ids[2], "name": "Sensor 2"})
+    await _sync(hass, coord)
+    assert not any(i["device_id"] == GROUP for i in coord.todo_items)
+    assert not any("drop-outs" in line for line in _said(phone))
+
+
+@pytest.mark.parametrize("how", ["excluded", "removed"])
+async def test_a_device_taken_away_is_not_told_as_better(hass: HomeAssistant, freezer, how):
+    from homeassistant.helpers import device_registry as dr
+
+    coord, ids, phone = await _several(hass, freezer, 3)
+    await _sync(hass, coord)
+    await _settle(hass, freezer)
+    if how == "removed":
+        dr.async_get(hass).async_remove_device(ids[1])
+        await hass.async_block_till_done()
+        coord._rebuild_registry_view()
+    else:
+        hass.config_entries.async_update_entry(coord.entry, options={**coord.entry.options, "devices_to_exclude": [ids[1]]})
+        await hass.async_block_till_done()
+        coord = coord.entry.runtime_data
+        coord._grace_until = 0.0
+    await _sync(hass, coord)
+    await _settle(hass, freezer)
+    assert coord.todo_items == [] and len(phone) == 1
 
 
 async def test_a_tick_silences_it_until_it_clears(hass: HomeAssistant, freezer):
@@ -847,6 +953,7 @@ async def test_a_mute_or_a_changed_number_ends_it_quietly(hass: HomeAssistant, f
     """Nothing got better, so nothing says it did."""
     coord, ids, phone = await _several(hass, freezer, 3)
     await _sync(hass, coord)
+    await _settle(hass, freezer)
     before = len(phone)
     monkeypatch.setattr(type(coord), "_signal_muted", lambda self, device_id: device_id == ids[1])
     await _sync(hass, coord)
@@ -883,6 +990,7 @@ async def test_a_restart_keeps_it_and_alerts_once(hass: HomeAssistant, freezer):
     coord._grace_until = 0.0
     await _sync(hass, coord)
     assert len(coord.todo_items) == 1
+    await _settle(hass, freezer)
     alerts = len(phone)
     assert alerts == 1
     began = coord.todo_items[0][TODO_KINDS]
@@ -898,6 +1006,20 @@ async def test_a_restart_keeps_it_and_alerts_once(hass: HomeAssistant, freezer):
     assert len(coord.todo_items) == 1
     assert coord.todo_items[0][TODO_KINDS] == began
     assert len(phone) == alerts
+
+
+async def test_a_restart_inside_the_wait_does_not_lose_the_alert(hass: HomeAssistant, freezer):
+    coord, _ids, phone = await _several(hass, freezer, 3)
+    await _sync(hass, coord)
+    await coord._save_now()
+    assert await hass.config_entries.async_reload(coord.entry.entry_id)
+    await hass.async_block_till_done()
+    coord = coord.entry.runtime_data
+    coord._grace_until = 0.0
+    coord._rearm_held_faults()
+    await _settle(hass, freezer)
+    [line] = _said(phone)
+    assert "3 devices have short drop-outs" in line
 
 
 async def test_many_devices_are_counted_after_six_names(hass: HomeAssistant, freezer):

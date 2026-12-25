@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: test_problem_words.py, Version: 0.32.9 (2026-12-24)
+# File: test_problem_words.py, Version: 0.32.10 (2026-12-24)
 
 """One set of words for each problem, the Daily Brief's (rules NOTE-01,
 NOTE-10, LIST-02, LIST-10, UNAV-08).
@@ -168,5 +168,22 @@ async def test_a_dead_battery_is_one_reason_for_two_problems(hass: HomeAssistant
     coord, _calls = await _house(hass)
     monkeypatch.setattr(type(coord), "_battery_dead", lambda self, device_id, kinds: True)
     assert coord.problem_reasons(dev.id, {"low_battery": 1.0, "frozen": 2.0, "railed_signal": 3.0}) == [
-        ("Dead battery", "frozen"), ("Signal stuck", "railed_signal"),
+        ("Dead battery", "frozen"), ("Signal railed", "railed_signal"),
     ]
+
+
+async def test_the_details_never_repeat_the_reason(hass: HomeAssistant):
+    """Beside a REASON column, a device with nothing more known about it
+    has no details; one with a rhythm says the rhythm (rule LIST-15)."""
+    quiet, e1 = _device(hass, "q1", "Quiet Sensor")
+    known, e2 = _device(hass, "k1", "Known Sensor")
+    coord, _calls = await _house(hass)
+    for kind in ("frozen", "unavailable", "never_reported"):
+        assert coord.problem_details(quiet.id, {kind: 2.0}, None) == "", kind
+    # Alone, the to-do item's text still says it.
+    assert coord.problem_details(quiet.id, {"unavailable": 1766500000.0}, None, dated=True).startswith("Unavailable since ")
+    # The second problem of an item is not in the reason, so it is said.
+    assert coord.problem_details(quiet.id, {"unavailable": 2.0, "railed_signal": 1.0}, None) != ""
+    coord.data[DATA_DEVICES][known.id][DEV_DAILY_MAX] = [3600.0] * 14
+    if coord._rhythm_in_use(coord.data[DATA_DEVICES][known.id]):
+        assert coord.problem_details(known.id, {"frozen": 2.0}, None).startswith("It normally reports within ")
