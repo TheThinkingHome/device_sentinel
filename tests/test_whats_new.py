@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_whats_new.py, Version: 0.32.10 (2026-12-24)
+# File: tests/test_whats_new.py, Version: 0.32.11 (2026-12-25)
 
 """The What's New tab (rules DASH-21, REL-18).
 
@@ -171,20 +171,23 @@ def test_the_0_31_line_latest_carries_its_summary():
 
 
 async def test_an_update_to_the_0_32_latest_shows_its_summary(hass: HomeAssistant):
-    """0.32.10 is tested as a pre-release and goes Latest with no rebuild:
-    from the 0.31 Latest or any 0.32 pre-release, its eight lines and the
+    """0.32.11 gathers the 0.32 line as Latest: from the 0.31 Latest or
+    any 0.32 pre-release, its six lines and the
     line's five breaking changes, once each (rules DASH-21, REL-18)."""
     coord = await setup_coordinator(hass)
     lines = load_whats_new()
-    row = next(r for r in lines["releases"] if r["version"] == "0.32.10")
+    row = next(r for r in lines["releases"] if r["version"] == "0.32.11")
     assert row["latest"] is True and row["breaking"] == [] and "\n" not in row["line"]
-    coord.version = "0.32.10"
-    for came_from in ("0.30.23", "0.31.12", "0.32.0", "0.32.9"):
+    coord.version = "0.32.11"
+    for came_from in ("0.30.23", "0.31.12", "0.32.0", "0.32.10"):
         coord.data[DATA_WHATS_NEW] = {WHATS_NEW_FROM: came_from}
         view = coord.whats_new_view(lines)
         assert view["latest"] is True, came_from
-        assert len(view["releases"]) == 8, came_from
+        assert len(view["releases"]) == 6, came_from
         assert len(view["breaking"]) == 5, came_from
+    # 0.32.10 went out as a pre-release, so it is not a Latest here.
+    ten = next(r for r in lines["releases"] if r["version"] == "0.32.10")
+    assert not {"latest", "lines", "summary_breaking"} & set(ten) and ten["line"]
 
 
 async def test_an_update_to_the_0_31_latest_shows_one_breaking_change(hass: HomeAssistant):
@@ -521,11 +524,13 @@ def test_every_link_in_the_shipped_lines_opens_a_published_wiki_page():
         texts += [row["line"], *(row.get("breaking") or []), *(row.get("summary_breaking") or [])]
     links = [url for text in texts for url in re.findall(r"\]\((https://[^)\s]+)\)", text)]
     assert links, "the welcome links the wiki"
-    # The help card may also link the repository itself and its review
-    # discussion, each written out here so a slip in either is caught.
+    # The help card may also link the repository itself, its review
+    # discussion and Latency Sentinel's repository, each written out here
+    # so a slip in any is caught.
     outside = {
         "https://github.com/TheThinkingHome/device_sentinel",
         "https://github.com/TheThinkingHome/device_sentinel/discussions/63",
+        "https://github.com/TheThinkingHome/latency_sentinel",
     }
     for url in links:
         if url in outside:
@@ -534,25 +539,24 @@ def test_every_link_in_the_shipped_lines_opens_a_published_wiki_page():
         assert _page_of(url) in PUBLISHED_PAGES, url
 
 
-def test_the_help_card_ships_its_title_sentence_and_four_items():
+def test_the_help_card_ships_its_title_sentence_and_three_items():
     """The help card's words live in the shipped file, so they can change
     with a release without touching the page (rule DASH-21)."""
     lines = load_whats_new(WHATS_NEW_FILE)
     assert lines["help_title"] == "From the Developers"
-    assert lines["help_intro"].startswith("Device Sentinel is nearing 1.0")
-    assert len(lines["looking_for"]) == 4
+    assert lines["help_intro"].startswith("Device Sentinel is almost out of beta")
+    assert len(lines["looking_for"]) == 3
     assert all(text.startswith("**") for text in lines["looking_for"])
+    # The help link in the card's title opens the review discussion.
     assert lines["discussion"] == "https://github.com/TheThinkingHome/device_sentinel/discussions/63"
-    # Discussion & Reviews is the help card's own link, and the help link
-    # under it opens the same discussion.
-    assert f"]({lines['discussion']})" in lines["looking_for"][0]
 
 
-def test_the_latency_sentinel_item_names_no_repository():
-    """The second project is named without a link to its repository."""
+def test_the_latency_sentinel_item_links_its_repository():
+    """The second project is named with a link to its repository, now that
+    it has a release to install."""
     lines = load_whats_new(WHATS_NEW_FILE)
     item = next(text for text in lines["looking_for"] if "Latency Sentinel" in text)
-    assert "](" not in item and "latency_sentinel" not in item
+    assert "](https://github.com/TheThinkingHome/latency_sentinel)" in item
 
 
 def test_a_removed_card_is_shown_as_a_breaking_change():
