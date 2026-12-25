@@ -1,6 +1,6 @@
 # Device Sentinel Rulebook: Freeze (FRZ)
 
-*Version: rulebook, 11 December 2026, on Device Sentinel 0.31.5. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
+*Version: rulebook, 24 December 2026, on Device Sentinel 0.32.10. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
 
 This section covers how Device Sentinel learns each device's reporting rhythm, how long it waits before calling a device frozen, which silences it learns from and which it sets aside, and how restarts, stops and clock steps are kept out of both. A device whose entities read unavailable is under [UNAV](Rulebook__06_UNAV_Unavailable.md). Freeze and unavailable mutes are under [MUTE](Rulebook__03_MUTE_Muting_and_Exclusion.md). Which devices are watched at all is under [WATCH](Rulebook__02_WATCH_What_Is_Watched.md). The stacks' own readers (ESPHome connections, Z-Wave dead nodes, Matter, hubs) are under [STACK](Rulebook__08_STACK_Stacks.md). Upstream outages are under [UP](Rulebook__07_UP_Upstream_Outages.md).
 
@@ -178,6 +178,7 @@ This section covers how Device Sentinel learns each device's reporting rhythm, h
 **The Maintenance Mode button declares a person at work on the hardware, for the whole house. A device that comes back inside it has its gap set aside.**
 - **How long:** 10 minutes by default, 5 to 60 under Advanced (Maintenance Window in Minutes).
 - **When it ends:** the window ends when it runs out, at a second press, or at a restart, exactly, with no grace after.
+- **Short drop-outs (since 0.32.10):** a drop that overlaps the window is not counted as a short drop-out ([SIG-16](Rulebook__10_SIG_Signal.md#sig-16-short-drops-recorded)): it is the work, not the device.
 - **Failures during it:** a device that fails during it is detected, listed and pushed as usual. Where a pairing window is open too, pairing is named.
 - **The record:** a timestamp sensor holds the window's end and reads unknown when closed. The opening and closing are kept, and a restart mid-window gets its closing row at the next start.
 

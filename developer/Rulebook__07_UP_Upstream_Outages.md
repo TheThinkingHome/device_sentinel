@@ -1,6 +1,6 @@
 # Device Sentinel Rulebook: Upstream Outages (UP)
 
-*Version: rulebook, 22 December 2026, on Device Sentinel 0.32.7. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
+*Version: rulebook, 24 December 2026, on Device Sentinel 0.32.10. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
 
 What happens when something between a device and Home Assistant stops: the MQTT broker, a bridge or coordinator, an integration, or a Wi-Fi network. This section covers how each one is seen to fail and recover, which devices an outage claims, the row, the pushes, the bus events, and the storms a whole integration can throw. How each stack is read is under [STACK](Rulebook__08_STACK_Stacks.md). A device's own frozen and unavailable verdicts are under [FRZ](Rulebook__05_FRZ_Freeze.md) and UNAV. Mutes are under [MUTE](Rulebook__03_MUTE_Muting_and_Exclusion.md), and how the Daily Brief tells an outage is under [BRIEF](Rulebook__13_BRIEF_Daily_Brief.md).
 
@@ -123,7 +123,7 @@ What happens when something between a device and Home Assistant stops: the MQTT 
 ### UP-11 The Outage Row and Its Counts
 
 **The row names the upstream as a person would and counts against its total: "Zigbee2MQTT down: 74 of 77 total devices unavailable", or for a network, "Wi-Fi network unavailable: 34 of 74 total devices down".**
-- **Its line:** says when it stopped, and what went down with it ("Its one device went down with it", "All 77 of its devices went down with it", "60 of its 77 devices went down with it", or before any has gone, "None of its 4 devices have gone down yet"). It says those devices are counted here instead of listed, and closes: "Each device keeps its own state while it is down. Anything still down afterwards is listed on its own."
+- **Its line:** says when it stopped, and what went down with it ("Its one device went down with it", "All 77 of its devices went down with it", "60 of its 77 devices went down with it", or before any has gone, "None of its 4 devices have gone down yet. Any that do are counted here instead of listed."). It says those devices are counted here instead of listed, and closes: "Each device keeps its own state while it is down. Anything still down afterwards is listed on its own."
 - **A Wi-Fi row:** has its own line, which names the network: "The 'Home' Wi-Fi network became unavailable on November 29, 2026 at 3:01 AM. Currently, 34 of its 74 total devices became unavailable. Device Sentinel is tracking these devices independently and this total will change as this outage develops."
 - **Recovering:** the row counts against the devices that went down: "3 of the 56 devices that went down remain unavailable", and with nothing back yet, "ZHA is back: waiting for 14 devices to reconnect".
 - **The total:** includes devices muted for unavailable. An integration's row counts its own config entry's devices.

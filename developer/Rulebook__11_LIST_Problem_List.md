@@ -1,6 +1,6 @@
 # Device Sentinel Rulebook: Problem List (LIST)
 
-*Version: rulebook, 24 December 2026, on Device Sentinel 0.32.9. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
+*Version: rulebook, 24 December 2026, on Device Sentinel 0.32.10. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
 
 The Problem List is Home Assistant's to-do list of what is wrong with the house's devices. This section covers what an item is, the kinds of problem and their words, acknowledgment, the order, when a problem is announced, what counts as a recovery and how an item leaves. What a push, the persistent card and the bus events do with an item is under [NOTE](Rulebook__12_NOTE_Notifications.md). How each problem is judged is under [FRZ](Rulebook__05_FRZ_Freeze.md), UNAV, BAT and SIG. An upstream outage is under [UP](Rulebook__07_UP_Upstream_Outages.md), muting is under [MUTE](Rulebook__03_MUTE_Muting_and_Exclusion.md), and the Problem List at the head of the dashboard's Daily Brief tab ([DASH-02](Rulebook__14_DASH_Dashboard.md)) is under [DASH](Rulebook__14_DASH_Dashboard.md).
 
@@ -141,12 +141,13 @@ The Problem List is Home Assistant's to-do list of what is wrong with the house'
 ### LIST-15 The Reason Comes First
 
 **Each Problem List item leads with one short reason for why the device is on it, and what else is known follows as details in whole sentences (since 0.32.9; James, 24 December 2026).** James: "For a person who scans when looking at the screen, I have to stop and read each problem."
-- **The reasons, worst first:** Hub down, Network down, Broker down, Integration down, Stopped updating, Dead battery, Stopped reporting, Unavailable, Never reported, Recovering, Low battery, Battery falling, Short drop-outs, Signal stuck. A device with several problems shows the worst; its details tell each.
+- **The reasons, worst first:** Hub down, Network down, Broker down, Integration down, Stopped updating, Dead battery, Stopped reporting, Unavailable, Never reported, Recovering, Low battery, Battery falling, Short drop-outs, Signal railed. A device with several problems shows the worst; its details tell each.
 - **Dead battery:** a device that was low on battery and has been unavailable or frozen for two days or more, the same test that ends a forecast ([BAT-15](Rulebook__09_BAT_Battery.md#bat-15-forecasts-are-kept-and-scored)). Under two days it reads Stopped reporting or Unavailable, with the low battery in its details.
+- **Nothing said twice (since 0.32.10; James, 24 December 2026):** the details say what the reason does not. A device that is unavailable or never reported, with nothing more known, has none: its row said "Unavailable" and then "Home Assistant shows it as unavailable." Home Assistant's to-do list, which has no SINCE, says when.
 - **Unknown** reads Unavailable, since the device cannot be used either way; its details say Home Assistant has no reading for it.
-- **Colour:** red for a device that is not working, amber for one that is and needs attention: Recovering, Low battery, Battery falling, Short drop-outs and Signal stuck.
+- **Colour:** red for a device that is not working, amber for one that is and needs attention: Recovering, Low battery, Battery falling, Short drop-outs and Signal railed.
 - **On the dashboard:** the columns are DEVICE, REASON, DETAILS, INTEGRATION, SINCE and FOR. The mute that fits the reason sits under the details. REASON sorts worst first. On a screen 640 pixels wide or less each problem is a block, the name and the reason first, so nothing is off the edge.
-- **In the brief:** Now has DEVICE, REASON, DETAILS, SINCE and FOR, in the file and the email alike, with the reason coloured in the email.
+- **In the brief:** Now has DEVICE, REASON, DETAILS, SINCE and FOR, in the file and the email alike, with the reason coloured in the email. On a phone each problem is a block there too ([BRIEF-12](Rulebook__13_BRIEF_Daily_Brief.md#brief-12-one-page-sent-as-written)).
 - **In Home Assistant's to-do list:** the item is the name and the reason, "Door 2nd Bedroom: Dead battery", and its description gives the details with when each problem began, since that card has no SINCE. Before 0.32.9 the item was the whole sentence. An outage's item keeps its words ([UP-11](Rulebook__07_UP_Upstream_Outages.md), [STACK-10](Rulebook__08_STACK_Stacks.md#stack-10-what-a-hubs-rows-and-pages-say)).
 - **What to do about a battery:** "Replace or recharge 2× AAA.", with the type where it is known and "its battery" where it is not or the device is set to Rechargeable.
 - **A phone alert keeps the brief's own sentence** ([NOTE-01](Rulebook__12_NOTE_Notifications.md#note-01-one-record-many-readers)).

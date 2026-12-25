@@ -1,6 +1,6 @@
 # Device Sentinel Rulebook: Notifications (NOTE)
 
-*Version: rulebook, 24 December 2026, on Device Sentinel 0.32.9. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
+*Version: rulebook, 24 December 2026, on Device Sentinel 0.32.10. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
 
 This section covers how Device Sentinel tells people and automations about the Problem List: phone pushes, the two priority tiers, quiet hours, the persistent card, the bus events, and the words they share with the Daily Brief. What reaches the Problem List, and when a change counts as new or as a recovery, is under [LIST](Rulebook__11_LIST_Problem_List.md). The Daily Brief itself, its targets and its email are under [BRIEF](Rulebook__13_BRIEF_Daily_Brief.md). The push for an upstream outage is under [UP](Rulebook__07_UP_Upstream_Outages.md). Repairs cards are under [REP](Rulebook__16_REP_Repairs.md).
 
@@ -33,7 +33,8 @@ This section covers how Device Sentinel tells people and automations about the P
 **A live push belongs to one of three families, titled Device, Battery and Signal. Each family's push replaces its own last message on the phone rather than stacking.**
 - **What a push says:** the line that just happened, then "Summary:" and the family's current, unacknowledged state, so the newest push always says what is true.
 - **Recoveries:** a recovery sends its family's push again, so a summary never claims a problem that has cleared.
-- **Several changes at once:** several changes in one family at once make one push.
+- **Several changes at once:** several changes in one family at once make one push. Where each is a device that did the same thing, the push says it of them all (since 0.32.10; James, 24 December 2026): "At 1:12 PM, 12 devices recovered: A, B, C and 9 more." Before, it named the last of them. Otherwise its line is the last change. A fault is told before a recovery that comes with it, since a recovery is silent ([NOTE-04](#note-04-a-fault-sounds-a-recovery-is-silent)).
+- **One end is not pushed:** several devices with short drop-outs, whose row leaves with no alert ([SIG-29](Rulebook__10_SIG_Signal.md#sig-29-several-devices-with-short-drop-outs-at-once)).
 - **Startup grace:** nothing is pushed inside the startup grace.
 
 *Proof:* [`test_notifications.py`](../tests/test_notifications.py), [`test_todo.py`](../tests/test_todo.py).
@@ -57,7 +58,7 @@ This section covers how Device Sentinel tells people and automations about the P
 ### NOTE-06 A Fault Waits Its Device's Share
 
 **A fault waits a share of its device's own learned reporting gap, 30 percent, before it is pushed.** So a device that reports within seconds waits briefly, and one that reports a few times a day waits far longer.
-- **Healing inside the wait:** a problem that heals inside the wait is never pushed, and its recovery sends nothing either.
+- **Healing inside the wait:** a problem that heals inside the wait is never pushed, and its recovery sends nothing either. Its stored alert goes with it (since 0.32.10), so a restart cannot bring it back with the old time.
 - **No minimum:** there is no minimum under the share.
 - **Nothing learned yet:** a device with nothing learned yet pushes at once.
 - **Only the push waits:** the Problem List, the card and the brief show the problem straight away.
@@ -146,3 +147,15 @@ This section covers how Device Sentinel tells people and automations about the P
 
 *Proof:* [`test_house_name.py`](../tests/test_house_name.py).
 
+### NOTE-15 One Alert for Several Devices of One Integration
+
+**Since 0.32.10, when three or more devices of one integration become unavailable within three minutes of each other, the phone gets one alert for them all (James, 24 December 2026).**
+- **Why:** an integration can lose its cloud or its hub while Home Assistant keeps it loaded, so no outage is seen ([UP-03](Rulebook__07_UP_Upstream_Outages.md#up-03-how-a-bridge-or-integration-is-seen-to-fail)) and each device is a problem of its own. In four of six houses 3 to 20 devices went this way, each with an alert.
+- **The words:** "At 9:14 PM, 7 of 11 TP-Link devices became unavailable together: A, B, C and 4 more. Look for one cause, such as a hub, a router or a cloud service.", or "all 5 TP-Link devices". The time is when the first of them went.
+- **When:** as the first of their alerts comes due ([NOTE-06](#note-06-a-fault-waits-its-devices-share)), and it counts the devices on the Problem List, so each device it counts is told back when it recovers. The alerts of the others are not sent. Fewer than three are told one by one, as before. No device is told twice: where one or more were told a moment before, the alert counts the others, "4 more TP-Link devices became unavailable: A, B, C and 1 more." One left over is told by itself.
+- **Which integration:** as the dashboard names it, so Zigbee2MQTT's devices are apart from MQTT's other devices.
+- **Not counted:** a device muted for unavailable or for everything, one whose item is ticked, and one a broker, bridge, network, integration or hub outage claims, which is told as that outage.
+- **Only the phone:** the Problem List, the Daily Brief and the bus events keep each device, so automations are not affected.
+- **Coming back:** a recovery is told as any other, several at once in one push ([NOTE-03](#note-03-one-push-per-family)). A device's next outage is told as usual.
+
+*Proof:* [`test_several_devices_one_alert.py`](../tests/test_several_devices_one_alert.py).

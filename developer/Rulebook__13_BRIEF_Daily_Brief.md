@@ -1,6 +1,6 @@
 # Device Sentinel Rulebook: Daily Brief (BRIEF)
 
-*Version: rulebook, 24 December 2026, on Device Sentinel 0.32.9. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
+*Version: rulebook, 24 December 2026, on Device Sentinel 0.32.10. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
 
 The Daily Brief: what it says and in what order, how In Short tells a day, the tables, how causes are named, when and where it is sent, the links in it, and the maintainer files written beside it in `/config/device_sentinel/`. The brief's battery lines (Batteries falling faster each week, Batteries to Watch) are under [BAT](Rulebook__09_BAT_Battery.md), and its Recommendations section is under [REC](Rulebook__15_REC_Recommendations.md). Phone pushes and the Problem List are under [NOTE](Rulebook__12_NOTE_Notifications.md) and LIST. What a mute covers is under [MUTE](Rulebook__03_MUTE_Muting_and_Exclusion.md).
 
@@ -126,6 +126,7 @@ The Daily Brief: what it says and in what order, how In Short tells a day, the t
 **The brief is one HTML page, `daily_brief.html`, rendered once from the composed text by one renderer.**
 - **Safe names:** the renderer escapes what it renders, so a device name cannot carry markup.
 - **Email body:** the emailed body is that page as written to disk. It is used only when it was rendered from the very text being sent; otherwise the text is rendered again.
+- **On a phone (since 0.32.10; James, 24 December 2026):** on a screen 640 pixels wide or less, a table of more than three columns is a block for each row, the device first and each figure with its column's name ("Since: Dec 19, 2:46 AM"), so nothing is off the edge. The five columns of 0.32.9's Now table left DETAILS a word or two wide. The names are hidden in the markup itself, so a mail program that drops the page's styles shows the table alone.
 - **Plain text:** the composed text is the persistent notification's body and the plain body for services without HTML.
 
 *Proof:* [`test_brief_email.py`](../tests/test_brief_email.py), [`test_hostile_names.py`](../tests/test_hostile_names.py).
