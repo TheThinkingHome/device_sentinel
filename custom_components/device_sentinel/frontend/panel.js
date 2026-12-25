@@ -2,7 +2,7 @@
 // Licensed under GPL-3.0-or-later. See the LICENSE file in this repository.
 // Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 //   Repository: https://github.com/TheThinkingHome/device_sentinel
-// File: panel.js, Version: 0.32.10 (2026-12-24)
+// File: panel.js, Version: 0.32.11 (2026-12-25)
 //
 // The Device Sentinel dashboard. One plain custom element: no framework,
 // no build step. Data comes from the integration's WebSocket commands
@@ -5290,7 +5290,6 @@ class DeviceSentinelPanel extends HTMLElement {
       el("span", { class: "small" }, windowWords));
 
     const nowRows = brief.now;
-    const open = nowRows.filter((row) => !row.acknowledged).length;
     const nowTable = nowRows.length
       ? el("div", { class: "scroll" }, el("table", {},
         el("thead", {}, el("tr", {},
@@ -5312,10 +5311,13 @@ class DeviceSentinelPanel extends HTMLElement {
           el("td", {}, row.since ? moment(row.since) : ""),
           el("td", {}, row.seconds ? span(row.seconds) : ""))))))
       : el("p", { class: "muted", style: "margin:0" }, "Nothing needed attention.");
-    const nowLine = nowRows.length
-      ? `${open} ${open === 1 ? "device needs" : "devices need"} attention`
-        + `${nowRows.length - open ? `, and ${nowRows.length - open} acknowledged` : ""}.`
-      : "";
+    // A past day has a row for each problem, so a device can have two: the
+    // line counts devices, never rows (rule DASH-02).
+    const down = new Set(nowRows.map((row) => row.device_id || row.name)).size;
+    const nowLine = !nowRows.length ? ""
+      : nowRows.length > down
+        ? `${nowRows.length} problems on ${down} ${down === 1 ? "device" : "devices"}.`
+        : `${down} ${down === 1 ? "device" : "devices"} needed attention.`;
 
     // The rows themselves, drawn as the table the brief file shows,
     // never as the file's Markdown rows (rule BRIEF-09).
@@ -5907,8 +5909,8 @@ class DeviceSentinelPanel extends HTMLElement {
       el("div", { class: "otherhead" },
         el("span", { class: "othertitle" }, "Other Devices"),
         el("span", { class: "small muted" },
-          steadyAll.length === 1 ? "1 device whose battery is not low and not expected to run low soon"
-            : `${steadyAll.length} devices whose batteries are not low and not expected to run low soon`),
+          steadyAll.length === 1 ? "1 device whose battery is not low"
+            : `${steadyAll.length} devices whose batteries are not low`),
         el("button", { class: "chip", type: "button", "aria-expanded": String(this._otherCellsOpen),
           onclick: () => { this._otherCellsOpen = !this._otherCellsOpen; again(); } },
         this._otherCellsOpen ? "Hide" : "Show")),
