@@ -1,4 +1,4 @@
-// File: tools/panel_checks/check_signal_trends.js, Version: 0.31.8 (2026-12-13)
+// File: tools/panel_checks/check_signal_trends.js, Version: 0.32.12 (2026-12-26)
 // Panel checks: the Signal Trends tab. Each row adds up: THIS WEEK
 // less BEFORE THIS WEEK is CHANGE, no sign reads "+0" or "-0.0", and
 // the columns and the caption name what they show (rule SIG-12).
@@ -126,6 +126,19 @@ const TRENDS = (reply) => ({ ...reply, devices: ROWS, scales: { lqi: 3 }, counts
   check("The bad-day threshold is red on a device with a bad day", /error-color/.test((lineCell("Temperature Living Room") || {}).getAttribute?.("style") || ""));
   check("and plain on a steady one", !/error-color/.test((lineCell("Steady Plug") || {}).getAttribute?.("style") || ""));
   check("The chart is titled for what it compares", [...root.querySelectorAll(".pane h3")].some((h) => h.textContent === "How Each Link Compares With Its Normal"));
+
+  // A device silent for a week is named and left out (rule SIG-12).
+  console.log("\nDevices silent this week (0.32.12)");
+  const leftOut = async (names) => {
+    const page = await open(`${PREFIX}/signal-trends`, { signal_trends: (reply) => ({ ...TRENDS(reply), silent: names.map((name) => ({ device_id: `id-${name}`, name })) }) });
+    return page.root.querySelector(".pane");
+  };
+  const single = await leftOut(["Soil Irrigation"]);
+  check("one is named, with a link to its page", single.textContent.includes("1 device has sent no signal in the last 7 days and is left out: Soil Irrigation.")
+    && [...single.querySelectorAll("a")].some((a) => a.textContent === "Soil Irrigation" && a.getAttribute("href").includes("/device/id-Soil")), single.textContent.slice(0, 400));
+  const many = await leftOut(["A1", "A2", "A3", "A4", "A5", "A6", "A7"]);
+  check("over five, the rest are counted", many.textContent.includes("7 devices have sent no signal in the last 7 days and are left out: A1, A2, A3, A4, A5 and 2 more."), many.textContent.slice(0, 400));
+  check("none, nothing is said", !(await leftOut([])).textContent.includes("left out"));
 
   // Days Several Devices Had a Bad Day: the last 30 days, older behind Show.
   console.log("\nThe last 30 days of bad days (0.30.13)");

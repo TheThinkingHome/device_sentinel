@@ -1,4 +1,4 @@
-// File: tools/panel_checks/check_device_page_layout.js, Version: 0.30.13 (2026-11-28)
+// File: tools/panel_checks/check_device_page_layout.js, Version: 0.32.12 (2026-12-26)
 // Panel checks: the device page's top half and the Recommendations tab's
 // device cards. The Identity section's order and groups (rule DASH-08),
 // live values, sensor links, both rule charts, Previous and Next,
@@ -210,6 +210,10 @@ const rowCell = (root, label) => {
   check("Each chart's red line carries its figure", [...root.querySelectorAll(".ruleline span")].map((s) => s.textContent).join("|") === "1h|1h",
     [...root.querySelectorAll(".ruleline span")].map((s) => s.textContent));
   check("The paragraph on why there are two", /uses whichever of the two is shorter/.test(root.textContent));
+  // The sentence names the charts by their own days: "42-day rule" stood
+  // under a chart headed "31-Day" (rule DASH-08).
+  check("which names each chart by its own days", /The 14-day rule adjusts to a change within days, and the 40-day rule within weeks\./.test(root.textContent)
+    && /can leave the 40-day rule out of date/.test(root.textContent) && !/42-day rule/.test(root.textContent));
 
   ({ root } = await open({ tweak: (p) => { Object.assign(p.rhythm.rules, { lognormal: null, lognormal_days: null, lognormal_gaps: [], lognormal_set_aside: [], in_use: "trimmed", trimmed_days: 9 }); p.rhythm.gaps = p.rhythm.gaps.slice(-9); p.rhythm.set_aside = []; } }));
   check("A young device: one chart with its own days, no paragraph",

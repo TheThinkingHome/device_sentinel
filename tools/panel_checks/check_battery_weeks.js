@@ -1,4 +1,4 @@
-// File: tools/panel_checks/check_battery_weeks.js, Version: 0.32.10 (2026-12-24)
+// File: tools/panel_checks/check_battery_weeks.js, Version: 0.32.12 (2026-12-26)
 // Panel checks: battery trends by the week on a device's
 // page and on Battery Trends.
 // A model's pace is the slowest to the fastest of the other cells of
@@ -420,6 +420,7 @@ const trends = {
         lowCell({ device_id: "u", name: "Gone Cell", level: 4, unavailable: true }),
         lowCell({ device_id: "l", name: "New Cell", level: 7, learning: true }),
         lowCell({ device_id: "n", name: "Flat Cell", level: 9 }),
+        lowCell({ device_id: "c", name: "Coarse Cell", level: 20, month_drop: 8.6, coarse: true }),
         lowCell({ device_id: "f", name: "Falling Cell", level: 8, left: "empty in about 3 weeks" }),
       ];
       page.others = [{ device_id: "o1", name: "Door Hall", type: null, level: 90, steps: "Never changed", days: 60,
@@ -436,6 +437,7 @@ const trends = {
   check("an unavailable device's cell reads nothing", leftOf("Gone Cell") === "", leftOf("Gone Cell"));
   check("under four weeks reads learning", leftOf("New Cell") === "learning", leftOf("New Cell"));
   check("no measurable fall reads not falling", leftOf("Flat Cell") === "not falling", leftOf("Flat Cell"));
+  check("a battery that reports in large steps reads can't tell", leftOf("Coarse Cell") === "can't tell", leftOf("Coarse Cell"));
   check("a forecast reads as given", leftOf("Falling Cell") === "empty in about 3 weeks", leftOf("Falling Cell"));
   check("no row reads not measurably falling", !text(words.root).includes("not measurably falling"));
   const otherRow = rowCells(words.root, "Door Hall").map((td) => td.textContent);
