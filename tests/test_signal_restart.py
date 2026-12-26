@@ -2,7 +2,7 @@
 Zigbee network moves channel (rule SIG-21).
 
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
-# File: test_signal_restart.py, Version: 0.30.13 (2026-11-28)
+# File: test_signal_restart.py, Version: 0.32.12 (2026-12-26)
 # Copyright (C) 2026 James Lander
 # SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -22,7 +22,9 @@ from homeassistant.util import dt as dt_util
 from custom_components.device_sentinel.const import (
     DATA_DEVICES,
     DATA_ZIGBEE_CHANNELS,
+    DEV_DAILY_DATES,
     DEV_DAILY_MAX,
+    DEV_LAST_ACTIVITY,
     DEV_LOGNORMAL_DAYS,
     DEV_LOGNORMAL_REASON,
     DEV_SIGNAL_DAILY_P5,
@@ -231,3 +233,33 @@ async def test_a_move_on_one_of_two_bridges_starts_only_its_devices(hass: HomeAs
     assert second_record[DEV_SIGNAL_FROM] == _day(0)
     assert second_record[DEV_SIGNAL_FROM_REASON] == "channel:15:25"
     assert first_record.get(DEV_SIGNAL_FROM) is None
+
+
+async def test_a_device_silent_for_a_week_has_no_this_week(hass: HomeAssistant):
+    """A watering kit silent since September read "188 this week" at the
+    end of December: its last seven recorded days were taken as this week's (rule
+    SIG-12). It is named and left out; its old bad days stay counted."""
+    from custom_components.device_sentinel.daily_dates import FAMILY_SIGNAL, dates_for
+
+    coord, device, record = await _linked(hass, "w1", days=30)
+    today = dt_util.now().date()
+
+    def ending(back: int) -> None:
+        record[DEV_DAILY_DATES] = {FAMILY_SIGNAL: {
+            "last": (today - timedelta(days=back)).isoformat(), "count": 30, "skipped": []}}
+        assert dates_for(record, FAMILY_SIGNAL, 30, today)[-1] == today - timedelta(days=back)
+
+    for back, compared in ((1, True), (7, True), (8, False), (95, False)):
+        ending(back)
+        page = coord.signal_trends()
+        assert [row["device_id"] for row in page["devices"]] == ([device.id] if compared else []), back
+        assert [row["name"] for row in page["silent"]] == ([] if compared else ["Plug w1"]), back
+        assert sum(page["scales"].values()) == len(page["devices"]), back
+    # The kit itself went silent before its days were dated: none are, and
+    # when it was last heard decides. One with neither is left in.
+    record[DEV_DAILY_DATES] = None
+    now = dt_util.utcnow().timestamp()
+    for last, compared in ((now - 3600.0, True), (now - 7.9 * 86400.0, True), (now - 8.1 * 86400.0, False), (now - 95 * 86400.0, False),
+                           (None, True), ("odd", True), (float("nan"), True)):
+        record[DEV_LAST_ACTIVITY] = last
+        assert bool(coord.signal_trends()["devices"]) is compared, last

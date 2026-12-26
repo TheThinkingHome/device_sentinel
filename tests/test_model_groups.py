@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_model_groups.py, Version: 0.31.2 (2026-12-09)
+# File: tests/test_model_groups.py, Version: 0.32.12 (2026-12-26)
 
 """Model groups, the backbone (rules DEV-14, DEV-15).
 
@@ -45,6 +45,7 @@ from custom_components.device_sentinel.diagnostics import (
 )
 from custom_components.device_sentinel.model_groups import (
     build_model_groups,
+    drop_bridge_versions,
     prune_firmware,
 )
 from custom_components.device_sentinel.normalise import check_records
@@ -372,3 +373,58 @@ def test_the_section_on_each_house(path):
     size = len(json.dumps(section))
     assert size < 150_000, size
     print(f"\n{path.parent.name}: {len(section['groups'])} groups, {section['grouped']} grouped, {size} bytes")
+
+
+# ------------------------------------------- Zigbee2MQTT's own version
+
+
+async def test_the_bridges_version_is_never_the_devices_firmware(hass: HomeAssistant):
+    """Zigbee2MQTT gives its own version for a device that reports none, so
+    an update of Zigbee2MQTT read as an update of each such device, and
+    started their Log-Normal Percentile again (rule DEV-15)."""
+    source = _source(hass)
+    door = _device(hass, source, "door", manufacturer="Aqara", model="Door sensor", sw_version="Zigbee2MQTT 2.14.3")
+    entry = await setup_entry(hass)
+    coord = entry.runtime_data
+    record = coord.data[DATA_DEVICES][door.id]
+    record["lognormal_days"] = 33
+    now = dt_util.utcnow().timestamp()
+    coord._confirm_firmware(now + 3601)
+    registry = dr.async_get(hass)
+    registry.async_update_device(door.id, sw_version="Zigbee2MQTT 2.14.4")
+    await hass.async_block_till_done()
+    coord._rebuild_registry_view()
+    coord._confirm_firmware(now + 7300)
+    assert _history(entry, door) == []
+    assert record["lognormal_days"] == 33
+    # Its own version, given at last, is the first on record, not an update.
+    registry.async_update_device(door.id, sw_version="1.1.0")
+    await hass.async_block_till_done()
+    coord._rebuild_registry_view()
+    coord._confirm_firmware(now + 90000)
+    assert [version for version, _ in _history(entry, door)] == ["1.1.0"]
+    assert record["lognormal_days"] == 33
+
+
+def test_a_history_an_older_release_wrote_is_cleaned():
+    def cleaned(*versions):
+        record = {DEV_FIRMWARE_HISTORY: [[v, 1000.0 * i] for i, v in enumerate(versions)]}
+        changed = drop_bridge_versions(record)
+        return changed, [v for v, _ in record[DEV_FIRMWARE_HISTORY]]
+
+    assert cleaned("Zigbee2MQTT 2.14.3", "Zigbee2MQTT 2.14.4") == (True, [])
+    assert cleaned("Zigbee2MQTT 2.14.3", "1.1.0") == (True, ["1.1.0"])
+    assert cleaned("1.1.0", "Zigbee2MQTT 2.14.3", "1.1.0") == (True, ["1.1.0"])
+    assert cleaned("1.0.0", "1.1.0") == (False, ["1.0.0", "1.1.0"])
+    for odd in (None, "text", 7, {}):
+        assert drop_bridge_versions({DEV_FIRMWARE_HISTORY: odd}) is False
+
+
+async def test_the_start_cleans_the_records(hass: HomeAssistant):
+    source = _source(hass)
+    door = _device(hass, source, "door", manufacturer="Aqara", model="Door sensor", sw_version="Zigbee2MQTT 2.14.4")
+    entry = await setup_entry(hass)
+    coord = entry.runtime_data
+    coord.data[DATA_DEVICES][door.id][DEV_FIRMWARE_HISTORY] = [["Zigbee2MQTT 2.14.3", 1.0], ["Zigbee2MQTT 2.14.4", 2.0]]
+    coord._unflicker_firmware()
+    assert _history(entry, door) == []

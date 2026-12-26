@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_falling_surfaces.py, Version: 0.32.9 (2026-12-24)
+# File: tests/test_falling_surfaces.py, Version: 0.32.12 (2026-12-26)
 
 """The falling battery on the phone and the card, and the crossing
 (rules LIST-02, NOTE-03, NOTE-10).
@@ -238,8 +238,8 @@ async def test_the_crossing_announces_the_level_and_not_a_recovery(
     assert [f["kinds"] for f in faults] == [[TODO_KIND_LOW_BATTERY]]
     assert "no longer" not in collected[0][1]
     # The brief's words for a low battery (rules NOTE-10, BAT-03).
-    assert "Door 2nd Bedroom battery crossed the threshold on " in collected[0][1]
-    assert collected[0][1].endswith(". Its current level is 16%.")
+    assert "Door 2nd Bedroom battery dropped to its " in collected[0][1]
+    assert collected[0][1].endswith(". It reads 16% now.")
 
 
 async def test_the_card_names_a_falling_cell(hass: HomeAssistant):

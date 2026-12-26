@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: test_todo.py, Version: 0.32.9 (2026-12-24)
+# File: test_todo.py, Version: 0.32.12 (2026-12-26)
 
 """The problem list: one item per device, maintained by the sync
 (rules LIST-01, LIST-03, LIST-05, LIST-06, LIST-07, NOTE-12).
@@ -364,7 +364,7 @@ async def test_one_item_per_device_across_lists(hass: HomeAssistant):
     # Silent for longer than two days with its battery low: the battery
     # is taken as empty (rules BAT-15, LIST-15).
     assert item["summary"] == "FJ40 Vibration: Dead battery"
-    assert "with its battery at 14%. It crossed the threshold on Jul 20. Replace or recharge its battery." in item["description"]
+    assert "with its battery at 14%. It dropped to its 20% threshold on Jul 20. Replace or recharge its battery." in item["description"]
     assert set(item["kinds"]) == {
         FREEZE_CATEGORY_UNAVAILABLE, TODO_KIND_LOW_BATTERY,
     }
@@ -398,7 +398,7 @@ async def test_kind_joins_and_leaves_one_item(hass: HomeAssistant):
     assert item["uid"] == uid
     assert item["summary"] == "Laundry Leak: Low battery"
     assert item["description"].startswith("Battery 9%")
-    assert "It crossed the threshold on Jul 20." in item["description"]
+    assert "It dropped to its 20% threshold on Jul 20." in item["description"]
     assert list(item["kinds"]) == [TODO_KIND_LOW_BATTERY]
 
 
@@ -505,7 +505,7 @@ async def test_battery_flip_syncs_without_a_tick(hass: HomeAssistant):
     assert item is not None
     assert item["summary"] == "Door Contact: Low battery"
     assert re.fullmatch(
-        r"Battery 14%\. It crossed the threshold on [A-Z][a-z]{2} \d{1,2}\. Replace or recharge its battery\.",
+        r"Battery 14%\. It dropped to its 20% threshold on [A-Z][a-z]{2} \d{1,2}\. Replace or recharge its battery\.",
         item["description"],
     ), item["description"]
 
@@ -666,7 +666,7 @@ async def test_low_and_falling_read_as_one_reason(
         "falling and speeding up, empty in about 2 weeks",
     )
     assert summary == "Dying Cell: Low battery"
-    assert description == "Battery 16%. It crossed the threshold. Replace or recharge its battery."
+    assert description == "Battery 16%. It dropped to its 20% threshold. Replace or recharge its battery."
 
 
 async def test_the_falling_kind_keeps_an_acknowledgment(

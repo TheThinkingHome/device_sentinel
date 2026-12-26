@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_whats_new.py, Version: 0.32.11 (2026-12-25)
+# File: tests/test_whats_new.py, Version: 0.32.12 (2026-12-26)
 
 """The What's New tab (rules DASH-21, REL-18).
 
@@ -171,23 +171,24 @@ def test_the_0_31_line_latest_carries_its_summary():
 
 
 async def test_an_update_to_the_0_32_latest_shows_its_summary(hass: HomeAssistant):
-    """0.32.11 gathers the 0.32 line as Latest: from the 0.31 Latest or
+    """0.32.12 gathers the 0.32 line as Latest: from the 0.31 Latest or
     any 0.32 pre-release, its six lines and the
     line's five breaking changes, once each (rules DASH-21, REL-18)."""
     coord = await setup_coordinator(hass)
     lines = load_whats_new()
-    row = next(r for r in lines["releases"] if r["version"] == "0.32.11")
+    row = next(r for r in lines["releases"] if r["version"] == "0.32.12")
     assert row["latest"] is True and row["breaking"] == [] and "\n" not in row["line"]
-    coord.version = "0.32.11"
-    for came_from in ("0.30.23", "0.31.12", "0.32.0", "0.32.10"):
+    coord.version = "0.32.12"
+    for came_from in ("0.30.23", "0.31.12", "0.32.0", "0.32.10", "0.32.11"):
         coord.data[DATA_WHATS_NEW] = {WHATS_NEW_FROM: came_from}
         view = coord.whats_new_view(lines)
         assert view["latest"] is True, came_from
         assert len(view["releases"]) == 6, came_from
         assert len(view["breaking"]) == 5, came_from
-    # 0.32.10 went out as a pre-release, so it is not a Latest here.
-    ten = next(r for r in lines["releases"] if r["version"] == "0.32.10")
-    assert not {"latest", "lines", "summary_breaking"} & set(ten) and ten["line"]
+    # These went out as pre-releases, so neither is a Latest here.
+    for version in ("0.32.10", "0.32.11"):
+        earlier = next(r for r in lines["releases"] if r["version"] == version)
+        assert not {"latest", "lines", "summary_breaking"} & set(earlier) and earlier["line"], version
 
 
 async def test_an_update_to_the_0_31_latest_shows_one_breaking_change(hass: HomeAssistant):

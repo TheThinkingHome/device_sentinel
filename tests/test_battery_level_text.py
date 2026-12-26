@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_battery_level_text.py, Version: 0.32.9 (2026-12-24)
+# File: tests/test_battery_level_text.py, Version: 0.32.12 (2026-12-26)
 
 """One battery level, said the same way everywhere (rule BAT-03).
 
@@ -56,7 +56,7 @@ async def test_every_surface_says_15_5(hass: HomeAssistant):
     assert TODO_KIND_LOW_BATTERY in item["kinds"]
     # Kept until replaced, it says when it crossed and what to do (rule BAT-03).
     assert item["summary"] == "Door 2nd Bedroom: Low battery"
-    assert re.search(r"Battery 15\.5%.* It crossed the threshold on [A-Z][a-z]{2} \d{1,2}\. Replace or recharge ", item["description"]), item["description"]
+    assert re.search(r"Battery 15\.5%.* It dropped to its \d+% threshold on [A-Z][a-z]{2} \d{1,2}\. Replace or recharge ", item["description"]), item["description"]
     summary = coord._family_summary("battery")
     assert "Door 2nd Bedroom 15.5%" in summary and "15%" not in summary.replace("15.5%", "")
 

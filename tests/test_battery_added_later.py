@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_battery_added_later.py, Version: 0.31.5 (2026-12-11)
+# File: tests/test_battery_added_later.py, Version: 0.32.12 (2026-12-26)
 
 """A battery reading added to a device already watched (rule BAT-03).
 
@@ -88,5 +88,5 @@ async def test_a_battery_added_low_is_low_at_once(hass, freezer, when):
         hass.states.async_set(battery, "5")
     await _minutes(hass, freezer, devices, 10)
     assert [row.get("name") for row in coord.battery_low_list] == ["Lock 0"]
-    assert any("Lock 0 battery crossed the threshold" in message for message in calls), calls
+    assert any("Lock 0 battery dropped to its " in message for message in calls), calls
 

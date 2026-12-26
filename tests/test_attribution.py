@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_attribution.py, Version: 0.31.3 (2026-12-10)
+# File: tests/test_attribution.py, Version: 0.32.12 (2026-12-26)
 
 """What explains an incident, and what a flood reads as
 (rules BRIEF-05, UP-17, UP-06, BRIEF-04).
@@ -1399,3 +1399,19 @@ async def test_a_frozen_opening_keeps_its_last_report_only_when_it_makes_sense(
     coord.data[DATA_INCIDENTS] = []
     coord._record_incident("a", "A", "unavailable", INCIDENT_OPENED, at=T0)
     assert INC_QUIET_FROM not in coord.data[DATA_INCIDENTS][-1]
+
+
+async def test_a_past_day_counts_nothing_that_came_after_it(hass: HomeAssistant):
+    """Friday's page counted a freeze from Saturday's early hours and read
+    "Dec 19 to Dec 26" (rule BRIEF-09). A past day asks as of its end."""
+    [device] = _stack_fleet(hass, 1, "zw", "zwave_js")
+    coord = await setup_coordinator(hass)
+    coord._rebuild_registry_view()
+    end = dt_util.utcnow().timestamp() - 86400.0
+    times = [end - 200000.0, end - 100000.0, end - 10.0, end + 3600.0]
+    coord.data[DATA_INCIDENTS] = [_incident(device.id, device.name, at) for at in times]
+    coord.data[DATA_SYSTEM_EVENTS] = []
+    [row] = coord._repeat_offender_rows(end)
+    assert row["n"] == 3 and max(row["whens"]) <= end
+    [today] = coord._repeat_offender_rows(end + 86400.0)
+    assert today["n"] == 4

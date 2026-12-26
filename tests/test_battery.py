@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_battery.py, Version: 0.32.4 (2026-12-20)
+# File: tests/test_battery.py, Version: 0.32.12 (2026-12-26)
 
 """Battery detection: the low verdict and the daily recorder
 (rules BAT-01, BAT-02, BAT-03, BAT-06).
@@ -594,8 +594,8 @@ async def test_the_phrase_never_calls_a_recovery_a_fall(
 
     record[DEV_BATTERY_VALUE] = 7.7
     said = coord._battery_phrase(device.id, False)
-    assert said.startswith("battery crossed the threshold")
-    assert said.endswith(". Its current level is 7.7%")
+    assert said.startswith("battery dropped to its ")
+    assert said.endswith(". It reads 7.7% now")
 
     record[DEV_BATTERY_VALUE] = None
     assert coord._battery_phrase(device.id, False) == "battery read low"

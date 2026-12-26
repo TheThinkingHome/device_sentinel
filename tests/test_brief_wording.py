@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: test_brief_wording.py, Version: 0.31.3 (2026-12-10)
+# File: test_brief_wording.py, Version: 0.32.12 (2026-12-26)
 
 """How the brief says things: prose, device lines, pairing
 (rules BRIEF-02, BRIEF-03, BRIEF-04, BRIEF-06, BRIEF-09, DEV-02).
@@ -453,7 +453,7 @@ async def test_battery_level_agrees_everywhere(hass: HomeAssistant):
     coord._sync_problem_list()
     await write_reports(hass, coord, "test")
     text = _brief_text(hass)
-    assert "Its current level is 0%" in text      # history, prose and table (rule BAT-03)
+    assert "It reads 0% now" in text      # history, prose and table (rule BAT-03)
     assert "battery fell low" not in text
     assert "battery is at 0%" in text        # standing state
 

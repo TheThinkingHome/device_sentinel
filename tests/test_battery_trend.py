@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_battery_trend.py, Version: 0.32.9 (2026-12-24)
+# File: tests/test_battery_trend.py, Version: 0.32.12 (2026-12-26)
 
 """The battery trend by the week, and the reading from the orange line
 (rules BAT-10, BAT-11, BAT-12).
@@ -280,7 +280,7 @@ async def test_a_low_items_description_says_its_reading(hass: HomeAssistant):
     await hass.async_block_till_done()
     coord._sync_problem_list()
     item = next(i for i in coord.data["todo_items"] if i["device_id"] == device.id)
-    assert item["description"].startswith("Battery 6.5%, falling and speeding up. It crossed the threshold on "), item["description"]
+    assert item["description"].startswith("Battery 6.5%, falling and speeding up. It dropped to its "), item["description"]
     assert " Its readings swing widely. Replace or recharge " in item["description"], item["description"]
 
 

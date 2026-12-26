@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_radio_channels.py, Version: 0.32.7 (2026-12-22)
+# File: tests/test_radio_channels.py, Version: 0.32.12 (2026-12-26)
 
 """Radio channels (rules SIG-19, SIG-20, REC-13, DASH-19).
 
@@ -721,3 +721,14 @@ async def test_hostile_ticks_are_ignored(hass: HomeAssistant, supervisor: FakeSu
     coord._recommendation_acks = {"devices": {}, "lines": {"net:wifi:channel:wifi:4:crowded": "yes"}}
     coord._acks_read({"lines": {"net:wifi:channel:wifi:4:crowded": "yes", "net:x": 5}})
     assert coord._acks()["lines"] == {}
+
+
+async def test_networks_four_channels_apart_do_not_overlap(hass: HomeAssistant):
+    """Channels 1 and 5 are 20 MHz apart, the width of a channel, so they
+    only touch: moving from 5 to 6 gained nothing (rule REC-13)."""
+    assert await _own_and_neighbours(hass, (HOME, 2432, 84), ("Loud", 2412, 87)) == []
+
+
+async def test_networks_three_channels_apart_still_overlap(hass: HomeAssistant):
+    [card] = await _own_and_neighbours(hass, (HOME, 2432, 84), ("Loud", 2417, 87))
+    assert "overlaps a neighbour's network on channel 2, heard at 87%" in card["sentence"]

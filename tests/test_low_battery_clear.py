@@ -3,14 +3,15 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: test_low_battery_clear.py, Version: 0.30.16 (2026-12-01)
+# File: test_low_battery_clear.py, Version: 0.32.12 (2026-12-26)
 
 """A low battery stays low until it is replaced or recharged, and says
 when it crossed (rule BAT-03). A tired cell at rest climbs back a few
 points and falls again: at a threshold of 15 it still reads low at 18
 and at 40, and clears only past 40, the rise a new cell gives, or when a
 replacement is dated on its device page. The brief and the push read
-"battery crossed the threshold on Oct 24. Its current level is 17%."
+"battery dropped to its 15% threshold on Oct 24. It reads 17% now, but a
+weak battery can swing wildly under load."
 """
 
 from homeassistant.core import HomeAssistant
@@ -21,6 +22,7 @@ from custom_components.device_sentinel.const import (
     DEV_BATTERY_LOW,
     DEV_BATTERY_SINCE,
     DEV_BATTERY_VALUE,
+    TODO_KIND_LOW_BATTERY,
 )
 
 from .helpers import setup_coordinator, thresholds
@@ -93,7 +95,9 @@ async def test_the_words_say_when_it_crossed_and_where_it_stands(hass: HomeAssis
     record[DEV_BATTERY_SINCE] = "2026-10-24T15:00:00+00:00"
     record[DEV_BATTERY_VALUE] = 17.0
     said = coord._battery_phrase(device.id, False)
-    assert said == "battery crossed the threshold on Oct 24. Its current level is 17%"
+    assert said == (
+        "battery dropped to its 15% threshold on Oct 24. It reads 17% now, but a weak battery can swing wildly under load"
+    )
     assert "fell" not in said
 
 
@@ -102,7 +106,7 @@ async def test_back_above_the_line_no_number_is_given(hass: HomeAssistant):
     record[DEV_BATTERY_VALUE] = 60.0
     assert coord._battery_phrase(device.id, False) == "battery read low, since replaced or recharged"
     record[DEV_BATTERY_VALUE] = 40.0
-    assert coord._battery_phrase(device.id, False).startswith("battery crossed the threshold")
+    assert coord._battery_phrase(device.id, False).startswith("battery dropped to its 15% threshold")
 
 
 async def test_a_row_of_history_is_told_by_its_own_time(hass: HomeAssistant):
@@ -116,7 +120,50 @@ async def test_a_row_of_history_is_told_by_its_own_time(hass: HomeAssistant):
     record[DEV_BATTERY_SINCE] = "2026-10-24T15:00:00+00:00"
     record[DEV_BATTERY_VALUE] = 17.0
     sentence = coord._compose_event(row)
-    assert "battery crossed the threshold at " in sentence
-    assert sentence.endswith("Its current level is 17%.") or sentence.endswith("Its current level is 17%"), sentence
+    assert "battery dropped to its 15% threshold at " in sentence
+    assert "It reads 17% now, but a weak battery can swing wildly under load" in sentence, sentence
     # The table's cell names the row's own day, not the latest crossing.
     assert "Oct 24" not in coord._brief_phrase(row)
+
+
+async def test_the_list_gives_the_threshold_before_a_level_above_it(hass: HomeAssistant):
+    """A sensor that reports in steps of 10 read 10%, was listed, and read
+    20% again. "Battery 20%" beside a 10% threshold looked like a mistake:
+    the item now says what it dropped to, then what it reads."""
+    coord, device, _eids, record = await _low(hass, 11)
+    kinds = {TODO_KIND_LOW_BATTERY: 1792854000.0}
+    above = coord.problem_details(device.id, kinds, 20.0)
+    assert above.startswith("It dropped to its 15% threshold on Oct "), above
+    assert "It reads 20% now, but a weak battery can swing wildly under load. Replace or recharge" in above
+    # At the threshold, or under it, the level leads and nothing is excused.
+    for level, words in ((15.0, "Battery 15%."), (8.0, "Battery 8%.")):
+        said = coord.problem_details(device.id, kinds, level)
+        assert said.startswith(f"{words} It dropped to its 15% threshold on Oct "), said
+        assert "swing wildly" not in said
+
+
+async def test_a_device_with_its_own_line_is_told_by_it(hass: HomeAssistant):
+    coord, device, _eids, record = await _low(hass, 12)
+    coord.device_low_at = lambda device_id: 12.5 if device_id == device.id else None
+    record[DEV_BATTERY_SINCE] = "2026-10-24T15:00:00+00:00"
+    record[DEV_BATTERY_VALUE] = 12.0
+    assert coord._battery_phrase(device.id, False) == "battery dropped to its 12.5% threshold on Oct 24. It reads 12% now"
+
+
+async def test_a_level_that_is_no_number_still_says_its_threshold(hass: HomeAssistant):
+    coord, device, _eids, _record = await _low(hass, 13)
+    for level in (None, float("nan"), "unknown", True):
+        said = coord.problem_details(device.id, {TODO_KIND_LOW_BATTERY: None}, level)
+        assert "It dropped to its 15% threshold." in said and "swing wildly" not in said, (level, said)
+
+
+async def test_above_its_threshold_it_says_where_the_level_is_going(hass: HomeAssistant):
+    coord, device, _eids, _record = await _low(hass, 14)
+    for words, said in (
+        ("Crossed the threshold, falling and speeding up", " under load. It is falling and speeding up. Replace"),
+        ("Crossed the threshold and falling", " under load. It is falling. Replace"),
+        ("Crossed the threshold but stable", " under load. It is stable. Replace"),
+        ("Crossed the threshold", " under load. Replace"),
+    ):
+        coord.battery_reading_words = lambda _device_id, words=words: (words, False)
+        assert said in coord.problem_details(device.id, {TODO_KIND_LOW_BATTERY: None}, 20.0), words

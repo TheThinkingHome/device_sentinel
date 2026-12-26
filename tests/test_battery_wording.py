@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_battery_wording.py, Version: 0.32.0 (2026-12-18)
+# File: tests/test_battery_wording.py, Version: 0.32.12 (2026-12-26)
 
 """What the brief says when a battery level jumps (rule BAT-06).
 
@@ -142,7 +142,7 @@ async def test_a_battery_still_low_says_its_level(hass: HomeAssistant):
     coord = await setup_coordinator(hass)
     coord.data["devices"][device.id][DEV_BATTERY_VALUE] = 8.0
     # When it crossed is not on this record, so no day is given (rule BAT-03).
-    assert coord._battery_phrase(device.id, False) == "battery crossed the threshold. Its current level is 8%"
+    assert coord._battery_phrase(device.id, False) == "battery dropped to its 20% threshold. It reads 8% now"
 
 async def test_a_battery_back_up_says_replaced_or_recharged(hass: HomeAssistant):
     """Only a new or recharged cell clears a low battery, so the words

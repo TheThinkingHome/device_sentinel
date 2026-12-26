@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_dashboard_problem_list.py, Version: 0.32.10 (2026-12-24)
+# File: tests/test_dashboard_problem_list.py, Version: 0.32.12 (2026-12-26)
 
 """The Problem List and Recommendations tabs (rules LIST-03, GEN-07).
 
@@ -64,7 +64,7 @@ async def test_the_problem_list_carries_every_item(hass: HomeAssistant, hass_ws_
     assert first["name"] == "Soil Irrigation (Monstera)"
     # The reason, its colour and the details (rule LIST-15).
     assert (first["reason"], first["tone"]) == ("Low battery", "warn")
-    assert first["details"] == "Battery low. It crossed the threshold on Jul 22. Replace or recharge its battery."
+    assert first["details"] == "Battery low. It dropped to its 20% threshold on Jul 22. Replace or recharge its battery."
     assert first["device_id"] == soil.id
     assert first["integration"] == coord._watched[soil.id]
     assert first["acknowledged"] is False

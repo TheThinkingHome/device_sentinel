@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_network_page_extras.py, Version: 0.28.11 (2026-11-10)
+# File: tests/test_network_page_extras.py, Version: 0.32.12 (2026-12-26)
 
 """More on a network's page (rules DASH-17, DASH-18).
 
@@ -383,3 +383,16 @@ async def test_boards_are_not_one_model_on_mixed_firmware(hass: HomeAssistant):
     coordinator._rebuild_registry_view()
     mixed = coordinator.dashboard_network("zha")["firmware"]["mixed"]
     assert [(m["maker"], m["model"]) for m in mixed] == [("Athom", "Smart Plug V2")]
+
+
+@pytest.mark.usefixtures("_afternoon")
+async def test_the_bridges_version_is_no_firmware_on_the_page(hass: HomeAssistant):
+    """Eight door sensors read as running two versions, one of them
+    Zigbee2MQTT's own (rule DEV-15)."""
+    _one, entry = _device(hass, "zha", "z1", "Door 1", "Aqara", "Door sensor", "3000-0001")
+    _device(hass, "zha", "z2", "Door 2", "Aqara", "Door sensor", "Zigbee2MQTT 2.14.4", entry)
+    coordinator = await setup_coordinator(hass)
+    coordinator._rebuild_registry_view()
+    page = coordinator.dashboard_network("zha")
+    assert [d["firmware"] for d in page["devices"]] == ["3000-0001", None]
+    assert page["firmware"]["mixed"] == []
