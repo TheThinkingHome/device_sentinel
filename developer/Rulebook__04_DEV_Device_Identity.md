@@ -1,6 +1,6 @@
 # Device Sentinel Rulebook: Device Identity (DEV)
 
-*Version: rulebook, 1 December 2026, on Device Sentinel 0.30.17. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
+*Version: rulebook, 26 December 2026, on Device Sentinel 0.32.12. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
 
 This section covers what a device is called, what kind of device it is, what powers it and how it connects. It also covers which other devices it is grouped with and what firmware it has run. How the battery itself is read and judged is under [BAT](Rulebook__09_BAT_Battery.md), and where the answers are stored is under [STOR](Rulebook__18_STOR_Storage.md). The Power Not Set, Type Not Set and Model With More Than One Type cards are under [REC](Rulebook__15_REC_Recommendations.md); the rest of the device page is under [DASH](Rulebook__14_DASH_Dashboard.md).
 
@@ -148,6 +148,7 @@ This section covers what a device is called, what kind of device it is, what pow
 **A device's firmware version is recorded once it has held ten minutes, so a version that flickers back at a restart is never recorded.**
 - **Checking:** each minute after the startup grace.
 - **Keeping:** firmware history is kept for the How Much History to Keep setting's days, and the current version always stays.
+- **Zigbee2MQTT's own version is not firmware (since 0.32.12):** Zigbee2MQTT gives its own version, "Zigbee2MQTT 2.14.4", for a device that reports none. It is never recorded or shown as the device's firmware, and the start removes it from histories an older release wrote. Before, each update of Zigbee2MQTT read as a firmware update of those devices: it started their Log-Normal Percentile again, measured their battery's scale again, and named their models as running different versions.
 - **After an update:** a recorded update has the battery's scale measured again (see [BAT](Rulebook__09_BAT_Battery.md)).
 - **On the device page:** in Advanced it shows the current firmware with its recorded history beneath, or one line ("1.00.69, first seen Sep 25, 10:39 AM") when the only version recorded is the current one. Simple never shows it.
 

@@ -1,6 +1,6 @@
 # Device Sentinel Rulebook: Signal (SIG)
 
-*Version: rulebook, 24 December 2026, on Device Sentinel 0.32.10. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
+*Version: rulebook, 26 December 2026, on Device Sentinel 0.32.12. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
 
 How Device Sentinel reads a device's radio signal, what it keeps each day, how it judges a bad signal day and a stuck reading, and what the Signal Trends tab shows. Signal muting is under [MUTE](Rulebook__03_MUTE_Muting_and_Exclusion.md). How a railed signal reads on the Problem List is in [LIST](Rulebook__11_LIST_Problem_List.md); how it reaches a phone is in [NOTE](Rulebook__12_NOTE_Notifications.md). A device that keeps dropping out is under [UNAV](Rulebook__06_UNAV_Unavailable.md).
 
@@ -102,11 +102,12 @@ How Device Sentinel reads a device's radio signal, what it keeps each day, how i
 - **VARIANCE (since 0.30.16; renamed in 0.30.18, James, 2 December 2026):** a device's usual swing is how far its signal normally moves from one day to the next (the spread of its daily middles). VARIANCE says how many usual swings this week sits from its normal, "−11.5×", "+2.0×", or "0.0×" with no sign; red is 2 or more below, green 2 or more above. A help line under the chart says so ("Its usual swing is how far its signal normally moves from one day to the next. VARIANCE is how many of those swings this week's signal sits from its normal."), a bar's hover ends "… variance −11.5×", and the chart's note reads "This week 3 are much weaker than usual and 1 much stronger." The column was SPREADS before 0.30.16 and TIMES ITS USUAL SWING in 0.30.16 and 0.30.17.
 - **BAD-DAY THRESHOLD (since 0.30.18; James, 2 December 2026):** the level a day's low end must fall below to be a bad day ([SIG-08](#sig-08-the-bad-signal-day)) is the bad-day threshold here and on the device page (its table, its chart's key and caption, and the line under the chart). It was the bad-day line. The diagnostics reports keep BAD-DAY LINE.
 - **Above the table:** the text reads "Each device's typical signal this week, beside its history. A large drop means its radio link has weakened this week."
+- **Silent for a week (since 0.32.12):** a device with no reading in the last 7 days has no THIS WEEK (its readings' own dates say so, or, for one silent since before those dates were kept (0.24.4), when it was last heard), so it is left out of the chart, the tables and the counts, and named under the summary: "1 device has sent no signal in the last 7 days and is left out: Soil Irrigation (Monstera)." Over five, the rest are counted. Before, its last seven recorded days stood as this week's, however old. Its bad days stay in Days Several Devices Had a Bad Day.
 - **The lists:** devices with a bad day are listed under Devices With Unsteady Signals, and the rest, each named, under Devices With Steady Signals. Days Several Devices Had a Bad Day lists each day on which more than one device had one, the last 30 days with older days behind "Show 7 older days" (since 0.30.13). Devices That Keep Dropping Out lists each device in a flap beside its signal.
 - **Both scales:** where a house has both scales, they are filtered apart by kind chips, All, link quality and RSSI, each with its count. A house with one scale has no chips (since 0.31.8; James, 13 December 2026): "All 10" beside "RSSI 10" chose nothing.
 - **In Simple:** the tab is hidden and the page opens only from a link (see [DASH](Rulebook__14_DASH_Dashboard.md)).
 
-*Proof:* [`test_dashboard_trends.py`](../tests/test_dashboard_trends.py), [`tools/panel_checks/check_signal_trends.js`](../tools/panel_checks/check_signal_trends.js).
+*Proof:* [`test_dashboard_trends.py`](../tests/test_dashboard_trends.py), [`test_signal_restart.py`](../tests/test_signal_restart.py), [`tools/panel_checks/check_signal_trends.js`](../tools/panel_checks/check_signal_trends.js).
 
 ### SIG-13 The Retired Dwell Line
 

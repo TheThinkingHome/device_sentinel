@@ -1,6 +1,6 @@
 # Device Sentinel Rulebook: Dashboard (DASH)
 
-*Version: rulebook, 25 December 2026, on Device Sentinel 0.32.11.*
+*Version: rulebook, 26 December 2026, on Device Sentinel 0.32.12.*
 
 This section covers the Device Sentinel dashboard: how it is registered, its top band and tabs, Simple and Advanced, the device page's rows and actions, the Devices tab's filters, the update banner and the footer. The Battery chart and Battery Trends are under [BAT](Rulebook__09_BAT_Battery.md), the rhythm chart and the wait rules under [FRZ](Rulebook__05_FRZ_Freeze.md), and the signal chart under [SIG](Rulebook__10_SIG_Signal.md). The Recommendations tab and its cards are under [REC](Rulebook__15_REC_Recommendations.md), including the cards staying open. What a mute does is under [MUTE](Rulebook__03_MUTE_Muting_and_Exclusion.md). The answers in the Powered by, Type and Battery last replaced rows are under [DEV](Rulebook__04_DEV_Device_Identity.md) and BAT.
 
@@ -98,6 +98,7 @@ This section covers the Device Sentinel dashboard: how it is registered, its top
 - **No readable Last seen sensor:** the device shows when Device Sentinel last heard it, which repeats the status line by choice.
 - **Last seen's day (since 0.30.5):** a Last seen time from before today carries its day, "Sep 21, 19:27"; one from today shows the time alone.
 - **Below:** everything from the gaps table, "Gaps, Last 14 Days", down is unchanged by this order.
+- **Each chart by its own days (since 0.32.12):** the sentence on the two rules names each by the days its chart holds, "The 14-day rule adjusts to a change within days, and the 31-day rule within weeks." Before, it said "42-day" under a chart headed "31-Day", on each device in its first six weeks or since a re-pair.
 
 *Proof:* [`tools/panel_checks/check_device_page_layout.js`](../tools/panel_checks/check_device_page_layout.js), `check_device_page_text.js`, `check_names_and_mutes.js`, `check_real_device.js`, `check_hub_pages.js`, `check_rhythm_words.js`, `check_status_bar.js`, [`test_device_page_words.py`](../tests/test_device_page_words.py), [`test_dashboard_devices.py`](../tests/test_dashboard_devices.py).
 
