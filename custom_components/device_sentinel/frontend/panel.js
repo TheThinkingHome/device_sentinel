@@ -2,7 +2,7 @@
 // Licensed under GPL-3.0-or-later. See the LICENSE file in this repository.
 // Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 //   Repository: https://github.com/TheThinkingHome/device_sentinel
-// File: panel.js, Version: 0.32.11 (2026-12-25)
+// File: panel.js, Version: 0.32.12 (2026-12-26)
 //
 // The Device Sentinel dashboard. One plain custom element: no framework,
 // no build step. Data comes from the integration's WebSocket commands
@@ -5794,6 +5794,8 @@ class DeviceSentinelPanel extends HTMLElement {
       if (row.stopped) return "empty";
       if (row.unavailable) return "";
       if (row.left) return row.left;
+      // Large steps give no forecast, and no word on falling (rule BAT-10).
+      if (row.coarse) return "can't tell";
       return row.learning ? "learning" : "not falling";
     };
     const problemTable = el("div", { class: "scroll" }, el("table", { "data-shares": "battery", "data-base": BATTERY_BASE },
@@ -5822,8 +5824,9 @@ class DeviceSentinelPanel extends HTMLElement {
         // forecast from (rule BAT-03); a low cell reads "empty" once its
         // device has stopped reporting for two days, nothing while it is
         // unavailable for less, its empty in once it is measurably falling,
-        // 0% readings included, "learning" under four weeks, and "not
-        // falling" otherwise (rule BAT-13).
+        // 0% readings included, "can't tell" where it reports in large
+        // steps, "learning" under four weeks, and "not falling" otherwise
+        // (rule BAT-13).
         el("td", {}, lowLeft(row)))) : [el("tr", {},
         el("td", { colspan: "9", class: "muted" }, this._batteryFilter === "all" ? "No battery has a problem." : "None."))]))));
     // How to read the table, in the author's words (rule BAT-18).
@@ -5974,6 +5977,13 @@ class DeviceSentinelPanel extends HTMLElement {
       + `${scales.length ? `: ${scales.map(([scale, count]) => `${count} as ${named[scale] || scale}`).join(", ")}` : ""}. `
       + `Over the last 14 days, ${page.counts.unsteady} had at least one bad day and ${page.counts.steady} had none.`
       + (scales.length > 1 ? " The scales are listed apart: a link quality of 180 and an RSSI of -60 cannot share an axis." : ""));
+    // A device silent for a week has no signal this week to compare: it
+    // is named here and left out below (rule SIG-12).
+    const silent = page.silent || [];
+    const silentNamed = silent.slice(0, 5).flatMap((row, index) => [index ? ", " : "", this._nameLink(row.name, row.device_id)]);
+    const silentNote = silent.length ? el("p", { class: "small", style: "margin:8px 0 0;line-height:1.5" },
+      `${silent.length} ${silent.length === 1 ? "device has" : "devices have"} sent no signal in the last 7 days and ${silent.length === 1 ? "is" : "are"} left out: `,
+      ...silentNamed, silent.length > 5 ? ` and ${silent.length - 5} more.` : ".") : null;
     // The chips choose between kinds of signal, so a house with one kind
     // has none: "All 10" beside "RSSI 10" chose nothing (rule SIG-12).
     if (scales.length < 2) this._signalFilter = "all";
@@ -6215,7 +6225,7 @@ class DeviceSentinelPanel extends HTMLElement {
         ...dropParts, ...stillLearning);
       return;
     }
-    this._pane.replaceChildren(summary,
+    this._pane.replaceChildren(summary, ...(silentNote ? [silentNote] : []),
       ...dropParts,
       el("h3", { class: "section" }, "Days Several Devices Had a Bad Day"),
       el("p", { class: "small", style: "margin:0;line-height:1.5" },
@@ -7882,7 +7892,7 @@ class DeviceSentinelPanel extends HTMLElement {
         : judged ? [el("p", { style: "margin:0;line-height:1.5" }, this._judgedByWords(judged, "."))]
         : charts.length ? [...charts, this._actNote("day")] : [el("p", { style: "margin:0;line-height:1.5" }, "Not enough days yet to learn its rhythm.")]),
       charts.length > 1 && !again && !judged ? el("p", { class: "small", style: "margin:8px 0 0;line-height:1.6" },
-        `Device Sentinel uses whichever of the two is shorter. The 14-day rule adjusts to a change within days, and the 42-day rule within weeks. A change to the device or the mesh around it, such as a firmware update, a new battery, a re-pair or a new router nearby, can leave the 42-day rule out of date.${
+        `Device Sentinel uses whichever of the two is shorter. The ${trimmedDays}-day rule adjusts to a change within days, and the ${rhythmBox.lognormal_days}-day rule within weeks. A change to the device or the mesh around it, such as a firmware update, a new battery, a re-pair or a new router nearby, can leave the ${rhythmBox.lognormal_days}-day rule out of date.${
           // The button is not offered in Simple, so nor is the advice
           // to press it (rule DASH-04).
           lognormalInUse && !simple ? " If it does, press Use the 14-Day Trimmed Maximum." : ""}`) : null);
