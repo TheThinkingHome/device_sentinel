@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: model_groups.py, Version: 0.28.11 (2026-11-10)
+# File: model_groups.py, Version: 0.32.12 (2026-12-26)
 
 """Devices read as groups of the same maker, model and hardware (rule DEV-14).
 
@@ -62,7 +62,7 @@ from .const import (
     MODEL_GROUP_WINDOW_DAYS,
 )
 from .detect_battery import clear_raw_battery
-from .device_fields import device_field
+from .device_fields import bridge_version, device_field, firmware_field
 from .power_source import is_placeholder, stands_for_none
 from .records import restart_lognormal
 
@@ -88,7 +88,7 @@ def identity_of(device: Any) -> dict[str, str | None]:
         "model": _given(device_field(device, "model")),
         "model_id": _given(device_field(device, "model_id")),
         "hardware": _given(device_field(device, "hw_version")),
-        "firmware": _given(device_field(device, "sw_version")),
+        "firmware": _given(firmware_field(device)),
     }
 
 
@@ -149,6 +149,27 @@ def unflicker_firmware(record: dict[str, Any]) -> bool:
     if len(cleaned) == len(history):
         return False
     record[DEV_FIRMWARE_HISTORY] = cleaned
+    return True
+
+
+def drop_bridge_versions(record: dict[str, Any]) -> bool:
+    """Remove Zigbee2MQTT's own version from a history an older release
+    wrote: it was never the device's firmware (rule DEV-15). Returns
+    whether anything changed."""
+    history = record.get(DEV_FIRMWARE_HISTORY)
+    if not isinstance(history, list):
+        return False
+    kept: list[Any] = []
+    for pair in history:
+        if isinstance(pair, (list, tuple)) and pair and bridge_version(pair[0]):
+            continue
+        if kept and isinstance(pair, (list, tuple)) and pair and kept[-1][0] == pair[0]:
+            # One version on both sides of what was removed is one run.
+            continue
+        kept.append(pair)
+    if len(kept) == len(history):
+        return False
+    record[DEV_FIRMWARE_HISTORY] = kept
     return True
 
 
@@ -494,6 +515,7 @@ class ModelGroupMixin:
         changed = False
         for record in (self.data.get(DATA_DEVICES) or {}).values():
             if isinstance(record, dict):
+                changed = drop_bridge_versions(record) or changed
                 changed = unflicker_firmware(record) or changed
         if changed:
             self._mark_cold_dirty()  # type: ignore[attr-defined]

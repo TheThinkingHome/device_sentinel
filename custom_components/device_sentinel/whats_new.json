@@ -11,9 +11,9 @@
   "discussion": "https://github.com/TheThinkingHome/device_sentinel/discussions/63",
   "releases": [
     {
-      "version": "0.32.11",
+      "version": "0.32.12",
       "latest": true,
-      "line": "**The 0.32 releases, together as Latest.** If you run 0.32.10, little changes for you: a past day in the Daily Brief counts its devices correctly, and two texts about batteries are corrected.",
+      "line": "**The 0.32 releases, together as Latest.** If you run 0.32.11, this update corrects a few readings on the dashboard. A low battery now tells you its threshold, so you can see why a battery that reads 20% is on the Problem List when its threshold is 10%.",
       "lines": [
         "**Better Battery Forecasts.** Warnings come sooner, because Device Sentinel watches for drops in a battery's level under load instead of waiting for 0%.",
         "**A Clearer Problem List.** A new REASON column states what is wrong with each device, and each entry fits a phone screen.",
@@ -27,9 +27,14 @@
         "**Home Assistant's to-do list:** Problem List items are shorter, such as \"Door Bedroom: Dead battery\". Change any automation that looks for the old words.",
         "**Short drop-outs:** One device with short drop-outs no longer alerts your phone. The `device_sentinel_fault` event is sent as before.",
         "**Confirmation Delay:** This Wi-Fi setting is at least 120 seconds. A shorter delay you saved counts as 120.",
-        "**Battery words:** \"battery decay is accelerating\" is now \"battery falling and speeding up\". Change any automation that looks for the old words.",
+        "**Battery words:** \"battery decay is accelerating\" is now \"battery falling and speeding up\", and \"battery crossed the threshold\" is now \"battery dropped to its 10% threshold\". Change any automation that looks for the old words.",
         "**Confirm Battery Replacement:** This card is gone. Device Sentinel asks at the top of Battery Trends instead."
       ]
+    },
+    {
+      "version": "0.32.11",
+      "line": "**Corrections to the Daily Brief and Battery Trends.** A past day in the Daily Brief counts its devices correctly, and two texts about batteries are corrected.",
+      "breaking": []
     },
     {
       "version": "0.32.10",

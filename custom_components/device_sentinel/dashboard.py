@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: dashboard.py, Version: 0.32.10 (2026-12-24)
+# File: dashboard.py, Version: 0.32.12 (2026-12-26)
 
 """What the dashboard reads from the coordinator.
 
@@ -30,6 +30,7 @@ from homeassistant.helpers import label_registry as lr
 from homeassistant.loader import async_get_loaded_integration
 from homeassistant.util import dt as dt_util
 
+import math
 from datetime import date, timedelta
 
 from .daily_dates import FAMILY_GAP, FAMILY_SIGNAL, dates_for, on_calendar
@@ -122,6 +123,7 @@ from .const import (
     DEV_BATTERY_LOW,
     DEV_BATTERY_RAW_SCALE,
     DEV_BATTERY_VALUE,
+    DEV_DAILY_DATES,
     DEV_DAILY_MAX,
     DEV_EVENT_COUNT,
     DEV_FIRMWARE_HISTORY,
@@ -196,7 +198,7 @@ from .escalation import fold, withdrawals_once
 from .networks import problem_groups
 from .outage_detail import STALLED, pair_key, parse_detail
 from .report_brief import REPEAT_PARAGRAPH
-from .device_fields import area_name_of, device_field
+from .device_fields import area_name_of, device_field, firmware_field
 from .power_source import stands_for_none
 from .poller_gaps import gap_step, gap_words, step_words, steps_up_to, steps_words
 from .stacks import bridge_name, devices_words, from_cloud, judged_by_clock, poll_gap_floor, shows_status_row
@@ -1083,7 +1085,7 @@ def _firmware(device: Any, record: dict[str, Any]) -> dict[str, Any] | None:
         for pair in (record.get(DEV_FIRMWARE_HISTORY) or [])
         if isinstance(pair, (list, tuple)) and len(pair) == 2 and pair[0] is not None
     ]
-    current = shown(device_field(device, "sw_version")) or (history[-1]["version"] if history else None)
+    current = shown(firmware_field(device)) or (history[-1]["version"] if history else None)
     if current is None:
         return None
     return {"current": current, "history": history}
@@ -2600,6 +2602,9 @@ class TrendsViewMixin:
                     ) if isinstance(row.get("device_id"), str) else None,
                     "since": row.get("since"),
                     "steps": BATTERY_STEPS_WORDS.get(str(row.get("steps") or ""), ""),
+                    # Large steps give no time left (rule BAT-10), so TIME
+                    # LEFT says "can't tell" (rule BAT-13).
+                    "coarse": row.get("steps") == BATTERY_STEPS_COARSE,
                     # The battery it takes, as its Power row says it, or
                     # None when nobody has said; a lithium cell holds
                     # near full until its end (rule BAT-16).
@@ -2800,6 +2805,25 @@ class TrendsViewMixin:
             "days_7": view["days_7"],
         }
 
+    @staticmethod
+    def _signal_silent(record: dict[str, Any], raw: list[Any], today: date) -> bool:
+        """Whether a device has no signal reading in the last seven days
+        (rule SIG-12). Its readings' own dates say so. A device silent
+        since before those dates were kept has none, and its old readings
+        would count as the newest days, so it is told by when it was last
+        heard."""
+        blocks = record.get(DEV_DAILY_DATES)
+        if isinstance(blocks, dict) and blocks.get(FAMILY_SIGNAL):
+            days = [
+                day for day, value in zip(dates_for(record, FAMILY_SIGNAL, len(raw), today - timedelta(days=1)), raw)
+                if isinstance(value, (int, float))
+            ]
+            return not days or (today - days[-1]).days > 7
+        last = record.get(DEV_LAST_ACTIVITY)
+        if not isinstance(last, (int, float)) or isinstance(last, bool) or not math.isfinite(last):
+            return False
+        return dt_util.utcnow().timestamp() - last > 8 * 86400.0
+
     def signal_trends(self) -> dict[str, Any]:
         """The signal fleet: where each link sits against its own normal,
         and the days several devices had a bad one together."""
@@ -2809,6 +2833,9 @@ class TrendsViewMixin:
         learning = []
         scales: dict[str, int] = {}
         bad_by_day: dict[str, int] = {}
+        # A device with no reading in the last seven days has no "this
+        # week" to compare: named, and left out (rule SIG-12).
+        silent: list[dict[str, Any]] = []
         today = dt_util.now().date()
         for device_id, record in self.watched_records():
             if device_id in self._muted_devices or self._signal_muted(device_id):
@@ -2857,6 +2884,9 @@ class TrendsViewMixin:
                 bad_by_day[when.isoformat()] = bad_by_day.get(when.isoformat(), 0) + 1
                 if back < DAILY_MAX_KEEP:
                     bad += 1
+            if self._signal_silent(record, raw, today):
+                silent.append({"device_id": device_id, "name": self._device_name(device_id)})
+                continue
             counts = [
                 value for value in (record.get(DEV_SIGNAL_DAILY_COUNT) or [])[-DAILY_MAX_KEEP:]
                 if isinstance(value, (int, float))
@@ -2895,12 +2925,14 @@ class TrendsViewMixin:
                 # a device whose commands are measured (rule SIG-25).
                 "response": self._trend_response(device_id),
             })
+        silent.sort(key=lambda row: (str(row["name"]).casefold(), row["device_id"]))
         devices.sort(key=lambda row: (row["spreads"] if row["spreads"] is not None else 0))
         learning.sort(key=lambda row: (-row["days"], str(row["name"]).casefold(), row["device_id"]))
         unsteady = sum(1 for row in devices if row["bad_days"])
         return {
             "devices": devices,
             "learning": learning,
+            "silent": silent,
             "need": SIGNAL_TREND_MIN_DAYS,
             "scales": scales,
             "bad_days": sorted(

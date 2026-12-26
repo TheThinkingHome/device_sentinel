@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: narrative.py, Version: 0.32.10 (2026-12-24)
+# File: narrative.py, Version: 0.32.12 (2026-12-26)
 
 """How to say what happened: the composer.
 
@@ -33,6 +33,7 @@ from homeassistant.util import dt as dt_util
 
 from .restart_values import CONFIRMED_ON_DASHBOARD, confirmed_by, is_confirmed_cause
 from . import clock
+from .battery_level import WEAK_SWINGS
 from .durations import compact_span
 from .const import (
     RECOVERY_CAUSE_PAIRING,
@@ -283,11 +284,12 @@ class NarrativeMixin:
                 # carries no other, or `crossed_at` for its day; the
                 # device's own crossing is the latest one.
                 if at is not None:
-                    on = f" at {at}"
+                    on = f"at {at}"
                 else:
                     crossed = self._crossed_day(record, crossed_at)
-                    on = f" on {crossed}" if crossed else ""
-                return f"battery crossed the threshold{on}. Its current level is {shown}"
+                    on = f"on {crossed}" if crossed else ""
+                swing = WEAK_SWINGS if self.reads_above(device_id, level) else ""  # type: ignore[attr-defined]
+                return f"battery {self.crossed_words(device_id, on)}. It reads {shown} now{swing}"  # type: ignore[attr-defined]
             # Back above the line. The level it fell to is not stored,
             # so no number is given: "now 55%" would read as if 55 were
             # the low reading. Only a new or recharged cell climbs this

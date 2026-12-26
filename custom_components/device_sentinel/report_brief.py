@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: report_brief.py, Version: 0.32.10 (2026-12-24)
+# File: report_brief.py, Version: 0.32.12 (2026-12-26)
 
 """The daily brief: the one report written for a person.
 
@@ -2431,7 +2431,9 @@ class BriefMixin:
             if row.get(INC_EVENT) != INCIDENT_OPENED:
                 continue
             when = row.get(INC_WHEN) or 0.0
-            if when < cutoff:
+            # A past day's page asks as of that day's end: what opened
+            # later belongs to a later day (rule BRIEF-09).
+            if when < cutoff or when > now:
                 continue
             device_id = row.get(INC_DEVICE_ID)
             if self.is_held(device_id):  # type: ignore[attr-defined]

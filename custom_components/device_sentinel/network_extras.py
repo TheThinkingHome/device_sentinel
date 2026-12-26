@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: network_extras.py, Version: 0.32.8 (2026-12-23)
+# File: network_extras.py, Version: 0.32.12 (2026-12-26)
 
 """More on each network's page (rules DASH-17, DASH-18).
 
@@ -85,7 +85,7 @@ from .const import (
     SYS_WIFI_UP,
     WIFI_KEY,
 )
-from .device_fields import device_field
+from .device_fields import device_field, firmware_field
 from .power_source import stands_for_none
 from .outage_detail import REMOVED, UNWATCHED, parse_detail
 from .short_drops import drop_day, is_short
@@ -635,7 +635,7 @@ class NetworkExtrasMixin:
                 "name": self._device_name(device_id),  # type: ignore[attr-defined]
                 "maker": device_field(device, "manufacturer") if device is not None else None,
                 "model": device_field(device, "model") if device is not None else None,
-                "firmware": device_field(device, "sw_version") if device is not None else None,
+                "firmware": firmware_field(device) if device is not None else None,
                 "role": role,
                 "power": power,
                 "problem": groups[0] if groups else None,
@@ -815,7 +815,7 @@ class NetworkExtrasMixin:
             if device is None:
                 continue
             maker, model = device_field(device, "manufacturer"), device_field(device, "model")
-            version = device_field(device, "sw_version")
+            version = firmware_field(device)
             if (
                 isinstance(maker, str) and isinstance(model, str) and isinstance(version, str) and version.strip()
                 # Not one product: unrelated boards would read as one

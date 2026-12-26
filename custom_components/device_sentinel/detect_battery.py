@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: detect_battery.py, Version: 0.32.8 (2026-12-23)
+# File: detect_battery.py, Version: 0.32.12 (2026-12-26)
 
 """Battery: the level threshold and what is tracked.
 
@@ -1182,6 +1182,18 @@ class BatteryMixin:
         if own is not None:
             return float(own)
         return self.low_thresholds[self.battery_group_of(device_id)]  # type: ignore[attr-defined]
+
+    def crossed_words(self, device_id: str | None, when: str = "") -> str:
+        """What put a battery on the list, with the line it reached:
+        "dropped to its 10% threshold on Dec 26" (rule BAT-03). `when` is
+        "on Dec 26" or "at 06:23", or empty where it is not known."""
+        line = level_text(self.threshold_for(device_id))
+        return f"dropped to its {line} threshold{' ' if when else ''}{when}"
+
+    def reads_above(self, device_id: str | None, level: Any) -> bool:
+        """Whether a low battery reads above its threshold now, as a weak
+        one does between loads (rule BAT-03)."""
+        return bool(level_text(level)) and float(level) > self.threshold_for(device_id)
 
     def battery_level_words(self, device_id: str | None, level: Any) -> str:
         """The level of a low battery as every surface says it: "9%", or

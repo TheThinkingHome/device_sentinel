@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: problem_list.py, Version: 0.32.10 (2026-12-24)
+# File: problem_list.py, Version: 0.32.12 (2026-12-26)
 
 """The problem list: the single memory every channel renders.
 
@@ -1059,8 +1059,8 @@ class ProblemListMixin(ProblemTextMixin):
             said = words[0] if words else None
         elif not recovery and kind == TODO_KIND_LOW_BATTERY:
             # A low battery reads as the brief says it, "battery
-            # crossed the threshold on <date>. Its current level is
-            # 12%" (rule NOTE-10).
+            # dropped to its 10% threshold on <date>. It reads 9% now"
+            # (rule NOTE-10).
             said = self._battery_phrase(device_id, False)  # type: ignore[attr-defined]
         # A hub whose devices keep their own judgment is named with its
         # integration, "Tado's Internet Bridge", so the phone says whose

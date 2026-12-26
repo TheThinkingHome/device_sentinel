@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: radio_channels.py, Version: 0.32.7 (2026-12-22)
+# File: radio_channels.py, Version: 0.32.12 (2026-12-26)
 
 """Which radio channel each network and device uses (rules SIG-19, SIG-20).
 
@@ -66,6 +66,9 @@ HOLD_SECONDS = 86400.0
 # Half a 20 MHz Wi-Fi channel's width plus half a Zigbee channel's: a
 # Wi-Fi channel covers a Zigbee channel whose centre lies within it.
 COVER_MHZ = 11
+# How wide a 2.4 GHz Wi-Fi channel is: two networks nearer than this
+# overlap (rule REC-13).
+WIFI_WIDTH_MHZ = 20
 # The Wi-Fi channels that do not overlap one another, the only ones
 # recommended.
 WIFI_CHOICES = (1, 6, 11)
@@ -651,8 +654,10 @@ class RadioChannelsMixin:
 
     def _busy(self, rows: list[dict[str, Any]], mhz: int) -> list[dict[str, Any]]:
         """The neighbours' networks a 2.4 GHz Wi-Fi channel at `mhz`
-        would share the air with: any whose 22 MHz overlaps it."""
-        return [r for r in rows if not r["own"] and r["band"] == "2.4 GHz" and abs(r["mhz"] - mhz) < 22]
+        would share the air with: any less than 20 MHz away, the width of
+        a channel. Four channels apart, such as 1 and 5, they only touch
+        at the edges (rule REC-13)."""
+        return [r for r in rows if not r["own"] and r["band"] == "2.4 GHz" and abs(r["mhz"] - mhz) < WIFI_WIDTH_MHZ]
 
     def _crowd(
         self,
@@ -725,7 +730,7 @@ class RadioChannelsMixin:
             another channel than the one moving, whose air it would share."""
             return max((
                 r["signal"] or 0 for r in mine
-                if r["channel"] != moving and abs(r["mhz"] - wifi_mhz(choice)) < 22
+                if r["channel"] != moving and abs(r["mhz"] - wifi_mhz(choice)) < WIFI_WIDTH_MHZ
             ), default=0)
 
         def load(choice: int, moving: int) -> int:

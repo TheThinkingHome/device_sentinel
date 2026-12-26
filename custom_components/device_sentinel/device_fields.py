@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: device_fields.py, Version: 0.29.4 (2026-11-16)
+# File: device_fields.py, Version: 0.32.12 (2026-12-26)
 
 """Child devices, and the fields only an ordinary device carries.
 
@@ -57,6 +57,18 @@ def device_field(device: Any, field: str, default: Any = None) -> Any:
     if device is None or is_child_device(device):
         return default
     return getattr(device, field, default)
+
+
+def bridge_version(version: Any) -> bool:
+    """Whether a version is Zigbee2MQTT's own, its name and a number, which
+    it gives for a device that reports no firmware (rule DEV-15)."""
+    return isinstance(version, str) and version.strip().startswith("Zigbee2MQTT ")
+
+
+def firmware_field(device: Any) -> Any:
+    """The device's own firmware version, or None when it gives none."""
+    version = device_field(device, "sw_version")
+    return None if bridge_version(version) else version
 
 
 def identifier_values(device: Any) -> list[tuple[str, tuple[Any, ...]]]:

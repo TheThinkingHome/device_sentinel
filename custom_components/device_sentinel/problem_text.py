@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: problem_text.py, Version: 0.32.10 (2026-12-24)
+# File: problem_text.py, Version: 0.32.12 (2026-12-26)
 
 """What a Problem List item says: its reason and its details.
 
@@ -22,7 +22,7 @@ from typing import Any
 
 from homeassistant.util import dt as dt_util
 
-from .battery_level import level_text
+from .battery_level import WEAK_SWINGS, level_text
 from .const import (
     BROKER_LABEL,
     DATA_DEVICES,
@@ -190,17 +190,26 @@ class ProblemTextMixin:
         state = state.removeprefix(",").strip()
         for joint in ("and ", "but "):
             state = state.removeprefix(joint)
+        if self.reads_above(device_id, level):  # type: ignore[attr-defined]
+            # Its threshold first, then the level: 20% beside a 10%
+            # threshold looks like a mistake until the drop is told.
+            return [
+                self._crossed_sentence(device_id, since),
+                f"It reads {shown} now{WEAK_SWINGS}.",
+                *([f"It is {state[:1].lower()}{state[1:]}."] if state else []),
+                f"Replace or recharge {self._battery_buy(device_id)}.",
+            ]
         said = f"Battery {shown}" if shown else "Battery low"
         return [
             f"{said}, {state[:1].lower()}{state[1:]}." if state else f"{said}.",
-            self._crossed_sentence(since),
+            self._crossed_sentence(device_id, since),
             *(["Its readings swing widely."] if swing else []),
             f"Replace or recharge {self._battery_buy(device_id)}.",
         ]
 
-    def _crossed_sentence(self, since: Any) -> str:
+    def _crossed_sentence(self, device_id: str | None, since: Any) -> str:
         day = self._low_crossed_day(since)  # type: ignore[attr-defined]
-        return f"It crossed the threshold on {day}." if day else "It crossed the threshold."
+        return f"It {self.crossed_words(device_id, f'on {day}' if day else '')}."  # type: ignore[attr-defined]
 
     def _falling_sentences(self, device_id: str | None, level: Any, left: str | None) -> list[str]:
         """A battery falling and speeding up, or a coin cell's voltage."""
@@ -263,7 +272,7 @@ class ProblemTextMixin:
         shown = self.battery_level_words(device_id, level) if level is not None else ""  # type: ignore[attr-defined]
         return [
             f"{said} with its battery at {shown}." if shown else f"{said} with its battery low.",
-            self._crossed_sentence(kinds.get(TODO_KIND_LOW_BATTERY)),
+            self._crossed_sentence(device_id, kinds.get(TODO_KIND_LOW_BATTERY)),
             f"Replace or recharge {self._battery_buy(device_id)}.",
         ]
 

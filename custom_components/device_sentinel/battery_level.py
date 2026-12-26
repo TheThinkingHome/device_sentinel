@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: battery_level.py, Version: 0.27.10 (2026-10-27)
+# File: battery_level.py, Version: 0.32.12 (2026-12-26)
 
 """A battery level in words, the same on every surface.
 
@@ -19,6 +19,11 @@ from __future__ import annotations
 import math
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
+
+
+# Said after a low battery's level when it reads above its threshold, so the
+# two numbers do not look like a mistake (rule BAT-03; the author's words).
+WEAK_SWINGS = ", but a weak battery can swing wildly under load"
 
 
 def level_text(level: Any) -> str:
