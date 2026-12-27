@@ -1,4 +1,4 @@
-// File: tools/panel_checks/check_device_page_layout.js, Version: 0.32.12 (2026-12-26)
+// File: tools/panel_checks/check_device_page_layout.js, Version: 0.33.0 (2026-12-27)
 // Panel checks: the device page's top half and the Recommendations tab's
 // device cards. The Identity section's order and groups (rule DASH-08),
 // live values, sensor links, both rule charts, Previous and Next,
@@ -435,7 +435,8 @@ const rowCell = (root, label) => {
   check("A battery not marked raw reads as before", plain.startsWith("182%"), plain);
 
   // The firmware (rule DEV-15). Advanced shows the version beside
-  // Hardware version, with its recorded history beneath.
+  // Hardware version, and the version opens its history
+  // (check_firmware_lines.js).
   console.log("\nThe Firmware row (rule DEV-15)");
   const FIRMWARE = { current: "9.8.7-rc42", history: [
     { version: "1.2.3-old55", since: "2025-10-09T08:53:20+00:00" },
@@ -445,29 +446,34 @@ const rowCell = (root, label) => {
   check("Advanced: a Firmware row just after Hardware version",
     fwOrder.indexOf("Firmware") === fwOrder.indexOf("Hardware version") + 1, fwOrder);
   const fw = rowCell(root, "Firmware");
-  const fwLines = fw ? [...fw.querySelectorAll("li")].map((li) => li.textContent) : [];
-  const fwNow = fw && fw.querySelector(".actcol > span");
-  check("It leads with the version now", !!fwNow && fwNow.textContent === "9.8.7-rc42", fw && fw.textContent);
-  check("Its history beneath, newest first, each with when it was first seen",
-    fwLines.length === 2 && fwLines[0].startsWith("9.8.7-rc42, first seen ") && fwLines[1].startsWith("1.2.3-old55, first seen ")
-    && fwLines.every((t) => /\d{1,2}:\d\d/.test(t)), fwLines);
+  check("The version now, a link to its history, with when it was first seen", !!fw && !!fw.querySelector("button.linkbtn")
+    && fw.querySelector("button.linkbtn").textContent === "9.8.7-rc42" && /^9\.8\.7-rc42, first seen .*\d{1,2}:\d\d/.test(fw.textContent)
+    && !fw.textContent.includes("1.2.3-old55"), fw && fw.textContent);
   ({ root } = await open({ tweak: (p) => { p.identity.firmware = { current: "2.0", history: [] }; } }));
   check("A version with no history yet: the version alone", !!rowCell(root, "Firmware")
-    && rowCell(root, "Firmware").textContent === "2.0" && !rowCell(root, "Firmware").querySelector("li"),
+    && rowCell(root, "Firmware").textContent === "2.0" && !rowCell(root, "Firmware").querySelector("button"),
     rowCell(root, "Firmware") && rowCell(root, "Firmware").innerHTML);
-  // One version ever seen: one line, not the version and its list
-  // (rule DEV-15).
   ({ root } = await open({ tweak: (p) => { p.identity.firmware = { current: "1.00.69",
     history: [{ version: "1.00.69", since: "2025-09-25T15:39:00+00:00" }] }; } }));
   const one = rowCell(root, "Firmware");
-  check("One version: one line with when it was first seen", !!one && /^1\.00\.69, first seen .*\d{1,2}:\d\d/.test(one.textContent)
-    && !one.querySelector("li") && one.textContent.split("1.00.69").length === 2, one && one.textContent);
+  check("One version: one line with when it was first seen, and nothing to open", !!one && /^1\.00\.69, first seen .*\d{1,2}:\d\d/.test(one.textContent)
+    && !one.querySelector("button") && one.textContent.split("1.00.69").length === 2, one && one.textContent);
   ({ root } = await open({ tweak: (p) => { p.identity.firmware = { current: "1.00.70",
     history: [{ version: "1.00.69", since: "2025-09-25T15:39:00+00:00" }] }; } }));
-  check("One version in the history that is not the current one: the list stays", !!rowCell(root, "Firmware")
-    && rowCell(root, "Firmware").querySelectorAll("li").length === 1, rowCell(root, "Firmware") && rowCell(root, "Firmware").textContent);
+  check("One version in the history that is not the current one: its history opens", !!rowCell(root, "Firmware")
+    && !!rowCell(root, "Firmware").querySelector("button.linkbtn") && rowCell(root, "Firmware").textContent === "1.00.70",
+    rowCell(root, "Firmware") && rowCell(root, "Firmware").textContent);
   ({ root } = await open({ tweak: (p) => { p.identity.firmware = null; } }));
-  check("No firmware known: no row", rowCell(root, "Firmware") === null, labelsOf(root));
+  check("No firmware known and nothing updated: no row", rowCell(root, "Firmware") === null, labelsOf(root));
+  ({ root } = await open({ tweak: (p) => { p.identity.firmware = null;
+    p.updates = [{ name: "Zigbee2MQTT", own: false, from: "2.14.0", to: "2.14.4", at: "2025-10-20T22:40:00+00:00", day: "2025-10-20" }]; } }));
+  const none = rowCell(root, "Firmware");
+  check("No firmware known, its coordinator updated: the row opens those updates", !!none && none.textContent === "Not known"
+    && !!none.querySelector("button.linkbtn"), none && none.innerHTML);
+  none.querySelector("button.linkbtn").click();
+  const box = root.querySelector("dialog.history");
+  check("The history says the device gives no version, and lists the update", !!box && box.textContent.includes("does not give its own version")
+    && box.querySelectorAll("tbody tr").length === 1 && box.textContent.includes("2.14.4"), box && box.textContent);
 
   // Headings in Title Case, book-title style (rule GEN-06).
   console.log("\nSection headings (rule GEN-06)");
