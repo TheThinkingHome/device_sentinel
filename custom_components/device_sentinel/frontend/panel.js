@@ -2,7 +2,7 @@
 // Licensed under GPL-3.0-or-later. See the LICENSE file in this repository.
 // Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 //   Repository: https://github.com/TheThinkingHome/device_sentinel
-// File: panel.js, Version: 0.32.12 (2026-12-26)
+// File: panel.js, Version: 0.33.0 (2026-12-27)
 //
 // The Device Sentinel dashboard. One plain custom element: no framework,
 // no build step. Data comes from the integration's WebSocket commands
@@ -245,6 +245,33 @@ const changeLine = (change, at) => {
       style: `fill:${CHANGE_COLOUR}` }, words),
   ];
 };
+// The lines where something was updated (rule DEV-15): purple, solid for
+// the device's own firmware, dashed for what it reports through. Updates
+// on one day share a line, solid where one of them is the device's own.
+const UPDATE_COLOUR = "var(--purple-color, #926bc7)";
+// "Firmware 1.1", "SLZB-06M zigbee 20261208", "Zigbee2MQTT 2.14".
+const updateName = (u) => `${u.own ? "Firmware" : u.name} ${u.to}`;
+const updateWords = (u) => `${u.own ? "firmware" : u.name} updated ${u.from ? `from ${u.from} ` : ""}to ${u.to}`;
+// `marks` are [{ updates, at }], left to right. Each is named above the
+// chart where there is room, the newest first; `taken` holds the stretches
+// other words use there, and gains the ones used here. A line with no room
+// is named by the day's values, the table and the firmware history.
+const nameUpdates = (marks, taken) => [...marks].reverse().map(({ updates, at }) => {
+  const words = `${updateName(updates[updates.length - 1])}${updates.length > 1 ? ` and ${updates.length - 1} more` : ""}`;
+  const half = words.length * 3.1 + 4;
+  const middle = Math.min(1090 - half, Math.max(44 + half, at));
+  const free = Math.abs(middle - at) < half && !taken.some(([from, to]) => middle - half < to && middle + half > from);
+  if (free) taken.push([middle - half, middle + half]);
+  return { updates, at, own: updates.some((u) => u.own), label: free ? { words, at: middle } : null };
+}).reverse();
+const updateLines = (named) => named.flatMap(({ updates, at, own, label }) => [
+  svg("line", { class: "updateline", x1: at, y1: 18, x2: at, y2: 190, stroke: UPDATE_COLOUR, "stroke-width": 2,
+    ...(own ? {} : { "stroke-dasharray": "5 4" }) }, svg("title", {}, updates.map(updateWords).join("; "))),
+  ...(label ? [svg("text", { class: "axis updatelabel", x: label.at, y: 12, "text-anchor": "middle",
+    style: `fill:${UPDATE_COLOUR}` }, label.words)] : []),
+]);
+// The stretch above the chart a battery change's name uses.
+const changeStretch = (at) => (at + 82 > 1090 ? [926, 1090] : at - 82 < 44 ? [44, 208] : [at - 82, at + 82]);
 // The usual bounce around the smoothed line (rule BAT-17): at each day,
 // the 10th to the 90th percentile of the readings' distance from the
 // line, weighted the same way, fifteen days either side. Returns
@@ -1265,6 +1292,11 @@ const STYLE = `
     color: var(--primary-color); display: inline-flex; align-items: center; justify-content: center;
     cursor: pointer; padding: 0; vertical-align: middle; }
   .actrow { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  dialog.history { border: 1px solid var(--divider-color); border-radius: 12px; padding: 0; max-width: min(760px, 94vw); max-height: 86vh;
+    background: var(--card-background-color, #fff); color: var(--primary-text-color); }
+  dialog.history::backdrop { background: rgba(0, 0, 0, 0.45); }
+  .historybox { display: flex; flex-direction: column; gap: 12px; padding: 16px 18px; }
+  @media (max-width: 640px) { .historybox { padding: 14px 12px; } .historybox th, .historybox td { padding-left: 4px; padding-right: 4px; } }
   .linkbtn { background: none; border: 0; padding: 0; font: inherit; color: var(--primary-color); cursor: pointer; text-decoration: underline; text-align: left; }
   .powericon { display: inline-flex; align-items: center; width: 20px; height: 20px; }
   .actcol { display: flex; flex-direction: column; gap: 6px; padding: 2px 0; }
@@ -1600,6 +1632,8 @@ class DeviceSentinelPanel extends HTMLElement {
   }
 
   set route(route) {
+    // The firmware history belongs to the page it was opened on.
+    this._closeDialog();
     if (route && route.prefix) this._base = route.prefix;
     const path = (route && route.path) || "";
     const integration = /^\/integration\/([^/]+)/.exec(path);
@@ -1849,6 +1883,7 @@ class DeviceSentinelPanel extends HTMLElement {
   }
 
   disconnectedCallback() {
+    this._closeDialog();
     window.removeEventListener(UPDATED_EVENT, this._onUpdated);
     if (this._maintTimer) {
       clearInterval(this._maintTimer);
@@ -6718,20 +6753,59 @@ class DeviceSentinelPanel extends HTMLElement {
     this._paintDevicePage();
   }
 
-  // The Firmware row (rule DEV-15): the version now, and beneath it
-  // each version recorded, newest first, with when it was first seen,
-  // so a change in how a device reports can be set beside an update.
+  // The Firmware row (rule DEV-15): the version now and when it was
+  // first seen. The version opens its history where there is more to
+  // show: an earlier version, or an update of what it reports through.
   _firmwareCell(firmware) {
     const history = Array.isArray(firmware.history) ? firmware.history : [];
-    // One version, with when it was first seen, on one line; the list
-    // only when it has run another (rule DEV-15).
-    if (history.length === 1 && history[0].version === firmware.current) {
-      return el("span", {}, history[0].since ? `${firmware.current}, first seen ${moment(history[0].since)}` : firmware.current);
-    }
-    return el("div", { class: "actcol" }, el("span", {}, firmware.current),
-      history.length ? el("ul", { class: "small", style: "margin:2px 0 0;padding-left:18px;line-height:1.5" },
-        ...[...history].reverse().map((row) => el("li", {},
-          row.since ? `${row.version}, first seen ${moment(row.since)}` : row.version))) : null);
+    const last = history[history.length - 1];
+    const dated = last && last.version === firmware.current;
+    const more = history.length > (dated ? 1 : 0) || (this._page.updates || []).length;
+    return el("span", {},
+      more ? el("button", { class: "linkbtn", type: "button", title: "Show the firmware history",
+        onclick: () => this._openFirmware() }, firmware.current) : firmware.current,
+      dated && last.since ? `, first seen ${moment(last.since)}` : "");
+  }
+
+  // The firmware history (rule DEV-15), newest first: each version the
+  // device has run, and each update of its coordinator, hub or
+  // Zigbee2MQTT in between. Outside the page's own part, so a refresh
+  // while it is open leaves it.
+  _openFirmware() {
+    const who = this._page.identity;
+    const own = ((who.firmware || {}).history || []).map((row, i, all) => ({
+      own: true, at: row.since, what: "This device", from: i ? all[i - 1].version : null, to: row.version, first: !i }));
+    const others = (this._page.updates || []).filter((u) => !u.own).map((u) => ({ ...u, what: u.name }));
+    const rows = own.concat(others).sort((a, b) => String(b.at || "").localeCompare(String(a.at || "")));
+    this._closeDialog();
+    const close = el("button", { class: "chip", type: "button", onclick: () => this._closeDialog() }, "Close");
+    const dialog = el("dialog", { class: "history", "aria-label": `Firmware history of ${who.name}`,
+      // A click outside the box closes it.
+      onclick: (ev) => { if (ev.target === dialog) this._closeDialog(); },
+      onclose: () => this._closeDialog() },
+    el("div", { class: "historybox" },
+      el("h3", { style: "margin:0" }, `Firmware History: ${who.name}`),
+      el("p", { class: "small", style: "margin:0;line-height:1.5" }, !own.length
+        ? "This device does not give its own version. These are the updates of its coordinator, hub or Zigbee2MQTT."
+        : others.length ? "The versions this device has run, and the updates of its coordinator, hub or Zigbee2MQTT."
+          : "The versions this device has run."),
+      el("div", { class: "scroll" }, el("table", {},
+        el("thead", {}, el("tr", {}, ...["DATE", "WHAT", "VERSION", "BEFORE"].map((h) => el("th", {}, h)))),
+        el("tbody", {}, ...rows.map((row) => el("tr", {},
+          el("td", {}, row.at ? `${row.first ? "First seen " : ""}${moment(row.at)}` : "Not known"),
+          el("td", {}, row.what), el("td", {}, row.to), el("td", {}, row.from || "")))))),
+      el("div", {}, close)));
+    this._dialog = dialog;
+    this.shadowRoot.append(dialog);
+    if (typeof dialog.showModal === "function") dialog.showModal();
+    else dialog.setAttribute("open", "");
+    close.focus();
+  }
+
+  _closeDialog() {
+    const dialog = this._dialog;
+    this._dialog = null;
+    if (dialog) dialog.remove();
   }
 
   // The Low at row (rule BAT-03): the device's own low battery line, set
@@ -7678,7 +7752,10 @@ class DeviceSentinelPanel extends HTMLElement {
       ...(who.hw_version ? [["Hardware version", who.hw_version]] : []),
       // What it runs, with what it ran before, in Advanced only (rule
       // DEV-15).
-      ...(who.firmware && !simple ? [["Firmware", this._firmwareCell(who.firmware)]] : []),
+      // A device that gives no version of its own still has the updates
+      // of its coordinator to open.
+      ...((who.firmware || (page.updates || []).length) && !simple
+        ? [["Firmware", this._firmwareCell(who.firmware || { current: "Not known", history: [] })]] : []),
       ...(who.integration_name || who.integration ? [["Integration", who.integration_name || who.integration]] : []),
       // How it connects, from its integration's declaration, for a
       // device that does not report on the local network as changes
@@ -8013,7 +8090,7 @@ class DeviceSentinelPanel extends HTMLElement {
   // Advanced "Future" view draws it up to half the days kept or Days
   // Till Low, whichever is longer, and says "empty after N days" past
   // that.
-  _batteryFutureChart(battery, { future }) {
+  _batteryFutureChart(battery, { future, updates = [] }) {
     // The battery before this one is drawn too, and read by nothing here
     // but the drawing (rules BAT-06, BAT-17).
     const daily = battery.history || battery.daily || [];
@@ -8127,6 +8204,16 @@ class DeviceSentinelPanel extends HTMLElement {
     // Right of the line, or left of it where the words would pass the
     // right edge, as when no fall is drawn and the history is long.
     const wordLeft = x(n) + 6.5 * todayWords.length > right + 10;
+    // The updates, as on the other charts (rule DEV-15).
+    const bySlot = new Map();
+    for (const update of updates) {
+      const slot = Math.round((new Date(`${update.day}T12:00:00`) - dayAt(0)) / 86400000);
+      if (!(slot >= 0 && slot <= n)) continue;
+      if (!bySlot.has(slot)) bySlot.set(slot, []);
+      bySlot.get(slot).push(update);
+    }
+    g.append(...updateLines(nameUpdates([...bySlot].sort(([a], [b]) => a - b).map(([slot, list]) => ({ updates: list, at: x(slot) })),
+      changes.map(({ slot }) => changeStretch(Math.max(left, x(slot - 0.5)))))));
     for (const { change, slot } of changes) g.append(...changeLine(change, Math.max(left, x(slot - 0.5))));
     // Left of the change's line too, where that line would cross the words.
     const changeAt = cut !== null ? Math.max(left, x(cut - 0.5)) : null;
@@ -8271,6 +8358,21 @@ class DeviceSentinelPanel extends HTMLElement {
       .map((row) => ({ ...row, at: Math.max(44, x(row.back) - step / 2) }));
     // The new battery's first slot in the history, or null.
     const cut = changes.length ? battery.length - 1 - changes[changes.length - 1].back : null;
+    // Updates of this device and of what it reports through, a line a day,
+    // at the hour of the first (rule DEV-15).
+    const byDay = new Map();
+    for (const update of page.updates || []) {
+      const back = Math.round((end - new Date(`${update.day}T12:00:00`)) / 86400000);
+      if (!(back >= (todayBattery ? -1 : 0) && back < days)) continue;
+      if (!byDay.has(back)) byDay.set(back, []);
+      byDay.get(back).push(update);
+    }
+    const updates = nameUpdates([...byDay].sort(([a], [b]) => b - a).map(([back, list]) => {
+      const at = clockParts(new Date(list[0].at));
+      const where = x(back) + ((Number(at.hour) + Number(at.minute) / 60) / 24 - 0.5) * step;
+      return { updates: list, at: Math.min(1090, Math.max(44, where)) };
+    }), changes.map(({ at }) => changeStretch(at)));
+    const updatesOn = (back) => (byDay.get(back) || []).map(updateWords);
     // Outages on this device's path, placed at their hour of the day.
     const bands = outages.map((o) => {
       const start = new Date(o.start);
@@ -8334,7 +8436,7 @@ class DeviceSentinelPanel extends HTMLElement {
       if ((at(rail, back) || 0) > 0) parts.push("railed readings");
       const gap = at(gaps, back);
       if (gap != null) parts.push(`longest gap ${hours(gap)}${at(wins, back) ? `, window ${hours(at(wins, back))}` : ""}`);
-      readout.textContent = `${fmt(dayOf(back))}: ${parts.concat(outagesOn(back)).join("; ")}`;
+      readout.textContent = `${fmt(dayOf(back))}: ${parts.concat(updatesOn(back), outagesOn(back)).join("; ")}`;
       if (this._rhythmMarks) this._rhythmMarks(back);
     };
     const frame = (low, high, labels, label) => {
@@ -8382,6 +8484,7 @@ class DeviceSentinelPanel extends HTMLElement {
       .map((r) => `M${r[0]}${r.length > 1 ? ` L${r.slice(1).join(" L")}` : ""}`)
       .join(" ");
     const addHover = (g) => {
+      g.append(...updateLines(updates));
       for (const { change, at: where } of changes) g.append(...changeLine(change, where));
       const line = svg("line", { x1: 44, y1: 16, x2: 44, y2: 194, stroke: "var(--primary-text-color)", opacity: 0 });
       lines.push(line);
@@ -8659,7 +8762,7 @@ class DeviceSentinelPanel extends HTMLElement {
       const modelNote = modelPaceWords(b.model_pace)
         ? el("p", { class: "small", style: "margin:4px 0 0;line-height:1.5" }, modelPaceWords(b.model_pace)) : null;
       batteryCard = card("Battery", b.now != null ? `${percent ? levelText(b.now) : b.now} now${percent && todayRange(b.today) ? `, ${todayRange(b.today)}` : ""}` : "", this._deviceQuestion(page), figures, meaning, lithiumNote, restingNote, modelNote, evidenceNote, earlier,
-        future && b.projection ? this._batteryFutureChart(b, { future: "advanced" }) : bat.g,
+        future && b.projection ? this._batteryFutureChart(b, { future: "advanced", updates: page.updates || [] }) : bat.g,
         future && b.projection ? null : el("div", { class: "legend" }, ...legend),
         // What each point is (rule BAT-17).
         future && b.projection ? null : el("p", { class: "small batteryhelp", style: "margin:4px 0 0" },
@@ -8733,7 +8836,8 @@ class DeviceSentinelPanel extends HTMLElement {
         const first = x(p50.length - 1);
         const roomRight = first < (x(0) + x(days - 1)) / 2;
         // Under the battery change's words where they would meet.
-        const meets = changes.some(({ at: where }) => Math.abs(where - (roomRight ? first + 90 : first - 90)) < 170);
+        const meets = changes.some(({ at: where }) => Math.abs(where - (roomRight ? first + 90 : first - 90)) < 170)
+          || updates.some(({ label }) => label && Math.abs(label.at - (roomRight ? first + 90 : first - 90)) < 90 + 3.1 * label.words.length);
         sig.g.append(svg("text", { x: roomRight ? first + 8 : first - 8, y: meets ? 34 : 14, class: "axis", "text-anchor": roomRight ? "start" : "end" },
           roomRight ? `\u2039 recording began ${fmt(dayOf(p50.length - 1))}` : `recording began ${fmt(dayOf(p50.length - 1))} \u203a`));
       }
@@ -8972,16 +9076,19 @@ class DeviceSentinelPanel extends HTMLElement {
             at(p5, back) != null ? String(Math.round(at(p5, back))) : ""),
           el("td", { class: "num" }, hours(at(gaps, back))),
           el("td", { class: "num" }, hours(at(wins, back))),
+          ...(byDay.size ? [el("td", {}, updatesOn(back).join("; "))] : []),
           el("td", {}, outagesOn(back).join("; "))));
       }
       table = el("div", { class: "scroll" }, el("table", { class: "days" },
-        el("thead", {}, el("tr", {}, ...["DATE", "BATTERY", "SIGNAL MEDIAN", "LOW END", "LONGEST GAP", "WINDOW", "OUTAGES"].map((h) => el("th", {}, h)))),
+        el("thead", {}, el("tr", {}, ...["DATE", "BATTERY", "SIGNAL MEDIAN", "LOW END", "LONGEST GAP", "WINDOW", ...(byDay.size ? ["UPDATES"] : []), "OUTAGES"].map((h) => el("th", {}, h)))),
         el("tbody", {}, ...rows)));
     }
     if (this._hover !== null && this._hover < days) setHover(this._hover);
     return el("div", { style: "display:flex;flex-direction:column;gap:16px" },
       el("h3", { class: "section" }, "History"), buttons, readout, batteryCard, signalCard, responseCard, rhythmCard,
       el("div", { class: "legend" },
+        updates.some(({ own }) => own) ? key(UPDATE_COLOUR, "this device's firmware was updated") : null,
+        updates.some(({ own }) => !own) ? key(UPDATE_COLOUR, "its coordinator, hub or Zigbee2MQTT was updated", true) : null,
         el("span", {}, el("span", { class: "swatch", style: "height:12px;background:var(--info-color, #4f7cac);opacity:0.3" }),
           "an outage on this device's path (its bridge, broker or integration), not caused by a restart"),
         el("span", {}, el("span", { class: "swatch", style: "height:12px;background:var(--info-color, #4f7cac);opacity:0.15" }),
