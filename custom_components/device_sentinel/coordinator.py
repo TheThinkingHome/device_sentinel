@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: coordinator.py, Version: 0.32.10 (2026-12-24)
+# File: coordinator.py, Version: 0.33.0 (2026-12-27)
 
 """Coordinator for the Device Sentinel integration.
 
@@ -426,6 +426,7 @@ from .status_readings import (
 )
 from .stacks import reader_for_domain
 from .stacks import last_heard as stack_last_heard
+from .firmware_lines import FirmwareLinesMixin
 from .firmware_updates import FirmwareUpdatesMixin
 from .restart_values import RESTORES_BEHIND_ITS_CLOCK, RestartValuesMixin
 from .store import StorageMixin, _watched_seconds
@@ -484,6 +485,7 @@ def _router_client(device: Any, own_domains: set[str]) -> bool:
 class DeviceSentinelCoordinator(
     RestartValuesMixin,
     FirmwareUpdatesMixin,
+    FirmwareLinesMixin,
     ConnectivityRecordMixin,
     PollerGapMixin,
     PollerMixin,
@@ -4258,10 +4260,11 @@ class DeviceSentinelCoordinator(
             # The device came back on its own from an outage it went into
             # as a whole: one drop, recorded (rule SIG-16).
             self._note_drop(device_id, record, saved[0], dt_util.utcnow().timestamp())
-            # Its next battery level is the first after the outage: a
+            # Its next battery levels are the first after the outage: a
             # higher one is proof of a new cell (rule BAT-06).
             if record.get(DEV_BATTERY_VALUE) is not None:
                 record[DEV_BATTERY_BACK] = True
+                self.__dict__.setdefault("_battery_back_looks", {}).pop(device_id, None)
         if saved is None:
             saved = self._verdict_start(record)
         if saved is not None:

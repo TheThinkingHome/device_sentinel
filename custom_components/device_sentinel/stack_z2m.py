@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: stack_z2m.py, Version: 0.32.4 (2026-12-20)
+# File: stack_z2m.py, Version: 0.33.0 (2026-12-27)
 
 """Zigbee2MQTT: everything Device Sentinel knows about this stack.
 
@@ -417,6 +417,7 @@ class Z2MBridgeReader:
         self._join_recorder: Any = None
         self._announce_recorder: Any = None
         self._version_recorder: Any = None
+        self._firmware_recorder: Any = None
         self._joins_live: bool = False
         self._info_heard: bool = False
         self._window_heard: bool = False
@@ -654,6 +655,11 @@ class Z2MBridgeReader:
         """Name who is told the Zigbee2MQTT version each time bridge/info
         gives one: called with the stack and the version."""
         self._version_recorder = recorder
+
+    def set_firmware_recorder(self, recorder: Any) -> None:
+        """Where the coordinator's firmware goes, as (scope, firmware), so
+        an update shows on its devices' graphs (rule DEV-15)."""
+        self._firmware_recorder = recorder
 
     def set_announce_recorder(self, recorder: Any) -> None:
         """Name who is told when a device announces itself, as it does
@@ -908,6 +914,11 @@ class Z2MBridgeReader:
                     text = str(revision).strip()
                     if text:
                         self._coordinator_firmware = text[:60]
+                        if self._firmware_recorder is not None:
+                            try:
+                                self._firmware_recorder(self.instance_key, self._coordinator_firmware)
+                            except Exception as err:  # noqa: BLE001 - a version never breaks the reader
+                                LOGGER.debug("Coordinator firmware %s not recorded: %s", text[:60], err)
         network = data.get("network")
         if isinstance(network, dict):
             channel = network.get("channel")

@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: problem_list.py, Version: 0.32.12 (2026-12-26)
+# File: problem_list.py, Version: 0.33.0 (2026-12-27)
 
 """The problem list: the single memory every channel renders.
 
@@ -954,8 +954,9 @@ class ProblemListMixin(ProblemTextMixin):
         recovery: bool,
         left: str | None,
         said: str | None = None,
+        more: str | None = None,
     ) -> str:
-        """Return the one sentence a push carries.
+        """Return the one sentence a push carries, and `more` after it.
 
         Four shapes. A fault in words the caller worked out for the
         device (`said`: a hub that went down, a low battery), a
@@ -966,9 +967,9 @@ class ProblemListMixin(ProblemTextMixin):
         was missed (rules LIST-02, NOTE-01, UNAV-08).
         """
         if not recovery and said:
-            return push_lines.PushLine(when, name, said)
+            return push_lines.PushLine(when, name, said, more)
         if not recovery and kind in BRIEF_EVENT_WORDS:
-            return push_lines.PushLine(when, name, BRIEF_EVENT_WORDS[kind])
+            return push_lines.PushLine(when, name, BRIEF_EVENT_WORDS[kind], more)
         if recovery:
             written = _RECOVERY_LINE.get(kind)
             if written is not None:
@@ -1070,7 +1071,14 @@ class ProblemListMixin(ProblemTextMixin):
         # The phone says where the device is, so two of one name in two
         # rooms read apart (rule NOTE-13).
         name = self._with_area(device_id, name)  # type: ignore[attr-defined]
-        line = self._event_line(kind, name, when, recovery, left, said)
+        # A device that went silent with its battery low says so, and which
+        # battery to check (rule LIST-15).
+        more = (
+            self.possible_battery_tail(device_id, kind)  # type: ignore[attr-defined]
+            if not recovery and kind in (TODO_KIND_FROZEN, TODO_KIND_UNAVAILABLE)
+            else None
+        )
+        line = self._event_line(kind, name, when, recovery, left, said, more)
         confirmed = (
             self.confirming(device_id)  # type: ignore[attr-defined]
             if recovery and NOTIFY_KIND_FAMILY.get(kind, "freeze") == "freeze"

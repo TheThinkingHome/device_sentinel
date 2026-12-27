@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: problem_text.py, Version: 0.32.12 (2026-12-26)
+# File: problem_text.py, Version: 0.33.0 (2026-12-27)
 
 """What a Problem List item says: its reason and its details.
 
@@ -61,6 +61,7 @@ REASON_BROKER = "Broker down"
 REASON_INTEGRATION = "Integration down"
 REASON_STALLED = "Stopped updating"
 REASON_DEAD = "Dead battery"
+REASON_POSSIBLY_DEAD = "Possible dead battery"
 REASON_RECOVERING = "Recovering"
 REASON_DROPS = SHORT_DROPS_GROUP_LABEL
 
@@ -83,6 +84,7 @@ REASON_ORDER = (
     REASON_INTEGRATION,
     REASON_STALLED,
     REASON_DEAD,
+    REASON_POSSIBLY_DEAD,
     "Stopped reporting",
     "Unavailable",
     "Never reported",
@@ -128,6 +130,23 @@ class ProblemTextMixin:
         record = (self.data.get(DATA_DEVICES) or {}).get(device_id)  # type: ignore[attr-defined]
         return isinstance(record, dict) and battery_stopped(record, dt_util.utcnow().timestamp())
 
+    def _battery_possibly_dead(self, device_id: str | None, kinds: Any) -> bool:
+        """Whether a low battery is the likely cause of a device's silence,
+        in the two days before it is taken as empty: it was low, and then
+        the device froze or went unavailable. Not while its hub is down,
+        or is back and its devices are reconnecting (rule LIST-15)."""
+        if device_id is None or TODO_KIND_LOW_BATTERY not in (kinds or {}):
+            return False
+        if not any(kind in kinds for kind in (TODO_KIND_FROZEN, TODO_KIND_UNAVAILABLE)):
+            return False
+        if self.hub_problem_words(device_id) or self.hub_return_words(device_id):  # type: ignore[attr-defined]
+            return False
+        record = (self.data.get(DATA_DEVICES) or {}).get(device_id)  # type: ignore[attr-defined]
+        if isinstance(record, dict) and self.reads_renewed(device_id, record.get(DEV_BATTERY_VALUE)):  # type: ignore[attr-defined]
+            # A new battery's level came in before it went.
+            return False
+        return not self._battery_dead(device_id, kinds)
+
     def _upstream_reason(self, name: str) -> str:
         """The reason of a row that stands in for its devices."""
         if name == SHORT_DROPS_GROUP:
@@ -154,14 +173,16 @@ class ProblemTextMixin:
 
     def problem_reasons(self, device_id: str | None, kinds: Any) -> list[tuple[str, str]]:
         """Each reason an item stands for with the kind that gives it,
-        worst first. A dead battery is one reason for two kinds."""
+        worst first. A dead battery, or a possible one, is one reason for
+        two kinds."""
         found: list[tuple[str, str]] = []
         dead = self._battery_dead(device_id, kinds)
+        possible = self._battery_possibly_dead(device_id, kinds)
         for kind in _in_order(kinds):
             reason = _KIND_REASON[kind]
-            if dead and kind in (TODO_KIND_FROZEN, TODO_KIND_UNAVAILABLE):
-                reason = REASON_DEAD
-            elif dead and kind == TODO_KIND_LOW_BATTERY:
+            if (dead or possible) and kind in (TODO_KIND_FROZEN, TODO_KIND_UNAVAILABLE):
+                reason = REASON_DEAD if dead else REASON_POSSIBLY_DEAD
+            elif (dead or possible) and kind == TODO_KIND_LOW_BATTERY:
                 continue
             elif kind == TODO_KIND_UNAVAILABLE and self.hub_problem_words(device_id):  # type: ignore[attr-defined]
                 reason = REASON_HUB
@@ -190,6 +211,13 @@ class ProblemTextMixin:
         state = state.removeprefix(",").strip()
         for joint in ("and ", "but "):
             state = state.removeprefix(joint)
+        if self.reads_renewed(device_id, level):  # type: ignore[attr-defined]
+            # A new or charged battery, in the minute before its item goes
+            # (rules BAT-03, LIST-06).
+            return [
+                self._crossed_sentence(device_id, since),
+                f"It reads {shown} now, so its battery looks replaced or recharged.",
+            ]
         if self.reads_above(device_id, level):  # type: ignore[attr-defined]
             # Its threshold first, then the level: 20% beside a 10%
             # threshold looks like a mistake until the drop is told.
@@ -276,6 +304,45 @@ class ProblemTextMixin:
             f"Replace or recharge {self._battery_buy(device_id)}.",
         ]
 
+    def _check_battery(self, device_id: str | None) -> str:
+        """What to do about a battery that may be empty: "check and replace
+        3× AA", or no type where it is not known or is rechargeable."""
+        buy = self._battery_buy(device_id)
+        return "check its battery, and replace or recharge it" if buy == "its battery" else f"check and replace {buy}"
+
+    def _possible_sentences(
+        self, device_id: str | None, kind: str, kinds: dict[str, Any], level: Any, dated: bool
+    ) -> list[str]:
+        """A device that went silent with its battery low, in the first two
+        days: the level is the last one the device reported."""
+        when = self._plausible_time(kinds.get(kind)) if dated else None  # type: ignore[attr-defined]
+        away = kind == TODO_KIND_UNAVAILABLE
+        lead = [] if not when else [f"Unavailable since {when}." if away else f"Stopped reporting on {when}."]
+        went = "" if when else " when it became unavailable" if away else " when it stopped reporting"
+        shown = self.battery_level_words(device_id, level) if level is not None else ""  # type: ignore[attr-defined]
+        if shown and self.reads_above(device_id, level):  # type: ignore[attr-defined]
+            crossed = self._crossed_sentence(device_id, kinds.get(TODO_KIND_LOW_BATTERY)).removeprefix("It ").rstrip(".")
+            said = f"Its battery {crossed}, and was at {shown}{went}."
+        else:
+            said = f"Its battery was at {shown}{went}." if shown else f"Its battery was low{went}."
+        todo = self._check_battery(device_id)
+        return [*lead, said, f"{todo[:1].upper()}{todo[1:]}."]
+
+    def possible_battery_tail(self, device_id: str, kind: str) -> str | None:
+        """What a phone alert adds when a device goes silent with its
+        battery low: "Its battery was at 7%: check and replace 2× AAA."
+        (rules LIST-15, NOTE-10)."""
+        item = next(
+            (row for row in self.todo_items if row.get(TODO_DEVICE_ID) == device_id), None  # type: ignore[attr-defined]
+        )
+        kinds = {**((item or {}).get(TODO_KINDS) or {}), kind: None}
+        if not self._battery_possibly_dead(device_id, kinds) and not self._battery_dead(device_id, kinds):
+            return None
+        record = (self.data.get(DATA_DEVICES) or {}).get(device_id) or {}  # type: ignore[attr-defined]
+        shown = self.battery_level_words(device_id, record.get(DEV_BATTERY_VALUE))  # type: ignore[attr-defined]
+        said = f"Its battery was at {shown}" if shown else "Its battery was low"
+        return f"{said}: {self._check_battery(device_id)}."
+
     def problem_details(
         self,
         device_id: str | None,
@@ -289,12 +356,14 @@ class ProblemTextMixin:
         lines: list[str] = []
         order = _in_order(kinds)
         dead = self._battery_dead(device_id, kinds)
+        possible = self._battery_possibly_dead(device_id, kinds)
         told_dead = False
         for kind in order:
             since = kinds.get(kind)
-            if dead and kind in (TODO_KIND_FROZEN, TODO_KIND_UNAVAILABLE):
+            if (dead or possible) and kind in (TODO_KIND_FROZEN, TODO_KIND_UNAVAILABLE):
                 if not told_dead:
-                    lines += self._dead_sentences(device_id, kind, kinds, level, dated)
+                    say = self._dead_sentences if dead else self._possible_sentences
+                    lines += say(device_id, kind, kinds, level, dated)
                 told_dead = True
             elif _down(kind):
                 lines += self._silent_sentences(device_id, kind, since, dated, kind == order[0])
@@ -305,7 +374,7 @@ class ProblemTextMixin:
                     if note:
                         lines.append(note)
             elif kind == TODO_KIND_LOW_BATTERY:
-                if not dead:
+                if not dead and not possible:
                     lines += self._low_sentences(device_id, level, since)
             elif kind == TODO_KIND_FALLING_BATTERY:
                 if TODO_KIND_LOW_BATTERY not in order:

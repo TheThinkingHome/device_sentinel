@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: interventions.py, Version: 0.32.4 (2026-12-20)
+# File: interventions.py, Version: 0.33.0 (2026-12-27)
 
 """Interventions and upstreams: the broker, the bridges and the integrations
 above the devices, their outages and recoveries, a person's hand on a
@@ -44,6 +44,7 @@ from .stacks import (
     reader_for_domain,
 )
 from .transport_mqtt import MQTTBrokerReader
+from .firmware_lines import bridge_versions_known
 from .normalise import COUNT_HIGHEST, MOMENT_HIGHEST, MOMENT_LOWEST
 from .records import restart_lognormal, restart_signal
 
@@ -108,6 +109,7 @@ from .const import (
     BRIDGE_SEEN_STATE,
     BRIDGE_SEEN_VERSION,
     BRIDGE_SEEN_VERSION_SINCE,
+    BRIDGE_SEEN_VERSIONS,
     BRIDGE_STATES,
     BRIDGE_UNKNOWN,
     DATA_BRIDGE_SEEN,
@@ -423,6 +425,9 @@ class InterventionMixin:
             versions = getattr(reader, "set_version_recorder", None)
             if callable(versions):
                 versions(self._record_bridge_version)
+            firmwares = getattr(reader, "set_firmware_recorder", None)
+            if callable(firmwares):
+                firmwares(self._record_bridge_firmware)  # type: ignore[attr-defined]
             await reader.async_start()
 
         # The join observers. A pairing window opened from the Home
@@ -576,6 +581,9 @@ class InterventionMixin:
         seen = self.data.setdefault(DATA_BRIDGE_SEEN, {})
         entry = seen.setdefault(stack, {})
         was = entry.get(BRIDGE_SEEN_VERSION)
+        # Each version it has given, for its devices' graphs (rule DEV-15).
+        self._note_bridge_text(  # type: ignore[attr-defined]
+            stack, BRIDGE_SEEN_VERSIONS, version, bridge_versions_known(entry))
         if was == version:
             return
         if isinstance(was, str) and was:

@@ -11,6 +11,13 @@
   "discussion": "https://github.com/TheThinkingHome/device_sentinel/discussions/63",
   "releases": [
     {
+      "version": "0.33.0",
+      "line": "**Possible dead batteries, and firmware updates on the graphs.** When a device with a low battery stops reporting or becomes unavailable, the Problem List now reads \"Possible dead battery\", and your phone alert tells you which battery to check. In Advanced, a purple line on a device's graphs marks each firmware update, and clicking its firmware version opens the history. A battery you change also leaves the Problem List sooner.",
+      "breaking": [
+        "**Home Assistant's to-do list:** a device with a low battery that stops reporting or becomes unavailable now reads \"Remote: Possible dead battery\" for its first two days. If an automation looks for \"Stopped reporting\" or \"Unavailable\", add \"Possible dead battery\" to it."
+      ]
+    },
+    {
       "version": "0.32.12",
       "latest": true,
       "line": "**The 0.32 releases, together as Latest.** If you run 0.32.11, this update corrects a few readings on the dashboard. A low battery now tells you its threshold, so you can see why a battery that reads 20% is on the Problem List when its threshold is 10%.",

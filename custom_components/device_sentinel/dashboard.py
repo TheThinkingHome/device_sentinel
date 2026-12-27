@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: dashboard.py, Version: 0.32.12 (2026-12-26)
+# File: dashboard.py, Version: 0.33.0 (2026-12-27)
 
 """What the dashboard reads from the coordinator.
 
@@ -1921,6 +1921,9 @@ class DeviceViewMixin:
             # commands on a network not timed (rule SIG-28).
             "response_note": self.response_note(device_id),  # type: ignore[attr-defined]
             "outages": self.device_outages(domain),
+            # Its own updates and those of its coordinator, hub or
+            # Zigbee2MQTT, for the lines on its graphs (rule DEV-15).
+            "updates": self.device_updates_seen(device_id, record),  # type: ignore[attr-defined]
             # Every daily series ends on the last day the midnight roll
             # folded, which is yesterday.
             "series_end": (dt_util.now().date() - timedelta(days=1)).isoformat(),

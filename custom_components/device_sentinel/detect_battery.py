@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: detect_battery.py, Version: 0.32.12 (2026-12-26)
+# File: detect_battery.py, Version: 0.33.0 (2026-12-27)
 
 """Battery: the level threshold and what is tracked.
 
@@ -100,6 +100,8 @@ from .const import (
     DEV_BATTERY_REPLACED_AT,
     SYS_BATTERY_REPLACED,
     SYS_SCOPE_SYSTEM,
+    BATTERY_BACK_LOOK_SECONDS,
+    BATTERY_BACK_WAIT_SECONDS,
     BATTERY_CLEAR_MARGIN,
     BATTERY_LEVEL_HIGHEST,
     BATTERY_RAW_HIGHEST,
@@ -1000,16 +1002,16 @@ class BatteryMixin:
             record[DEV_BATTERY_RISE] = rise
 
     def note_battery_back(self, device_id: str, record: dict[str, Any], level: float) -> None:
-        """The first battery level after the device came back from an
+        """A new battery level soon after the device came back from an
         outage: a level the week's highest high is short of by the rise a
-        new cell needs is proof of one (rule BAT-06)."""
-        record[DEV_BATTERY_BACK] = None
+        new cell needs is proof of one, and ends the look (rule BAT-06)."""
         today = dt_util.now().date()
         rise = battery_rise(record)
         if rise is not None and rise["stage"] == "ask":
             if level - float(rise["from"]) >= float(rise["need"]):
                 rise["stage"] = "proven"
                 record[DEV_BATTERY_RISE] = rise
+                record[DEV_BATTERY_BACK] = None
             return
         if rise is not None:
             return
@@ -1025,6 +1027,24 @@ class BatteryMixin:
                 "stage": "proven", "held": 0, "volts_from": volts_from, "days": BATTERY_RISE_WEEK,
                 "sure": False,
             }
+            record[DEV_BATTERY_BACK] = None
+
+    def _battery_back_look(self, device_id: str, new_level: bool) -> bool:
+        """Whether a level is read as one after an outage (rule BAT-06).
+
+        The level a device comes back with can be the one it went with,
+        handed back from memory, and the new battery's own level follows.
+        So the old level uses nothing up, and each new one counts for ten
+        minutes after the first. The times are not stored: a restart
+        starts them again, from the flag that is."""
+        now = dt_util.utcnow().timestamp()
+        looks = self.__dict__.setdefault("_battery_back_looks", {})
+        back, first = looks.get(device_id) or (now, None)
+        if now > (back + BATTERY_BACK_WAIT_SECONDS if first is None else first + BATTERY_BACK_LOOK_SECONDS):
+            looks.pop(device_id, None)
+            return False
+        looks[device_id] = (back, now if new_level and first is None else first)
+        return True
 
     def _count_new_cell(
         self, record: dict[str, Any], device_id: str, rise_day: date, level: float, day: date,
@@ -1194,6 +1214,11 @@ class BatteryMixin:
         """Whether a low battery reads above its threshold now, as a weak
         one does between loads (rule BAT-03)."""
         return bool(level_text(level)) and float(level) > self.threshold_for(device_id)
+
+    def reads_renewed(self, device_id: str | None, level: Any) -> bool:
+        """Whether a battery on the list reads past the line a new or
+        charged one clears it at (rule BAT-03)."""
+        return bool(level_text(level)) and float(level) > self.threshold_for(device_id) + BATTERY_CLEAR_MARGIN
 
     def battery_level_words(self, device_id: str | None, level: Any) -> str:
         """The level of a low battery as every surface says it: "9%", or
@@ -1383,13 +1408,13 @@ class BatteryMixin:
         changed = is_low != was_low or new_level
         record[DEV_BATTERY_VALUE] = level
         if record.get(DEV_BATTERY_BACK) and level is not None:
-            # The first level after an outage the device went into as a
-            # whole: a new level that clears the rise a new cell needs is
-            # proof of one; the same level says nothing (rule BAT-06).
-            if new_level:
-                self.note_battery_back(device_id, record, float(level))
-            else:
+            # A level after an outage the device went into as a whole: a
+            # new one that clears the rise a new cell needs is proof of
+            # one; the same level says nothing (rule BAT-06).
+            if not self._battery_back_look(device_id, new_level):
                 record[DEV_BATTERY_BACK] = None
+            elif new_level:
+                self.note_battery_back(device_id, record, float(level))
         if new_level:
             # The battery's own report of a new level is one moment it
             # was heard holding it, and the day's first sets the level

@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: push_lines.py, Version: 0.32.10 (2026-12-24)
+# File: push_lines.py, Version: 0.33.0 (2026-12-27)
 
 """A phone alert's sentence, and several of them said as one.
 
@@ -22,14 +22,17 @@ _SAID_OF_SEVERAL = ("recovered", "became unavailable", "stopped reporting")
 
 
 class PushLine(str):
-    """"At 1:12 PM, Hall Lamp recovered.", with its parts kept."""
+    """"At 1:12 PM, Hall Lamp recovered.", with its parts kept.
+
+    `more` is a sentence said after it where the device is told alone;
+    several devices told as one leave it out."""
 
     when: str
     name: str
     said: str
 
-    def __new__(cls, when: str, name: str, said: str) -> PushLine:
-        line = super().__new__(cls, f"At {when}, {name} {said}.")
+    def __new__(cls, when: str, name: str, said: str, more: str | None = None) -> PushLine:
+        line = super().__new__(cls, f"At {when}, {name} {said}.{f' {more}' if more else ''}")
         line.when, line.name, line.said = when, name, said
         return line
 

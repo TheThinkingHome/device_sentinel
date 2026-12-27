@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: const.py, Version: 0.32.10 (2026-12-24)
+# File: const.py, Version: 0.33.0 (2026-12-27)
 
 """Constants for the Device Sentinel integration."""
 
@@ -1508,10 +1508,15 @@ DEV_BATTERY_RISE = "battery_rise"
 # lowest it was heard at since, so the low of a day a cell was changed
 # is the new cell's (rule BAT-06). Empty until heard today.
 DEV_BATTERY_DAY_AFTER_HIGH = "battery_day_after_high"
-# Set when the device comes back from an outage it went into as a whole,
-# cleared by its next battery level: a higher level then is proof of a
-# new cell (rule BAT-06).
+# Set when the device comes back from an outage it went into as a whole:
+# a level that clears the rise a new cell needs is then proof of one (rule
+# BAT-06). ZHA hands back the old level first and the new one seconds
+# later, so the look stays open for BATTERY_BACK_LOOK_SECONDS after the
+# first new level, and no longer than BATTERY_BACK_WAIT_SECONDS after the
+# return.
 DEV_BATTERY_BACK = "battery_back"
+BATTERY_BACK_LOOK_SECONDS = 600.0
+BATTERY_BACK_WAIT_SECONDS = 86400.0
 # When the device last announced itself to its Zigbee2MQTT bridge, as a
 # device does when it starts up again after its battery was out. With a
 # rise the same day or the day after, it is proof of a new cell
@@ -3158,6 +3163,13 @@ BRIDGE_SEEN_SINCE = "since"
 # battery rise that day is not counted by holding (rule BAT-06).
 BRIDGE_SEEN_VERSION = "version"
 BRIDGE_SEEN_VERSION_SINCE = "version_since"
+# Each Zigbee2MQTT version and each coordinator firmware the bridge has
+# given, oldest first, as [text, first seen], for the update lines on its
+# devices' graphs (rule DEV-15). Kept for the How Much History to Keep
+# setting's days. The moment is None for the one known before this was
+# recorded.
+BRIDGE_SEEN_VERSIONS = "versions"
+BRIDGE_SEEN_FIRMWARES = "firmwares"
 
 # The system events log: what happened to the house rather than to a
 # device. Every other record here is device-scoped, so when a bridge
