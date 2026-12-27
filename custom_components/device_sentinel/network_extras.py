@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: network_extras.py, Version: 0.32.12 (2026-12-26)
+# File: network_extras.py, Version: 0.33.1 (2026-12-27)
 
 """More on each network's page (rules DASH-17, DASH-18).
 
@@ -82,6 +82,8 @@ from .const import (
     SYS_KIND,
     SYS_SCOPE,
     SYS_WHEN,
+    INTERNET_KEY,
+    SYS_INTERNET_UP,
     SYS_WIFI_UP,
     WIFI_KEY,
 )
@@ -101,6 +103,7 @@ _NOISE_CHANNEL = re.compile(r"statistics_background_rssi[._-]channel_(\d+)[._-](
 # What a pattern's question names as the likely cause, by network.
 _CAUSE = {
     WIFI_KEY: "A scheduled restart of the router or its access points often does this.",
+    INTERNET_KEY: "A scheduled restart of the router, or your provider's own maintenance, often does this.",
     BROKER_SCOPE: "A nightly backup or scheduled restart on the device that runs the broker often does this.",
 }
 
@@ -403,6 +406,8 @@ class NetworkExtrasMixin:
             keys = [BROKER_SCOPE]
         elif kind == SYS_WIFI_UP:
             keys = [WIFI_KEY]
+        elif kind == SYS_INTERNET_UP:
+            keys = [INTERNET_KEY]
         outage = {"went_down": _iso(when - length), "duration": length, "open": False}
         return any(self.outage_is_expected(key, outage) for key in keys)
 

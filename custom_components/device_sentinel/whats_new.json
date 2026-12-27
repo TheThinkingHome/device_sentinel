@@ -11,6 +11,10 @@
   "discussion": "https://github.com/TheThinkingHome/device_sentinel/discussions/63",
   "releases": [
     {
+      "version": "0.33.1",
+      "line": "**Internet outages.** Device Sentinel now tells you when your internet goes down, when it comes back and how long it was gone: on your phone, in the Daily Brief and in a new Internet row on the Networks tab. Home Assistant OS can take several minutes to notice an outage, and your router usually knows sooner. Go to Settings, Internet and choose your router's sensor."
+    },
+    {
       "version": "0.33.0",
       "line": "**Possible dead batteries, and firmware updates on the graphs.** When a device with a low battery stops reporting or becomes unavailable, the Problem List now reads \"Possible dead battery\", and your phone alert tells you which battery to check. In Advanced, a purple line on a device's graphs marks each firmware update, and clicking its firmware version opens the history. A battery you change also leaves the Problem List sooner.",
       "breaking": [

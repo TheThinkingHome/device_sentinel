@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: networks.py, Version: 0.32.9 (2026-12-24)
+# File: networks.py, Version: 0.33.1 (2026-12-27)
 
 """The Networks tab and each network's page (rule DASH-17).
 
@@ -45,6 +45,8 @@ from .const import (
     DATA_DEVICES,
     DATA_SYSTEM_EVENTS,
     DEV_CONTROLLER_STATUS,
+    INTERNET_KEY,
+    INTERNET_NAME,
     STACK_DISPLAY_NAMES,
     STACK_MATTER,
     STACK_Z2M,
@@ -54,6 +56,7 @@ from .const import (
     SYS_BROKER_DOWN,
     SYS_DURATION,
     SYS_INTEGRATION_DOWN,
+    SYS_INTERNET_DOWN,
     SYS_KIND,
     SYS_PAIRING_CLOSED,
     SYS_PAIRING_OPEN,
@@ -88,7 +91,7 @@ HUB_PREFIX = "hub:"
 # days, so a hub's page looks back 14 days, and says so.
 HUB_WINDOW_DAYS = 14
 # The order the tab lists them in; hubs follow, by name.
-NETWORK_ORDER = (STACK_Z2M, STACK_ZHA, STACK_ZWAVE, STACK_MATTER, WIFI_KEY, BROKER_SCOPE)
+NETWORK_ORDER = (STACK_Z2M, STACK_ZHA, STACK_ZWAVE, STACK_MATTER, WIFI_KEY, BROKER_SCOPE, INTERNET_KEY)
 BROKER_NETWORK_NAME = "MQTT Broker"
 
 # Each problem kind's group, as the network page's tiles and the Devices
@@ -225,6 +228,10 @@ class NetworksMixin:
                     or self.wifi_scan_configured  # type: ignore[attr-defined]
                     or self.wifi_waiting_for  # type: ignore[attr-defined]
                 )
+            elif key == INTERNET_KEY:
+                # A row with no devices: which ones need the internet is not
+                # something an integration says (rule UP-22).
+                have = self.internet_known() or bool(self._internet_found)  # type: ignore[attr-defined]
             elif key == BROKER_SCOPE:
                 have = key in members or (
                     self._mqtt_configured() and self._broker_reader is not None  # type: ignore[attr-defined]
@@ -261,6 +268,8 @@ class NetworksMixin:
             return WIFI_BAND_NAME
         if key == BROKER_SCOPE:
             return BROKER_NETWORK_NAME
+        if key == INTERNET_KEY:
+            return INTERNET_NAME
         if is_z2m_instance(key) and key != STACK_Z2M:
             return self._integration_title(key)  # type: ignore[attr-defined]
         return STACK_DISPLAY_NAMES.get(key, key)
@@ -338,6 +347,8 @@ class NetworksMixin:
                 # Neither the scan nor the router says how Wi-Fi is.
                 return {"state": "unknown", "words": "Not heard from yet", "since": None}
             return {"state": "ok", "words": "Running", "since": None}
+        if key == INTERNET_KEY:
+            return self.internet_status()  # type: ignore[attr-defined]
         if key == BROKER_SCOPE:
             if self._entries_state(BROKER_SCOPE) == "not_loaded":
                 return {"state": "down", "words": "Integration not loaded", "since": None}
@@ -449,6 +460,8 @@ class NetworksMixin:
         wanted: list[tuple[str, Any]] = []
         if key == WIFI_KEY:
             wanted = [(SYS_WIFI_DOWN, WIFI_KEY)]
+        elif key == INTERNET_KEY:
+            wanted = [(SYS_INTERNET_DOWN, INTERNET_KEY)]
         elif key == BROKER_SCOPE:
             wanted = [(SYS_BROKER_DOWN, BROKER_SCOPE), (SYS_INTEGRATION_DOWN, BROKER_SCOPE)]
         elif is_z2m_instance(key):
@@ -573,6 +586,7 @@ class NetworksMixin:
             "signal": self._network_signal(key, members),
             "pairing": self._network_pairing(key, members),
             "wifi": self._network_wifi(members) if key == WIFI_KEY else None,
+            "internet": self.internet_page() if key == INTERNET_KEY else None,  # type: ignore[attr-defined]
             "window_days": self.network_window(key),
         }
 

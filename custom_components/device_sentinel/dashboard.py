@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: dashboard.py, Version: 0.33.0 (2026-12-27)
+# File: dashboard.py, Version: 0.33.1 (2026-12-27)
 
 """What the dashboard reads from the coordinator.
 
@@ -178,6 +178,8 @@ from .const import (
     SYS_KIND,
     SYS_SCOPE,
     SYS_WHEN,
+    SYS_INTERNET_DOWN,
+    SYS_INTERNET_UP,
     SYS_WIFI_DOWN,
     SYS_WIFI_UP,
     SYS_WORST,
@@ -189,6 +191,7 @@ from .const import (
     BRIDGE_UNKNOWN,
     BROKER_SCOPE,
     BROKER_SENSOR_NAME,
+    INTERNET_NAME,
     WIFI_KEY,
     WIFI_BAND_NAME,
     READING_ACCELERATING,
@@ -434,6 +437,7 @@ _OPENERS = {
     # Wi-Fi belongs to no integration; its outages show on the Networks
     # tab only (rule DASH-17).
     SYS_WIFI_DOWN: SYS_WIFI_UP,
+    SYS_INTERNET_DOWN: SYS_INTERNET_UP,
 }
 _CLOSERS = {closer: opener for opener, closer in _OPENERS.items()}
 OUTAGE_WINDOW_DAYS = 14
@@ -458,6 +462,8 @@ class IntegrationViewMixin:
             return BROKER_SENSOR_NAME
         if kind in (SYS_WIFI_DOWN, SYS_WIFI_UP):
             return WIFI_BAND_NAME
+        if kind in (SYS_INTERNET_DOWN, SYS_INTERNET_UP):
+            return INTERNET_NAME
         # One device's own entry: named by the device, whose connection
         # it is, rather than as the whole integration.
         device = self.outage_device_name(detail)
@@ -541,6 +547,8 @@ class IntegrationViewMixin:
             # A Wi-Fi outage is open only while one stands: a down left
             # without its return by a restart is not still down.
             if kind == SYS_WIFI_DOWN and self.wifi_down_at is None:  # type: ignore[attr-defined]
+                continue
+            if kind == SYS_INTERNET_DOWN and self.internet_down_at is None:  # type: ignore[attr-defined]
                 continue
             found.append((kind, scope, {
                 "went_down": dt_util.utc_from_timestamp(row[SYS_WHEN]).isoformat(),

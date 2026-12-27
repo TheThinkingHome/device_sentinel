@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: report_brief.py, Version: 0.32.12 (2026-12-26)
+# File: report_brief.py, Version: 0.33.1 (2026-12-27)
 
 """The daily brief: the one report written for a person.
 
@@ -96,6 +96,8 @@ from .const import (
     SYS_INTEGRATION_UP,
     SYS_BRIDGE_DOWN,
     SYS_BRIDGE_UP,
+    SYS_INTERNET_DOWN,
+    SYS_INTERNET_UP,
     SYS_WIFI_DOWN,
     SYS_WIFI_UP,
     SYS_WIFI_RECOVERING,
@@ -655,6 +657,10 @@ class BriefMixin:
                     f"{held}{tail}."
                 )
             return f"The Wi-Fi network came back at {when}{tail}."
+        if kind == SYS_INTERNET_DOWN:
+            return f"The internet went down at {when}."
+        if kind == SYS_INTERNET_UP:
+            return f"The internet came back at {when} after {held}." if held else f"The internet came back at {when}."
         if kind == SYS_BROKER_DOWN:
             return f"The MQTT broker went down at {when}."
         if kind == SYS_BROKER_UP:
@@ -997,6 +1003,10 @@ class BriefMixin:
                 if held
                 else "Wi-Fi network came back"
             )
+        if kind == SYS_INTERNET_DOWN:
+            return "Internet went down"
+        if kind == SYS_INTERNET_UP:
+            return f"Internet came back after {held}" if held else "Internet came back"
         if kind == SYS_BROKER_DOWN:
             return "MQTT broker went down"
         if kind == SYS_BROKER_UP:
@@ -1680,6 +1690,9 @@ class BriefMixin:
         worst = self._longest_told(rows, SYS_BROKER_UP)
         if worst is not None:
             said.append(self._expected_words(self._outage_span_sentence("The MQTT broker", worst), worst))
+        worst = self._longest_told(rows, SYS_INTERNET_UP)
+        if worst is not None:
+            said.append(self._expected_words(self._outage_span_sentence("The internet", worst), worst))
         return said
 
     def _longest_told(self, rows: list[dict[str, Any]], kind: str, scope: str | None = None) -> dict[str, Any] | None:
@@ -1917,6 +1930,8 @@ class BriefMixin:
             SYS_BRIDGE_UP,
             SYS_BROKER_DOWN,
             SYS_BROKER_UP,
+            SYS_INTERNET_DOWN,
+            SYS_INTERNET_UP,
             SYS_WIFI_DOWN,
             SYS_WIFI_UP,
             # The recovery's own moments belong to the table, which is

@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: coordinator.py, Version: 0.33.0 (2026-12-27)
+# File: coordinator.py, Version: 0.33.1 (2026-12-27)
 
 """Coordinator for the Device Sentinel integration.
 
@@ -375,6 +375,7 @@ from .study_aqara import AqaraStudyMixin
 from .study_watch import WatchStudyMixin
 from .study_errors import LoggedErrorsMixin
 from .radio_channels import RadioChannelsMixin
+from .internet import InternetMixin
 from .wifi import WifiScanMixin, WifiSSIDState
 from .wifi_devices import WifiDevicesMixin
 from .dashboard import (
@@ -527,6 +528,7 @@ class DeviceSentinelCoordinator(
     StorageMixin,
     InterventionMixin,
     RouterTiesMixin,
+    InternetMixin,
     WifiScanMixin,
     WifiDevicesMixin,
     RadioChannelsMixin,
@@ -2329,6 +2331,12 @@ class DeviceSentinelCoordinator(
         # How fast each device carries out a command, followed apart
         # from the freeze listener above (rule SIG-22).
         self.response_start()
+        # The internet connection, from the sensors the house has and
+        # Home Assistant OS (rule UP-22). Never breaks the start.
+        try:
+            self.internet_start()
+        except Exception as err:  # noqa: BLE001
+            LOGGER.debug("device_sentinel: the internet is not listened for: %s", err)
         # A press on a Pico, which has no entity that would say so, is
         # the Pico reporting (rule STACK-09).
         for event_type in HUB_BUTTON_EVENTS:
@@ -6681,6 +6689,11 @@ class DeviceSentinelCoordinator(
             self._matter_contact_tick(dt_util.utcnow().timestamp())
         except Exception as err:  # noqa: BLE001 - the clock never stops the minute
             LOGGER.debug("device_sentinel: Matter devices not listened to: %s", err)
+        # Whether the internet is up (rule UP-22).
+        try:
+            self.internet_tick()
+        except Exception as err:  # noqa: BLE001 - it never stops the minute
+            LOGGER.debug("device_sentinel: the internet was not checked: %s", err)
         # Firmware that has held ten minutes, once the restart's stale
         # registry values have settled (rule DEV-15).
         if not self._in_startup_grace():

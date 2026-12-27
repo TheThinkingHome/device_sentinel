@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: diagnostics.py, Version: 0.32.5 (2026-12-21)
+# File: diagnostics.py, Version: 0.33.1 (2026-12-27)
 
 """Diagnostics support for the Device Sentinel integration.
 
@@ -210,6 +210,15 @@ def _set_aside_devices(coordinator: Any, registry: Any) -> list[dict[str, Any]]:
             "reason": reason,
         })
     return rows
+
+
+def _internet(coordinator: Any) -> Any:
+    """The internet connection's record; a fault in it never costs the
+    download."""
+    try:
+        return coordinator.internet_diagnostics()
+    except Exception as err:  # noqa: BLE001 - the rest is still useful
+        return {"error": type(err).__name__}
 
 
 def _radio_channels(coordinator: Any) -> Any:
@@ -993,6 +1002,9 @@ async def _learned_state(
             "wifi_medium_rejected": dict(coordinator.data.get(DATA_WIFI_MEDIUM_REJECTED) or {}),
             "broker_state": coordinator.broker_state,
             "wifi": coordinator.wifi_diagnostics,
+            # What each source said of the internet and when, and what went
+            # during each outage (rule UP-22).
+            "internet": _internet(coordinator),
             "wifi_scan": _wifi_scan_hidden(coordinator.wifi_scan_diagnostics, _network_names(coordinator), book),
             # Why the server can or cannot watch Wi-Fi: every wireless
             # adapter, the one in use, and the hardware (rule UP-12).

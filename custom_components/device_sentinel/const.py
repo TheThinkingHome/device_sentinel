@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: const.py, Version: 0.33.0 (2026-12-27)
+# File: const.py, Version: 0.33.1 (2026-12-27)
 
 """Constants for the Device Sentinel integration."""
 
@@ -2622,6 +2622,7 @@ UPSTREAM_BROKER = "broker"
 UPSTREAM_BRIDGE = "bridge"
 UPSTREAM_INTEGRATION = "integration"
 UPSTREAM_WIFI = "wifi"
+UPSTREAM_INTERNET = "internet"
 
 # The Wi-Fi outage watch (rule UP-12). Not a stack: it exists only where
 # watched devices have router trackers tied to them, the way signal
@@ -2633,6 +2634,11 @@ WIFI_KEY = "wifi"
 WIFI_SENSOR_NAME = "Bridge: Wi-Fi"
 # The dashboard's status band says it as people write it.
 WIFI_BAND_NAME = "Wi-Fi"
+# The house's internet connection, a row of its own on the Networks tab,
+# and what is stored of it (rule UP-22).
+INTERNET_KEY = "internet"
+INTERNET_NAME = "Internet"
+DATA_INTERNET = "internet"
 # How many tied trackers falling together declares an outage (rule
 # UP-12). A bare count suits a small house, where three is a quarter of
 # it; in a house of a hundred devices three is three percent, a hair
@@ -2682,6 +2688,8 @@ WIFI_SETTLE_TICKS = 2
 # every router integration: the host scans for access points and the
 # network is up while any of them broadcasts a chosen name.
 CONF_WIFI_NETWORKS = "wifi_networks"
+# The sensors that say whether the internet is up (rule UP-22).
+CONF_INTERNET_SENSORS = "internet_sensors"
 CONF_WIFI_CONFIRM_SECONDS = "wifi_confirm_seconds"
 DEFAULT_WIFI_CONFIRM_SECONDS = 120
 # The wait's limits, in seconds. On five test houses a trusted Wi-Fi
@@ -3217,6 +3225,8 @@ SYS_INTEGRATION_UP = "integration_up"
 SYS_BRIDGE_DOWN = "bridge_down"
 SYS_WIFI_DOWN = "wifi_down"
 SYS_WIFI_UP = "wifi_up"
+SYS_INTERNET_DOWN = "internet_down"
+SYS_INTERNET_UP = "internet_up"
 # When a Wi-Fi outage starts recovering, and when a recovery stalls and
 # the outage stands again. The problem list row shows both, and recording
 # them means nobody has to catch them in a screenshot (rule BRIEF-07).
@@ -3922,6 +3932,7 @@ WIKI_LINK_NOTIFICATIONS = _wiki_link("Notifications-and-Daily-Brief")
 WIKI_LINK_BRIEF_EMAIL = _wiki_link("Sending-the-Daily-Brief-by-Email")
 WIKI_LINK_ADVANCED = _wiki_link("Advanced")
 WIKI_LINK_WIFI = _wiki_link("WiFi")
+WIKI_LINK_INTERNET = _wiki_link("Internet-Outages")
 WIKI_LINK_EXTENDED = _wiki_link("Extended-Diagnostics")
 WIKI_LINK_EXCLUSIONS = _wiki_link("Exclusions-and-Muting")
 WIKI_LINK_BATTERY = _wiki_link("Low-Battery")

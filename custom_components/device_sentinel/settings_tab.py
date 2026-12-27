@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: custom_components/device_sentinel/settings_tab.py, Version: 0.32.9 (2026-12-24)
+# File: custom_components/device_sentinel/settings_tab.py, Version: 0.33.1 (2026-12-27)
 
 """The dashboard's Settings page (rule DASH-22).
 
@@ -81,6 +81,9 @@ LAYOUT: tuple[tuple[str, str, tuple[tuple[str, str | None, str], ...]], ...] = (
     ("wifi", "Wi-Fi", (
         ("wifi", None, "wifi_networks"),
     )),
+    ("internet", "Internet", (
+        ("internet", None, "internet_sensors"),
+    )),
     ("advanced", "Advanced", (
         ("advanced", None, "dashboard_mode"),
         ("advanced", None, "whats_new"),
@@ -100,7 +103,7 @@ LAYOUT: tuple[tuple[str, str, tuple[tuple[str, str | None, str], ...]], ...] = (
 
 # The screens, in Configure's own order, so a save runs them as a
 # person working down the menu would.
-SCREENS = ("notifications", "exclusions", "battery", "signal", "freeze", "wifi", "advanced", "extended")
+SCREENS = ("notifications", "exclusions", "battery", "signal", "freeze", "wifi", "internet", "advanced", "extended")
 
 # Never shown and never submitted with anything but the screen's own
 # empty value: the Data Trim tool erases what it names (rule CFG-10).

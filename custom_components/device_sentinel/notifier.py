@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: notifier.py, Version: 0.32.10 (2026-12-24)
+# File: notifier.py, Version: 0.33.1 (2026-12-27)
 
 """The event notification engine: per-family pushes and the card.
 
@@ -66,6 +66,7 @@ from .const import (
     SYS_INTEGRATION_UP,
     SYS_KIND,
     SYS_SCOPE,
+    SYS_INTERNET_UP,
     SYS_WIFI_UP,
     SHORT_DROPS_GROUP_ID,
     TODO_KINDS,
@@ -689,6 +690,30 @@ class NotifierMixin:
                 LOGGER.warning(
                     "Device Sentinel could not push to %s: %s", target, err
                 )
+
+    async def async_push_internet(self, kind: str) -> None:
+        """The phone's two alerts about the internet, when it goes and
+        when it is back (rule UP-22). The first makes a sound and may not
+        get out; the second replaces it, silent as each return is."""
+        row = next((
+            row for row in reversed(self.data.get(DATA_SYSTEM_EVENTS) or [])  # type: ignore[attr-defined]
+            if isinstance(row, dict) and row.get(SYS_KIND) == kind
+        ), None)
+        if row is None:
+            return
+        payload: dict[str, Any] = {
+            "title": f"{house_name_of(self)}: Internet",
+            "message": self._system_event_sentence(row, push=True),  # type: ignore[attr-defined]
+            "data": {"tag": "device_sentinel_upstream_internet"},
+        }
+        if kind == SYS_INTERNET_UP:
+            payload["data"].update(_ANDROID_SILENT)
+            payload["data"].update(_APPLE_SILENT)
+        for target in self._push_targets():
+            try:
+                await async_send(self.hass, target, fitted_for(self.hass, target, _shown_as_text(target, payload)))
+            except Exception as err:  # noqa: BLE001 - one bad target
+                LOGGER.warning("Device Sentinel could not push to %s: %s", target, err)
 
     async def _push_family_event(
         self, family: str, event_line: str, recovery: bool

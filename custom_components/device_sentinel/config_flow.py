@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: config_flow.py, Version: 0.32.9 (2026-12-24)
+# File: config_flow.py, Version: 0.33.1 (2026-12-27)
 
 """Config and options flows for the Device Sentinel integration.
 
@@ -51,7 +51,7 @@ from homeassistant.config_entries import (
     ConfigFlowResult,
     OptionsFlow,
 )
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.core import HomeAssistant, callback, valid_entity_id
 from homeassistant.data_entry_flow import section
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
@@ -92,9 +92,11 @@ from .const import (
     RESPONSE_STUDY_KEY,
     AQARA_KEY,
     CONF_WIFI_CONFIRM_SECONDS,
+    CONF_INTERNET_SENSORS,
     CONF_WIFI_NETWORKS,
     DEFAULT_WIFI_CONFIRM_SECONDS,
     WIKI_LINK_EXTENDED,
+    WIKI_LINK_INTERNET,
     WIKI_LINK_WIFI,
     OPTIONS_MINOR_VERSION,
     BATTERY_DAYS_MAX,
@@ -897,6 +899,7 @@ class DeviceSentinelOptionsFlow(OptionsFlow):
                 "signal",
                 "freeze",
                 "wifi",
+                "internet",
                 "advanced",
                 "extended",
             ],
@@ -2163,6 +2166,46 @@ class DeviceSentinelOptionsFlow(OptionsFlow):
                     ),
                 }
             ),
+        )
+
+    async def async_step_internet(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """The sensors that say whether the internet is up (rule UP-22).
+
+        Offered: each sensor in the house that says so, by its name. Any
+        other can be typed in as its entity id, such as one a person made.
+        One already chosen stays chosen while it has no reading.
+        """
+        if user_input is not None:
+            wanted = [str(eid).strip() for eid in user_input.get(CONF_INTERNET_SENSORS) or []]
+            return await self._save_and_return({
+                CONF_INTERNET_SENSORS: [eid for eid in dict.fromkeys(wanted) if valid_entity_id(eid)]})
+        chosen = list(self.config_entry.options.get(CONF_INTERNET_SENSORS) or [])
+        coordinator = getattr(self.config_entry, "runtime_data", None)
+        found = coordinator.internet_candidates() if coordinator is not None else []
+
+        def label(entity_id: str) -> str:
+            state = self.hass.states.get(entity_id)
+            name = state.attributes.get("friendly_name") if state is not None else None
+            return f"{name} ({entity_id})" if name else entity_id
+
+        return self.async_show_form(
+            step_id="internet",
+            description_placeholders={"wiki_link": WIKI_LINK_INTERNET},
+            data_schema=vol.Schema({
+                vol.Optional(CONF_INTERNET_SENSORS, default=chosen): selector.SelectSelector(
+                    selector.SelectSelectorConfig(
+                        options=[
+                            selector.SelectOptionDict(value=eid, label=label(eid))
+                            for eid in dict.fromkeys([*chosen, *found])
+                        ],
+                        multiple=True,
+                        mode=selector.SelectSelectorMode.DROPDOWN,
+                        custom_value=True,
+                    )
+                ),
+            }),
         )
 
     async def async_step_wifi(
