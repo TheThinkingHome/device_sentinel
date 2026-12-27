@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_quiet_devices.py, Version: 0.32.9 (2026-12-24)
+# File: tests/test_quiet_devices.py, Version: 0.33.0 (2026-12-27)
 
 """What the surfaces say about a device that is not speaking
 (rules FRZ-08, WATCH-12).
@@ -103,8 +103,8 @@ async def test_a_device_that_never_spoke_says_so(hass: HomeAssistant):
 
 
 async def test_each_problem_carries_its_own_age(hass: HomeAssistant):
-    """The freeze started last night; the battery emptied in July. A
-    row dated from the battery would hide the freeze entirely."""
+    """The freeze started last night; the signal railed in July. A row
+    dated from the signal would hide the freeze entirely."""
     device, _entities3 = register_device(hass, "q3", name="Watering Kit")
     coord = await setup_coordinator(hass)
     now = dt_util.utcnow().timestamp()
@@ -116,11 +116,14 @@ async def test_each_problem_carries_its_own_age(hass: HomeAssistant):
         "summary": "Watering Kit: Stopped reporting",
         "description": "", "status": "needs_action", "acked_at": None,
         "sort_name": "Watering Kit",
-        "kinds": {"frozen": now - 3600 * 17, "low_battery": now - 86400 * 62},
+        "kinds": {"frozen": now - 3600 * 17, "railed_signal": now - 86400 * 62},
     }]
     text = coord._problems_by_device()[device.id]["problem"]
-    assert text == "Stopped reporting 17h, Low battery 8 and a half weeks"
+    assert text == "Stopped reporting 17h, Signal railed 8 and a half weeks"
     assert coord._standing_now()[0]["problem"] == text
+    # A low battery and then silence are one reason (rule LIST-15).
+    coord.data["todo_items"][0]["kinds"] = {"frozen": now - 3600 * 17, "low_battery": now - 86400 * 62}
+    assert coord._problems_by_device()[device.id]["problem"] == "Possible dead battery"
 
 
 async def test_a_truncated_silence_still_running_says_so(hass: HomeAssistant):

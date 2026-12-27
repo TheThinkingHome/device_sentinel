@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_push_dated_as_the_brief.py, Version: 0.31.5 (2026-12-11)
+# File: tests/test_push_dated_as_the_brief.py, Version: 0.33.0 (2026-12-27)
 
 """A push names the moment the brief names (rule NOTE-01).
 
@@ -74,9 +74,9 @@ async def test_a_problem_from_an_earlier_day_says_its_day(hass, freezer):
     coord = await setup_coordinator(hass)
     original = ProblemListMixin._event_line
 
-    def spy(kind, name, when, recovery, left, said=None):
+    def spy(kind, name, when, recovery, left, said=None, more=None):
         seen.append(when)
-        return original(kind, name, when, recovery, left, said)
+        return original(kind, name, when, recovery, left, said, more)
 
     coord._event_line = spy
     yesterday = (dt_util.utcnow() - timedelta(days=1)).timestamp()

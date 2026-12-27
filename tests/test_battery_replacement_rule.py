@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_battery_replacement_rule.py, Version: 0.32.4 (2026-12-20)
+# File: tests/test_battery_replacement_rule.py, Version: 0.33.0 (2026-12-27)
 
 """A new or charged battery, told from a dip, a sag, a swing or a flip
 (rule BAT-06).
@@ -39,6 +39,7 @@ from homeassistant.util import dt as dt_util
 
 from custom_components.device_sentinel.const import (
     DATA_DEVICES,
+    DEV_BATTERY_BACK,
     DEV_BATTERY_DAILY,
     DEV_BATTERY_DAILY_PREVIOUS,
     DEV_BATTERY_DAY_COUNTS,
@@ -442,6 +443,112 @@ async def test_back_from_an_outage_answers_an_open_question(hass: HomeAssistant)
     _days(coord, record, [_held(100.0)], first=FIRST + timedelta(days=7))
     assert record[DEV_BATTERY_REPLACED_AT] is not None
     assert coord._battery_answers()["dev-battery"]["day"] == (FIRST + timedelta(days=6)).isoformat()
+
+
+async def _back(hass, before=20.0):
+    """A battery sensor that goes away as its device does and comes back
+    later. The week before, it held
+    `before`. Returns the coordinator, the record and the device's id."""
+    from homeassistant.config_entries import ConfigEntryState
+    from homeassistant.helpers import device_registry as dr
+    from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+    source = MockConfigEntry(domain="zha", title="ZHA")
+    source.add_to_hass(hass)
+    source.mock_state(hass, ConfigEntryState.LOADED)
+    device = dr.async_get(hass).async_get_or_create(
+        config_entry_id=source.entry_id, identifiers={("zha", "r")}, name="Motion R")
+    reg = er.async_get(hass)
+    motion = reg.async_get_or_create("binary_sensor", "zha", "r_m", device_id=device.id, config_entry=source).entity_id
+    battery = reg.async_get_or_create(
+        "sensor", "zha", "r_b", device_id=device.id, config_entry=source,
+        original_device_class="battery", unit_of_measurement="%").entity_id
+    hass.states.async_set(motion, "off")
+    hass.states.async_set(battery, str(before))
+    coord = await setup_coordinator(hass)
+    coord._grace_until = 0.0
+    record = coord.data[DATA_DEVICES][device.id]
+    first = dt_util.now().date() - timedelta(days=6)
+    for index in range(6):
+        day = first + timedelta(days=index)
+        record[DEV_LAST_ACTIVITY] = _noon(day)
+        for level in _held(before):
+            record[DEV_BATTERY_VALUE] = level
+            note_battery_sample(record, level)
+        coord._folding_day = day
+        try:
+            coord._roll_battery(record, device.id)
+        finally:
+            coord._folding_day = None
+    hass.states.async_set(motion, "unavailable")
+    hass.states.async_set(battery, "unavailable")
+    await hass.async_block_till_done()
+    return coord, record, device.id, motion, battery
+
+
+async def _comes_back(hass, freezer, ids, readings):
+    """Each (seconds waited, level) after the device is heard again."""
+    motion, battery = ids
+    first = True
+    for wait, level in readings:
+        freezer.tick(wait)
+        hass.states.async_set(battery, str(level), force_update=True)
+        if first:
+            hass.states.async_set(motion, "off")
+            first = False
+        await hass.async_block_till_done()
+
+
+@pytest.mark.parametrize("readings", [
+    [(30, 100.0)],
+    # ZHA hands back the old level, then the new one seconds later.
+    [(30, 20.0), (10, 100.0)],
+    [(30, 20.0), (0, 50.0), (10, 100.0)],
+    [(30, 20.0), (3600, 100.0)],
+    [(30, 20.0), (3600, 21.0), (599, 100.0)],
+])
+async def test_the_old_level_first_does_not_hide_a_new_battery(hass: HomeAssistant, freezer, readings):
+    """A device back from an outage with a new battery: proven whichever
+    level came first, so nothing is asked (rule BAT-06)."""
+    coord, record, device_id, *ids = await _back(hass)
+    await _comes_back(hass, freezer, ids, readings)
+    assert _stage(record) == "proven"
+    assert coord.battery_question(device_id) is None
+    assert not record[DEV_BATTERY_BACK]
+
+
+@pytest.mark.parametrize("readings", [
+    [(30, 20.0), (10, 22.0)],
+    # Ten minutes after the first new level, the look is over.
+    [(30, 20.0), (10, 21.0), (601, 100.0)],
+    # And a day after the return, whatever came.
+    [(30, 20.0), (86401, 100.0)],
+])
+async def test_a_level_long_after_the_return_is_no_proof(hass: HomeAssistant, freezer, readings):
+    _coord, record, _device_id, *ids = await _back(hass)
+    await _comes_back(hass, freezer, ids, readings)
+    assert _stage(record) != "proven"
+
+
+async def test_a_second_outage_opens_the_look_again(hass: HomeAssistant, freezer):
+    _coord, record, _device_id, *ids = await _back(hass)
+    await _comes_back(hass, freezer, ids, [(30, 21.0), (700, 22.0)])
+    assert _stage(record) is None and not record[DEV_BATTERY_BACK]
+    for entity in ids:
+        hass.states.async_set(entity, "unavailable")
+    await hass.async_block_till_done()
+    await _comes_back(hass, freezer, ids, [(30, 22.0), (10, 100.0)])
+    assert _stage(record) == "proven"
+
+
+async def test_a_restart_inside_the_look_starts_it_again(hass: HomeAssistant, freezer):
+    """Only the flag is stored; the times start again from it."""
+    coord, record, _device_id, *ids = await _back(hass)
+    await _comes_back(hass, freezer, ids, [(30, 20.0)])
+    assert record[DEV_BATTERY_BACK] is True
+    coord._battery_back_looks.clear()
+    await _comes_back(hass, freezer, ids, [(600, 100.0)])
+    assert _stage(record) == "proven"
 
 
 # --------------------------------------------- the device starting up again

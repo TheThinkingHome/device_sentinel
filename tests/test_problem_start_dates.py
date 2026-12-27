@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_problem_start_dates.py, Version: 0.32.9 (2026-12-24)
+# File: tests/test_problem_start_dates.py, Version: 0.33.0 (2026-12-27)
 
 """One start date for each problem, on every surface (rules LIST-10,
 DASH-02).
@@ -83,7 +83,9 @@ async def test_a_row_is_dated_from_the_problem_it_names_first(hass: HomeAssistan
     _coord, went, _battery = await _house(hass)
     client = await hass_ws_client(hass)
     rows = (await _call(client, type="device_sentinel/problem_list"))["result"]["rows"]
-    assert rows[0]["reason"] == "Unavailable"
+    # Its battery was low, so the two are one reason (rule LIST-15),
+    # dated from when it went.
+    assert rows[0]["reason"] == "Possible dead battery"
     assert rows[0]["since"] == dt_util.utc_from_timestamp(went).isoformat()
 
 
