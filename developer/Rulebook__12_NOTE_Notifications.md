@@ -1,6 +1,6 @@
 # Device Sentinel Rulebook: Notifications (NOTE)
 
-*Version: rulebook, 26 December 2026, on Device Sentinel 0.32.12. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
+*Version: rulebook, 27 December 2026, on Device Sentinel 0.33.0. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
 
 This section covers how Device Sentinel tells people and automations about the Problem List: phone pushes, the two priority tiers, quiet hours, the persistent card, the bus events, and the words they share with the Daily Brief. What reaches the Problem List, and when a change counts as new or as a recovery, is under [LIST](Rulebook__11_LIST_Problem_List.md). The Daily Brief itself, its targets and its email are under [BRIEF](Rulebook__13_BRIEF_Daily_Brief.md). The push for an upstream outage is under [UP](Rulebook__07_UP_Upstream_Outages.md). Repairs cards are under [REP](Rulebook__16_REP_Repairs.md).
 
@@ -97,6 +97,7 @@ This section covers how Device Sentinel tells people and automations about the P
 **A device reads the same on the card, the push, the Daily Brief and the Problem List, in the Daily Brief's word for each problem.**
 - **The words:** a frozen device "stopped reporting", an unavailable one "became unavailable" (a hub "went down"), a device that never spoke "never reported", a railed signal "signal railed", never "low". The internal kind word is never used.
 - **Low battery:** reads as the brief words it, "battery dropped to its <T>% threshold on <date>. It reads <N>% now." (see [BAT-03](Rulebook__09_BAT_Battery.md#bat-03-low-battery)).
+- **A device that goes silent with its battery low (since 0.33.0; James, 27 December 2026):** the alert adds the level and what to check, "At 5:29 PM, Remote stopped reporting. Its battery was at 7%: check and replace 2× AAA." ([LIST-15](Rulebook__11_LIST_Problem_List.md#list-15-the-reason-comes-first)). Several devices told in one line leave it out.
 - **Fault lines:** a fault line is written as a sentence, "At 5:29 pm, Door 2nd Bedroom battery is running down, empty in about 2 weeks".
 - **Recoveries:** a recovery names what lifted, "battery replaced or recharged" (since 0.30.16; "battery is no longer low" before, when a cell back above the line ended it) or "battery is no longer running down".
 - **New kinds:** a new kind is not sent until each table that words a push, and each line of the card, knows it.

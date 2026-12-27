@@ -1,6 +1,6 @@
 # Device Sentinel Rulebook: Device Identity (DEV)
 
-*Version: rulebook, 26 December 2026, on Device Sentinel 0.32.12. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
+*Version: rulebook, 27 December 2026, on Device Sentinel 0.33.0. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
 
 This section covers what a device is called, what kind of device it is, what powers it and how it connects. It also covers which other devices it is grouped with and what firmware it has run. How the battery itself is read and judged is under [BAT](Rulebook__09_BAT_Battery.md), and where the answers are stored is under [STOR](Rulebook__18_STOR_Storage.md). The Power Not Set, Type Not Set and Model With More Than One Type cards are under [REC](Rulebook__15_REC_Recommendations.md); the rest of the device page is under [DASH](Rulebook__14_DASH_Dashboard.md).
 
@@ -150,9 +150,14 @@ This section covers what a device is called, what kind of device it is, what pow
 - **Keeping:** firmware history is kept for the How Much History to Keep setting's days, and the current version always stays.
 - **Zigbee2MQTT's own version is not firmware (since 0.32.12):** Zigbee2MQTT gives its own version, "Zigbee2MQTT 2.14.4", for a device that reports none. It is never recorded or shown as the device's firmware, and the start removes it from histories an older release wrote. Before, each update of Zigbee2MQTT read as a firmware update of those devices: it started their Log-Normal Percentile again, measured their battery's scale again, and named their models as running different versions.
 - **After an update:** a recorded update has the battery's scale measured again (see [BAT](Rulebook__09_BAT_Battery.md)).
-- **On the device page:** in Advanced it shows the current firmware with its recorded history beneath, or one line ("1.00.69, first seen Sep 25, 10:39 AM") when the only version recorded is the current one. Simple never shows it.
+- **On the device page:** Advanced shows the version now and when it was first seen, "1.00.69, first seen Sep 25, 10:39 AM". Simple never shows it. Since 0.33.0 the version opens the firmware history where there is more to show; before, the versions were listed in the row.
+- **The firmware history (since 0.33.0; James, 26 December 2026):** a pop-up, newest first, with DATE, WHAT, VERSION and BEFORE: the versions this device has run, and the updates of what it reports through. A device that gives no version of its own reads "Not known" and opens the updates of its coordinator, hub or Zigbee2MQTT.
+- **Update lines on the graphs (since 0.33.0; James, 26 December 2026):** a purple line on the battery, signal, response and rhythm charts, on the day of each update, so a change in the device can be seen beside it. Solid for the device's own firmware, dashed for what it reports through. The first version recorded is no update. Updates on one day share a line, solid where one is the device's own. Each is named above the chart where there is room, the newest first; the day's values, the table's UPDATES column and the firmware history name the rest. Lines are drawn on whole days, so an update made today is in the history at once and on the charts tomorrow. Advanced only.
+- **What a device reports through:** its Zigbee2MQTT coordinator, that coordinator's firmware as Zigbee2MQTT reads it, and Zigbee2MQTT's own version; its ZHA coordinator or Z-Wave controller, where Home Assistant shows it as a device; or its hub. Zigbee2MQTT's versions and its coordinator's firmware are recorded from 0.33.0 on, for as many days as How Much History to Keep has. A coordinator that Home Assistant shows as a device has its own history, which goes back further; the same update read a second time through Zigbee2MQTT within a day is not told twice.
+- **Only what changed is named:** a version with several parts, "core: v3.4.7 / zigbee: 20261208", is told by the part that moved, "zigbee 20261208".
+- **Shown, never judged:** the lines change no rhythm, threshold or alert, and a fault reading them leaves the page without the lines, never without the page.
 
-*Proof:* [`test_firmware_hold.py`](../tests/test_firmware_hold.py), [`test_model_groups.py`](../tests/test_model_groups.py), [`test_device_page_firmware.py`](../tests/test_device_page_firmware.py), `check_device_page_layout.js`, `check_simple_dashboard.js`.
+*Proof:* [`test_firmware_hold.py`](../tests/test_firmware_hold.py), [`test_model_groups.py`](../tests/test_model_groups.py), [`test_device_page_firmware.py`](../tests/test_device_page_firmware.py), [`test_firmware_lines.py`](../tests/test_firmware_lines.py), [`check_firmware_lines.js`](../tools/panel_checks/check_firmware_lines.js), `check_device_page_layout.js`, `check_simple_dashboard.js`.
 
 ### DEV-16 What the Diagnostics Say About Hardware
 
