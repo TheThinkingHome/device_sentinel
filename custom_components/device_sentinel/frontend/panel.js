@@ -2,7 +2,7 @@
 // Licensed under GPL-3.0-or-later. See the LICENSE file in this repository.
 // Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 //   Repository: https://github.com/TheThinkingHome/device_sentinel
-// File: panel.js, Version: 0.33.0 (2026-12-27)
+// File: panel.js, Version: 0.33.1 (2026-12-27)
 //
 // The Device Sentinel dashboard. One plain custom element: no framework,
 // no build step. Data comes from the integration's WebSocket commands
@@ -4796,9 +4796,11 @@ class DeviceSentinelPanel extends HTMLElement {
               ? el("div", { class: "small", style: "color:var(--error-color, #db4437)" },
                 `${row.slow_response.slow} of ${row.slow_response.measured} slow to respond yesterday`)
               : null),
-          el("td", {}, waits(row) ? el("span", { class: "muted" }, `Waiting for ${waits(row)}`)
+          // The internet's row counts no devices: which ones need it, no
+          // integration says (rule UP-22).
+          el("td", {}, row.key === "internet" ? "" : waits(row) ? el("span", { class: "muted" }, `Waiting for ${waits(row)}`)
             : `${row.watched} ${row.key === "mqtt" ? "through it" : "watched"}`),
-          el("td", {}, waits(row) ? el("span", { class: "muted" }, "Not known yet") : row.with_problem
+          el("td", {}, row.key === "internet" ? "" : waits(row) ? el("span", { class: "muted" }, "Not known yet") : row.with_problem
             ? [el("button", { class: "linkbtn", type: "button", onclick: () => this._devicesOnNetwork(row.key, "", true) },
                 String(row.with_problem)), words ? el("span", { class: "muted" }, ` (${words})`) : null]
             : el("span", { class: "muted" }, "None")),
@@ -4834,6 +4836,56 @@ class DeviceSentinelPanel extends HTMLElement {
       if (names.some((s) => want[1].some((w) => s.includes(w)))) return [want[0], `/${panel.url_path}`];
     }
     return null;
+  }
+
+  // The Internet page's own part (rule UP-22): what tells Device Sentinel
+  // that the internet is down, and what became unavailable in the last
+  // outage.
+  _internetSections(net) {
+    const heads = (...names) => el("thead", {}, el("tr", {}, ...names.map((h) => el("th", {}, h))));
+    const rows = net.sources || [];
+    const deciding = rows.filter((r) => r.decides);
+    const others = rows.filter((r) => r.entity_id && !r.chosen);
+    const settings = (words) => el("button", { class: "linkbtn", type: "button", onclick: () => {
+      this._settingsOpen.add("internet");
+      this._navigate(`${this._base}/settings`);
+    } }, words);
+    const says = deciding.length && deciding[0].entity_id
+      ? `${listWords(deciding.map((r) => r.name))} ${deciding.length === 1 ? "decides" : "decide together"}. `
+      : deciding.length ? `${net.chosen ? "None of the sensors you chose has a reading, so Home Assistant OS decides."
+        : "Home Assistant OS decides, because you have not chosen a sensor."} It can take several minutes to notice. `
+        : net.chosen ? "None of the sensors you chose has a reading. " : "Nothing tells Device Sentinel whether your internet is up. ";
+    const parts = [el("h3", { class: "section" }, "How Device Sentinel Knows"),
+      el("p", { style: "margin:0;line-height:1.5" }, says,
+        !net.chosen && others.length
+          ? [`${others.length === 1 ? "Your house has a sensor that" : "Your house has sensors that"} may know sooner. `, settings("Choose one in Settings")]
+          : settings("Change it in Settings"))];
+    if (rows.length) {
+      parts.push(el("div", { class: "scroll" }, el("table", { "data-shares": "internet" }, heads("SOURCE", "SAYS", "SINCE", "DECIDES"),
+        el("tbody", {}, ...rows.map((r) => el("tr", {}, el("td", {}, r.name),
+          el("td", {}, r.says === "up" ? "Up" : r.says === "down" ? el("span", { style: "color:var(--error-color, #db4437)" },
+              r.been_up === false ? "Down since Device Sentinel first asked, so it is not used" : "Down")
+            : el("span", { class: "muted" }, "No reading")),
+          el("td", {}, r.since && r.says ? moment(r.since) : ""), el("td", {}, r.decides ? "Yes" : "")))))));
+    }
+    const last = net.last;
+    if (last && last.start) {
+      parts.push(el("h3", { class: "section" }, "What Became Unavailable in the Last Outage"),
+        (last.integrations || []).length
+          ? el("p", { class: "muted small", style: "margin:0;line-height:1.5" },
+            `Integrations with entities that became unavailable from 15 minutes before the outage of ${moment(last.start)} to its end. `
+            + "The internet may not be the cause of each one.")
+          : el("p", { class: "muted", style: "margin:0" }, `Nothing did in the outage of ${moment(last.start)}.`));
+      if ((last.integrations || []).length) {
+        parts.push(el("div", { class: "scroll" }, el("table", { "data-shares": "internet-went" },
+          heads("INTEGRATION", "WENT", "BACK", "ENTITIES", "REACHED THROUGH"),
+          el("tbody", {}, ...last.integrations.map((r) => el("tr", {}, el("td", {}, r.name), el("td", {}, moment(r.went)),
+            el("td", {}, r.back ? moment(r.back) : "Not yet"),
+            el("td", {}, r.of ? `${r.entities} of ${r.of}` : String(r.entities || "")),
+            el("td", {}, r.cloud ? "The cloud" : "Your home network")))))));
+      }
+    }
+    return parts;
   }
 
   // A network's own recommendation: an outage pattern with its question,
@@ -4957,8 +5009,11 @@ class DeviceSentinelPanel extends HTMLElement {
           "aria-label": `${words}: ${n}. Show them on the Devices tab.`,
           onclick: () => this._devicesOnNetwork(page.key, key) }, el("span", {}, words), el("strong", {}, String(n)));
       });
-    sections.push(el("h3", { class: "section" }, "Its Devices"));
-    if (page.watched) {
+    if (page.internet) sections.push(...this._internetSections(page.internet));
+    else sections.push(el("h3", { class: "section" }, "Its Devices"));
+    if (page.internet) {
+      // It has no devices to count (rule UP-22).
+    } else if (page.watched) {
       sections.push(el("p", { style: "margin:0;line-height:1.5" },
         `${page.watched} ${page.key === "mqtt" ? "reach Home Assistant through it" : "watched"}`
         + `${page.with_problem ? `, ${page.with_problem} with a problem` : ""}. Press a number to see those devices. `,
@@ -5048,7 +5103,8 @@ class DeviceSentinelPanel extends HTMLElement {
     }
     if (sensorParts.length) sections.push(el("h3", { class: "section" }, "Status Sensors and Settings"), ...sensorParts);
 
-    if (!simple) {
+    // The internet's outages are its whole page, so Simple shows them too.
+    if (!simple || page.internet) {
       if ((page.hardware || []).length) {
         const kv = el("div", { class: "kv" });
         for (const row of page.hardware) {
@@ -5061,14 +5117,16 @@ class DeviceSentinelPanel extends HTMLElement {
       const up = page.up || {};
       const outageCells = (o) => [
         el("td", {}, moment(o.went_down)),
-        el("td", {}, o.open ? "still down" : o.duration === null || o.duration === undefined ? "not recorded" : span(o.duration)),
+        el("td", {}, o.open ? "still down" : o.duration === null || o.duration === undefined ? "not recorded" : span(o.duration),
+          page.internet && o.expected ? el("span", { class: "muted" }, " (expected)") : null),
         // How many went down, of the devices behind it; an outage still
         // open, or one recorded before the count was kept, shows the
         // devices behind it alone (rule DASH-17).
-        el("td", {}, o.devices === null || o.devices === undefined ? ""
+        // The internet's row names neither (rule UP-22).
+        ...(page.internet ? [] : [el("td", {}, o.devices === null || o.devices === undefined ? ""
           : o.worst === null || o.worst === undefined || o.open ? String(o.devices)
           : `${o.worst} of ${o.devices}`),
-        el("td", {}, o.what, o.expected ? el("span", { class: "muted" }, " (expected)") : null)];
+        el("td", {}, o.what, o.expected ? el("span", { class: "muted" }, " (expected)") : null)])];
       // Each pattern's sentence heads the outages it covers, the same
       // sentence its recommendation shows (rule DASH-18).
       const inPattern = new Set();
@@ -5088,7 +5146,7 @@ class DeviceSentinelPanel extends HTMLElement {
           }
           await this._refresh();
         } }, "Stop expecting this") : null;
-        bodyRows.push(el("tr", { class: "patternrow" }, el("td", { colspan: "4" },
+        bodyRows.push(el("tr", { class: "patternrow" }, el("td", { colspan: page.internet ? "2" : "4" },
           el("strong", {}, pattern.sentence), pattern.expected ? " Expected. " : " ", stop)));
         // Newest first, as the rest of the table.
         for (const i of [...pattern.outages].sort((a, b) => a - b)) {
@@ -5098,11 +5156,11 @@ class DeviceSentinelPanel extends HTMLElement {
         }
       }
       outages.forEach((o, i) => { if (!inPattern.has(i)) bodyRows.push(el("tr", {}, ...outageCells(o))); });
-      const upWords = up.back_since ? el("p", { style: "margin:0" }, `Running since its last outage ended, ${moment(up.back_since)}.`) : null;
+      const upWords = up.back_since ? el("p", { style: "margin:0" }, `${page.internet ? "Connected" : "Running"} since its last outage ended, ${moment(up.back_since)}.`) : null;
       sections.push(el("h3", { class: "section" }, `Outages in the Last ${page.window_days} Days`), upWords,
         outages.length
           ? el("div", { class: "scroll" }, el("table", {},
-            el("thead", {}, el("tr", {}, ...["WENT DOWN", "HOW LONG", "DEVICES DOWN", "WHAT WENT DOWN"].map((h) => el("th", {}, h)))),
+            el("thead", {}, el("tr", {}, ...["WENT DOWN", "HOW LONG", ...(page.internet ? [] : ["DEVICES DOWN", "WHAT WENT DOWN"])].map((h) => el("th", {}, h)))),
             el("tbody", {}, ...bodyRows)))
           : el("p", { class: "muted", style: "margin:0" }, `None in the last ${page.window_days} days.`));
       const off = page.offenders || {};
@@ -5125,7 +5183,7 @@ class DeviceSentinelPanel extends HTMLElement {
         el("span", {}, sig.drops ? `${sig.drops}, on ${sig.drop_devices} ${sig.drop_devices === 1 ? "device" : "devices"}` : "0"),
         el("span", { class: "k" }, "Signal railed"), el("span", {}, String(sig.railed || 0)));
       // Left off a network where no device reports a signal (rule DASH-17).
-      if (sig.shown !== false) sections.push(el("h3", { class: "section" }, "Signal Health This Week"), sigKv);
+      if (sig.shown !== false && !page.internet) sections.push(el("h3", { class: "section" }, "Signal Health This Week"), sigKv);
       if (page.pairing) {
         const p = page.pairing;
         const last = p.last
