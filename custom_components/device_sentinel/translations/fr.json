@@ -12,7 +12,7 @@
     "step": {
       "init": {
         "title": "Configuration de Device Sentinel",
-        "description": "Les réglages par défaut de Device Sentinel suffisent pour démarrer. Quand vous commencerez à adapter l'intégration à votre installation, procédez de haut en bas. Si vous voulez recevoir les alertes sur votre téléphone, commencez par Notifications.\n\n**Notifications et bilan quotidien** : destinataires des alertes, heures calmes et bilan quotidien.\n\n**Exclusions et sourdine** : le matériel que vous ne voulez jamais voir évalué ni signalé, par aucune fonction. Pour faire taire un seul type de rapport pour un appareil, utilisez plutôt la liste de sourdine de la section concernée.\n\n**Batterie faible** : le seuil bas de chaque type de batterie, et la sourdine propre aux batteries.\n\n**Force du signal** : comment l'affaiblissement des liaisons radio est évalué par rapport au plancher propre à chaque appareil.\n\n**Appareils figés et indisponibles** : combien de temps un appareil peut rester silencieux avant d'être déclaré figé, réglé par deux curseurs de délai de grâce, et quels appareils sont en sourdine pour « figé » ou pour « indisponible ».\n\n**Wi-Fi** : les réseaux surveillés pour détecter une panne Wi-Fi.\n\n**Avancé** : stockage et historique, fenêtre de maintenance, ouverture du tableau de bord en mode Simple ou Avancé, et outil de nettoyage des données.\n\n**Diagnostics étendus** : le partage des noms dans votre téléchargement de diagnostics, et le matériel que vous choisissez d'enregistrer en détail, pour aider à le prendre en charge.\n\n[Toute la documentation sur le wiki de Device Sentinel]({wiki_link})\n\nChaque section est enregistrée quand vous la validez et vous ramène ici. Fermer cette fenêtre conserve tout ce que vous avez déjà validé.",
+        "description": "Les réglages par défaut de Device Sentinel suffisent pour démarrer. Quand vous commencerez à adapter l'intégration à votre installation, procédez de haut en bas. Si vous voulez recevoir les alertes sur votre téléphone, commencez par Notifications.\n\n**Notifications et bilan quotidien** : destinataires des alertes, heures calmes et bilan quotidien.\n\n**Exclusions et sourdine** : le matériel que vous ne voulez jamais voir évalué ni signalé, par aucune fonction. Pour faire taire un seul type de rapport pour un appareil, utilisez plutôt la liste de sourdine de la section concernée.\n\n**Batterie faible** : le seuil bas de chaque type de batterie, et la sourdine propre aux batteries.\n\n**Force du signal** : comment l'affaiblissement des liaisons radio est évalué par rapport au plancher propre à chaque appareil.\n\n**Appareils figés et indisponibles** : combien de temps un appareil peut rester silencieux avant d'être déclaré figé, réglé par deux curseurs de délai de grâce, et quels appareils sont en sourdine pour « figé » ou pour « indisponible ».\n\n**Wi-Fi** : les réseaux surveillés pour détecter une panne Wi-Fi.\n\n**Internet** : les capteurs qui disent si votre connexion Internet fonctionne.\n\n**Avancé** : stockage et historique, fenêtre de maintenance, ouverture du tableau de bord en mode Simple ou Avancé, et outil de nettoyage des données.\n\n**Diagnostics étendus** : le partage des noms dans votre téléchargement de diagnostics, et le matériel que vous choisissez d'enregistrer en détail, pour aider à le prendre en charge.\n\n[Toute la documentation sur le wiki de Device Sentinel]({wiki_link})\n\nChaque section est enregistrée quand vous la validez et vous ramène ici. Fermer cette fenêtre conserve tout ce que vous avez déjà validé.",
         "menu_options": {
           "notifications": "Notifications et bilan quotidien",
           "exclusions": "Exclusions et sourdine",
@@ -20,6 +20,7 @@
           "signal": "Force du signal",
           "freeze": "Appareils figés et indisponibles",
           "wifi": "Wi-Fi",
+          "internet": "Internet",
           "advanced": "Avancé",
           "extended": "Diagnostics étendus"
         }
@@ -264,6 +265,16 @@
         "data_description": {
           "wifi_networks": "Choisissez le réseau que la plupart de vos appareils IoT utilisent. Si vous n'avez qu'un seul réseau Wi-Fi, choisissez celui-là. Pour de meilleurs résultats, connectez l'adaptateur Wi-Fi de votre serveur au même réseau dans Paramètres, Système, Réseau. Device Sentinel sait alors que ce réseau fonctionne, puisqu'il y est connecté. Si vous choisissez plusieurs réseaux, une panne est signalée dès que l'un d'eux tombe.",
           "wifi_confirm_seconds": "Nombre de secondes pendant lesquelles un réseau choisi doit être absent avant qu'une panne soit signalée. L'attente recommence chaque fois qu'un de vos appareils Wi-Fi envoie une information, car un scan peut manquer un réseau qui fonctionne. Choisissez un délai plus long si votre routeur met plus de deux minutes à redémarrer."
+        }
+      },
+      "internet": {
+        "title": "Internet",
+        "description": "Device Sentinel peut vous prévenir quand votre connexion Internet tombe et quand elle revient. Sur Home Assistant OS, cela fonctionne sans aucun réglage, mais Home Assistant OS peut mettre plusieurs minutes à s'en apercevoir. Votre routeur le sait en général plus tôt : choisissez son capteur ici. [Les coupures d'Internet sur le wiki]({wiki_link})",
+        "data": {
+          "internet_sensors": "Capteurs Internet"
+        },
+        "data_description": {
+          "internet_sensors": "Choisissez le capteur qui le sait en premier, en général celui de votre routeur. Un seul suffit. Si vous en choisissez plusieurs, votre connexion n'est considérée comme coupée que lorsque tous le disent, ce qui convient à un routeur avec deux connexions Internet. Une coupure est signalée après deux minutes, donc un redémarrage rapide du routeur ne l'est pas. Si vous laissez ce champ vide, c'est Home Assistant OS qui décide."
         }
       },
       "extended": {

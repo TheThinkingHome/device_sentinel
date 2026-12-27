@@ -12,7 +12,7 @@
     "step": {
       "init": {
         "title": "Device Sentinel Configuration",
-        "description": "Device Sentinel's default settings are good to get you started. When you begin tailoring the integration to your system, work from top to bottom. If you want alerts to reach your phone, begin in Notifications.\n\n**Notifications and Daily Brief**: where alerts go, quiet hours, and the Daily Brief.\n\n**Exclusions and Muting**: hardware you never want judged or reported, by anything. To silence just one kind of report for a device, use that section's own mute list instead.\n\n**Low Battery**: the low threshold for each battery type, and battery-only muting.\n\n**Signal Strength**: how weakening radio links are judged against each device's own floor.\n\n**Freeze and Unavailable Detection**: how long a device may go quiet before it is called frozen, set by two grace sliders, and which devices are muted for freeze or for unavailable.\n\n**Wi-Fi**: the networks watched for a Wi-Fi outage.\n\n**Advanced**: storage and history, the maintenance window, whether the dashboard opens in Simple or Advanced, and the Data Trim tool.\n\n**Extended Diagnostics**: whether names are shared in your diagnostics download, and hardware you choose to record in detail, to help build support for it.\n\n[All documentation on the Device Sentinel wiki]({wiki_link})\n\nEach section saves when you submit it and brings you back here. Closing this dialog keeps everything you have already submitted.",
+        "description": "Device Sentinel's default settings are good to get you started. When you begin tailoring the integration to your system, work from top to bottom. If you want alerts to reach your phone, begin in Notifications.\n\n**Notifications and Daily Brief**: where alerts go, quiet hours, and the Daily Brief.\n\n**Exclusions and Muting**: hardware you never want judged or reported, by anything. To silence just one kind of report for a device, use that section's own mute list instead.\n\n**Low Battery**: the low threshold for each battery type, and battery-only muting.\n\n**Signal Strength**: how weakening radio links are judged against each device's own floor.\n\n**Freeze and Unavailable Detection**: how long a device may go quiet before it is called frozen, set by two grace sliders, and which devices are muted for freeze or for unavailable.\n\n**Wi-Fi**: the networks watched for a Wi-Fi outage.\n\n**Internet**: the sensors that say whether your internet is up.\n\n**Advanced**: storage and history, the maintenance window, whether the dashboard opens in Simple or Advanced, and the Data Trim tool.\n\n**Extended Diagnostics**: whether names are shared in your diagnostics download, and hardware you choose to record in detail, to help build support for it.\n\n[All documentation on the Device Sentinel wiki]({wiki_link})\n\nEach section saves when you submit it and brings you back here. Closing this dialog keeps everything you have already submitted.",
         "menu_options": {
           "notifications": "Notifications and Daily Brief",
           "exclusions": "Exclusions and Muting",
@@ -20,6 +20,7 @@
           "signal": "Signal Strength",
           "freeze": "Freeze and Unavailable Detection",
           "wifi": "Wi-Fi",
+          "internet": "Internet",
           "advanced": "Advanced",
           "extended": "Extended Diagnostics"
         }
@@ -266,6 +267,16 @@
         "data_description": {
           "wifi_networks": "Choose the network most of your IoT devices use. If you have only one Wi-Fi network, choose that one. For the best results, connect your server's Wi-Fi adapter to the same network in Settings, System, Network. Device Sentinel then knows that network is up because it is connected to it. If you choose more than one network, an outage is reported when any one of them goes down.",
           "wifi_confirm_seconds": "How many seconds a chosen network must be missing before an outage is reported. The wait starts again each time one of your Wi-Fi devices reports, because a scan can miss a network that is up. Choose a longer delay if your router takes more than two minutes to reboot."
+        }
+      },
+      "internet": {
+        "title": "Internet",
+        "description": "Device Sentinel can tell you when your internet goes down and when it is back. On Home Assistant OS this works with nothing to set, but Home Assistant OS can take several minutes to notice. Your router usually knows sooner, so choose its sensor here. [Internet Outages on the wiki]({wiki_link})",
+        "data": {
+          "internet_sensors": "Internet Sensors"
+        },
+        "data_description": {
+          "internet_sensors": "Choose the sensor that knows first, usually your router's. One is enough. If you choose more than one, your internet is down only when all of them say so, which suits a router with two internet connections. An outage is reported after two minutes, so a quick restart of your router is not. Leave this empty and Home Assistant OS decides."
         }
       },
       "extended": {

@@ -12,7 +12,7 @@
     "step": {
       "init": {
         "title": "Konfiguracja Device Sentinel",
-        "description": "Domyślne ustawienia Device Sentinel wystarczą na początek. Gdy zaczniesz dostosowywać integrację do swojego systemu, przechodź od góry do dołu. Jeśli chcesz, aby alerty trafiały na telefon, zacznij od sekcji Powiadomienia.\n\n**Powiadomienia i dzienne podsumowanie**: dokąd trafiają alerty, godziny ciszy i dzienne podsumowanie.\n\n**Wykluczenia i wyciszanie**: sprzęt, którego nie chcesz, aby cokolwiek oceniało lub zgłaszało. Aby wyciszyć tylko jeden rodzaj raportów dla urządzenia, użyj listy wyciszeń w odpowiedniej sekcji.\n\n**Niski poziom baterii**: próg niskiego poziomu dla każdego typu baterii i wyciszanie dotyczące wyłącznie baterii.\n\n**Siła sygnału**: jak słabnące łącza radiowe są oceniane względem normy każdego urządzenia.\n\n**Wykrywanie zawieszeń i niedostępności**: jak długo urządzenie może milczeć, zanim zostanie uznane za zawieszone (ustawiane dwoma suwakami tolerancji), oraz które urządzenia są wyciszone pod kątem zawieszenia lub niedostępności.\n\n**Wi-Fi**: sieci obserwowane pod kątem awarii Wi-Fi.\n\n**Zaawansowane**: przechowywanie i historia, okno konserwacji, tryb otwierania panelu (prosty lub zaawansowany) oraz narzędzie Przycinanie danych.\n\n**Rozszerzona diagnostyka**: czy nazwy są udostępniane w pobieranej diagnostyce, oraz sprzęt, który wybierzesz do szczegółowego rejestrowania, aby pomóc w opracowaniu jego obsługi.\n\n[Cała dokumentacja na wiki Device Sentinel]({wiki_link})\n\nKażda sekcja zapisuje się po zatwierdzeniu i wraca tutaj. Zamknięcie tego okna zachowuje wszystko, co zostało już zatwierdzone.",
+        "description": "Domyślne ustawienia Device Sentinel wystarczą na początek. Gdy zaczniesz dostosowywać integrację do swojego systemu, przechodź od góry do dołu. Jeśli chcesz, aby alerty trafiały na telefon, zacznij od sekcji Powiadomienia.\n\n**Powiadomienia i dzienne podsumowanie**: dokąd trafiają alerty, godziny ciszy i dzienne podsumowanie.\n\n**Wykluczenia i wyciszanie**: sprzęt, którego nie chcesz, aby cokolwiek oceniało lub zgłaszało. Aby wyciszyć tylko jeden rodzaj raportów dla urządzenia, użyj listy wyciszeń w odpowiedniej sekcji.\n\n**Niski poziom baterii**: próg niskiego poziomu dla każdego typu baterii i wyciszanie dotyczące wyłącznie baterii.\n\n**Siła sygnału**: jak słabnące łącza radiowe są oceniane względem normy każdego urządzenia.\n\n**Wykrywanie zawieszeń i niedostępności**: jak długo urządzenie może milczeć, zanim zostanie uznane za zawieszone (ustawiane dwoma suwakami tolerancji), oraz które urządzenia są wyciszone pod kątem zawieszenia lub niedostępności.\n\n**Wi-Fi**: sieci obserwowane pod kątem awarii Wi-Fi.\n\n**Internet**: czujniki, które mówią, czy internet działa.\n\n**Zaawansowane**: przechowywanie i historia, okno konserwacji, tryb otwierania panelu (prosty lub zaawansowany) oraz narzędzie Przycinanie danych.\n\n**Rozszerzona diagnostyka**: czy nazwy są udostępniane w pobieranej diagnostyce, oraz sprzęt, który wybierzesz do szczegółowego rejestrowania, aby pomóc w opracowaniu jego obsługi.\n\n[Cała dokumentacja na wiki Device Sentinel]({wiki_link})\n\nKażda sekcja zapisuje się po zatwierdzeniu i wraca tutaj. Zamknięcie tego okna zachowuje wszystko, co zostało już zatwierdzone.",
         "menu_options": {
           "notifications": "Powiadomienia i dzienne podsumowanie",
           "exclusions": "Wykluczenia i wyciszanie",
@@ -20,6 +20,7 @@
           "signal": "Siła sygnału",
           "freeze": "Wykrywanie zawieszeń i niedostępności",
           "wifi": "Wi-Fi",
+          "internet": "Internet",
           "advanced": "Zaawansowane",
           "extended": "Rozszerzona diagnostyka"
         }
@@ -264,6 +265,16 @@
         "data_description": {
           "wifi_networks": "Wybierz sieć, której używa większość Twoich urządzeń IoT. Jeśli masz tylko jedną sieć Wi-Fi, wybierz właśnie ją. Aby uzyskać najlepsze wyniki, połącz adapter Wi-Fi serwera z tą samą siecią w Ustawienia, System, Sieć. Device Sentinel wie wtedy, że ta sieć działa, ponieważ jest z nią połączony. Jeśli wybierzesz więcej niż jedną sieć, awaria jest zgłaszana, gdy którakolwiek z nich przestanie działać.",
           "wifi_confirm_seconds": "Liczba sekund, przez które wybrana sieć musi być niewidoczna, zanim zostanie zgłoszona awaria. Odliczanie zaczyna się od nowa za każdym razem, gdy jedno z Twoich urządzeń Wi-Fi przesyła dane, ponieważ skanowanie może pominąć działającą sieć. Wybierz dłuższy czas, jeśli router uruchamia się ponownie dłużej niż dwie minuty."
+        }
+      },
+      "internet": {
+        "title": "Internet",
+        "description": "Device Sentinel może powiadomić Cię, gdy internet przestanie działać i gdy wróci. W Home Assistant OS działa to bez żadnych ustawień, ale Home Assistant OS może zauważyć awarię dopiero po kilku minutach. Router zwykle wie o niej wcześniej, więc wybierz tutaj jego czujnik. [Awarie internetu na wiki]({wiki_link})",
+        "data": {
+          "internet_sensors": "Czujniki internetu"
+        },
+        "data_description": {
+          "internet_sensors": "Wybierz czujnik, który wie pierwszy, zwykle czujnik routera. Jeden wystarczy. Jeśli wybierzesz więcej niż jeden, internet jest uznawany za niedziałający dopiero wtedy, gdy mówią to wszystkie, co pasuje do routera z dwoma łączami. Awaria jest zgłaszana po dwóch minutach, więc szybkie ponowne uruchomienie routera nie jest zgłaszane. Jeśli zostawisz to pole puste, decyduje Home Assistant OS."
         }
       },
       "extended": {

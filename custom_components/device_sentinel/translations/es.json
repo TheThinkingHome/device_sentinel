@@ -12,7 +12,7 @@
     "step": {
       "init": {
         "title": "Configuración de Device Sentinel",
-        "description": "Los valores predeterminados de Device Sentinel bastan para empezar. Cuando empieces a adaptar la integración a tu sistema, ve de arriba abajo. Si quieres que las alertas lleguen a tu teléfono, empieza por Notificaciones.\n\n**Notificaciones y resumen diario**: a dónde van las alertas, las horas de silencio y el resumen diario.\n\n**Exclusiones y silencio**: el hardware que nunca quieres que se evalúe ni se informe, por nada. Para silenciar un solo tipo de informe de un dispositivo, usa en su lugar la lista de silencio de esa sección.\n\n**Batería baja**: el umbral bajo de cada tipo de batería y el silencio solo de batería.\n\n**Intensidad de la señal**: cómo se evalúan los enlaces de radio que se debilitan frente al mínimo propio de cada dispositivo.\n\n**Detección de congelados y no disponibles**: cuánto tiempo puede estar callado un dispositivo antes de considerarse congelado, fijado con dos controles de margen de gracia, y qué dispositivos están silenciados para «congelado» o para «no disponible».\n\n**Wi-Fi**: las redes vigiladas para detectar una caída del Wi-Fi.\n\n**Avanzado**: almacenamiento e historial, la ventana de mantenimiento, si el panel se abre en Simple o Avanzado, y la herramienta de limpieza de datos.\n\n**Diagnóstico ampliado**: si los nombres se comparten en tu descarga de diagnóstico, y el hardware que eliges registrar en detalle, para ayudar a darle soporte.\n\n[Toda la documentación en la wiki de Device Sentinel]({wiki_link})\n\nCada sección se guarda al enviarla y te devuelve aquí. Cerrar este cuadro conserva todo lo que ya has enviado.",
+        "description": "Los valores predeterminados de Device Sentinel bastan para empezar. Cuando empieces a adaptar la integración a tu sistema, ve de arriba abajo. Si quieres que las alertas lleguen a tu teléfono, empieza por Notificaciones.\n\n**Notificaciones y resumen diario**: a dónde van las alertas, las horas de silencio y el resumen diario.\n\n**Exclusiones y silencio**: el hardware que nunca quieres que se evalúe ni se informe, por nada. Para silenciar un solo tipo de informe de un dispositivo, usa en su lugar la lista de silencio de esa sección.\n\n**Batería baja**: el umbral bajo de cada tipo de batería y el silencio solo de batería.\n\n**Intensidad de la señal**: cómo se evalúan los enlaces de radio que se debilitan frente al mínimo propio de cada dispositivo.\n\n**Detección de congelados y no disponibles**: cuánto tiempo puede estar callado un dispositivo antes de considerarse congelado, fijado con dos controles de margen de gracia, y qué dispositivos están silenciados para «congelado» o para «no disponible».\n\n**Wi-Fi**: las redes vigiladas para detectar una caída del Wi-Fi.\n\n**Internet**: los sensores que dicen si tu conexión a Internet funciona.\n\n**Avanzado**: almacenamiento e historial, la ventana de mantenimiento, si el panel se abre en Simple o Avanzado, y la herramienta de limpieza de datos.\n\n**Diagnóstico ampliado**: si los nombres se comparten en tu descarga de diagnóstico, y el hardware que eliges registrar en detalle, para ayudar a darle soporte.\n\n[Toda la documentación en la wiki de Device Sentinel]({wiki_link})\n\nCada sección se guarda al enviarla y te devuelve aquí. Cerrar este cuadro conserva todo lo que ya has enviado.",
         "menu_options": {
           "notifications": "Notificaciones y resumen diario",
           "exclusions": "Exclusiones y silencio",
@@ -20,6 +20,7 @@
           "signal": "Intensidad de la señal",
           "freeze": "Detección de congelados y no disponibles",
           "wifi": "Wi-Fi",
+          "internet": "Internet",
           "advanced": "Avanzado",
           "extended": "Diagnóstico ampliado"
         }
@@ -264,6 +265,16 @@
         "data_description": {
           "wifi_networks": "Elige la red que usa la mayoría de tus dispositivos IoT. Si solo tienes una red Wi-Fi, elige esa. Para obtener los mejores resultados, conecta el adaptador Wi-Fi de tu servidor a la misma red en Ajustes, Sistema, Red. Así Device Sentinel sabe que esa red funciona porque está conectado a ella. Si eliges más de una red, se informa de una caída cuando cualquiera de ellas deja de funcionar.",
           "wifi_confirm_seconds": "Los segundos que una red elegida debe faltar antes de informar de una caída. La espera vuelve a empezar cada vez que uno de tus dispositivos Wi-Fi envía datos, porque un escaneo puede no detectar una red que funciona. Elige un tiempo más largo si tu router tarda más de dos minutos en reiniciarse."
+        }
+      },
+      "internet": {
+        "title": "Internet",
+        "description": "Device Sentinel puede avisarte cuando se cae tu conexión a Internet y cuando vuelve. En Home Assistant OS funciona sin ajustar nada, pero Home Assistant OS puede tardar varios minutos en notarlo. Tu router suele saberlo antes, así que elige aquí su sensor. [Cortes de Internet en la wiki]({wiki_link})",
+        "data": {
+          "internet_sensors": "Sensores de Internet"
+        },
+        "data_description": {
+          "internet_sensors": "Elige el sensor que lo sabe primero, normalmente el de tu router. Con uno basta. Si eliges más de uno, tu conexión se da por caída solo cuando todos lo dicen, lo que conviene a un router con dos conexiones a Internet. Un corte se avisa a los dos minutos, así que un reinicio rápido del router no se avisa. Si lo dejas vacío, decide Home Assistant OS."
         }
       },
       "extended": {
