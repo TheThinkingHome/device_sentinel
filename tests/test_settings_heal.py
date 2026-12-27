@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: test_settings_heal.py, Version: 0.32.7 (2026-12-22)
+# File: test_settings_heal.py, Version: 0.33.1 (2026-12-27)
 
 """Settings saved in a form Device Sentinel never writes, put right at
 each start (rule STOR-25).
@@ -212,7 +212,8 @@ async def test_a_list_setting_saved_as_text_reads_as_the_list(hass: HomeAssistan
     from custom_components.device_sentinel.study import STUDIABLE
 
     pick = {"devices": device.id, "integrations": "zha", "labels": label.label_id,
-            "wifi": "Home", "study": next(iter(STUDIABLE.values())), "targets": "notify.phone"}
+            "wifi": "Home", "study": next(iter(STUDIABLE.values())), "targets": "notify.phone",
+            "internet": "sensor.router_internet_status"}
     real = next(value for part, value in pick.items() if part in key)
     entry = await setup_entry(hass, options={key: real})
     coord = entry.runtime_data
@@ -234,6 +235,8 @@ async def test_a_list_setting_saved_as_text_reads_as_the_list(hass: HomeAssistan
         assert coord._brief_targets_stored() == ["notify.phone"]
     elif key == const.CONF_WIFI_NETWORKS:
         assert coord.wifi_networks() == ["Home"] if callable(coord.wifi_networks) else coord.wifi_networks == ["Home"]
+    elif key == const.CONF_INTERNET_SENSORS:
+        assert coord.internet_sensors == [real]
     elif key == const.CONF_STUDY_HARDWARE:
         # A house that never set Enable Extended Diagnostics is on when a
         # box is ticked, so the two studies the switch runs come too.

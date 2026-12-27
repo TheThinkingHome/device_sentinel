@@ -3,11 +3,11 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_settings_page.py, Version: 0.31.10 (2026-12-15)
+# File: tests/test_settings_page.py, Version: 0.33.1 (2026-12-27)
 
 """The dashboard's Settings page (rule DASH-22).
 
-Configure's screens under six headings, read from the real options
+Configure's screens under seven headings, read from the real options
 flow and saved through it, so Configure's checks apply and nothing is
 written twice. The tuning and the Data Trim tool stay in Configure,
 and a save keeps their values as they are.
@@ -25,7 +25,7 @@ from custom_components.device_sentinel.const import (
 
 from .helpers import register_device, setup_entry
 
-HEADINGS = ["Notifications and Daily Brief", "Exclusions and Muting", "Low Battery", "Wi-Fi", "Advanced", "Extended Diagnostics"]
+HEADINGS = ["Notifications and Daily Brief", "Exclusions and Muting", "Low Battery", "Wi-Fi", "Internet", "Advanced", "Extended Diagnostics"]
 KEPT_OUT = {
     "keep_config_on_removal", "storage_write_minutes", "freeze_delta_low", "freeze_delta_high",
     "badday_drop_lqi", "badday_drop_rssi", "badday_sensitivity", "badday_baseline_days",
@@ -55,7 +55,7 @@ def _no_flow_left(hass):
     return not hass.config_entries.options.async_progress()
 
 
-async def test_six_headings_in_order(hass: HomeAssistant, hass_ws_client):
+async def test_headings_in_order(hass: HomeAssistant, hass_ws_client):
     await setup_entry(hass)
     page = await _page(hass, await hass_ws_client(hass))
     assert [heading["title"] for heading in page["headings"]] == HEADINGS

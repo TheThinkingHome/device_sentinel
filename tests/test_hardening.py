@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: test_hardening.py, Version: 0.31.3 (2026-12-10)
+# File: test_hardening.py, Version: 0.33.1 (2026-12-27)
 
 """Report edges, old-field cleanup, and the per-screen wiki links hold
 (rules CODE-06, CODE-07, CODE-10, CODE-14, STOR-19, CFG-03).
@@ -400,6 +400,7 @@ PUBLISHED_PAGES = {
     "Built-to-Be-Efficient",
     "Exclusions-and-Muting",
     "Extended-Diagnostics",
+    "Internet-Outages",
     "FAQ-and-Troubleshooting",
     "Freeze-Detection",
     "Home",

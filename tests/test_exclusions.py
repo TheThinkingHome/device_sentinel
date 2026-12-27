@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: test_exclusions.py, Version: 0.31.3 (2026-12-10)
+# File: test_exclusions.py, Version: 0.33.1 (2026-12-27)
 
 """Excluding and muting, and the ladder that settles them
 (rules MUTE-01, MUTE-03, MUTE-04, MUTE-07, WATCH-08).
@@ -1145,6 +1145,7 @@ async def test_options_flow_menu_is_work_ordered(hass: HomeAssistant):
         "signal",
         "freeze",
         "wifi",
+        "internet",
         "advanced",
         "extended",
     ]
