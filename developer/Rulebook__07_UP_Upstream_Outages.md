@@ -1,8 +1,8 @@
 # Device Sentinel Rulebook: Upstream Outages (UP)
 
-*Version: rulebook, 24 December 2026, on Device Sentinel 0.32.10. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
+*Version: rulebook, 27 December 2026, on Device Sentinel 0.33.1. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
 
-What happens when something between a device and Home Assistant stops: the MQTT broker, a bridge or coordinator, an integration, or a Wi-Fi network. This section covers how each one is seen to fail and recover, which devices an outage claims, the row, the pushes, the bus events, and the storms a whole integration can throw. How each stack is read is under [STACK](Rulebook__08_STACK_Stacks.md). A device's own frozen and unavailable verdicts are under [FRZ](Rulebook__05_FRZ_Freeze.md) and UNAV. Mutes are under [MUTE](Rulebook__03_MUTE_Muting_and_Exclusion.md), and how the Daily Brief tells an outage is under [BRIEF](Rulebook__13_BRIEF_Daily_Brief.md).
+What happens when something between a device and Home Assistant stops: the MQTT broker, a bridge or coordinator, an integration, a Wi-Fi network, or the internet. This section covers how each one is seen to fail and recover, which devices an outage claims, the row, the pushes, the bus events, and the storms a whole integration can throw. How each stack is read is under [STACK](Rulebook__08_STACK_Stacks.md). A device's own frozen and unavailable verdicts are under [FRZ](Rulebook__05_FRZ_Freeze.md) and UNAV. Mutes are under [MUTE](Rulebook__03_MUTE_Muting_and_Exclusion.md), and how the Daily Brief tells an outage is under [BRIEF](Rulebook__13_BRIEF_Daily_Brief.md).
 
 ### UP-01 What an Upstream Is, and the Order
 
@@ -110,7 +110,7 @@ What happens when something between a device and Home Assistant stops: the MQTT 
 ### UP-10 The Upstream Bus Events
 
 **An outage fires `device_sentinel_upstream_down` and, when it ends, `device_sentinel_upstream_restored`.**
-- **What each carries:** kind (broker, bridge, integration or wifi), name, since and devices. The restored adds for_seconds.
+- **What each carries:** kind (broker, bridge, integration, wifi or, since 0.33.1, internet), name, since and devices. The restored adds for_seconds.
 - **Devices:** how many watched devices depend on the upstream, including those muted for unavailable. It is the same on both halves.
 - **Integrations:** an integration outage is told per config entry, each entry with its own pair and count. The name on both events is the integration's domain, for a one-device entry too.
 - **In the brief and on the page:** the Daily Brief and the integration's page tell a one-device entry by its device's name. An entry with nothing to count prints no count sentence.
@@ -269,3 +269,19 @@ What happens when something between a device and Home Assistant stops: the MQTT 
 - **Diagnostics:** how many trusted devices there are by integration, how many name their network, and each network's missed scans and last trusted report. No names.
 
 *Proof:* [`test_wifi_trusted_devices.py`](../tests/test_wifi_trusted_devices.py).
+
+### UP-22 Whether the Internet Is Up
+
+**Since 0.33.1 (James, 27 December 2026), Device Sentinel says when the house's internet goes down and when it is back. It asks what the house knows and sends nothing out itself.** On the night of 27 December James's internet was gone for 52 minutes and nothing said so. James: "it is the integration that will tell us", and "We measure first. See what we can get."
+- **Who decides:** the sensors chosen in Settings, Internet. Home Assistant OS's own check decides where none is chosen, or while none of the chosen has a reading. With several chosen, the internet is down when each one with a reading says so, as for a router with two connections, and up when any says so.
+- **The sensors offered:** those of FRITZ!Box Tools, Freebox, SFR Box, SMLIGHT, TP-Link Omada (online detection) and UPnP/IGD, a Ping sensor whose host is out on the internet, and any other connectivity sensor, or sensor reading online or offline, with "internet" or "WAN" in its name. Any entity can be typed in. A sensor of class problem is read the other way round.
+- **A source that has never said the internet is up decides nothing:** Home Assistant OS says it is down for good on a network that blocks the page it tests. The page lists it as "Down since Device Sentinel first asked, so it is not used".
+- **Home Assistant OS:** tests its own connection, and the Supervisor passes each change on as it finds it, with what it last knew read every five minutes at most. It can take minutes to notice: 8 and a half after James's router. A Container or Core install has none.
+- **The hold:** two minutes and two of the minute's checks, both for going and for coming back. James's router restarts each night at 03:01 and cut the connection for 31 to 63 seconds on each of eight nights. Both ends are dated from when they were first said. No reading changes nothing. An outage is not declared in the first minutes after a restart ([WATCH-10](Rulebook__02_WATCH_What_Is_Watched.md#watch-10-the-startup-grace)), since after a power cut a router is up minutes after Home Assistant; one that lasts past them is dated from when it was first said.
+- **A router that goes with its connection:** its sensor becomes unavailable, and Home Assistant OS decides. Its word from before the outage does not end it: only one said since does.
+- **What is said:** two phone alerts to the targets an outage goes to ([UP-09](#up-09-pushing-an-outage)), "The internet went down at 2:22 AM." and "The internet came back at 3:15 AM after 52m.", the second silent and in place of the first. James: "send both just in case it does get out." The bus events of [UP-10](#up-10-the-upstream-bus-events) with kind "internet", 0 devices and no device ids. A row on the Networks tab with its page ([DASH-17](Rulebook__14_DASH_Dashboard.md#dash-17-the-networks-tab)), and the Daily Brief ([BRIEF-03](Rulebook__13_BRIEF_Daily_Brief.md#brief-03-house-events-in-in-short)). An outage at the same time each day can be marked expected ([DASH-18](Rulebook__14_DASH_Dashboard.md#dash-18-a-networks-outage-patterns-and-radio-noise)).
+- **Never on the Problem List (James, 27 December 2026):** "only what actually goes down with it right now." A device that fails during an outage is judged and listed as at any other time, and nothing says yet that the internet was the cause.
+- **What is measured:** each source's changes, chosen or not, for 30 days and 400 changes at most; and for the last 20 outages, each integration whose entities became unavailable from 15 minutes before it to its end, when the first went, how many, and when all were back, watched for 30 minutes after. An outage Home Assistant started during adds no integration, since each state is then dated from the start. The page shows the last outage's, saying the internet may not be the cause of each.
+- **Across a restart:** an open outage is kept and ends once. One that nothing in the house can end any more, its sensor no longer chosen on a house without Home Assistant OS, is closed with no alert.
+
+*Proof:* [`test_internet.py`](../tests/test_internet.py), [`check_internet.js`](../tools/panel_checks/check_internet.js).

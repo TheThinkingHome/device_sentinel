@@ -1,6 +1,6 @@
 # Device Sentinel Rulebook: Stacks (STACK)
 
-*Version: rulebook, 24 December 2026, on Device Sentinel 0.32.9. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
+*Version: rulebook, 27 December 2026, on Device Sentinel 0.33.1. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
 
 What Device Sentinel knows about each radio stack and hub a house runs, and what it reads from each: Zigbee2MQTT, ZHA, Z-Wave, Matter and Thread, Lutron Caséta hubs, ESPHome, Lightwave and Tado. This section also covers when an integration's private state may be read, Extended Diagnostics and its probe file, and what Device Sentinel never sends to a stack. A stack going down and coming back is under [UP](Rulebook__07_UP_Upstream_Outages.md). Frozen and unavailable in general are under [FRZ](Rulebook__05_FRZ_Freeze.md) and UNAV. Mutes, including a hub's, are under [MUTE](Rulebook__03_MUTE_Muting_and_Exclusion.md).
 
@@ -158,6 +158,7 @@ What Device Sentinel knows about each radio stack and hub a house runs, and what
 
 **Device Sentinel reads a stack and never writes to it.** No ping, no re-interview, no configure, no setting changed, no connection opened to a hub, and no message to a hub, a bridge or a cloud.
 - **One exception:** with the Matter study on, the Thread border router read may ask the local network for border routers over multicast DNS, and they answer. It is read-only, it is the only way to see them, and it changes nothing.
+- **The internet (since 0.33.1):** nothing is sent out to test it: Device Sentinel reads what Home Assistant OS and the house's own sensors say ([UP-22](Rulebook__07_UP_Upstream_Outages.md#up-22-whether-the-internet-is-up)).
 - **Recovery by writing:** recovering a device by writing to its stack is set aside whole until a real incident shows one it would have fixed, and nothing a person reads promises it.
 
 *Proof:* [`test_maintenance.py`](../tests/test_maintenance.py), [`test_hue_smartthings_probe.py`](../tests/test_hue_smartthings_probe.py), [`test_lutron_hub.py`](../tests/test_lutron_hub.py), [`test_lutron_study_gating.py`](../tests/test_lutron_study_gating.py).

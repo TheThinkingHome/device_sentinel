@@ -1,13 +1,13 @@
 # Device Sentinel Rulebook: Settings (CFG)
 
-*Version: rulebook, 24 December 2026, on Device Sentinel 0.32.9. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
+*Version: rulebook, 27 December 2026, on Device Sentinel 0.33.1. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
 
 How the configuration screens are laid out and worded, what the entities Device Sentinel creates are called and which are switched on, and the Data Trim tool on the Advanced screen. What each setting judges is in its own section (BAT, SIG, FRZ, UNAV, NOTE, MUTE). What the trim does to the stored files is in [STOR](Rulebook__18_STOR_Storage.md).
 
 ### CFG-01 The Configuration Menu
 
-**The gear on the integration opens Device Sentinel Configuration, a menu of eight sections. A saved setting takes effect at once, with no restart.**
-- **The order:** Notifications and Daily Brief, Exclusions and Muting, Low Battery, Signal Strength, Freeze and Unavailable Detection, WiFi, Advanced and Extended Diagnostics. The menu's text names each of the eight in a line.
+**The gear on the integration opens Device Sentinel Configuration, a menu of nine sections. A saved setting takes effect at once, with no restart.**
+- **The order:** Notifications and Daily Brief, Exclusions and Muting, Low Battery, Signal Strength, Freeze and Unavailable Detection, WiFi, Internet (since 0.33.1; [UP-22](Rulebook__07_UP_Upstream_Outages.md#up-22-whether-the-internet-is-up)), Advanced and Extended Diagnostics. The menu's text names each of the nine in a line.
 - **Saving:** each section saves when Submit is pressed and returns to the menu. The menu says so: closing the dialog keeps what was already submitted.
 
 *Proof:* [`test_config_screens.py`](../tests/test_config_screens.py), [`test_settings.py`](../tests/test_settings.py).
