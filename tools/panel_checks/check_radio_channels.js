@@ -1,4 +1,4 @@
-// File: tools/panel_checks/check_radio_channels.js, Version: 0.32.7 (2026-12-22)
+// File: tools/panel_checks/check_radio_channels.js, Version: 0.33.3 (2026-12-28)
 // Panel checks: radio channels (rules SIG-19, DASH-19, REC-13).
 // The Networks tab's chart sits at the top, Advanced only, red where a
 // network overlaps a Zigbee or Thread channel. A device page's Radio
@@ -44,7 +44,7 @@ const NETWORKS = { rows: [
     with_problem: 0, counts: COUNTS, last_outage: null, outages: 0 },
 ], air: AIR };
 const WIFI_CARD = { kind: "channel", channel: 6, reason: "wifi:4:crowded", ack_key: "net:wifi:channel:wifi:4:crowded", acknowledged: false,
-  sentence: "Your Wi-Fi on channel 4 overlaps a neighbour's network on channel 1, heard at 52%. If your router lets you choose, channel 6 is clearer: it covers none of your Zigbee or Thread channels, and the strongest network heard near it is at 34%.",
+  sentence: "Your Wi-Fi on channel 4 overlaps a neighbor's network on channel 1, heard at 52%. If your router lets you choose, channel 6 is clearer: it covers none of your Zigbee or Thread channels, and the strongest network heard near it is at 34%.",
   question: "A mesh router that picks its own channel may change it back. Device Sentinel only hears Wi-Fi where your server is." };
 const PAGE = (key, extra = {}) => ({
   key, name: key === "wifi" ? "Wi-Fi" : "Matter", kind: key, status: { state: "ok", words: "Running", since: null },
@@ -82,7 +82,7 @@ async function open(path, mode = "advanced", answers = {}) {
         const page = JSON.parse(JSON.stringify(payloads.device));
         page.identity.device_id = message.device_id;
         page.identity.radio = { kind: "zigbee", channel: 11, words: "Zigbee channel 11, from Zigbee2MQTT",
-          warn: "A neighbour's Wi-Fi on channel 1, heard at 52%, covers this channel." };
+          warn: "A neighbor's Wi-Fi on channel 1, heard at 52%, covers this channel." };
         return page;
       }
       if (kind === "device_choices") return { areas: [], labels: [] };
@@ -142,7 +142,7 @@ const chart = (root) => root.querySelector(".pane [data-chart=air]");
   check("the names start inside the chart", names && Number(names.getAttribute("x")) >= 56, names && names.getAttribute("x"));
   const keys = [...root.querySelectorAll(".pane [data-chart=air] .legend > span")].map((s) => s.textContent);
   check("the key: both Wi-Fi colours, the red, Zigbee, and no Thread without Thread",
-    keys.join() === "Your Wi-Fi,A neighbour's Wi-Fi,Covers a Zigbee or Thread channel,Zigbee", keys);
+    keys.join() === "Your Wi-Fi,A neighbor's Wi-Fi,Covers a Zigbee or Thread channel,Zigbee", keys);
   check("the help says what the server hears and that another room differs",
     text(root).includes("This is what the server hears. A coordinator in another room can hear something else."), text(root));
 

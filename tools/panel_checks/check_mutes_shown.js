@@ -1,4 +1,4 @@
-// File: tools/panel_checks/check_mutes_shown.js, Version: 0.30.13 (2026-11-28)
+// File: tools/panel_checks/check_mutes_shown.js, Version: 0.33.3 (2026-12-28)
 // Panel checks: every mute named where a device is, and the Battery Trends
 // advice pointing at a control that exists.
 // An integration's page counts its muted devices as the Integrations tab does.
@@ -85,6 +85,21 @@ const text = (root) => root.querySelector(".pane").textContent;
     payloads.device.identity.muted = "Global (device)";
     const { root: own } = await open(`${PREFIX}/device/${BRAVO}?from=devices`);
     check("its own Mute everything reads \"Watched, muted\"", /Watched, muted\./.test(text(own)) && !/Global \(device\)/.test(text(own)), text(own).slice(0, 300));
+    // Muted for everything, a device is not judged: silent past its window
+    // it says so, and never that it is reporting (rule DASH-08).
+    const keptStatus = { ...payloads.device.status };
+    const band = async (silent) => {
+      Object.assign(payloads.device.status, { category: "reporting", window: 7200, last_activity: new Date(Date.now() - silent * 1000).toISOString() });
+      delete payloads.device.status.muted_shown;
+      const { root: page } = await open(`${PREFIX}/device/${BRAVO}?from=devices`);
+      return page.querySelector(".devstatus").textContent;
+    };
+    const quiet = await band(3 * 86400);
+    check("muted and silent past its window, it says how long", quiet.includes("Silent for 3 days, muted") && !quiet.includes("Reporting"), quiet);
+    const heard = await band(600);
+    check("muted and heard within it, it is reporting", heard.includes("Reporting, muted") && !heard.includes("Silent for"), heard);
+    for (const key of Object.keys(payloads.device.status)) delete payloads.device.status[key];
+    Object.assign(payloads.device.status, keptStatus);
     payloads.device.identity.muted = keptMute;
   }
 

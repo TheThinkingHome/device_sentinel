@@ -1,4 +1,4 @@
-// File: tools/panel_checks/check_rhythm_rules.js, Version: 0.30.13 (2026-11-28)
+// File: tools/panel_checks/check_rhythm_rules.js, Version: 0.33.3 (2026-12-28)
 // Panel checks: the rhythm chart shows both freeze rules, its marks follow the
 // pointer, the device page names the rule in use, and every chart legend
 // leads with a swatch (rule FRZ-22). The Use the 14-Day Trimmed
@@ -114,6 +114,19 @@ const withRules = {
     polylines.some((p) => p.getAttribute("stroke") === "#2a78d6" && p.getAttribute("stroke-dasharray")));
   check("Rhythm: the Trimmed Maximum's wait is drawn, dashed, in red",
     polylines.some((p) => (p.getAttribute("stroke") || "").includes("error-color") && p.getAttribute("stroke-dasharray")));
+  {
+    // A day with no report leaves no dot: not at the foot of the chart, not
+    // anywhere (rule DASH-08).
+    const spots = (scope) => [...scope.querySelectorAll("circle[r='3']")];
+    const full = spots(rhythm).length;
+    const { root: holes } = await open(`${PREFIX}/device/${DEVICE}`, { device: (page) => {
+      const changed = withRules && withRules.device ? withRules.device(page) : page;
+      changed.rhythm.daily = changed.rhythm.daily.map((gap, i) => (i === 2 || i === 4 ? null : gap));
+      return changed;
+    } });
+    const card = [...holes.querySelectorAll(".chart")].find((c) => c.querySelector(".statusline strong") && c.querySelector(".statusline strong").textContent === "Rhythm");
+    check("Rhythm: a day with no report has no dot", full > 2 && spots(card).length === full - 2, [full, spots(card).length]);
+  }
   const line = rhythm.querySelector(".rule-line");
   check("Rhythm: the line above the chart names today's rule in use",
     line && /waiting 3h on the 40-Day Log-Normal Percentile/.test(line.textContent), line ? line.textContent : null);
