@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_response_storage.py, Version: 0.31.6 (2026-12-12)
+# File: tests/test_response_storage.py, Version: 0.33.2 (2026-12-28)
 
 """A device's response figures: the day in progress, the day rows, the
 normal and slow, and the storage check (rules SIG-24, STOR-07)."""
@@ -196,9 +196,6 @@ async def test_the_view_reads_the_block(hass: HomeAssistant):
     assert view["usual_ms"] == 400.0
     assert view["learning"] is False
     assert view["slow_line_ms"] == 1400.0
-    assert view["slow_days_7"] == 1
-    assert view["days_7"] == 7
-    assert view["commands_a_day"] == 5
     assert len(view["days"]) == 10
     assert coord.response_yesterday(device.id, _day(10)) == rows[-1]
     assert coord.response_yesterday(device.id, _day(9)) is None

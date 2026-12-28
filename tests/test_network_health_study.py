@@ -1,0 +1,508 @@
+# Copyright (C) 2026 James Lander, The Thinking Home
+# Licensed under GPL-3.0-or-later. See the LICENSE file in this repository.
+# Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
+#   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
+#   Repository: https://github.com/TheThinkingHome/device_sentinel
+# File: tests/test_network_health_study.py, Version: 0.33.2 (2026-12-28)
+
+"""What each Zigbee and Z-Wave network says about itself, counted (rule STACK-26).
+
+The lines are in the shapes Zigbee2MQTT writes, with invented
+device names. They arrive through Home Assistant's real MQTT
+integration.
+"""
+
+from __future__ import annotations
+
+import json
+from datetime import timedelta
+from types import SimpleNamespace
+
+import pytest
+from homeassistant.core import HomeAssistant
+from pytest_homeassistant_custom_component.common import async_fire_mqtt_message
+
+from custom_components.device_sentinel.const import (
+    CONF_EXTENDED_DIAGNOSTICS,
+    CONF_SHARE_NAMES,
+    DATA_NETWORK_STUDY,
+    NETWORK_STUDY_EVENTS,
+    STACK_Z2M,
+)
+from custom_components.device_sentinel.diagnostics import async_get_config_entry_diagnostics
+from custom_components.device_sentinel.study_network import (
+    FIELDS,
+    clean_network_study,
+    line_writer,
+    read_line,
+)
+
+from .response_house import response_house
+
+pytestmark = pytest.mark.parametrize("expected_lingering_timers", [True])
+
+STUDY = {CONF_EXTENDED_DIAGNOSTICS: True, "study_hardware": ["Network Health"]}
+ZCL = (
+    '{"timeout":10000,"disableResponse":false,"disableRecovery":false,"disableDefaultResponse":false,"direction":0,'
+    '"reservedBits":0,"writeUndiv":false}'
+)
+TIMED_OUT = (
+    ' failed ({"target":59217,"apsFrame":{"profileId":260,"clusterId":6,"sourceEndpoint":1,"destinationEndpoint":1,'
+    '"options":4416,"groupId":0,"sequence":161},"zclFrameType":0,"zclSequence":25,"commandIdentifier":11} timed out after 10000ms)'
+)
+FAILED = f"z2m: Publish 'set' 'state' to 'Hall Light' failed: 'Error: ZCL command 0x00bb/1 genOnOff.off({{}}, {ZCL}){TIMED_OUT}'"
+PING = 'z2m: Failed to ping \'Hall Light\' (attempt N/2, ZCL command 0x00bb/1 genBasic.read(["zclVersion"], ' + ZCL + ")" + TIMED_OUT + ")"
+ROUTE = 'zh:ember:ezsp: Received network/route error ROUTE_ERROR_MANY_TO_ONE_ROUTE_FAILURE for "52853".'
+NCP = "zh:ember: [NCP COUNTERS] 2406,549,45735,683,140,10,4,1,863,443,0,5,77,7,0,54,0,2" + ",0" * 24
+ASH = "zh:ember: [ASH COUNTERS] 12310,2864,482,2381,0,3,0,0,69561,2381,2380,0,0,0,0,0,1,2,0,0,0,0,0,0,0,0,4"
+
+
+def _log(hass: HomeAssistant, message: str, level: str = "error", base: str = "zigbee2mqtt") -> None:
+    namespace = message.split(": ")[0]
+    async_fire_mqtt_message(
+        hass, f"{base}/bridge/logging", json.dumps({"message": message, "level": level, "namespace": namespace})
+    )
+
+
+def _health(hass: HomeAssistant, at: float, uptime: int, devices: dict, retain: bool = False, queued: int = 0) -> None:
+    async_fire_mqtt_message(hass, "zigbee2mqtt/bridge/health", json.dumps({
+        "response_time": round(at * 1000), "process": {"uptime_sec": uptime},
+        "mqtt": {"connected": True, "queued": queued, "published": 674, "received": 704},
+        "devices": {
+            address: {"messages": m, "messages_per_sec": 0.01, "leave_count": left, "network_address_changes": changed}
+            for address, (m, left, changed) in devices.items()
+        },
+    }), retain=retain)
+
+
+async def _house(hass: HomeAssistant, freezer, options: dict | None = None) -> SimpleNamespace:
+    house = await response_house(hass, STUDY if options is None else options)
+    reader = house.coord._bridge_readers[STACK_Z2M]
+    async_fire_mqtt_message(hass, "zigbee2mqtt/bridge/health", "{}")
+    reader._on_devices(SimpleNamespace(payload=json.dumps([
+        {"friendly_name": "Coordinator", "ieee_address": "0x0001", "type": "Coordinator", "network_address": 0},
+        {"friendly_name": "Hall Light", "ieee_address": "0x00bb", "type": "Router", "network_address": 52853},
+    ])))
+    house.coord._netstudy_tick(1000.0)
+    await hass.async_block_till_done()
+    return house
+
+
+def _z2m(coord) -> dict:
+    return coord.netstudy_download()["networks"]["z2m"]
+
+
+def _hours(part: dict) -> dict[str, int]:
+    total: dict[str, int] = {}
+    for row in part["hours"].values():
+        for field, count in row.items():
+            total[field] = total.get(field, 0) + count
+    return total
+
+
+def _device(part: dict, name: str) -> dict[str, int]:
+    row = next(row for row in part["devices"] if row["name"] == name)
+    total: dict[str, int] = {}
+    for day in row["days"].values():
+        for field, count in day.items():
+            total[field] = total.get(field, 0) + count
+    return total
+
+
+# ------------------------------------------------------------- the lines
+
+
+@pytest.mark.parametrize(("message", "found"), [
+    (FAILED, {"add": {"commands_failed": 1}, "name": "Hall Light", "event": "no answer in time"}),
+    (FAILED.replace("'set'", "'get'"), {"add": {"reads_failed": 1}, "name": "Hall Light", "event": "no answer in time"}),
+    # An older version, with nothing before the words.
+    (FAILED.removeprefix("z2m: "), {"add": {"commands_failed": 1}, "name": "Hall Light", "event": "no answer in time"}),
+    # A name with an apostrophe, and one that says "failed".
+    (FAILED.replace("Hall Light", "Randy's 'failed' Lamp"),
+     {"add": {"commands_failed": 1}, "name": "Randy's 'failed' Lamp", "event": "no answer in time"}),
+    ("z2m: Publish 'set' 'state' to 'Lamp' failed: 'Error: ZCL command 0x1/1 failed (Data request failed with error: "
+     "'No network route' (205))'", {"add": {"commands_failed": 1}, "name": "Lamp", "event": "no route"}),
+    ("z2m: Publish 'set' 'state' to 'Lamp' failed: 'Error: something new'",
+     {"add": {"commands_failed": 1}, "name": "Lamp", "event": "other"}),
+    (PING.replace("attempt N", "attempt 1"), {"add": {"pings_failed": 1}, "name": "Hall Light"}),
+    (PING.replace("attempt N", "attempt 2"), {"add": {"pings_failed": 1, "not_answering": 1}, "name": "Hall Light", "event": "did not answer"}),
+    ("z2m: Failed to read state of 'Hall Light' after reconnect (ZCL command 0x00bb/1 genOnOff.read",
+     {"add": {"reads_after_reconnect_failed": 1}, "name": "Hall Light"}),
+    ("z2m: Failed to configure 'Hall Light', attempt 2 (Error: ZCL command 0x00bb/1", {"add": {"setup_failed": 1}, "name": "Hall Light"}),
+    ("z2m: Device 'Hall Light' left the network",
+     {"add": {"left_the_network": 1}, "name": "Hall Light", "event": "left the network"}),
+    (ROUTE, {"add": {"route_failed_many_to_one": 1}, "address": 52853}),
+    (ROUTE.replace("MANY_TO_ONE_ROUTE_FAILURE", "SOURCE_ROUTE_FAILURE"), {"add": {"route_failed_source": 1}, "address": 52853}),
+    (ROUTE.replace("MANY_TO_ONE_ROUTE_FAILURE", "INDIRECT_TRANSACTION_EXPIRY"),
+     {"add": {"route_held_message_expired": 1}, "address": 52853}),
+    (ROUTE.replace("MANY_TO_ONE_ROUTE_FAILURE", "NON_TREE_LINK_FAILURE"), {"add": {"route_failed_other": 1}, "address": 52853}),
+])
+def test_each_line_counts_as_what_it_says(message, found):
+    assert read_line(message) == found
+
+
+def test_the_coordinators_counters_are_read_by_their_place():
+    counted = read_line(NCP)["add"]
+    assert (counted["radio_delivered"], counted["radio_retries"], counted["radio_not_acknowledged"]) == (683, 140, 10)
+    assert (counted["messages_delivered"], counted["messages_failed"], counted["children_removed"]) == (443, 5, 2)
+    assert read_line(ASH)["add"] == {"link_resent": 3, "link_errors": 3, "link_timeouts": 4}
+
+
+@pytest.mark.parametrize("message", [
+    "", "z2m", "z2m: ", "z2m: Publish 'set'", "z2m: Publish 'set' 'state' to '", "zh:ember: [NCP COUNTERS] 1,2,3",
+    "zh:ember: [NCP COUNTERS] ,,,", "zh:ember: [STACK STATUS] Network up.", "z2m: Failed to ping 'x'",
+    "zh:ember:ezsp: Received network/route error", "z2m: Zigbee2MQTT started!", "\x00" * 5000, "z2m: Device 'x' joined",
+])
+def test_any_other_line_counts_as_nothing(message):
+    assert read_line(message) is None
+
+
+def test_a_line_not_known_keeps_its_writer_and_never_its_words():
+    assert line_writer("zhc:tuya: Failed to sync time with '0xa4' (Error: james@example.com)") == "zhc:tuya"
+    assert line_writer("no writer at all, james@example.com") == "z2m"
+    assert len(line_writer("zh:" + "a" * 500 + ": x")) <= 40
+
+
+# ------------------------------------------------------------ Zigbee2MQTT
+
+
+async def test_a_day_of_the_log_is_counted_by_hour_and_by_device(hass: HomeAssistant, mqtt_mock, freezer):
+    house = await _house(hass, freezer)
+    _log(hass, "z2m:mqtt: MQTT publish: topic 'zigbee2mqtt/Hall Light', payload '{}'", "info")
+    _log(hass, FAILED)
+    _log(hass, PING.replace("attempt N", "attempt 1"), "warning")
+    _log(hass, PING.replace("attempt N", "attempt 2"), "warning")
+    _log(hass, ROUTE, "info")
+    _log(hass, ROUTE.replace("52853", "7"), "info")
+    _log(hass, NCP, "info")
+    _log(hass, ASH, "info")
+    _log(hass, FAILED.replace("Hall Light", "All Lights"))
+    _log(hass, "zhc:tuya: Failed to sync time with '0xa4' (Error: james@example.com)")
+    freezer.tick(timedelta(hours=1))
+    _log(hass, FAILED)
+    await hass.async_block_till_done()
+
+    part = _z2m(house.coord)
+    assert part["listening"] is True and len(part["hours"]) == 2
+    hours = _hours(part)
+    assert (hours["commands_failed"], hours["pings_failed"], hours["not_answering"]) == (3, 2, 1)
+    assert (hours["route_failed_many_to_one"], hours["radio_not_acknowledged"], hours["link_timeouts"]) == (2, 10, 4)
+    assert (hours["log_lines"], hours["log_warnings"], hours["log_errors"]) == (11, 2, 4)
+    assert _device(part, "Hall Light") == {
+        "commands_failed": 2, "pings_failed": 2, "not_answering": 1, "route_failed_many_to_one": 1,
+    }
+    # A group is no device, and an address nobody has is not known.
+    assert _device(part, "not a device") == {"commands_failed": 1}
+    assert _device(part, "not known") == {"route_failed_many_to_one": 1}
+    assert [(row["what"], row["name"], row["why"]) for row in part["events"]] == [
+        ("commands_failed", "Hall Light", "no answer in time"), ("not_answering", "Hall Light", "did not answer"),
+        ("commands_failed", "not a device", "no answer in time"), ("commands_failed", "Hall Light", "no answer in time"),
+    ]
+    assert part["other_lines"] == {"error zhc:tuya": 1}
+    assert part["devices"][0]["device_id"] == house.hall.id
+
+
+async def test_the_download_says_how_much_zigbee2mqtt_writes(hass: HomeAssistant, mqtt_mock, freezer):
+    house = await _house(hass, freezer)
+    _log(hass, FAILED)
+    await hass.async_block_till_done()
+    assert _z2m(house.coord)["log_level"] is None
+    for level in ("warning", 5):
+        house.coord._bridge_readers[STACK_Z2M]._on_info(SimpleNamespace(payload=json.dumps({"log_level": level}), retain=True))
+    assert _z2m(house.coord)["log_level"] == "warning"
+
+
+async def test_nothing_is_sent(hass: HomeAssistant, mqtt_mock, freezer):
+    mqtt_mock.async_publish.reset_mock()
+    house = await _house(hass, freezer)
+    _log(hass, FAILED)
+    for minute in range(5):
+        house.coord._netstudy_tick(1000.0 + 60 * minute)
+    await hass.async_block_till_done()
+    mqtt_mock.async_publish.assert_not_called()
+
+
+async def test_the_health_report_counts_what_came_since_the_last(hass: HomeAssistant, mqtt_mock, freezer):
+    house = await _house(hass, freezer)
+    now = 1_798_000_000.0
+    _health(hass, now, 600, {"0x00bb": (50, 1, 0)}, retain=True)
+    _health(hass, now + 600, 1200, {"0x00bb": (80, 1, 0)}, queued=3)
+    _health(hass, now + 1200, 1800, {"0x00bb": (95, 2, 1), "0x00cc": (4, 0, 0)})
+    # Zigbee2MQTT started again: its counts are since then.
+    _health(hass, now + 2400, 600, {"0x00bb": (99, 0, 0)})
+    await hass.async_block_till_done()
+
+    part = _z2m(house.coord)
+    assert _device(part, "Hall Light") == {"device_messages": 30 + 15 + 99, "device_left": 1, "address_changed": 1}
+    hours = _hours(part)
+    assert (hours["zigbee2mqtt_starts"], hours["mqtt_waiting_max"]) == (1, 3)
+
+
+async def test_a_health_report_that_starts_again_each_time_is_counted_whole(hass: HomeAssistant, mqtt_mock, freezer):
+    house = await _house(hass, freezer)
+    house.coord._bridge_readers[STACK_Z2M]._on_info(SimpleNamespace(
+        payload=json.dumps({"config": {"health": {"interval": 10, "reset_on_check": True}}}), retain=True))
+    now = 1_798_000_000.0
+    for number, messages in enumerate((50, 60, 70)):
+        _health(hass, now + 600 * number, 600 * (number + 1), {"0x00bb": (messages, 0, 0)})
+    await hass.async_block_till_done()
+    assert _device(_z2m(house.coord), "Hall Light") == {"device_messages": 60 + 70}
+
+
+@pytest.mark.parametrize("payload", ["", "{", "[]", "null", "7", '{"message": 4}', '{"message": null, "level": []}', "{}" * 9])
+async def test_a_damaged_message_is_nothing(hass: HomeAssistant, mqtt_mock, freezer, payload, caplog):
+    house = await _house(hass, freezer)
+    for topic in ("logging", "health"):
+        async_fire_mqtt_message(hass, f"zigbee2mqtt/bridge/{topic}", payload)
+    _log(hass, FAILED)
+    await hass.async_block_till_done()
+    assert _hours(_z2m(house.coord))["commands_failed"] == 1
+    assert "Exception" not in caplog.text
+
+
+# -------------------------------------------------------- ZHA and Z-Wave
+
+
+class _Counters(dict):
+    """zigpy's counters: a group asked for by name is made."""
+
+    def __missing__(self, name):
+        raise AssertionError("the study made a group in another integration's memory")
+
+
+def _zha(hass: HomeAssistant, failed: int, path) -> None:
+    group = {"MAC_TX_UNICAST_FAILED": SimpleNamespace(value=failed), "MAC_TX_UNICAST_SUCCESS": SimpleNamespace(value=failed * 10)}
+    hass.data["zha"] = SimpleNamespace(gateway_proxy=SimpleNamespace(gateway=SimpleNamespace(
+        application_controller=SimpleNamespace(
+            state=SimpleNamespace(counters=_Counters(ezsp_counters=group)),
+            devices={
+                1: SimpleNamespace(nwk=0x1234, ieee="00:11:22:33:44:55:66:77", relays=path),
+                2: SimpleNamespace(nwk=0x0042, ieee="aa:aa:aa:aa:aa:aa:aa:aa", relays=None),
+            },
+        ))))
+
+
+async def test_zhas_counters_and_paths(hass: HomeAssistant, mqtt_mock, freezer):
+    house = await _house(hass, freezer)
+    now = 1_798_000_000.0
+    _zha(hass, 100, [])
+    house.coord._netstudy_tick(now)
+    _zha(hass, 107, [0x0042])
+    house.coord._netstudy_tick(now + 60)
+    _zha(hass, 107, [0x0042, 0x9999])
+    house.coord._netstudy_tick(now + 120)
+    # ZHA was reloaded: its counters began again.
+    _zha(hass, 2, [0x0042, 0x9999])
+    house.coord._netstudy_tick(now + 180)
+
+    part = house.coord.netstudy_download()["networks"]["zha"]
+    assert _hours(part) == {"radio_delivered": 90, "radio_not_acknowledged": 9, "path_changed": 2}
+    row = part["devices"][0]
+    assert (row["name"], row["path"]) == ("Porch Light", ["a device no longer here", "not known"])
+
+
+def _zwave(hass: HomeAssistant, house, sent: int, timeouts: int, hops: list[int], nak: int = 0) -> None:
+    source = hass.config_entries.async_entries("zwave_js")[0]
+    route = SimpleNamespace(data={"protocolDataRate": 3, "repeaters": hops})
+    source.runtime_data = SimpleNamespace(client=SimpleNamespace(driver=SimpleNamespace(controller=SimpleNamespace(
+        statistics=SimpleNamespace(messages_tx=sent, nak=nak, data={}),
+        nodes={
+            1: SimpleNamespace(node_id=1, is_controller_node=True),
+            12: SimpleNamespace(node_id=12, is_controller_node=False, statistics=SimpleNamespace(
+                commands_tx=sent, commands_rx=sent, commands_dropped_tx=0, commands_dropped_rx=0,
+                timeout_response=timeouts, rtt=31.4, lwr=route)),
+        },
+    ))))
+
+
+async def test_zwaves_counters_and_routes(hass: HomeAssistant, mqtt_mock, freezer):
+    house = await _house(hass, freezer)
+    now = 1_798_000_000.0
+    _zwave(hass, house, 40, 2, [])
+    house.coord._netstudy_tick(now)
+    _zwave(hass, house, 45, 3, [20], nak=1)
+    house.coord._netstudy_tick(now + 60)
+    house.coord._netstudy_tick(now + 120)
+
+    part = house.coord.netstudy_download()["networks"]["zwave_js"]
+    assert _device(part, "Den Dimmer") == {
+        "commands_sent": 5, "commands_received": 5, "response_timeouts": 1, "round_trip_ms_max": 31, "path_changed": 1,
+    }
+    assert _hours(part)["controller_sent"] == 5 and _hours(part)["controller_nak"] == 1
+    assert next(row for row in part["devices"] if row["name"] == "Den Dimmer")["path"] == ["Garage Door"]
+
+
+async def test_a_library_that_moved_costs_only_its_own_network(hass: HomeAssistant, mqtt_mock, freezer):
+    house = await _house(hass, freezer)
+
+    class Moved:
+        def __getattr__(self, name):
+            raise RuntimeError("moved")
+
+    hass.data["zha"] = SimpleNamespace(gateway_proxy=SimpleNamespace(gateway=SimpleNamespace(
+        application_controller=SimpleNamespace(state=None, devices=[SimpleNamespace(nwk=1, ieee="x", relays=7)]))))
+    hass.config_entries.async_entries("zwave_js")[0].runtime_data = Moved()
+    house.coord._netstudy_tick(1_798_000_000.0)
+    _log(hass, FAILED)
+    await hass.async_block_till_done()
+    download = house.coord.netstudy_download()
+    assert "ZHA" in download["unreadable"]
+    assert _hours(download["networks"]["z2m"])["commands_failed"] == 1
+
+
+# ------------------------------------------------- the choice, the store
+
+
+async def test_nothing_is_heard_unless_it_is_chosen(hass: HomeAssistant, mqtt_mock, freezer):
+    house = await response_house(hass, {CONF_EXTENDED_DIAGNOSTICS: True, "study_hardware": []})
+    house.coord.probe_tick(1000.0)
+    await hass.async_block_till_done()
+    _log(hass, FAILED)
+    await hass.async_block_till_done()
+    assert DATA_NETWORK_STUDY not in house.coord.data
+    assert "network_health" not in house.coord.study_diagnostics
+
+
+async def test_choosing_it_listens_at_once_and_unticking_stops_at_once(hass: HomeAssistant, mqtt_mock, freezer):
+    house = await response_house(hass)
+    reader = house.coord._bridge_readers[STACK_Z2M]
+    hass.config_entries.async_update_entry(house.entry, options=STUDY)
+    await house.coord.async_options_updated()
+    await hass.async_block_till_done()
+    house.coord._bridge_readers[STACK_Z2M] = reader
+    house.coord._netstudy_tick(1000.0)
+    await hass.async_block_till_done()
+    _log(hass, FAILED)
+    await hass.async_block_till_done()
+    assert _hours(_z2m(house.coord))["commands_failed"] == 1
+
+    hass.config_entries.async_update_entry(house.entry, options={CONF_EXTENDED_DIAGNOSTICS: False})
+    await house.coord.async_options_updated()
+    _log(hass, FAILED)
+    await hass.async_block_till_done()
+    assert _hours(_z2m(house.coord))["commands_failed"] == 1, "still listening"
+    house.coord.netstudy_fold()
+    assert DATA_NETWORK_STUDY not in house.coord.data
+
+
+async def test_unticking_while_it_subscribes_leaves_nothing_listening(hass: HomeAssistant, mqtt_mock, freezer):
+    house = await response_house(hass, STUDY)
+    house.coord._netstudy_tick(1000.0)
+    house.coord._netstudy_clear()
+    await hass.async_block_till_done()
+    assert house.coord._netstudy_state()["unsubs"] == {}
+    _log(hass, FAILED)
+    await hass.async_block_till_done()
+    assert not house.coord._netstudy_record()
+
+
+async def test_a_reader_made_again_is_listened_to_once(hass: HomeAssistant, mqtt_mock, freezer):
+    house = await _house(hass, freezer)
+    from custom_components.device_sentinel.stack_z2m import Z2MBridgeReader
+
+    house.coord._bridge_readers[STACK_Z2M] = Z2MBridgeReader(hass, "zigbee2mqtt")
+    house.coord._netstudy_tick(1060.0)
+    await hass.async_block_till_done()
+    _log(hass, FAILED)
+    await hass.async_block_till_done()
+    assert _hours(_z2m(house.coord))["commands_failed"] == 1
+
+
+async def test_two_zigbee2mqtts_are_counted_apart(hass: HomeAssistant, mqtt_mock, freezer):
+    house = await _house(hass, freezer)
+    from custom_components.device_sentinel.stack_z2m import Z2MBridgeReader
+
+    house.coord._bridge_readers["z2m:upstairs"] = Z2MBridgeReader(hass, "upstairs")
+    house.coord._netstudy_tick(1060.0)
+    await hass.async_block_till_done()
+    _log(hass, FAILED)
+    _log(hass, FAILED, base="upstairs")
+    _log(hass, PING.replace("attempt N", "attempt 1"), "warning", base="upstairs")
+    await hass.async_block_till_done()
+    networks = house.coord.netstudy_download()["networks"]
+    assert _hours(networks["z2m"])["log_lines"] == 1 and _hours(networks["z2m:upstairs"])["log_lines"] == 2
+
+
+async def test_fourteen_days_and_the_newest_events_are_kept(hass: HomeAssistant, mqtt_mock, freezer):
+    house = await _house(hass, freezer)
+    for _ in range(20):
+        _log(hass, FAILED)
+        await hass.async_block_till_done()
+        house.coord.netstudy_fold()
+        freezer.tick(timedelta(days=1))
+    house.coord.netstudy_fold()
+    part = _z2m(house.coord)
+    assert 13 <= len(part["hours"]) <= 14 and 13 <= len(part["devices"][0]["days"]) <= 14
+    for _ in range(NETWORK_STUDY_EVENTS + 20):
+        _log(hass, FAILED)
+    await hass.async_block_till_done()
+    assert len(_z2m(house.coord)["events"]) == NETWORK_STUDY_EVENTS
+
+
+@pytest.mark.parametrize("damaged", [
+    None, 5, [], "x", {"z2m": 5}, {5: {}}, {"z2m": {"hours": 4, "days": [], "events": {}, "other": 1, "paths": "p", "since": "s"}},
+    {"z2m": {"hours": {"x": {"1": 2}, "10": {"999": 1, "0": -1, "1": True, "2": "3"}}, "days": {"2026-99-99": {}, "2026-12-27": {"a": 1}},
+             "events": [[1], [1, 2, 3, 4], ["a", "b", "c", "d"]], "other": {"a": "b"}, "paths": {"a": [1], "b": ["x", []], "c": [5, "no"]}}},
+    {"z2m": {"since": 10**30, "hours": {"²": {"²": 1}, "99999999999": {"1": 1}}, "events": [[10**30, "a", "b", "c"]], "paths": {"a": [10**30, []]}}},
+])
+async def test_a_damaged_record_is_read_with_care(hass: HomeAssistant, mqtt_mock, freezer, damaged):
+    house = await _house(hass, freezer)
+    house.coord.data[DATA_NETWORK_STUDY] = damaged
+    assert json.dumps(clean_network_study(damaged))
+    _log(hass, FAILED)
+    await hass.async_block_till_done()
+    assert _hours(_z2m(house.coord))["commands_failed"] == 1
+    house.coord.netstudy_fold()
+
+
+def test_the_numbers_counts_are_stored_under_never_move():
+    """A stored count is read back by its number: a field may only be
+    added at the end."""
+    assert len(set(FIELDS)) == len(FIELDS)
+    assert (FIELDS[0], FIELDS[14], FIELDS[31], FIELDS[34], FIELDS[39], FIELDS[40], FIELDS[54]) == (
+        "commands_failed", "radio_received", "link_resent", "device_messages", "path_changed", "commands_sent",
+        "controller_callback_timeouts",
+    )
+
+
+async def test_the_download_hides_names_and_never_shows_an_address(hass: HomeAssistant, mqtt_mock, freezer):
+    house = await _house(hass, freezer, {**STUDY, CONF_SHARE_NAMES: False})
+    _log(hass, FAILED)
+    _log(hass, ROUTE, "info")
+    _zha(hass, 1, [0x1234])
+    house.coord._netstudy_tick(1_798_000_000.0)
+    await hass.async_block_till_done()
+    assert house.coord.netstudy_download()["networks"]["zha"]["devices"][0]["path"] == ["Porch Light"]
+
+    text = json.dumps((await async_get_config_entry_diagnostics(hass, house.entry))["classification"]["study"]["network_health"], default=str)
+    assert "commands_failed" in text
+    for hidden in ("Hall Light", "Porch Light", "0x00bb", "52853", "00:11:22"):
+        assert hidden not in text, hidden
+
+
+async def test_it_is_offered_where_a_network_it_reads_runs(hass: HomeAssistant, mqtt_mock):
+    from custom_components.device_sentinel.config_flow import _studiable
+
+    assert "Network Health" not in _studiable(hass)
+    await response_house(hass)
+    assert "Network Health" in _studiable(hass)
+
+
+async def test_a_number_too_big_to_store_is_not_counted(hass: HomeAssistant, mqtt_mock, freezer):
+    """Home Assistant cannot save a whole number past 64 bits: one would
+    stop the storage file from being written (rule STOR-07)."""
+    house = await _house(hass, freezer)
+    now = 1_798_000_000.0
+    big = 10**25
+    _log(hass, NCP.replace("45735", str(big)), "info")
+    _health(hass, now, 600, {"0x00bb": (1, 0, 0)})
+    _health(hass, now + 600, 1200, {"0x00bb": (big, 0, 0)}, queued=big)
+    for _ in range(3):
+        house.coord._netstudy_add("z2m", now, {"relayed": 2**62})
+    await hass.async_block_till_done()
+    assert all(
+        count < 2**63 for part in house.coord.data[DATA_NETWORK_STUDY].values()
+        for rows in (part["hours"].values(), *(day.values() for day in part["days"].values()))
+        for row in rows for count in row.values()
+    )
+    assert "radio_received" not in _hours(_z2m(house.coord))

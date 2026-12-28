@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: test_storage_split.py, Version: 0.31.6 (2026-12-12)
+# File: test_storage_split.py, Version: 0.33.2 (2026-12-28)
 
 """The main and clocks files: the shadow, the merge, and the stamps
 (rules STOR-01, STOR-02, STOR-19).
@@ -722,8 +722,9 @@ def test_the_kept_set_and_the_wipe_partition_the_schema():
     # The days removed by hand go with the gap history they mark
     # (rule FRZ-25).
     # The learned response normal starts again with the rest of what
-    # was learned (rule SIG-24).
-    assert len(wiped) == 14, sorted(wiped)
+    # was learned (rule SIG-24), and which entity its commands were for
+    # goes with it (rule SIG-30).
+    assert len(wiped) == 15, sorted(wiped)
     assert wiped == {
         "down_since",
         "daily_max",
@@ -739,6 +740,7 @@ def test_the_kept_set_and_the_wipe_partition_the_schema():
         "down_from",
         "held_values",
         "response",
+        "response_detail",
     }
 
 

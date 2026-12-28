@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_response_views.py, Version: 0.31.6 (2026-12-12)
+# File: tests/test_response_views.py, Version: 0.33.2 (2026-12-28)
 
 """Where response times show: the device page, Signal Trends, the Daily
 Brief and the Networks tab (rule SIG-25)."""
@@ -80,28 +80,45 @@ async def test_no_slow_device_no_section(hass: HomeAssistant):
 
 
 async def test_the_device_page_lays_the_days_out_one_slot_each(hass: HomeAssistant):
+    """From the first recorded day to today, a day without a command empty."""
     hall, _ = register_device(hass, "hall", "Hall Light")
     coord = await setup_coordinator(hass)
-    assert coord.response_page(hall.id, _yesterday()) is None
+    assert coord.response_page(hall.id) is None
     block = new_block(dt_util.now().date().isoformat())
     block["days"] = [[_day(5), 400.0, 900.0, 6, 6, 0, 0], [_yesterday(), 410.0, 7000.0, 8, 7, 3, 1]]
+    block["today"].update({"n": 2, "ok": 1, "none": 1})
     coord.data[DATA_DEVICES][hall.id][DEV_RESPONSE] = block
-    page = coord.response_page(hall.id, _yesterday())
-    assert page["usual"] == [400.0, None, None, None, 410.0]
-    assert page["max"] == [900.0, None, None, None, 7000.0]
-    assert page["slow"] == [False, False, False, False, True]
-    assert page["none"] == [0, 0, 0, 0, 1]
+    page = coord.response_page(hall.id)
+    assert page["first"] == _day(5)
+    assert page["commands"] == [6, 0, 0, 0, 8, 2]
+    assert page["slowed"] == [0, 0, 0, 0, 3, 0]
+    assert page["missed"] == [0, 0, 0, 0, 1, 1]
+    assert page["usual"] == [400.0, None, None, None, 410.0, None]
+    assert page["window"] == {"commands": 16, "slow": 3, "missed": 2}
     assert page["learning"] is True
-    assert page["learned"] == 13
+    assert page["learned"] == 14
+
+
+async def test_the_week_ends_today_and_the_days_before_it_are_apart(hass: HomeAssistant):
+    hall, _ = register_device(hass, "hall", "Hall Light")
+    coord = await setup_coordinator(hass)
+    block = new_block(dt_util.now().date().isoformat())
+    # Seven days back is outside the week that ends today.
+    block["days"] = [[_day(back), 400.0, 900.0, 10, 9, 0, 1] for back in range(9, 0, -1)]
+    coord.data[DATA_DEVICES][hall.id][DEV_RESPONSE] = block
+    page = coord.response_page(hall.id)
+    assert page["window"] == {"commands": 60, "slow": 0, "missed": 6}
+    assert page["before"] == {"commands": 30, "slow": 0, "missed": 3}
+    assert page["before_days"] == 3
 
 
 async def test_signal_trends_carries_the_response_column(hass: HomeAssistant):
     hall, _ = register_device(hass, "hall", "Hall Light")
     coord = await setup_coordinator(hass)
     assert coord._trend_response(hall.id) is None
-    _measured(coord, hall.id, slow_yesterday=4)
+    _measured(coord, hall.id, slow_yesterday=4, none_yesterday=1)
     column = coord._trend_response(hall.id)
-    assert column == {"usual_ms": 400.0, "learning": False, "slow_days_7": 1, "days_7": 7}
+    assert column == {"usual_ms": 400.0, "learning": False, "commands": 39, "slow": 4, "missed": 1}
 
 
 async def test_a_network_says_when_its_devices_are_slow_together(hass: HomeAssistant):
@@ -140,6 +157,6 @@ async def test_with_the_setting_off_nothing_shows(hass: HomeAssistant):
     coord = await setup_coordinator(hass, {"measure_response": False})
     _measured(coord, hall.id, slow_yesterday=6)
     assert coord._slow_to_respond_section() == []
-    assert coord.response_page(hall.id, _yesterday()) is None
+    assert coord.response_page(hall.id) is None
     assert coord._trend_response(hall.id) is None
     assert coord.network_slow_response([hall.id]) is None

@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_battery.py, Version: 0.32.12 (2026-12-26)
+# File: tests/test_battery.py, Version: 0.33.2 (2026-12-28)
 
 """Battery detection: the low verdict and the daily recorder
 (rules BAT-01, BAT-02, BAT-03, BAT-06).
@@ -17,7 +17,7 @@ a bounded ninety-day series, so the rate of drop can be read and a
 lithium cliff the flat threshold would miss can be caught.
 """
 
-from datetime import date
+from datetime import date, timedelta
 
 import homeassistant.util.dt as dt_util
 import pytest
@@ -675,6 +675,32 @@ async def test_a_large_rise_is_a_replacement(hass: HomeAssistant):
     assert record[DEV_BATTERY_REPLACED_AT] is not None
     kinds = [e["kind"] for e in coord.data[DATA_SYSTEM_EVENTS]]
     assert SYS_BATTERY_REPLACED in kinds
+
+
+@pytest.mark.parametrize(("series", "began_ago", "said"), [
+    # Dead, then changed two days before the midnight that is sure of it.
+    ([20.0, 0.0, 0.0, 100.0, 100.0], 2, "0 100"),
+    ([20.0, 9.0, 100.0], 1, "9 100"),
+    # Counted the day it went in: the newest kept day is the old one's.
+    ([40.0, 38.0, 36.0], 0, "36 100"),
+    # A day not heard says nothing.
+    ([20.0, 7.0, None, 100.0], 1, "7 100"),
+])
+async def test_the_level_before_a_change_is_the_old_batterys_last(
+    hass: HomeAssistant, series, began_ago, said,
+):
+    """A change can be a day or two old when a midnight is sure of it.
+    The brief then read "100% to 100%": the day before that midnight was
+    the new battery's own (rule BAT-06)."""
+    coord = await setup_coordinator(hass)
+    device_id = register_device(hass, "changed")[0].id
+    record = _record()
+    record[DEV_BATTERY_DAILY] = list(series)
+    day = dt_util.now().date()
+    coord._count_new_cell(record, device_id, day - timedelta(days=began_ago), 100.0, day)
+    event = next(e for e in reversed(coord.data[DATA_SYSTEM_EVENTS]) if e["kind"] == SYS_BATTERY_REPLACED)
+    assert event["detail"] == f"{device_id} {said}"
+    assert record[DEV_BATTERY_DAILY_PREVIOUS] == series[:len(series) - began_ago]
 
 
 async def test_a_smaller_rise_that_lands_full_is_a_replacement(

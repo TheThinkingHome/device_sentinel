@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_answers_store.py, Version: 0.29.8 (2026-11-19)
+# File: tests/test_answers_store.py, Version: 0.33.2 (2026-12-28)
 
 """The one file of pencil answers, its last-good copy, and the move
 from the old power file (rules STOR-20, STOR-01, WATCH-07).
@@ -190,12 +190,9 @@ async def test_the_move_happens_once_and_a_leftover_old_file_is_ignored_and_dele
         calls.append(1)
         await original(self)
 
-    type(coord)._remove_legacy_power = counting
-    try:
+    with patch.object(type(coord), "_remove_legacy_power", counting):
         await hass.config_entries.async_reload(entry.entry_id)
         await hass.async_block_till_done()
-    finally:
-        type(coord)._remove_legacy_power = original
     assert calls == [], "a start with nothing left to move deleted again"
     assert entry.runtime_data.power_view(device.id)["words"] == "CR2032"
 

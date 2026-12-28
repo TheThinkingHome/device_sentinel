@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_internet.py, Version: 0.33.1 (2026-12-27)
+# File: tests/test_internet.py, Version: 0.33.2 (2026-12-28)
 
 """Whether the internet is up, and what is said when it is not
 (rule UP-22)."""
@@ -391,6 +391,35 @@ async def test_the_brief_tells_it_and_the_tab_lists_it(hass: HomeAssistant, monk
         "since": dt_util.utc_from_timestamp(up["when"]).isoformat(), "chosen": False, "decides": True, "been_up": True}]
     # Never on the Problem List.
     assert not coord.todo_items and "internet" not in coord.suppressed_down_counts
+
+
+async def test_none_is_said_only_for_the_time_it_was_watched(hass: HomeAssistant, monkeypatch, freezer):
+    """A house a day into watching read "None in the last 30 days", the
+    day after an outage nobody watched (rule UP-22)."""
+    freezer.move_to(START)
+    coord, _sent = await _house(hass, monkeypatch)
+    _os(hass, True)
+    await _pass(hass, freezer, coord, 1)
+    began = coord.data[DATA_INTERNET]["log"][0][0]
+
+    def said():
+        row = next(r for r in coord.dashboard_networks() if r["key"] == "internet")
+        page = coord.dashboard_network("internet")
+        assert row["watched_from"] == page["watched_from"]
+        return row["watched_from"]
+
+    assert dt_util.parse_datetime(said()).timestamp() == began
+    assert all(r["watched_from"] is None for r in coord.dashboard_networks() if r["key"] != "internet")
+    # A record without the moment: its first news.
+    coord.data[DATA_INTERNET] = {"log": [[began + 5, OS_SOURCE, "up"], [began, "sensor.x", "up"]], "been_up": [OS_SOURCE], "outages": []}
+    assert dt_util.parse_datetime(said()).timestamp() == began
+    # Its log keeps 30 days; the moment stays.
+    freezer.tick(29 * 86400)
+    assert said() is not None
+    freezer.tick(2 * 86400)
+    assert said() is None
+    coord.data[DATA_INTERNET] = {"watched": "x", "log": []}
+    assert said() is None
 
 
 # ------------------------------------------------- what went with it

@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_daily_dates.py, Version: 0.27.10 (2026-10-27)
+# File: tests/test_daily_dates.py, Version: 0.33.2 (2026-12-28)
 
 """The dates of a daily history's entries (rules FRZ-02, STOR-16)."""
 
@@ -15,7 +15,10 @@ import pytest
 
 from custom_components.device_sentinel.daily_dates import (
     DAILY_DATES,
+    FAMILY_BATTERY,
     FAMILY_GAP,
+    FAMILY_SIGNAL,
+    date_silent_histories,
     dates_for,
     day_appended,
     entry_removed,
@@ -109,3 +112,40 @@ def test_a_fold_that_adds_nothing_keeps_the_dates():
     set_dates(holder, FAMILY_GAP, _days(3, 2, 1))
     day_appended(holder, FAMILY_GAP, 3, 3, D, added=False)
     assert dates_for(holder, FAMILY_GAP, 3, D) == _days(3, 2, 1)
+
+
+def _silent(gaps: int, battery: int, signal: int) -> dict:
+    return {
+        "daily_max": [60.0] * gaps, "battery_daily_value": [0.0] * battery,
+        "signal_daily_count": [500] * signal, "signal_alt": None, DAILY_DATES: None,
+    }
+
+
+def test_a_device_silent_since_before_dates_were_kept_ends_on_the_day_it_was_heard():
+    """Its readings of last autumn are not drawn as last month's."""
+    record = _silent(73, 78, 42)
+    heard, yesterday = date(2026, 9, 21), date(2026, 12, 27)
+    assert date_silent_histories(record, heard, yesterday)
+    gaps = dates_for(record, FAMILY_GAP, 73, yesterday)
+    assert (gaps[0], gaps[-1]) == (date(2026, 7, 11), heard)
+    # The battery began with the gaps and was written five days longer.
+    battery = dates_for(record, FAMILY_BATTERY, 78, yesterday)
+    assert (battery[0], battery[-1]) == (date(2026, 7, 11), date(2026, 9, 26))
+    assert dates_for(record, FAMILY_SIGNAL, 42, yesterday)[-1] == heard
+    # Once: the next start finds the dates.
+    assert not date_silent_histories(record, heard, yesterday)
+
+
+def test_a_device_heard_yesterday_and_a_dated_history_are_left_alone():
+    record = _silent(5, 0, 0)
+    assert not date_silent_histories(record, D, D)
+    assert record[DAILY_DATES] is None
+    set_dates(record, FAMILY_GAP, _days(4, 3, 2, 1, 0))
+    assert not date_silent_histories(record, D - timedelta(days=60), D)
+    assert dates_for(record, FAMILY_GAP, 5, D) == _days(4, 3, 2, 1, 0)
+
+
+def test_a_battery_older_than_the_gaps_never_passes_yesterday():
+    record = _silent(3, 400, 0)
+    assert date_silent_histories(record, D - timedelta(days=30), D)
+    assert dates_for(record, FAMILY_BATTERY, 400, D)[-1] == D
