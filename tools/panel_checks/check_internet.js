@@ -1,4 +1,4 @@
-// File: tools/panel_checks/check_internet.js, Version: 0.33.1 (2026-12-27)
+// File: tools/panel_checks/check_internet.js, Version: 0.33.2 (2026-12-28)
 // Panel checks: the Internet row on the Networks tab and its page (rule
 // UP-22): what tells Device Sentinel, its outages, and what became
 // unavailable in the last one, in Simple as in Advanced.
@@ -133,6 +133,8 @@ const noStrays = (root) => !/\b(null|undefined|NaN)\b|\[object/.test(text(root))
   words = await said({ chosen: 0, sources: [ROUTER], last: null }, { status: { state: "unknown", words: "No sensor chosen", since: null }, outages: [], up: {} });
   check("nothing decides", words.includes("Nothing tells Device Sentinel whether your internet is up. Your house has a sensor that may know sooner."), words);
   check("and no outage yet", words.includes("None in the last 30 days.") && !words.includes("Last Outage"), words);
+  words = await said({ chosen: 0, sources: [ROUTER], last: null }, { outages: [], up: {}, watched_from: "2026-12-28T12:17:38+00:00" });
+  check("watched for a day: none since then", /None since Dec 28, \d\d?:\d\d.*, when Device Sentinel began to watch it\./.test(words) && !words.includes("None in the last"), words);
   words = await said({ chosen: 0, sources: [{ ...OS, says: "down", been_up: false }] }, { status: { state: "unknown", words: "Not heard from yet", since: null } });
   check("a source that was never up is not used", words.includes("Down since Device Sentinel first asked, so it is not used"), words);
   words = await said({ last: { ...PAGE.internet.last, integrations: [] } });

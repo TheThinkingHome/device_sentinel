@@ -1,9 +1,10 @@
-// File: tools/panel_checks/check_battery_today.js, Version: 0.32.2 (2026-12-18)
+// File: tools/panel_checks/check_battery_today.js, Version: 0.33.2 (2026-12-28)
 // Panel checks: today's high, low and reading now beside a battery's
 // level, and today's high as the last point of its charts (rule BAT-17).
 // Run with: LC_ALL=en_US.UTF-8 node check_battery_today.js [path/to/panel.js]
 const fs = require("fs");
 const { JSDOM, VirtualConsole } = require("jsdom");
+const { tipOn } = require("./pointing");
 
 const PANEL = process.argv[2] || require("path").join(__dirname, "..", "..", "custom_components", "device_sentinel", "frontend", "panel.js");
 const payloads = JSON.parse(fs.readFileSync(__dirname + "/payloads.json", "utf8"));
@@ -88,8 +89,9 @@ const TODAY = { high: 6.5, low: 0 };
   check("the card says the reading now and today's range", text(a.root).includes("0% now, today 0 to 6.5%"), text(a.root).match(/.{0,10}now.{0,30}/));
   const levelCell = a.root.querySelector("table.figures tbody td");
   check("LEVEL says today's range under the reading", levelCell.textContent === "0%today 0 to 6.5%", levelCell.textContent);
-  const label = a.root.querySelector("text.todaylabel");
-  check("the history chart says today's three values", label && label.textContent === "today: high 6.5%, low 0%, now 0%", label && label.textContent);
+  // Said when the point is pointed at (rule DASH-24).
+  const said = tipOn(a.root.querySelector("circle.todayhigh"));
+  check("the history chart says today's three values", said[0] === "Today. High 6.5%, low 0%, now 0%.", said);
   const high = a.root.querySelector("circle.todayhigh");
   const line = a.root.querySelector("line.todayline");
   check("today's high is the daily line's last point, at the right edge", !!high && !!line
@@ -101,8 +103,9 @@ const TODAY = { high: 6.5, low: 0 };
   console.log("The Future chart");
   button(a.root, "Future").click();
   await settle();
-  const fLabel = a.root.querySelector(".futurechart text.todaylabel");
-  check("today's three values in words", fLabel && fLabel.textContent === "today: high 6.5%, low 0%, now 0%", fLabel && fLabel.textContent);
+  const fSaid = tipOn(a.root.querySelector(".futurechart line.nowline"), 60);
+  check("today's three values in words", fSaid[0] === "Today. High 6.5%, low 0%, now 0%.", fSaid);
+  check("and the word today under its line", a.root.querySelector(".futurechart text.nowdate").textContent === "today");
   const fHigh = a.root.querySelector(".futurechart circle.todayhigh");
   const kept = a.root.querySelector(".futurechart circle:not(.todayhigh)");
   check("today's high drawn as every kept day is", !!fHigh && fHigh.getAttribute("r") === kept.getAttribute("r")
@@ -113,7 +116,7 @@ const TODAY = { high: 6.5, low: 0 };
   console.log("Not heard yet today");
   const b = await open(`${PREFIX}/device/${DEVICE}`, withBattery(battery(null)));
   check("the card says the reading now alone", text(b.root).includes("0% now") && !text(b.root).includes("today 0"));
-  check("no point at today", !b.root.querySelector("circle.todayhigh") && !b.root.querySelector("text.todaylabel"));
+  check("no point at today", !b.root.querySelector("circle.todayhigh"));
   check("the last date is yesterday", [...b.root.querySelectorAll("text.axis")].some((t) => t.textContent === "Dec 17"));
   check("the help line without today", text(b.root).includes("Each point is the day's highest reading.")
     && !text(b.root).includes("Today's point"));
@@ -121,7 +124,7 @@ const TODAY = { high: 6.5, low: 0 };
   console.log("Held at one level all day");
   const c = await open(`${PREFIX}/device/${DEVICE}`, withBattery({ ...battery({ high: 7, low: 7 }), now: 7 }));
   check("no range said when the low and high are the same", text(c.root).includes("7% now") && !text(c.root).includes("today 7 to"));
-  check("the chart still says the day", c.root.querySelector("text.todaylabel").textContent === "today: high 7%, low 7%, now 7%");
+  check("the chart still says the day", tipOn(c.root.querySelector("circle.todayhigh"))[0] === "Today. High 7%, low 7%, now 7%.");
 
   console.log("Today's high above every kept day, as a new battery put in today");
   const d = await open(`${PREFIX}/device/${DEVICE}`, withBattery({ ...battery({ high: 100, low: 4 }), now: 100, falling: false,
@@ -133,11 +136,8 @@ const TODAY = { high: 6.5, low: 0 };
   console.log("The threshold near the top of the chart");
   const e = await open(`${PREFIX}/device/${DEVICE}`, withBattery({ ...battery({ high: 10, low: 9 }), now: 9,
     daily: DOOR.map((v) => Math.max(2, Math.min(10, v))) }));
-  const eLabel = e.root.querySelector("text.todaylabel");
-  const eThreshold = [...e.root.querySelectorAll("text.axis")].find((t) => t.textContent.startsWith("your threshold"));
-  check("today's words clear the threshold's", !eThreshold
-    || Math.abs(Number(eLabel.getAttribute("y")) - Number(eThreshold.getAttribute("y"))) >= 14,
-    [eLabel.getAttribute("y"), eThreshold && eThreshold.getAttribute("y")]);
+  const eSaid = tipOn(e.root.querySelector("circle.todayhigh"));
+  check("today is told before the threshold's line beside it", eSaid.length === 1 && eSaid[0].startsWith("Today. High 10%"), eSaid);
 
   console.log("Battery Trends");
   const row = { device_id: "w", name: "Door Swing", type: null, level: 0, steps: "Smooth", days: 60, month_drop: 4,

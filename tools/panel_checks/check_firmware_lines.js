@@ -1,9 +1,10 @@
-// File: tools/panel_checks/check_firmware_lines.js, Version: 0.33.0 (2026-12-27)
+// File: tools/panel_checks/check_firmware_lines.js, Version: 0.33.2 (2026-12-28)
 // Panel checks: a purple line on each graph where the device, its
 // coordinator, hub or Zigbee2MQTT was updated, and the firmware history (rule DEV-15).
 // Run with: LC_ALL=en_US.UTF-8 node check_firmware_lines.js [path/to/panel.js]
 const fs = require("fs");
 const { JSDOM, VirtualConsole } = require("jsdom");
+const { tipOn, tipAt } = require("./pointing");
 
 const PANEL = process.argv[2] || require("path").join(__dirname, "..", "..", "custom_components", "device_sentinel", "frontend", "panel.js");
 const payloads = JSON.parse(fs.readFileSync(__dirname + "/payloads.json", "utf8"));
@@ -82,7 +83,6 @@ const page = (updates, over = {}, dashboard = "advanced") => ({
 });
 const press = async (root, label) => { [...root.querySelectorAll("button")].find((b) => b.textContent.startsWith(label)).click(); await settle(); };
 const lines = (scope) => [...scope.querySelectorAll("line.updateline")];
-const labels = (scope) => [...scope.querySelectorAll("text.updatelabel")].map((n) => n.textContent);
 const charts = (root) => [...root.querySelectorAll(".chart svg")];
 const show = async (updates, over, dashboard) => {
   const { root, panel, window } = await open(`${PREFIX}/device/${DEVICE}`, page(updates, over, dashboard));
@@ -101,9 +101,16 @@ const show = async (updates, over, dashboard) => {
     check("solid for the device's own", !first.getAttribute("stroke-dasharray") && !last.getAttribute("stroke-dasharray"));
     check("dashed for what it reports through", !!net.getAttribute("stroke-dasharray"));
     check("in the order of their days", Number(first.getAttribute("x1")) < Number(net.getAttribute("x1")) && Number(net.getAttribute("x1")) < Number(last.getAttribute("x1")));
-    check("each named above the chart", labels(all[0]).join("|") === "Firmware 1.1|SLZB-06M zigbee 20261208|Firmware 1.2", labels(all[0]));
+    const told = lines(all[0]).map((l) => tipOn(l, 60)[0]);
+    check("each says what changed, from and to what", told[0].includes("this device's firmware changed from 1.0 to 1.1.")
+      && told[1].includes("SLZB-06M's firmware changed from zigbee 20250220 to zigbee 20261208.") && told[2].includes("changed from 1.1 to 1.2."), told);
+    check("and why it is there", told[1].endsWith("This device reports through it. If this device got better or worse from here, the update may be the reason.")
+      && !told[0].includes("reports through"), told);
+    check("the same on each graph", all.every((c) => tipOn(lines(c)[1], 60).join() === told[1]), all.map((c) => tipOn(lines(c)[1], 60)));
+    check("the line told is drawn thicker", net.classList.contains("lit") && !first.classList.contains("lit"));
+    check("none is named on the chart", !root.querySelector("text.updatelabel, text.changelabel"));
     check("the legend names both kinds", text(root).includes("this device's firmware was updated") && text(root).includes("its coordinator, hub or Zigbee2MQTT was updated"));
-    check("pointing at a line says from what to what", net.querySelector("title").textContent === "SLZB-06M updated from zigbee 20250220 to zigbee 20261208", net.textContent);
+    check("away from every line, nothing is told", tipAt(all[0], Number(net.getAttribute("x1")) + 30, 19).length === 0, tipAt(all[0], Number(net.getAttribute("x1")) + 30, 19));
     // The day's values under the pointer.
     const x = Number(net.getAttribute("x1"));
     const hit = [...all[0].querySelectorAll("rect[fill=transparent]")].find((r) => Number(r.getAttribute("x")) <= x && x < Number(r.getAttribute("x")) + Number(r.getAttribute("width")));
@@ -119,15 +126,15 @@ const show = async (updates, over, dashboard) => {
   {
     const { root } = await show([up(12, false, "SLZB-06M", "a", "core v2", 9), up(12, true, null, "1.1", "1.2", 11)]);
     check("one line for one day, solid where one is the device's own", charts(root).every((c) => lines(c).length === 1
-      && !lines(c)[0].getAttribute("stroke-dasharray")) && labels(charts(root)[0]).join() === "Firmware 1.2 and 1 more", labels(charts(root)[0]));
+      && !lines(c)[0].getAttribute("stroke-dasharray")));
+    const both = tipOn(lines(charts(root)[0])[0], 60)[0];
+    check("and it tells both", both.includes("SLZB-06M's firmware changed from a to core v2.") && both.includes("this device's firmware changed from 1.1 to 1.2."), both);
     const many = Array.from({ length: 9 }, (_, i) => up(28 - 3 * i, false, "SLZB-06", `${i}`, `core v3.4.${i}`));
     const busy = await show(many);
     const c = charts(busy.root)[0];
-    const placed = [...c.querySelectorAll("text.updatelabel")].map((n) => [Number(n.getAttribute("x")), n.textContent.length * 3.1]);
     check("every update has its line", lines(c).length === 9, lines(c).length);
-    check("the names never overlap", placed.length >= 2 && placed.every(([a, w], i) => placed.every(([b, v], j) => i === j || Math.abs(a - b) >= w + v)), placed);
-    check("the newest is named first", labels(c).includes("SLZB-06 core v3.4.8"), labels(c));
-    check("no name runs off the chart", placed.every(([a, w]) => a - w >= 40 && a + w <= 1094), placed);
+    const all = lines(c).map((l) => tipOn(l, 60).join(" "));
+    check("and every line tells its own", all.every((words, i) => words.includes(`to core v3.4.${i}.`)), all);
     const none = await show([]);
     check("no update: no line, no legend, no column", !lines(none.root).length && !text(none.root).includes("was updated"));
     await press(none.root, "Show as table");
@@ -145,8 +152,9 @@ const show = async (updates, over, dashboard) => {
     const both = await open(`${PREFIX}/device/${DEVICE}`, { ...page(OWN), device: (p) => { const q = page(OWN).device(p); Object.assign(q.battery, battery, { history: q.battery.daily }); return q; } });
     await press(both.root, "All");
     const c = charts(both.root)[0];
-    check("the battery change's name keeps its place", c.querySelectorAll("text.changelabel").length === 1 && !labels(c).includes("Firmware 1.2")
-      && lines(c).length === 2, labels(c));
+    const near = tipOn(c.querySelector("line.changeline"), 60);
+    check("a battery change and an update side by side are both told", lines(c).length === 2 && near.length >= 1
+      && near.some((words) => words.startsWith("Battery changed")), near);
   }
   console.log("Simple");
   {

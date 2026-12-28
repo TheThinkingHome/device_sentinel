@@ -1,9 +1,10 @@
-// File: tools/panel_checks/check_battery_change_line.js, Version: 0.32.9 (2026-12-24)
+// File: tools/panel_checks/check_battery_change_line.js, Version: 0.33.2 (2026-12-28)
 // Panel checks: the old battery's curve kept on the charts, with a green
 // line where the battery was changed or charged (rule BAT-17).
 // Run with: LC_ALL=en_US.UTF-8 node check_battery_change_line.js [path/to/panel.js]
 const fs = require("fs");
 const { JSDOM, VirtualConsole } = require("jsdom");
+const { tipOn } = require("./pointing");
 
 const PANEL = process.argv[2] || require("path").join(__dirname, "..", "..", "custom_components", "device_sentinel", "frontend", "panel.js");
 const payloads = JSON.parse(fs.readFileSync(__dirname + "/payloads.json", "utf8"));
@@ -74,9 +75,11 @@ const withBattery = (over, dashboard = "advanced") => ({
 });
 const CHANGED = { history: [...OLD, ...NEW], changes: [{ day: dayAgo(10), done: "changed" }] };
 const press = async (root, label) => { [...root.querySelectorAll("button")].find((b) => b.textContent === label).click(); await settle(); };
-const label = (scope) => [...scope.querySelectorAll("text.changelabel")].map((t) => t.textContent);
 const line = (scope) => scope.querySelector("line.changeline");
-const words = (done) => `Battery ${done}, ${new Date(`${dayAgo(10)}T12:00:00`).toLocaleDateString([], { month: "short", day: "numeric" })}`;
+// What pointing at it says (rule DASH-24).
+const label = (scope) => (line(scope) ? tipOn(line(scope)) : []);
+const words = (done) => `Battery ${done}, ${new Date(`${dayAgo(10)}T12:00:00`).toLocaleDateString([], { month: "short", day: "numeric" })}.${done === "charged" ? " The readings before this line are from before the charge."
+  : " The readings before this line are the old battery's. The new battery's begin here."}`;
 // Whether any smoothed line runs from one side of the change to the other.
 const crosses = (scope, at) => [...scope.querySelectorAll("polyline")].some((l) => {
   const xs = l.getAttribute("points").trim().split(/\s+/).map((pt) => Number(pt.split(",")[0]));
@@ -89,7 +92,8 @@ const crosses = (scope, at) => [...scope.querySelectorAll("polyline")].some((l) 
     const { root } = await open(`${PREFIX}/device/${DEVICE}`, withBattery(CHANGED));
     await press(root, "90 Days");
     const pane = root.querySelector(".pane");
-    check("a line where the battery was changed, with its day", label(pane).join() === words("changed"), label(pane));
+    check("a line where the battery was changed, with its day", label(pane)[0] === words("changed"), label(pane));
+    check("and nothing about it is written on the chart", ![...pane.querySelectorAll(".chart svg text")].some((t) => /Battery changed/.test(t.textContent)));
     const mark = line(pane);
     check("green and thick", !!mark && mark.getAttribute("stroke").includes("success-color") && Number(mark.getAttribute("stroke-width")) === 4);
     check("no smoothed line runs from the old battery to the new", !!mark && !crosses(mark.closest("svg"), Number(mark.getAttribute("x1"))));
@@ -105,7 +109,7 @@ const crosses = (scope, at) => [...scope.querySelectorAll("polyline")].some((l) 
       projection: { curved: false, level: 94, near: 260, far: 290, centre: 270, near_path: [-0.3, 0], far_path: [-0.27, 0] } }));
     await press(root, "Future");
     const future = root.querySelector(".futurechart");
-    check("the same line there", !!future && label(future).join() === words("changed"), future && label(future));
+    check("the same line there", !!future && label(future)[0] === words("changed"), future && label(future));
     check("and no smoothed line across it", !!future && !crosses(future, Number(line(future).getAttribute("x1"))));
     check("every kept day of both batteries as a dot", future.querySelectorAll("circle:not(.todayhigh)").length === 70,
       future.querySelectorAll("circle:not(.todayhigh)").length);
@@ -113,13 +117,13 @@ const crosses = (scope, at) => [...scope.querySelectorAll("polyline")].some((l) 
   console.log("Simple's chart");
   {
     const { root } = await open(`${PREFIX}/device/${DEVICE}`, withBattery(CHANGED, "simple"));
-    check("the same line there", label(root.querySelector(".pane")).join() === words("changed"), label(root.querySelector(".pane")));
+    check("the same line there", label(root.querySelector(".pane"))[0] === words("changed"), label(root.querySelector(".pane")));
   }
   console.log("A rechargeable, and a battery never changed");
   {
     const { root } = await open(`${PREFIX}/device/${DEVICE}`, withBattery({ ...CHANGED, changes: [{ day: dayAgo(10), done: "charged" }] }));
     await press(root, "90 Days");
-    check("a charge is named as one", label(root.querySelector(".pane")).join() === words("charged"), label(root.querySelector(".pane")));
+    check("a charge is named as one", label(root.querySelector(".pane"))[0] === words("charged"), label(root.querySelector(".pane")));
     const plain = await open(`${PREFIX}/device/${DEVICE}`, withBattery({ daily: OLD, now: 12, history: OLD, changes: [] }));
     await press(plain.root, "90 Days");
     check("no change, no line", !line(plain.root.querySelector(".pane")));

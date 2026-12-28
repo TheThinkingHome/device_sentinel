@@ -1,4 +1,4 @@
-// File: tools/panel_checks/check_network_page_extras.js, Version: 0.32.8 (2026-12-23)
+// File: tools/panel_checks/check_network_page_extras.js, Version: 0.33.2 (2026-12-28)
 // Panel checks: more on a network's page (rules DASH-17, DASH-18). The
 // Open buttons for the network's own page and its app, its devices and
 // makeup, outage patterns with their one sentence used twice, Yes it is
@@ -192,7 +192,7 @@ const noStrays = (root) => !/\b(null|undefined|NaN)\b|\[object/.test(text(root))
   const th = details ? [...details.querySelectorAll("th")].map((h) => h.textContent) : [];
   check("with model, maker, part in the mesh, power and firmware", JSON.stringify(th) === JSON.stringify(["DEVICE", "MODEL", "MAKER", "IN THE MESH", "POWER", "FIRMWARE", "PROBLEM"]), th);
   check("a problem reads in the tile's words", details && details.textContent.includes("Battery"));
-  check("what it is made of", text(root).includes("What It Is Made Of") && text(root).includes("1 End device, 1 Router")
+  check("what it is made of", text(root).includes("What It Is Made Of") && text(root).includes("1 end device, 1 router")
     && text(root).includes("1 Aqara, 1 Philips, and 3 more"), text(root));
   check("running since its last outage ended", text(root).includes("Running since its last outage ended"));
   check("devices that keep failing", text(root).includes("Devices That Keep Failing This Week") && text(root).includes("went unavailable, 3 times")

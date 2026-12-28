@@ -3,7 +3,7 @@
 // Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 //   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 //   Repository: https://github.com/TheThinkingHome/device_sentinel
-// File: tools/panel_checks/check_settings_page.js, Version: 0.31.10 (2026-12-15)
+// File: tools/panel_checks/check_settings_page.js, Version: 0.33.2 (2026-12-28)
 //
 // The Settings page (rule DASH-22): opened from the ⋮ menu, Configure's
 // screens under six headings, each closed until clicked, each with a
@@ -71,6 +71,7 @@ async function open({ saveAnswer = () => ({ saved: ["notifications"], refused: {
   [...root.querySelectorAll(".more .menu button")].find((b) => b.textContent === "Settings").click();
   await settle(); await settle();
   check("the menu's Settings opens the dashboard's Settings page", window.location.pathname === `${PREFIX}/settings`, window.location.pathname);
+  check("no tab reads as open over it", !root.querySelector('.tab[aria-selected="true"]'));
   check("it asks for the page in the person's language", calls.some((c) => c.type === "device_sentinel/settings" && c.language === "en"));
   const heads = () => [...root.querySelectorAll(".pane details.setheading")];
   check("six headings, in order",

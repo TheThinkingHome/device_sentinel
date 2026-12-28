@@ -1,4 +1,4 @@
-// File: tools/panel_checks/check_rhythm_words.js, Version: 0.30.13 (2026-11-28)
+// File: tools/panel_checks/check_rhythm_words.js, Version: 0.33.2 (2026-12-28)
 // Panel checks: how a device's rhythm and gaps are worded. A
 // window still being learned reads "learning" on the Devices tab; a
 // device judged by its connection says it has no rhythm to learn and
@@ -156,9 +156,9 @@ const pane = (root) => root.querySelector(".pane").textContent;
   check("And the two-rules paragraph is not shown", !text.includes("uses whichever of the two is shorter"));
   // The reason, when the reset recorded it (rule FRZ-05).
   const reasons = {
-    repair: "restarted on Oct 16, when it was re-paired.",
-    battery: "restarted on Oct 16, when its battery was changed.",
-    firmware: "restarted on Oct 16, when its firmware was updated.",
+    repair: "restarted on Oct 16, after it was re-paired.",
+    battery: "restarted on Oct 16, after its battery was changed.",
+    firmware: "restarted on Oct 16, after its firmware was updated.",
     slower: "restarted on Oct 16, after three days in a row of slower reporting.",
     by_hand: "restarted on Oct 16, when Use the 14-Day Trimmed Maximum was pressed.",
   };

@@ -3,7 +3,7 @@
 // Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 //   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 //   Repository: https://github.com/TheThinkingHome/device_sentinel
-// File: tools/panel_checks/check_response_note.js, Version: 0.31.7 (2026-12-13)
+// File: tools/panel_checks/check_response_note.js, Version: 0.33.2 (2026-12-28)
 //
 // Why a device's commands are not timed (rule SIG-28): its page carries a
 // Response card saying why, with an invitation to become a contributor
@@ -108,13 +108,14 @@ const invite = (root) => [...root.querySelectorAll(".pane a")].find((a) => a.tex
   check("no invitation", !invite(root));
 
   console.log("A device whose commands are measured, and one with neither");
-  const response = { usual_ms: 140, learning: false, learned: 20, learn_needed: 20, slow_line_ms: 1140,
-    today: { day: "2026-12-13", usual_ms: 150, max_ms: 300, commands: 4, slow: 0, no_response: 0 },
-    slow_days_7: 0, days_7: 7, no_response_7: 0, commands_a_day: 6, usual: [140], max: [300], slow: [false], none: [0] };
+  const week = { commands: 6, slow: 0, missed: 0 };
+  const response = { usual_ms: 140, learning: false, learned: 20, learn_needed: 20, slow_line_ms: 1140, window: week, window_days: 7,
+    before: { commands: 0, slow: 0, missed: 0 }, before_days: 0, first: "2026-12-13", commands: [6], slowed: [0], missed: [0], usual: [140],
+    others: null, entities: [], entities_from: null, last: [] };
   ({ root } = await open(`/device/${DEVICE}`, "advanced", { note: null, response }));
-  check("its figures, not the note", text(root).includes("COMMANDS A DAY") && !text(root).includes("does not time"));
+  check("its figures, not the note", text(root).includes("THIS DEVICE FAILS") && !text(root).includes("does not time"));
   ({ root } = await open(`/device/${DEVICE}`, "advanced", { note: null, response: null }));
-  check("no Response card at all", !text(root).includes("how long it takes to carry out a command") && text(root).includes("Powered by"));
+  check("no Response card at all", !text(root).includes("this device missed or was slow to carry out") && text(root).includes("Powered by"));
   ({ root } = await open(`/device/${DEVICE}`, "advanced", { note: { kind: "something new", integration: null, link: null } }));
   check("a kind it does not know still reads", text(root).includes("Device Sentinel does not time how fast this device carries out a command.") && noStrays(root));
 

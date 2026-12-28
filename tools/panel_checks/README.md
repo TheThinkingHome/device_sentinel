@@ -1,4 +1,4 @@
-<!-- File: tools/panel_checks/README.md, Version: 0.32.12 (2026-12-26) -->
+<!-- File: tools/panel_checks/README.md, Version: 0.33.2 (2026-12-28) -->
 # Panel Checks
 
 The dashboard is JavaScript, which pytest cannot run. These checks load
@@ -74,10 +74,10 @@ written rather than what it proves).
 | Battery | `check_battery_future.js` | 44 | the device page's Future view: the expected fall as a shaded range, drawn as Simple's chart is, and today's reading kept clear of the word "today" |
 | Battery | `check_battery_chart.js` | 26 | the weekly bars and the fitted line only at 30 and 14 days, no straight line beside an accelerating cell's curve, and the smoothed line broken by more than three days with no reading, never by a rise not counted as a new battery |
 | Signal | `check_short_drop_outs.js` | 19 | a device with short drop-outs, on its page, on Signal Trends and in the Daily Brief's own section, and its Short drop-outs row |
-| Battery | `check_battery_change_line.js` | 11 | the old battery's curve on the history chart, the Future view and Simple's chart, with the green line where the battery was changed or charged |
+| Battery | `check_battery_change_line.js` | 12 | the old battery's curve on the history chart, the Future view and Simple's chart, with the green line where the battery was changed or charged |
 | A device's page | `check_wifi_address.js` | 11 | a Wi-Fi device's IP Address and Access Point, and devices sharing one address on the Recommendations tab |
 | Signal | `check_signal_trends.js` | 26 | Signal Trends' rows add up: THIS WEEK, BEFORE THIS WEEK and CHANGE, the caption's fixed wording, and no "+0" or "-0.0"; VARIANCE and BAD-DAY THRESHOLD |
-| Signal | `check_signal_chart.js` | 15 | the Signal chart on a device's page: RSSI named, the railed-day rings in the legend, and "recording began" inside the chart, above the plot area and clear of every line |
+| Signal | `check_signal_chart.js` | 14 | the Signal chart on a device's page: RSSI named, the railed-day rings in the legend, and "recording began" inside the chart, above the plot area and clear of every line |
 | What's New | `check_whats_new.js` | 80 | the What's New tab: on the row after an update with its version, hidden by the tick or the setting and still opened by its address, in Simple too; the heading with its since and the tick on one line, the note at the foot, the boxes in their columns, one line per release, the breaking changes inside the What's New box and counted in its title, or the chip saying none, How to help, the welcome on a new install with its paragraphs and wiki links, the four ways to talk to the developers, each showing every text field of its GitHub form in order and filling it, no dropdown on the page, the title asked for, the attachments and their downloads, the folded study switches and Share Names, two-line text boxes, the More at each box's foot, the download, a long message shortened, and the footer's link opening the page hidden or not |
 | A device's page | `check_battery_low_at.js` | 12 | the Low at row under Battery level: the line the battery is judged by, its own or its type's; Advanced's pencil sending a whole percentage, or none to go back to the type's; a refusal under the row; Simple showing the row only when the line is the device's own |
 | Every tab | `check_live_refresh.js` | 26 | Live: two presses of Refresh within half a second keep the page live, reading again when there is something new, at most every 5 seconds, never while someone types, and stopping on a press, on a past day of the Daily Brief and when the page is left |
@@ -86,12 +86,16 @@ written rather than what it proves).
 | Recommendations | `check_recommendation_order.js` | 24 | most severe first, each card drawn on its own, a missing day read as unknown, cards counted rather than rows, rows answered together, and Turn All On on a switched-off card |
 | A network's page | `check_reporting_gaps.js` | 12 | the Reporting Gaps section of an integration that reports on a schedule, and the words on how Tado's devices are judged |
 | A device's page | `check_response_note.js` | 17 | why a device's commands are not timed: the Response card with its reason and, where a house could help, an invitation; one line on the integration's page; none for a cloud or polled integration; figures instead of the note when timed; nothing in Simple |
-| Settings | `check_settings_page.js` | 30 | the Settings page from the ⋮ menu: six headings, each closed until clicked, Save saving every change made on the page and only those, on the real page the server sends |
+| A device's page, a network's | `check_response_card.js` | 43 | the Response card: missed and slow of those sent, how often it fails and how often its network's other devices do, the week in a sentence, a bar a day, the day under the pointer, which light and the latest six in Advanced, few commands, none and learning, and a network's card with its Worst Offenders |
+| A device's page | `check_chart_lines.js` | 12 | each line on a device's charts saying what it is beside the pointer, at a mouse's reach and a finger's, no more than four at once, and nothing stray wherever the pointer is |
+| A device's page | `check_firmware_lines.js` | 33 | the purple lines of firmware updates on each chart, what each says, and the firmware history |
+| Battery | `check_battery_today.js` | 23 | today's high, low and current reading on the battery chart and its columns |
+| Settings | `check_settings_page.js` | 31 | the Settings page from the ⋮ menu: six headings, each closed until clicked, Save saving every change made on the page and only those, on the real page the server sends |
 | Recommendations | `check_simple_recommendations.js` | 3 | Simple showing every recommendation Advanced shows, drawn and counted, and the emailed brief's link opening its card |
 | Recommendations | `check_switch_on_to_watch.js` | 5 | the Switch On to Watch card: each row's button naming the sensor it turns on, and Turn All On sending only what Home Assistant switched off |
 | Networks, a device's page | `check_thread_role.js` | 26 | the Thread role: a Matter device's role, what it carries, its best link and the Matter map link in Advanced; the Matter page's Thread counts, border routers and routers; the Networks tab's Thread line; a missing or damaged map leaving the rest drawn |
 
-2303 checks in 81 files, as of 26 December 2026 (0.32.12).
+2297 checks in 83 files, as of 28 December 2026 (0.33.2).
 
 ## Running Them
 
