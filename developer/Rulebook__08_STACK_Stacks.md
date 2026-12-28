@@ -1,6 +1,6 @@
 # Device Sentinel Rulebook: Stacks (STACK)
 
-*Version: rulebook, 28 December 2026, on Device Sentinel 0.33.2. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
+*Version: rulebook, 28 December 2026, on Device Sentinel 0.33.3. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
 
 What Device Sentinel knows about each radio stack and hub a house runs, and what it reads from each: Zigbee2MQTT, ZHA, Z-Wave, Matter and Thread, Lutron Caséta hubs, ESPHome, Lightwave and Tado. This section also covers when an integration's private state may be read, Extended Diagnostics and its probe file, and what Device Sentinel never sends to a stack. A stack going down and coming back is under [UP](Rulebook__07_UP_Upstream_Outages.md). Frozen and unavailable in general are under [FRZ](Rulebook__05_FRZ_Freeze.md) and UNAV. Mutes, including a hub's, are under [MUTE](Rulebook__03_MUTE_Muting_and_Exclusion.md).
 
@@ -158,6 +158,7 @@ What Device Sentinel knows about each radio stack and hub a house runs, and what
 
 **Device Sentinel reads a stack and never writes to it.** No ping, no re-interview, no configure, no setting changed, no connection opened to a hub, and no message to a hub, a bridge or a cloud.
 - **One exception:** with the Matter study on, the Thread border router read may ask the local network for border routers over multicast DNS, and they answer. It is read-only, it is the only way to see them, and it changes nothing.
+- **A second, on a person's press (since 0.33.3; James, 19 and 28 December 2026):** "Read the Network Map" on Zigbee2MQTT's page publishes one request for its map ([STACK-27](#stack-27-each-devices-route)). Zigbee2MQTT then asks each router in turn, which keeps the network busy for minutes, so Device Sentinel never asks by itself: not at a start, not on a timer, not at the download. One request at a time, and none for 30 minutes after the last.
 - **The internet (since 0.33.1):** nothing is sent out to test it: Device Sentinel reads what Home Assistant OS and the house's own sensors say ([UP-22](Rulebook__07_UP_Upstream_Outages.md#up-22-whether-the-internet-is-up)).
 - **Recovery by writing:** recovering a device by writing to its stack is set aside whole until a real incident shows one it would have fixed, and nothing a person reads promises it.
 
@@ -319,8 +320,8 @@ What Device Sentinel knows about each radio stack and hub a house runs, and what
 
 ### STACK-26 The Network Health Study
 
-**With Network Health ticked in Extended Diagnostics, Device Sentinel counts what each Zigbee and Z-Wave network says about itself, for the diagnostics download, to learn what it could one day judge (James, 27 December 2026). Nothing here judges, alerts or shows on the dashboard.**
-- **Listening and memory only:** nothing is sent to a network, no message is published and no log level is changed ([STACK-13](#stack-13-what-device-sentinel-never-sends-to-a-stack)).
+**With Network Health ticked in Extended Diagnostics, Device Sentinel counts what each Zigbee and Z-Wave network says about itself, for the diagnostics download, to learn what it could one day judge (James, 27 December 2026). Since 0.33.3 the network's page shows it too ([STACK-28](#stack-28-network-health-on-the-page)). Nothing here judges or alerts.**
+- **Listening and memory only:** nothing is sent to a network, no message is published and no log level is changed, but for the map a person asks for ([STACK-27](#stack-27-each-devices-route), [STACK-13](#stack-13-what-device-sentinel-never-sends-to-a-stack)).
 - **Zigbee2MQTT:** its log, on `bridge/logging`, and its health report, on `bridge/health`, for each Zigbee2MQTT in the house. The log gives the commands and reads that failed, the pings with no answer, the devices that left, the routes that failed, and, on a Silicon Labs coordinator, the hourly counters of its radio and of its link to Zigbee2MQTT. The health report gives the messages from each device, and is counted from the report before it; the one kept on the broker is only the place to count from.
 - **ZHA:** the coordinator's counters, on a Silicon Labs coordinator, and each device's path of routers, once a minute from what ZHA holds in memory.
 - **Z-Wave:** each device's and the controller's own counters, and the route last used, once a minute from what Z-Wave JS sends Home Assistant.
@@ -332,3 +333,29 @@ What Device Sentinel knows about each radio stack and hub a house runs, and what
 - **Stopping:** taking the tick off stops the listening at once, and the counts are dropped at the next midnight.
 
 *Proof:* [`test_network_health_study.py`](../tests/test_network_health_study.py).
+
+### STACK-27 Each Device's Route
+
+**Since 0.33.3 (James, 28 December 2026), with Network Health ticked, Device Sentinel keeps each Zigbee and Z-Wave device's route to its coordinator, how strong each hop is, and when its router changed. The Routes section of the network's page shows it. It is there to see a router that changed and a route that is weak; nothing judges or alerts.**
+- **Zigbee2MQTT:** the route is only in its network map, asked for when a person presses Read the Network Map ([STACK-13](#stack-13-what-device-sentinel-never-sends-to-a-stack)). A router's next hop is its active route to the coordinator, and an end device's is the router that lists it as its child. The strength of a hop is the link quality the receiving router measured. The answer can take several minutes; the page asks for itself again every 10 seconds meanwhile. A request with no answer says so after 10 to 60 minutes, by how many devices the network has, and the last routes stay.
+- **A router that did not answer** is counted beside the reading, and the devices that connect through it keep their last known route.
+- **ZHA:** read from what ZHA holds in memory, with nothing asked. ZHA reads its routers' tables itself, every few hours.
+- **Z-Wave:** the route last used, from Z-Wave JS, each hop in dBm. A controller that gives no route gives none here.
+- **Strength:** link quality above 200 is strong, 101 to 200 medium, 100 or less weak. Z-Wave above -73 dBm is strong, below -83 dBm weak.
+- **A change:** the first router on a device's way is another than at the reading before. The newest 20 of each device are kept, each with when it was seen and when it was last read before. On Zigbee2MQTT a change is seen only between two maps.
+- **The Routes section, in Simple and Advanced:** how many routes are known, how many connect straight to the coordinator, Routers That Changed (the newest 20), and Weakest Routes (the ten whose weakest hop is lowest). In Advanced, Routers: each with the devices that connect through it and its own route. On a phone each row is a few lines, a heading in front of each.
+- **A route that circles,** or is longer than 16 hops, is cut where it repeats.
+- **Kept** while the box is ticked, and dropped at the next midnight once it is not. A device that has left Home Assistant is not shown. In the download routers are named as devices are, and never by address.
+
+*Proof:* [`test_network_paths.py`](../tests/test_network_paths.py), [`tools/panel_checks/check_network_routes.js`](../tools/panel_checks/check_network_routes.js).
+
+### STACK-28 Network Health on the Page
+
+**Since 0.33.3 (James, 28 December 2026), a Zigbee2MQTT network's page shows what [STACK-26](#stack-26-the-network-health-study) counts, in Simple and Advanced, while Network Health is ticked. Nothing on it is judged: no share is called good or bad.**
+- **Two charts, a bar a day, 14 days at most:** the share of the coordinator's messages that got no answer, and how many times a device could not be reached: its path was lost, or a sleeping device did not collect its message. Pointing at a day lights it on both, and a sentence above gives its figures. Updates of the coordinator or Zigbee2MQTT are lines.
+- **A day with nothing heard** says so and has no bar, so it is never read as a day with no trouble.
+- **A number that can't be had gives its reason:** a log level above "info", named with where to change it; or a coordinator that does not count its radio, since only Silicon Labs coordinators do.
+- **Hardest to Reach:** the ten devices the network lost most often in the last seven days, with only the columns that have a number.
+- **ZHA and Z-Wave** have their Routes section and no charts yet: their counts wait for a tester's house.
+
+*Proof:* [`test_network_health_page.py`](../tests/test_network_health_page.py), [`tools/panel_checks/check_network_health.js`](../tools/panel_checks/check_network_health.js).

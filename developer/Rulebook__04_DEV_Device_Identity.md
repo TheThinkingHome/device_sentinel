@@ -1,6 +1,6 @@
 # Device Sentinel Rulebook: Device Identity (DEV)
 
-*Version: rulebook, 28 December 2026, on Device Sentinel 0.33.2. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
+*Version: rulebook, 28 December 2026, on Device Sentinel 0.33.3. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
 
 This section covers what a device is called, what kind of device it is, what powers it and how it connects. It also covers which other devices it is grouped with and what firmware it has run. How the battery itself is read and judged is under [BAT](Rulebook__09_BAT_Battery.md), and where the answers are stored is under [STOR](Rulebook__18_STOR_Storage.md). The Power Not Set, Type Not Set and Model With More Than One Type cards are under [REC](Rulebook__15_REC_Recommendations.md); the rest of the device page is under [DASH](Rulebook__14_DASH_Dashboard.md).
 
@@ -206,3 +206,14 @@ This section covers what a device is called, what kind of device it is, what pow
 - **What it changes:** nothing yet. It records the fact, which the mains power project will read as the device's backup mark.
 
 *Proof:* [`test_backup_power.py`](../tests/test_backup_power.py), [`tools/panel_checks/check_power_row.js`](../tools/panel_checks/check_power_row.js).
+
+### DEV-21 Its Way Home
+
+**Since 0.33.3 (James, 28 December 2026), with Network Health ticked, a Zigbee or Z-Wave device's page shows its route to the coordinator: each router on the way, and how strong each hop is.** It shows in Simple and in Advanced, so a person can see a changed router or a weak hop.
+- **The route:** "This device → Plug Hall (weak, 31) → the coordinator (strong, 220)", each router a link to its own page, with when it was read. Strengths are worded as in [STACK-27](Rulebook__08_STACK_Stacks.md#stack-27-each-devices-route). A route that stops short of the coordinator ends in "not known".
+- **Its router's changes:** the first router on the way is the one compared. The newest six are listed under the route, with their times, and each is a teal dotted line on the device's charts, which says from which router to which, when it was seen, and when it was last read before that ([DASH-24](Rulebook__14_DASH_Dashboard.md#dash-24-what-a-line-on-a-chart-is)).
+- **A router's page** also lists the devices that connect through it, each with the strength of its hop.
+- **Not read yet:** a Zigbee2MQTT device says its route is known only from the network map, with a link to the network's page. A ZHA or Z-Wave device with nothing known has no section.
+- **Nothing judges:** a weak hop or a changed router is shown, never alerted.
+
+*Proof:* [`test_network_paths.py`](../tests/test_network_paths.py), [`tools/panel_checks/check_network_routes.js`](../tools/panel_checks/check_network_routes.js).
