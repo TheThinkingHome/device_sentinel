@@ -11,6 +11,10 @@
   "discussion": "https://github.com/TheThinkingHome/device_sentinel/discussions/63",
   "releases": [
     {
+      "version": "0.33.2",
+      "line": "**Missed and slow commands.** The Response card on a device's page now shows how many commands the device missed or was slow to carry out each day, beside the average of your other devices on the same network. On the Networks tab, each network's page has the same chart and a Worst Offenders table, so you can tell a bad device from a bad network. Point at any line on a device's graphs, or tap it on a phone, to see what it is. **Network Health** is a new box in Extended Diagnostics. Tick it, and the messages your Zigbee2MQTT, ZHA or Z-Wave network lost or had to send again are counted in your diagnostics download."
+    },
+    {
       "version": "0.33.1",
       "line": "**Internet outages.** Device Sentinel now tells you when your internet goes down, when it comes back and how long it was gone: on your phone, in the Daily Brief and in a new Internet row on the Networks tab. Home Assistant OS can take several minutes to notice an outage, and your router usually knows sooner. Go to Settings, Internet and choose your router's sensor."
     },

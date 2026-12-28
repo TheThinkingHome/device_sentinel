@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: networks.py, Version: 0.33.1 (2026-12-27)
+# File: networks.py, Version: 0.33.2 (2026-12-28)
 
 """The Networks tab and each network's page (rule DASH-17).
 
@@ -531,6 +531,7 @@ class NetworksMixin:
                 "outages": len(counted),
                 "expected": len(outages) - len(counted),
                 "window_days": self.network_window(key),
+                "watched_from": self.internet_watched_from() if key == INTERNET_KEY else None,  # type: ignore[attr-defined]
                 # Many of its devices slow together yesterday (rule SIG-25).
                 "slow_response": self.network_slow_response(devices),
             })
@@ -585,10 +586,21 @@ class NetworksMixin:
             "sensors": self._network_sensors(key, members),
             "signal": self._network_signal(key, members),
             "pairing": self._network_pairing(key, members),
+            # Commands its devices missed or were slow to carry out, and
+            # the devices that had the most of them (rule SIG-31).
+            "response": self._network_response_safe(key, members),
             "wifi": self._network_wifi(members) if key == WIFI_KEY else None,
             "internet": self.internet_page() if key == INTERNET_KEY else None,  # type: ignore[attr-defined]
             "window_days": self.network_window(key),
+            "watched_from": self.internet_watched_from() if key == INTERNET_KEY else None,  # type: ignore[attr-defined]
         }
+
+    def _network_response_safe(self, key: str, members: list[str]) -> dict[str, Any] | None:
+        try:
+            return self.network_response(key, members)  # type: ignore[attr-defined]
+        except Exception as err:  # noqa: BLE001 - one card never breaks a page
+            LOGGER.debug("Response of network %s not read: %s", key, err)
+            return None
 
     # ---------------------------------------------------------- hardware
 
@@ -734,7 +746,7 @@ class NetworksMixin:
             "words": (
                 "When many devices on one network are slow together, the cause is usually the "
                 "network rather than the devices: the coordinator, interference on its channel, "
-                "or a router device they pass through. Each device's page shows its own response times."
+                "or a router device they pass through. Each device's page shows the commands it missed or was slow to carry out."
             ),
             "open": None,
         }]

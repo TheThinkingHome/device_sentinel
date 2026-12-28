@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: records.py, Version: 0.32.9 (2026-12-24)
+# File: records.py, Version: 0.33.2 (2026-12-28)
 
 """The device record shape, and the small helpers that go with it.
 
@@ -81,6 +81,7 @@ from .const import (
     DEV_DOWN_FROM,
     DEV_HELD_VALUES,
     DEV_RESPONSE,
+    DEV_RESPONSE_DETAIL,
     DEV_LAST_ACTIVITY,
     DEV_REMOVED_NAME,
     DEV_REMOVED_SINCE,
@@ -286,6 +287,7 @@ def _new_device_record(now_iso: str, seed_ts: float | None) -> dict[str, Any]:
         # How fast it carries out commands: None until the first is
         # measured (rules SIG-23, SIG-24).
         DEV_RESPONSE: None,
+        DEV_RESPONSE_DETAIL: None,
     }
 
 

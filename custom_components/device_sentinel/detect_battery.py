@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: detect_battery.py, Version: 0.33.0 (2026-12-27)
+# File: detect_battery.py, Version: 0.33.2 (2026-12-28)
 
 """Battery: the level threshold and what is tracked.
 
@@ -1055,12 +1055,14 @@ class BatteryMixin:
         starts at that day, so nothing learned about its predecessor is
         projected onto it. A person's day given just before stands."""
         series = record.setdefault(DEV_BATTERY_DAILY, [])
-        pending = next((v for v in reversed(series) if _level(v)), level)
         # The newest kept entry is the day before the one ending now.
         dates = dates_for(record, FAMILY_BATTERY, len(series), day - timedelta(days=1))
         # Entries on or after the day the cell began belong to it.
         cut = next((i for i, d in enumerate(dates) if d >= rise_day), len(series))
         carried = series[cut:]
+        # The old battery's last level: a midnight can be sure of a change
+        # only a day or two after it, when the newest days are the new one's.
+        before = next((v for v in reversed(series[:cut]) if _level(v)), level)
         kept_previous: list[Any] = []
         kept_dates: list[Any] = []
         entered = self._battery_answers().get(device_id)  # type: ignore[attr-defined]
@@ -1107,7 +1109,7 @@ class BatteryMixin:
         self._record_system_event(  # type: ignore[attr-defined]
             SYS_BATTERY_REPLACED,
             scope=SYS_SCOPE_SYSTEM,
-            detail=f"{device_id} {float(pending):.0f} {level:.0f}",
+            detail=f"{device_id} {float(before):.0f} {level:.0f}",
         )
 
     @staticmethod

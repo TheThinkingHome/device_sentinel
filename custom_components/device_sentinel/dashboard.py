@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: dashboard.py, Version: 0.33.1 (2026-12-27)
+# File: dashboard.py, Version: 0.33.2 (2026-12-28)
 
 """What the dashboard reads from the coordinator.
 
@@ -50,6 +50,7 @@ from .report_battery import (
 )
 from . import stacks
 from .removed_days import counted_gaps, gap_dates, is_counted, removed_dates
+from .response_views import windows
 from .const import (
     SHORT_DROP_HELP,
     AUTO_EXCLUDED_INTEGRATIONS,
@@ -1921,10 +1922,8 @@ class DeviceViewMixin:
             "battery": self._page_battery(record, device_id),
             "signal": self._page_signal(record),
             # How fast it carries out commands, None for a device whose
-            # commands are not measured (rule SIG-25).
-            "response": self.response_page(  # type: ignore[attr-defined]
-                device_id, (dt_util.now().date() - timedelta(days=1)).isoformat()
-            ),
+            # commands are not measured (rule SIG-30).
+            "response": self.response_page(device_id),  # type: ignore[attr-defined]
             # Why its commands are not timed, for a device that takes
             # commands on a network not timed (rule SIG-28).
             "response_note": self.response_note(device_id),  # type: ignore[attr-defined]
@@ -2081,7 +2080,12 @@ class DeviceViewMixin:
             "p50": self._signal_on_days(record, list(record.get(DEV_SIGNAL_DAILY_P50) or [])),
             "railed_days": self._signal_on_days(record, list(record.get(DEV_SIGNAL_DAILY_RAIL) or [])),
             "scale": record.get(DEV_SIGNAL_SCALE),
-            "now": record.get(DEV_SIGNAL_VALUE),
+            # Its last reading is not one it has now while it is
+            # unavailable, as the Identity table says.
+            "now": (
+                None if record.get(DEV_FROZEN_CATEGORY) in (FREEZE_CATEGORY_UNAVAILABLE, FREEZE_CATEGORY_UNKNOWN)
+                else record.get(DEV_SIGNAL_VALUE)
+            ),
             "judged": self._signal_on_days(
                 record, [self.signal_day_judgment(record, index) for index in range(len(p5))]
             ),
@@ -2812,8 +2816,9 @@ class TrendsViewMixin:
         return {
             "usual_ms": view["usual_ms"],
             "learning": view["learning"],
-            "slow_days_7": view["slow_days_7"],
-            "days_7": view["days_7"],
+            # The same days and the same count as its page (rule SIG-30).
+            **windows(
+                self._response_days(device_id), dt_util.now().date())["window"],  # type: ignore[attr-defined]
         }
 
     @staticmethod

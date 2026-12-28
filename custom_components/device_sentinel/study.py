@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: study.py, Version: 0.31.9 (2026-12-14)
+# File: study.py, Version: 0.33.2 (2026-12-28)
 
 """Gather what building support for somebody's hardware requires.
 
@@ -95,6 +95,7 @@ from .const import (
     SONOS_KEY,
     AQARA_KEY,
     ERRORS_KEY,
+    NETWORK_STUDY_KEY,
     RESPONSE_STUDY_KEY,
     WATCH_KEY,
     STUDY_SHAPE_CAP,
@@ -595,6 +596,15 @@ class StudyMixin:
                 self._probe_failure(AQARA_KEY, err)
         else:
             self._aqara_clear()  # type: ignore[attr-defined]
+        # What each Zigbee and Z-Wave network says about itself (rule
+        # STACK-26).
+        if NETWORK_STUDY_KEY in studied:
+            try:
+                self._netstudy_tick(now)  # type: ignore[attr-defined]
+            except Exception as err:  # noqa: BLE001 - its counts never cost the stacks their lines
+                self._probe_failure(NETWORK_STUDY_KEY, err)
+        else:
+            self._netstudy_clear()  # type: ignore[attr-defined]
         if not studied & PROBED_DOMAINS:
             self._probe_last.clear()
             self._probe_since.clear()
@@ -854,6 +864,10 @@ class StudyMixin:
             self._thread_study_clear()  # type: ignore[attr-defined]
         except Exception as err:  # noqa: BLE001 - the save after this must run
             LOGGER.debug("device_sentinel: Thread study not cleared: %s", err)
+        try:
+            self._netstudy_clear()  # type: ignore[attr-defined]
+        except Exception as err:  # noqa: BLE001 - the save after this must run
+            LOGGER.debug("device_sentinel: Network Health not cleared: %s", err)
         held, self._thread_discovery = self._thread_discovery, None
         if held is not None:
             await self._async_thread_remove(held)
@@ -1321,7 +1335,18 @@ class StudyMixin:
                 {"response_times": self.response_study_download()}  # type: ignore[attr-defined]
                 if RESPONSE_STUDY_KEY in self.studied else {}
             ),
+            **(
+                {"network_health": self._netstudy_download()}
+                if NETWORK_STUDY_KEY in self.studied else {}
+            ),
         }
+
+    def _netstudy_download(self) -> dict[str, Any]:
+        """Network Health for the download, or what stopped it (rule STACK-26)."""
+        try:
+            return self.netstudy_download()  # type: ignore[attr-defined, no-any-return]
+        except Exception as err:  # noqa: BLE001 - the download must still arrive
+            return {"unreadable": f"{type(err).__name__}: {err}"}
 
     def _aqara_download(self) -> dict[str, Any]:
         """Aqara devices for the download, or what stopped it (rule STACK-11)."""

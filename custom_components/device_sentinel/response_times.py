@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: custom_components/device_sentinel/response_times.py, Version: 0.31.10 (2026-12-15)
+# File: custom_components/device_sentinel/response_times.py, Version: 0.33.2 (2026-12-28)
 
 """How fast each device carries out a command (rules SIG-22 to SIG-26).
 
@@ -55,7 +55,6 @@ from .const import (
     RESPONSE_LIMIT_SECONDS,
     RESPONSE_NETWORKS,
     RESPONSE_NO_RESPONSE,
-    RESPONSE_NORMAL_DAYS,
     RESPONSE_NOTE_NOT_BUILT,
     RESPONSE_NOTE_NOT_PROVEN,
     RESPONSE_PROVEN,
@@ -804,15 +803,28 @@ class ResponseTimesMixin:
             return
         self._send(EVENT_RESPONSE, payload)  # type: ignore[attr-defined]
         # Counted only when the time is the device's own: not across a
-        # clock step, not while its network is down, and never for a
-        # command a newer one replaced (rule SIG-23).
-        if stepped or upstream is not None or outcome == RESPONSE_SUPERSEDED:
+        # clock step, and not while its network is down (rule SIG-23).
+        if stepped or upstream is not None:
             return
+        # A command replaced by a newer one is counted only where it had
+        # run past the slow line: the device had not carried it out, and
+        # it was sent again. One replaced sooner says nothing.
+        again = False
+        if outcome == RESPONSE_SUPERSEDED:
+            again = gave_up is not None and is_slow(_ms(pending["sent"], gave_up), usual)
+            if not again:
+                return
         if not isinstance(record, dict):
             return
         if ms is not None and ms < 0:
             return
-        self._resp_count(record, outcome, ms, usual)
+        self._resp_count(record, RESPONSE_NO_RESPONSE if again else outcome, ms, usual)
+        # Which entity it was, and the newest that went wrong (rule SIG-30).
+        try:
+            self.response_detail_count(  # type: ignore[attr-defined]
+                record, entity_id, pending, outcome, again, ms, usual)
+        except Exception as err:  # noqa: BLE001 - the figures above are kept without it
+            LOGGER.debug("Device Sentinel: a command's detail not kept: %s", err)
 
     def _resp_count(self, record: dict[str, Any], outcome: str, ms: float | None, usual: float | None) -> None:
         day = dt_util.as_local(dt_util.utcnow()).date().isoformat()
@@ -880,9 +892,7 @@ class ResponseTimesMixin:
             }
             for row in days
         ]
-        recent = days[-7:]
         done, needed = learning_progress(block)
-        commands_days = [row[ROW_COMMANDS] for row in days[-RESPONSE_NORMAL_DAYS:]]
         return {
             "usual_ms": round(usual, 1) if usual is not None else None,
             "learning": usual is None,
@@ -897,37 +907,8 @@ class ResponseTimesMixin:
                 "slow": today["slow"],
                 "no_response": today["none"],
             },
-            "slow_days_7": sum(1 for row in recent if slow_day(row)),
-            "days_7": len(recent),
-            "no_response_7": sum(row[ROW_NONE] for row in recent),
-            "commands_a_day": round(sum(commands_days) / len(commands_days)) if commands_days else None,
             "days": rows,
         }
-
-    def response_page(self, device_id: str, series_end: str) -> dict[str, Any] | None:
-        """The device page's Response graph, laid out one slot a day up to
-        `series_end`, as every other daily series is (rules SIG-25, STOR-16)."""
-        view = self.response_view(device_id)
-        if view is None:
-            return None
-        rows = {row["day"]: row for row in view["days"]}
-        try:
-            last = datetime.strptime(series_end, "%Y-%m-%d").date()
-        except ValueError:
-            return None
-        if not rows:
-            series: dict[str, list[Any]] = {"usual": [], "max": [], "slow": [], "none": []}
-        else:
-            first = min(datetime.strptime(day, "%Y-%m-%d").date() for day in rows)
-            span = max(0, (last - first).days) + 1
-            slots = [(last.fromordinal(last.toordinal() - back)).isoformat() for back in range(span - 1, -1, -1)]
-            series = {
-                "usual": [rows[d]["usual_ms"] if d in rows else None for d in slots],
-                "max": [rows[d]["max_ms"] if d in rows else None for d in slots],
-                "slow": [bool(rows[d]["slow_day"]) if d in rows else False for d in slots],
-                "none": [rows[d]["no_response"] if d in rows else 0 for d in slots],
-            }
-        return {**{k: v for k, v in view.items() if k != "days"}, **series}
 
     def _resp_iot_class(self, domain: str) -> str | None:
         """How the integration reaches its devices, from its manifest."""

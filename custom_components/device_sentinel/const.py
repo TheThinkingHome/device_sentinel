@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: const.py, Version: 0.33.1 (2026-12-27)
+# File: const.py, Version: 0.33.2 (2026-12-28)
 
 """Constants for the Device Sentinel integration."""
 
@@ -167,6 +167,11 @@ Z2M_TOPIC_DEVICES = "bridge/devices"
 # Zigbee2MQTT interviews a half-interviewed device again on its own
 # (rule FRZ-05).
 Z2M_TOPIC_EVENT = "bridge/event"
+# Zigbee2MQTT's own log, a line a message, and its health report, retained
+# and sent every ten minutes: heard only by the Network Health study
+# (rule STACK-26).
+Z2M_TOPIC_LOGGING = "bridge/logging"
+Z2M_TOPIC_HEALTH = "bridge/health"
 Z2M_EVENT_JOINED = "device_joined"
 # The device starting up and rejoining on its own, as it does when its
 # battery is taken out and put back (measured on three Zigbee2MQTT
@@ -1931,6 +1936,11 @@ DEV_HELD_VALUES = "held_values"
 # day's running figures and one row per day, None until the first
 # command is measured (rules SIG-22 to SIG-24).
 DEV_RESPONSE = "response"
+# Which of the device's entities missed or was slow to carry out a
+# command, a row a day, and the newest of those commands: None until
+# the first is counted (rule SIG-30). Kept beside the block above
+# rather than in it, so an older release still reads that one.
+DEV_RESPONSE_DETAIL = "response_detail"
 # The longest state Home Assistant keeps, and so the longest held value.
 HELD_VALUE_LENGTH = 255
 # Sensors whose value is worked out again at each start, so it never
@@ -2790,6 +2800,9 @@ STUDIABLE = {
     # Not a stack: each command to a device on a network whose response
     # times are built, offered where one runs (rule STACK-24).
     "response_times": "Response Times",
+    # Not a stack: what each Zigbee and Z-Wave network says about itself,
+    # offered where one runs (rule STACK-26).
+    "network_health": "Network Health",
 }
 # Offered on every house, since they are not hardware a house may lack
 # (rules STACK-14, STACK-23).
@@ -4114,6 +4127,18 @@ RESPONSE_SLOW_FACTOR = 3.0
 RESPONSE_SLOW_EXTRA_MS = 1000.0
 # A slow day: three slow commands, or any with no response.
 RESPONSE_SLOW_DAY_COUNT = 3
+# The days the Response card and a network's Worst Offenders add up,
+# today included, and the days before those they are compared with
+# (rules SIG-30, SIG-31).
+RESPONSE_WINDOW_DAYS = 7
+# The newest missed or slow commands kept for a device (rule SIG-30).
+RESPONSE_LAST_KEEP = 6
+# The fewest commands the other devices on its network must have had in
+# a day for their average to be drawn (rule SIG-30).
+RESPONSE_OTHERS_MIN = 10
+# The fewest missed or slow commands that put a device among a network's
+# Worst Offenders (rule SIG-31).
+RESPONSE_WORST_MIN = 3
 # A network row: at least three measured devices, and a quarter of them,
 # with a slow day.
 RESPONSE_NETWORK_DEVICES = 3
@@ -4163,6 +4188,16 @@ DATA_RESPONSE_STUDY = "response_study"
 # node's values by how they arrive, a day at a time, fourteen days kept.
 DATA_THREAD_STUDY = "thread_study"
 THREAD_STUDY_DAYS = 14
+# The Network Health study (rule STACK-26): what each Zigbee and Z-Wave
+# network says about itself, for this many days, with the newest events.
+# No network keeps more devices, nor more kinds of uncounted log line,
+# than these.
+NETWORK_STUDY_KEY = "network_health"
+DATA_NETWORK_STUDY = "network_study"
+NETWORK_STUDY_DAYS = 14
+NETWORK_STUDY_EVENTS = 300
+NETWORK_STUDY_DEVICES = 500
+NETWORK_STUDY_KINDS = 40
 THREAD_RESTARTS_KEPT = 50
 # Restarts this close together are taken together, as a power cut is.
 THREAD_TOGETHER_SECONDS = 300

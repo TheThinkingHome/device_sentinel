@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: custom_components/device_sentinel/internet.py, Version: 0.33.1 (2026-12-27)
+# File: custom_components/device_sentinel/internet.py, Version: 0.33.2 (2026-12-28)
 
 """Is the internet up? Read from what the house knows (rule UP-22).
 
@@ -71,7 +71,7 @@ WATCH_AFTER_SECONDS = 1800.0
 # An entity can go a little before the source that is asked says why.
 WENT_BEFORE_SECONDS = 900.0
 
-DOWN_AT, LOG, OUTAGES, BEEN_UP = "down_at", "log", "outages", "been_up"
+DOWN_AT, LOG, OUTAGES, BEEN_UP, WATCHED = "down_at", "log", "outages", "been_up", "watched"
 _UP = frozenset({"on", "online", "up", "connected", "ok", "full", "true"})
 _DOWN = frozenset({"off", "offline", "down", "disconnected", "no internet", "no_internet", "not connected",
                    "not_connected", "limited", "false"})
@@ -265,6 +265,8 @@ class InternetMixin:
         # At a start each source is heard anew: only a change is news.
         if last == word or (first and said is None):
             return
+        if store[WATCHED] is None:
+            store[WATCHED] = round(now, 1)
         rows.append([round(now, 1), source, word])
         oldest = now - LOG_DAYS * 86400.0
         store[LOG] = [row for row in rows[-LOG_ROWS:] if row[0] >= oldest]
@@ -298,8 +300,21 @@ class InternetMixin:
                     domain: seen for domain, seen in row["integrations"].items()
                     if isinstance(seen, dict) and _moment(seen.get("went")) is not None
                 }
+            if _moment(store.get(WATCHED)) is None:
+                # A record without it: its first news.
+                store[WATCHED] = min((row[0] for row in store[LOG]), default=None)
             self._internet_store_checked = store
         return store
+
+    def internet_watched_from(self) -> str | None:
+        """When Device Sentinel began to watch the internet, while that is
+        inside the days the Networks tab covers: before it, an outage
+        would not be known (rule UP-22)."""
+        began = _moment(self._internet_store()[WATCHED])
+        days = self.network_window(INTERNET_KEY)  # type: ignore[attr-defined]
+        if began is None or began < dt_util.utcnow().timestamp() - days * 86400:
+            return None
+        return _iso(began)
 
     # --------------------------------------------------------- judging
 

@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: stack_z2m.py, Version: 0.33.0 (2026-12-27)
+# File: stack_z2m.py, Version: 0.33.2 (2026-12-28)
 
 """Zigbee2MQTT: everything Device Sentinel knows about this stack.
 
@@ -430,6 +430,13 @@ class Z2MBridgeReader:
         # device that was renamed or removed (rule STACK-03).
         self._availability: dict[str, tuple[str, str]] = {}
         self._devices_by_name: dict[str, dict[str, Any]] = {}
+        # Each device's address by its short network address, which is
+        # what a route error names (rule STACK-26), and whether the health
+        # report starts its counts again each time, and which lines its
+        # log leaves out.
+        self._devices_by_short: dict[int, str] = {}
+        self._health_starts_again: bool = False
+        self._log_level: str | None = None
         # How long Z2M waits before it calls a device offline, read
         # from the bridge rather than assumed, because it is a per
         # install setting and the two classes differ by two orders of
@@ -579,6 +586,29 @@ class Z2MBridgeReader:
     def base_topic(self) -> str | None:
         """Return the configured Z2M base topic."""
         return self._base
+
+    def address_named(self, name: str) -> str | None:
+        """The address of the device Zigbee2MQTT calls this, or None for a
+        group or a name not on the roll."""
+        entry = self._devices_by_name.get(name)
+        if entry is not None:
+            return str(entry["ieee_address"])
+        # A device with no name of its own goes by its address.
+        return next((e["ieee_address"] for e in self._devices_by_name.values() if e["ieee_address"] == name), None)
+
+    def address_at(self, short: int) -> str | None:
+        """The address of the device now at this short network address."""
+        return self._devices_by_short.get(short)
+
+    @property
+    def health_starts_again(self) -> bool:
+        """Whether each health report starts its counts from zero."""
+        return self._health_starts_again
+
+    @property
+    def log_level(self) -> str | None:
+        """How much Zigbee2MQTT writes to its log, by its own setting."""
+        return self._log_level
 
     @property
     def last_heard(self) -> str | None:
@@ -860,6 +890,8 @@ class Z2MBridgeReader:
         self._permit_join_end = str(end) if end is not None else None
         self._permit_join_deadline = deadline
         self._read_hardware(data)
+        level = data.get("log_level")
+        self._log_level = level[:20] if isinstance(level, str) else self._log_level
         # The availability settings, read rather than assumed. Absent
         # or malformed leaves the previous reading alone, so one bad
         # payload cannot silently turn reachability off.
@@ -868,6 +900,9 @@ class Z2MBridgeReader:
             serial = config.get("serial")
             if isinstance(serial, dict) and isinstance(serial.get("port"), str):
                 self._serial_port = serial["port"]
+            health = config.get("health")
+            if isinstance(health, dict):
+                self._health_starts_again = health.get("reset_on_check") is True
             availability = config.get("availability")
             if isinstance(availability, dict):
                 self._availability_enabled = bool(
@@ -992,6 +1027,7 @@ class Z2MBridgeReader:
         if not isinstance(data, list):
             return
         roll: dict[str, dict[str, Any]] = {}
+        shorts: dict[int, str] = {}
         for entry in data:
             if not isinstance(entry, dict):
                 continue
@@ -1004,8 +1040,12 @@ class Z2MBridgeReader:
                 "power_source": entry.get("power_source"),
                 "type": entry.get("type"),
             }
+            short = entry.get("network_address")
+            if isinstance(short, int) and not isinstance(short, bool):
+                shorts[short] = ieee
         if roll:
             self._devices_by_name = roll
+            self._devices_by_short = shorts
 
     @callback
     def _on_availability(self, msg: mqtt.ReceiveMessage) -> None:

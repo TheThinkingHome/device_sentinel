@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: custom_components/device_sentinel/daily_dates.py, Version: 0.31.5 (2026-12-11)
+# File: custom_components/device_sentinel/daily_dates.py, Version: 0.33.2 (2026-12-28)
 
 """The date of every entry in a device's daily histories (rule STOR-16).
 
@@ -25,7 +25,8 @@ fold, a trim, a removed entry or a battery change reads the dates as
 a list, changes the list, and writes it back, so a block can never
 disagree with its history. An older history, or one written after a
 downgrade, has no dates for some of its entries; those are taken as
-consecutive days.
+consecutive days. A device that went silent before dates were kept is
+dated once, at a start, from the day it was last heard.
 """
 
 from __future__ import annotations
@@ -33,6 +34,7 @@ from __future__ import annotations
 from datetime import date, timedelta
 from typing import Any
 
+from .const import DEV_BATTERY_DAILY, DEV_SIGNAL_ALT, DEV_SIGNAL_DAILY_COUNT
 from .const import DEV_DAILY_DATES as DAILY_DATES
 
 # One block per family of histories written together at the fold.
@@ -215,6 +217,39 @@ def entry_removed(
     if 0 <= index < len(dates):
         del dates[index]
     set_dates(holder, family, dates)
+
+
+def date_silent_histories(record: dict[str, Any], heard: date, yesterday: date) -> bool:
+    """Date the histories of a device that went silent before dates were
+    kept, and return whether anything was dated.
+
+    Nothing has been added to them since, so no fold ever dated them,
+    and read as consecutive days ending yesterday they drew an autumn's
+    readings as last month's. They end on the day the device was last
+    heard. The battery's level was written again for some days after
+    that by a release that did so, and it began with the gaps, so its
+    end is counted from their beginning.
+    """
+    if heard >= yesterday:
+        return False
+    alt = record.get(DEV_SIGNAL_ALT)
+    gaps = record.get(FAMILY_GAP) or []
+    battery = record.get(DEV_BATTERY_DAILY) or []
+    ends = {
+        FAMILY_GAP: (len(gaps), heard),
+        FAMILY_BATTERY: (
+            len(battery),
+            min(yesterday, heard + timedelta(days=max(0, len(battery) - len(gaps)))) if gaps else heard,
+        ),
+        FAMILY_SIGNAL: (len(record.get(DEV_SIGNAL_DAILY_COUNT) or []), heard),
+        FAMILY_SIGNAL_ALT: (len(alt.get(DEV_SIGNAL_DAILY_COUNT) or []) if isinstance(alt, dict) else 0, heard),
+    }
+    dated = False
+    for family, (length, end) in ends.items():
+        if length and _block(record, family) is None:
+            set_dates(record, family, [end - timedelta(days=length - 1 - i) for i in range(length)])
+            dated = True
+    return dated
 
 
 def trimmed_to(

@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: model_groups.py, Version: 0.32.12 (2026-12-26)
+# File: model_groups.py, Version: 0.33.2 (2026-12-28)
 
 """Devices read as groups of the same maker, model and hardware (rule DEV-14).
 
@@ -41,6 +41,7 @@ from __future__ import annotations
 
 import statistics
 from collections.abc import Callable
+from datetime import timedelta
 from typing import Any
 
 from homeassistant.helpers import device_registry as dr
@@ -53,14 +54,17 @@ from .const import (
     DEV_BATTERY_DAILY,
     DEV_BATTERY_VALUE,
     DEV_FIRMWARE_HISTORY,
+    DEV_LAST_ACTIVITY,
     FIRMWARE_FLICKER_SECONDS,
     FIRMWARE_HOLD_SECONDS,
     DEV_SIGNAL_DAILY_P50,
     DEV_SIGNAL_DAILY_RAIL,
     DEV_SIGNAL_SCALE,
+    LOGGER,
     MODEL_GROUP_NOT_GIVEN,
     MODEL_GROUP_WINDOW_DAYS,
 )
+from .daily_dates import date_silent_histories
 from .detect_battery import clear_raw_battery
 from .device_fields import bridge_version, device_field, firmware_field
 from .power_source import is_placeholder, stands_for_none
@@ -517,6 +521,23 @@ class ModelGroupMixin:
             if isinstance(record, dict):
                 changed = drop_bridge_versions(record) or changed
                 changed = unflicker_firmware(record) or changed
+        if changed:
+            self._mark_cold_dirty()  # type: ignore[attr-defined]
+
+    def _date_silent_histories(self) -> None:
+        """Date the graphs of a device silent since before dates were
+        kept, once per start (rule STOR-16)."""
+        yesterday = dt_util.now().date() - timedelta(days=1)
+        changed = False
+        for device_id, record in (self.data.get(DATA_DEVICES) or {}).items():  # type: ignore[attr-defined]
+            heard = record.get(DEV_LAST_ACTIVITY) if isinstance(record, dict) else None
+            if not isinstance(heard, (int, float)) or isinstance(heard, bool):
+                continue
+            try:
+                day = dt_util.as_local(dt_util.utc_from_timestamp(heard)).date()
+                changed = date_silent_histories(record, day, yesterday) or changed
+            except (ValueError, OverflowError, OSError, TypeError) as err:
+                LOGGER.debug("Histories of %s not dated: %s", device_id, err)
         if changed:
             self._mark_cold_dirty()  # type: ignore[attr-defined]
 
