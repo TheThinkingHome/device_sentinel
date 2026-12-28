@@ -2,7 +2,7 @@
 // Licensed under GPL-3.0-or-later. See the LICENSE file in this repository.
 // Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 //   Repository: https://github.com/TheThinkingHome/device_sentinel
-// File: panel.js, Version: 0.33.1 (2026-12-27)
+// File: panel.js, Version: 0.33.2 (2026-12-28)
 //
 // The Device Sentinel dashboard. One plain custom element: no framework,
 // no build step. Data comes from the integration's WebSocket commands
@@ -135,9 +135,9 @@ const LEARNED_WORDS = {
 };
 // Why the 42-day count started again, when the reset recorded it (rule FRZ-05).
 const RESTART_WORDS = {
-  battery: "when its battery was changed",
-  repair: "when it was re-paired",
-  firmware: "when its firmware was updated",
+  battery: "after its battery was changed",
+  repair: "after it was re-paired",
+  firmware: "after its firmware was updated",
   slower: "after three days in a row of slower reporting",
   by_hand: "when Use the 14-Day Trimmed Maximum was pressed",
 };
@@ -229,49 +229,102 @@ const batteryStretches = (points, cut = null) => {
   if (run.length) stretches.push(run);
   return stretches;
 };
+// The smoothed battery line's words (rule BAT-17).
+const SMOOTH_TOLD = { title: "Smoothed level.", text: "The daily readings averaged with the two weeks before and after, so you can see the trend through the daily swings." };
+// What each line on a device's charts is, and why it is there, said in a
+// box beside the pointer (rule DASH-24). `marks` hold their place in the
+// chart's own units: { x, w } an upright line or an outage's band,
+// { x, y } a point, { line: [[x, y, words]] } a line across. `words` is
+// { title, text }, a line's own or that of the point nearest.
+const TIP_MOUSE = 7;
+const TIP_TOUCH = 14;
+const TIP_MOST = 4;
+const nearestOnLine = (points, px, py) => {
+  let best = null;
+  points.forEach(([x, y, words], i) => {
+    const next = points[i + 1] || [x, y];
+    const [dx, dy] = [next[0] - x, next[1] - y];
+    const along = dx || dy ? Math.min(1, Math.max(0, ((px - x) * dx + (py - y) * dy) / (dx * dx + dy * dy))) : 0;
+    const away = Math.hypot(px - x - along * dx, py - y - along * dy);
+    if (!best || away < best.away) best = { away, words: (along > 0.5 && next[2]) || words };
+  });
+  return best;
+};
+// The marks near a place: upright lines and points first, and the lines
+// across only where there are none, each nearest first.
+const marksNear = (marks, px, py, reach) => {
+  const near = (list) => list.filter(({ away }) => away <= reach).sort((a, b) => a.away - b.away).slice(0, TIP_MOST);
+  const upright = near(marks.filter((m) => !m.line).map((m) => ({ mark: m, words: m.words,
+    away: m.y === undefined ? Math.max(0, Math.abs(px - m.x) - (m.w || 0) / 2) : Math.hypot(px - m.x, py - m.y) })));
+  if (upright.length) return upright;
+  return near(marks.filter((m) => m.line && m.line.length).map((m) => {
+    const found = nearestOnLine(m.line, px, py);
+    return { mark: m, away: found.away, words: m.words || found.words };
+  }));
+};
+const chartWithTips = (chart, marks, across = 1100) => {
+  const tip = el("div", { class: "linetip", role: "status", hidden: true });
+  const host = el("div", { class: "charthost" }, chart, tip);
+  let lit = [];
+  const clear = () => {
+    lit.forEach((node) => node.classList.remove("lit"));
+    lit = [];
+    tip.hidden = true;
+  };
+  const show = (ev) => {
+    const box = chart.getBoundingClientRect();
+    const scale = box.width ? box.width / across : 1;
+    const touch = window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
+    const found = marksNear(marks, (ev.clientX - box.left) / scale, (ev.clientY - box.top) / scale, (touch ? TIP_TOUCH : TIP_MOUSE) / scale);
+    clear();
+    if (!found.length) return;
+    lit = found.map(({ mark }) => mark.node).filter(Boolean);
+    lit.forEach((node) => node.classList.add("lit"));
+    tip.replaceChildren(...found.map(({ words }) => el("p", {}, el("strong", {}, words.title), words.text ? ` ${words.text}` : "")));
+    tip.hidden = false;
+    // Above the pointer where there is room, and inside the chart's width.
+    const at = host.getBoundingClientRect();
+    const left = ev.clientX - at.left - tip.offsetWidth / 2;
+    tip.style.left = `${Math.max(0, Math.min(at.width - tip.offsetWidth, left))}px`;
+    const above = ev.clientY - at.top - tip.offsetHeight - 14;
+    tip.style.top = `${ev.clientY - tip.offsetHeight - 14 >= 0 ? above : ev.clientY - at.top + 18}px`;
+  };
+  host.addEventListener("mousemove", show);
+  host.addEventListener("click", show);
+  host.addEventListener("mouseleave", clear);
+  return host;
+};
 // The line where the battery was changed (rule BAT-17): green, thicker
-// than an outage's, and named above the chart. `at` is where the new
-// battery's first day begins.
+// than an outage's. `at` is where the new battery's first day begins.
 const CHANGE_COLOUR = "var(--success-color, #43a047)";
-const changeLine = (change, at) => {
+const changeMark = (change, at) => {
   const day = fmtDay(new Date(`${change.day}T12:00:00`), { local: true });
-  const words = change.done === "charged" ? `Battery charged, ${day}` : `Battery changed, ${day}`;
-  // Centred on its line, and inside the chart at either end.
-  const half = words.length * 3.4;
-  const [anchor, label] = at + half > 1090 ? ["end", 1090] : at - half < 44 ? ["start", 44] : ["middle", at];
-  return [
-    svg("line", { class: "changeline", x1: at, y1: 18, x2: at, y2: 190, stroke: CHANGE_COLOUR, "stroke-width": 4 }),
-    svg("text", { class: "axis changelabel", x: label, y: 12, "text-anchor": anchor, "font-weight": 700,
-      style: `fill:${CHANGE_COLOUR}` }, words),
-  ];
+  return { x: at, words: { title: `${change.done === "charged" ? "Battery charged" : "Battery changed"}, ${day}.`,
+    text: change.done === "charged" ? "The readings before this line are from before the charge."
+      : "The readings before this line are the old battery's. The new battery's begin here." },
+  node: svg("line", { class: "changeline", x1: at, y1: 18, x2: at, y2: 190, stroke: CHANGE_COLOUR, "stroke-width": 4 }) };
 };
 // The lines where something was updated (rule DEV-15): purple, solid for
 // the device's own firmware, dashed for what it reports through. Updates
 // on one day share a line, solid where one of them is the device's own.
 const UPDATE_COLOUR = "var(--purple-color, #926bc7)";
-// "Firmware 1.1", "SLZB-06M zigbee 20261208", "Zigbee2MQTT 2.14".
-const updateName = (u) => `${u.own ? "Firmware" : u.name} ${u.to}`;
 const updateWords = (u) => `${u.own ? "firmware" : u.name} updated ${u.from ? `from ${u.from} ` : ""}to ${u.to}`;
-// `marks` are [{ updates, at }], left to right. Each is named above the
-// chart where there is room, the newest first; `taken` holds the stretches
-// other words use there, and gains the ones used here. A line with no room
-// is named by the day's values, the table and the firmware history.
-const nameUpdates = (marks, taken) => [...marks].reverse().map(({ updates, at }) => {
-  const words = `${updateName(updates[updates.length - 1])}${updates.length > 1 ? ` and ${updates.length - 1} more` : ""}`;
-  const half = words.length * 3.1 + 4;
-  const middle = Math.min(1090 - half, Math.max(44 + half, at));
-  const free = Math.abs(middle - at) < half && !taken.some(([from, to]) => middle - half < to && middle + half > from);
-  if (free) taken.push([middle - half, middle + half]);
-  return { updates, at, own: updates.some((u) => u.own), label: free ? { words, at: middle } : null };
-}).reverse();
-const updateLines = (named) => named.flatMap(({ updates, at, own, label }) => [
-  svg("line", { class: "updateline", x1: at, y1: 18, x2: at, y2: 190, stroke: UPDATE_COLOUR, "stroke-width": 2,
-    ...(own ? {} : { "stroke-dasharray": "5 4" }) }, svg("title", {}, updates.map(updateWords).join("; "))),
-  ...(label ? [svg("text", { class: "axis updatelabel", x: label.at, y: 12, "text-anchor": "middle",
-    style: `fill:${UPDATE_COLOUR}` }, label.words)] : []),
-]);
-// The stretch above the chart a battery change's name uses.
-const changeStretch = (at) => (at + 82 > 1090 ? [926, 1090] : at - 82 < 44 ? [44, 208] : [at - 82, at + 82]);
+// Older firmware can be put back, so the box says "changed".
+const updateTold = (u) => `${moment(u.at)}: ${u.own ? "this device's firmware" : u.name === "Zigbee2MQTT" ? u.name : `${u.name}'s firmware`} changed${u.from ? ` from ${u.from}` : ""} to ${u.to}.`;
+const updateMark = (updates, at, network = false) => {
+  const own = updates.some((u) => u.own);
+  const through = updates.some((u) => !u.own);
+  return { x: at, words: { title: updates.map(updateTold).join(" "),
+    text: network ? "If this network got better or worse from here, the update may be the reason."
+      : `${through ? "This device reports through it. " : ""}If this device got better or worse from here, the update may be the reason.` },
+  node: svg("line", { class: "updateline", x1: at, y1: 18, x2: at, y2: 190, stroke: UPDATE_COLOUR, "stroke-width": 2,
+    ...(own ? {} : { "stroke-dasharray": "5 4" }) }) };
+};
+const todayTold = (today, now) => ({ title: "Today.", text: today
+  ? `High ${levelText(today.high)}, low ${levelText(today.low)}${typeof now === "number" ? `, now ${levelText(now)}` : ""}.`
+  : typeof now === "number" ? `Now ${levelText(now)}.` : "" });
+const lowLineTold = (threshold) => ({ title: `Low battery threshold, ${threshold}%.`,
+  text: "Device Sentinel reports this battery as low when it drops to this line." });
 // The usual bounce around the smoothed line (rule BAT-17): at each day,
 // the 10th to the 90th percentile of the readings' distance from the
 // line, weighted the same way, fifteen days either side. Returns
@@ -637,6 +690,21 @@ function halves(value, noun) {
 // Why a device's or an integration's commands are not timed (rule
 // SIG-28): the reason in words, and, where a house could prove or help
 // build it, the invitation with its link.
+// Missed or slow commands out of those sent, as people say it: "1 in 10",
+// "3 of 12" where so few were sent that a share would mislead, "none of
+// 40" (rule SIG-30).
+const failedOf = (row) => (row.missed || 0) + (row.slow || 0);
+const rateWords = (row) => {
+  const failed = failedOf(row);
+  if (!row.commands) return "no commands";
+  if (!failed) return `none of ${countText(row.commands)}`;
+  const one = Math.round(row.commands / failed);
+  return row.commands < 20 || one < 2 ? `${failed} of ${countText(row.commands)}` : `1 in ${countText(one)}`;
+};
+const MISSED_COLOUR = "var(--error-color, #db4437)";
+const SLOW_COLOUR = "#e8a33d";
+const RESPONSE_NOTE_DEVICE = "commands from Home Assistant this device missed or was slow to carry out";
+const speedText = (ms) => (ms === null || ms === undefined ? "\u2013" : ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(1)} s`);
 function responseNoteParts(note, whole) {
   const name = note.integration || "this integration";
   const what = whole ? `Response times are not measured on ${name}.` : "Device Sentinel does not time how fast this device carries out a command.";
@@ -789,6 +857,8 @@ function pinTable(table) {
       : table.dataset.shares === "devices" ? DEVICES_SHARE
         : table.dataset.shares === "problems" ? PROBLEM_SHARE : null;
   if (own && heads) shares = heads.map((head) => own[head] ?? 1);
+  // Figures side by side, none of them a name (rule SIG-30).
+  else if (table.dataset.shares === "even") shares = Array(count).fill(1);
   else if (table.classList.contains("days") && count === HISTORY_WIDTHS.length) shares = HISTORY_WIDTHS;
   else if (!heads) {
     // A recommendation card's tick box to select its row takes only the
@@ -1433,7 +1503,28 @@ const STYLE = `
   .chart { border: 1px solid var(--divider-color); border-radius: 10px; padding: 14px 16px; display: flex;
     flex-direction: column; gap: 8px; }
   .chart svg { width: 100%; height: auto; }
+  /* What a line on a chart is, beside the pointer (rule DASH-24). */
+  .charthost { position: relative; }
+  .linetip { position: absolute; z-index: 3; box-sizing: border-box; width: max-content; max-width: min(340px, 100%); padding: 8px 12px; pointer-events: none;
+    font-size: 13px; line-height: 1.45; color: var(--primary-text-color); background: var(--card-background-color, #fff);
+    border: 1px solid var(--divider-color); border-radius: 8px; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35); }
+  .linetip[hidden] { display: none; }
+  .linetip p { margin: 0; }
+  .linetip p + p { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--divider-color); }
+  .updateline.lit, .beganline.lit, .restartline.lit, .nowline.lit { stroke-width: 4; }
+  .changeline.lit { stroke-width: 7; }
+  .outageband.lit { fill-opacity: 0.7; }
   .chart .axis { fill: var(--secondary-text-color); font-size: 12px; }
+  /* The Response card (rules SIG-30, SIG-31). */
+  .chart .faint { fill-opacity: 0.75; }
+  .chart .barcount { fill: #fff; font-size: 13px; font-weight: 700; pointer-events: none; }
+  .averageline.lit { stroke-width: 4; }
+  .whichtwo { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 12px 26px; margin-top: 6px; }
+  .whichtwo h4 { margin: 0 0 8px; font-size: 14px; font-weight: 600; }
+  .whichrow { display: grid; grid-template-columns: minmax(90px, 30%) 1fr; gap: 10px; align-items: center; margin: 10px 0; font-size: 14px; }
+  .whichbar { display: flex; flex-direction: column; gap: 3px; font-size: 13px; }
+  .whichtrack { display: flex; gap: 2px; height: 14px; }
+  .whichtrack i { display: block; height: 100%; border-radius: 2px; min-width: 2px; }
   .airbox { max-width: 940px; }
   .airchart .netname { font-size: 12px; font-weight: 500; paint-order: stroke;
     stroke: var(--card-background-color, #1c1c1c); stroke-width: 3px; stroke-linejoin: round; }
@@ -1576,6 +1667,7 @@ class DeviceSentinelPanel extends HTMLElement {
     // The graphs' range carries from one device page to the next.
     this._range = "all";
     this._hover = null;
+    this._responseDay = null;
     this._tableOpen = false;
     this._briefDay = null;
     this._liveTimer = null;
@@ -1859,6 +1951,7 @@ class DeviceSentinelPanel extends HTMLElement {
 
   async _openView() {
     this._hover = null;
+    this._responseDay = null;
     this._setLive();
     if (!this._view) {
       this._page = null;
@@ -2519,7 +2612,7 @@ class DeviceSentinelPanel extends HTMLElement {
     const shown = TABS.filter((name) => !hidden.includes(name) || name === this._tab);
     this._tabRow.replaceChildren(...shown.map((name) =>
       el("button", {
-        class: "tab", type: "button", role: "tab", "aria-selected": String(name === this._tab),
+        class: "tab", type: "button", role: "tab", "aria-selected": String(name === this._tab && !(this._view && this._view.kind === "settings")),
         onclick: () => {
           // The address moves, and the route that follows paints the
           // tab, the same way a link or the back button does.
@@ -4475,8 +4568,10 @@ class DeviceSentinelPanel extends HTMLElement {
       `${status.words}${since}`);
   }
 
-  _outageLine(o, days) {
-    if (!o) return el("span", { class: "muted" }, `None in ${days || 30} days`);
+  _outageLine(o, days, from) {
+    // Watched for less than the days covered: none is known since then
+    // (rule UP-22).
+    if (!o) return el("span", { class: "muted" }, from ? `None since ${moment(from)}` : `None in ${days || 30} days`);
     const how = o.open ? "still down" : o.duration === null || o.duration === undefined ? "length not recorded" : span(o.duration);
     // How many went down of those behind it, as the outage table says
     // it; the devices behind it alone while it is open or where the count
@@ -4804,7 +4899,7 @@ class DeviceSentinelPanel extends HTMLElement {
             ? [el("button", { class: "linkbtn", type: "button", onclick: () => this._devicesOnNetwork(row.key, "", true) },
                 String(row.with_problem)), words ? el("span", { class: "muted" }, ` (${words})`) : null]
             : el("span", { class: "muted" }, "None")),
-          simple ? null : el("td", {}, this._outageLine(row.last_outage, row.window_days)));
+          simple ? null : el("td", {}, this._outageLine(row.last_outage, row.window_days, row.watched_from)));
       })));
     const foot = el("p", { class: "muted", style: "margin:0;line-height:1.5" },
       "A network appears only where your house has it. Devices that reach Home Assistant through the MQTT broker, "
@@ -5046,12 +5141,20 @@ class DeviceSentinelPanel extends HTMLElement {
           el("thead", {}, el("tr", {}, ...cols.map(([h]) => el("th", {}, h)))),
           el("tbody", {}, ...devs.map((d) => el("tr", {}, ...cols.map(([, cell]) => el("td", {}, cell(d))))))))));
     }
+    // The commands its devices missed or were slow to carry out, and the
+    // devices that had the most of them (rule SIG-31).
+    if (page.response) {
+      sections.push(this._responseCard(page.response, { network: true, updates: page.response.updates || [] }), ...this._worstOffenders(page.response));
+    }
     if (!simple && page.makeup) {
       const m = page.makeup;
       const list = (rows, other = 0) => rows.map((r) => `${r.devices} ${r.name}`).join(", ") + (other ? `, and ${other} more` : "");
       const kv = el("div", { class: "kv" });
-      if ((m.roles || []).length) kv.append(el("span", { class: "k" }, "In the mesh"), el("span", {}, list(m.roles)));
-      if ((m.power || []).length) kv.append(el("span", { class: "k" }, "Powered by"), el("span", {}, list(m.power)));
+      // "65 end devices, 11 routers", "52 battery, 24 mains".
+      const roles = (m.roles || []).map((r) => `${r.devices} ${String(r.name).toLowerCase()}${r.devices === 1 ? "" : "s"}`).join(", ");
+      const power = (m.power || []).map((r) => `${r.devices} ${String(r.name).toLowerCase()}`).join(", ");
+      if (roles) kv.append(el("span", { class: "k" }, "In the mesh"), el("span", {}, roles));
+      if (power) kv.append(el("span", { class: "k" }, "Powered by"), el("span", {}, power));
       if ((m.makers || []).length) kv.append(el("span", { class: "k" }, "Makers"), el("span", {}, list(m.makers, m.other_makers || 0)));
       if (kv.childNodes.length) sections.push(el("h3", { class: "section" }, "What It Is Made Of"), kv);
     }
@@ -5162,7 +5265,9 @@ class DeviceSentinelPanel extends HTMLElement {
           ? el("div", { class: "scroll" }, el("table", {},
             el("thead", {}, el("tr", {}, ...["WENT DOWN", "HOW LONG", ...(page.internet ? [] : ["DEVICES DOWN", "WHAT WENT DOWN"])].map((h) => el("th", {}, h)))),
             el("tbody", {}, ...bodyRows)))
-          : el("p", { class: "muted", style: "margin:0" }, `None in the last ${page.window_days} days.`));
+          : el("p", { class: "muted", style: "margin:0" }, page.watched_from
+            ? `None since ${moment(page.watched_from)}, when Device Sentinel began to watch it.`
+            : `None in the last ${page.window_days} days.`));
       const off = page.offenders || {};
       if ((off.repeat || []).length || (off.drops || []).length) {
         sections.push(el("h3", { class: "section" }, "Devices That Keep Failing This Week"));
@@ -6192,7 +6297,7 @@ class DeviceSentinelPanel extends HTMLElement {
       if (!r) return "";
       if (r.learning || r.usual_ms == null) return "learning";
       const usual = r.usual_ms < 1000 ? `${Math.round(r.usual_ms)} ms` : `${(r.usual_ms / 1000).toFixed(1)} s`;
-      return r.slow_days_7 ? `${usual}, slow ${r.slow_days_7} of ${r.days_7} days` : usual;
+      return `${usual}${r.missed ? `, ${r.missed} missed` : ""}${r.slow ? `, ${r.slow} slow` : ""}`;
     };
     const table = (rows) => {
       if (!rows.length) return el("p", { class: "muted", style: "margin:0" }, "None.");
@@ -6230,7 +6335,7 @@ class DeviceSentinelPanel extends HTMLElement {
         el("td", { class: "num", style: row.bad_days ? "color:var(--error-color, #db4437)" : "" }, lineWords(row)),
         el("td", { class: "num" }, String(row.bad_days)),
         el("td", { class: "num" }, row.readings_a_day === null ? "" : String(Math.round(row.readings_a_day))),
-        el("td", { class: "num", style: row.response && row.response.slow_days_7 ? "color:var(--error-color, #db4437)" : "" }, responseWords(row.response))));
+        el("td", { class: "num", style: row.response && row.response.missed ? "color:var(--error-color, #db4437)" : "" }, responseWords(row.response))));
       return el("div", { class: "scroll" },
         el("table", {}, el("thead", {}, head), el("tbody", {}, ...body)));
     };
@@ -8128,7 +8233,9 @@ class DeviceSentinelPanel extends HTMLElement {
           : el("div", {}, el("h3", { class: "section" }, "Identity"), idTable),
         // No gaps for a device never judged for freezing, as Advanced.
         ...(rhythmShown && !judged ? [el("h3", { class: "section" }, "Gaps, Last 14 Days"), silences] : []),
-        ...(batteryChart ? [el("h3", { class: "section" }, "Battery"), batteryChart] : [])]);
+        ...(batteryChart ? [el("h3", { class: "section" }, "Battery"), batteryChart] : []),
+        // The same card as Advanced, without its last two parts (rule SIG-30).
+        ...(page.response ? [this._responseCard(page.response, { updates: page.updates || [], changes: page.battery.changes || [] })] : [])]);
       this._paintReadings();
       return;
     }
@@ -8199,6 +8306,7 @@ class DeviceSentinelPanel extends HTMLElement {
     const top = Math.min(100, Math.max(20, Math.ceil(tallest / 20) * 20));
     const y = (v) => 190 - (Math.max(0, Math.min(top, v)) / top) * 170;
     const g = svg("svg", { viewBox: "0 0 1100 220", role: "img", "aria-label": "Battery level, with its expected fall" });
+    const marks = [];
     for (const v of [0, top / 4, top / 2, (3 * top) / 4, top]) {
       g.append(svg("line", { x1: left, y1: y(v), x2: right, y2: y(v), stroke: "var(--divider-color)" }),
         svg("text", { x: 38, y: y(v) + 4, class: "axis", "text-anchor": "end" }, `${levelNumber(v)}%`));
@@ -8248,20 +8356,15 @@ class DeviceSentinelPanel extends HTMLElement {
       if (smooth.length < 2) continue;
       g.append(svg("polyline", { fill: "none", stroke: "var(--primary-color, #03a9f4)", "stroke-width": 2.4,
         points: smooth.map(([i, v]) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(" ") }));
+      marks.push({ line: smooth.map(([i, v]) => [x(i), y(v)]), words: SMOOTH_TOLD });
     }
-    // Today's highest level so far is a dot like every kept day's, and
-    // the day is said in words beside its line: its high, its low and the
-    // reading now (rule BAT-17).
+    // Today's highest level so far is a dot like every kept day's; its
+    // high, its low and the reading now are said at its line (rules
+    // BAT-17, DASH-24).
     const todays = battery.today && typeof battery.today.high === "number" ? battery.today : null;
     if (todays && n > 0) {
       g.append(svg("circle", { class: "todayhigh", cx: x(n), cy: y(todays.high), r: 2.2, fill: "var(--primary-color, #03a9f4)", "fill-opacity": 0.28 }));
     }
-    const todayWords = todays
-      ? `today: high ${levelText(todays.high)}, low ${levelText(todays.low)}${level !== null ? `, now ${levelText(level)}` : ""}`
-      : level !== null ? `today: now ${levelText(level)}` : "today";
-    // Right of the line, or left of it where the words would pass the
-    // right edge, as when no fall is drawn and the history is long.
-    const wordLeft = x(n) + 6.5 * todayWords.length > right + 10;
     // The updates, as on the other charts (rule DEV-15).
     const bySlot = new Map();
     for (const update of updates) {
@@ -8270,16 +8373,12 @@ class DeviceSentinelPanel extends HTMLElement {
       if (!bySlot.has(slot)) bySlot.set(slot, []);
       bySlot.get(slot).push(update);
     }
-    g.append(...updateLines(nameUpdates([...bySlot].sort(([a], [b]) => a - b).map(([slot, list]) => ({ updates: list, at: x(slot) })),
-      changes.map(({ slot }) => changeStretch(Math.max(left, x(slot - 0.5)))))));
-    for (const { change, slot } of changes) g.append(...changeLine(change, Math.max(left, x(slot - 0.5))));
-    // Left of the change's line too, where that line would cross the words.
-    const changeAt = cut !== null ? Math.max(left, x(cut - 0.5)) : null;
-    const wordAt = !wordLeft ? x(n) + 4
-      : changeAt !== null && x(n) - changeAt < 6.5 * todayWords.length + 8 ? changeAt - 8 : x(n) - 4;
-    g.append(svg("line", { x1: x(n), y1: 20, x2: x(n), y2: 190, stroke: "var(--secondary-text-color)", "stroke-opacity": 0.6 }),
-      svg("text", { class: "axis todaylabel", x: wordAt, y: 32,
-        "text-anchor": wordLeft ? "end" : "start" }, todayWords));
+    for (const [slot, list] of bySlot) marks.push(updateMark(list, x(slot)));
+    for (const { change, slot } of changes) marks.push(changeMark(change, Math.max(left, x(slot - 0.5))));
+    marks.push({ x: x(n), words: todayTold(todays, level), node: svg("line", { class: "nowline", x1: x(n), y1: 20, x2: x(n), y2: 190,
+      stroke: "var(--secondary-text-color)", "stroke-opacity": 0.6 }) });
+    g.append(...marks.map(({ node }) => node).filter(Boolean),
+      svg("text", { class: "axis nowdate", x: Math.min(right - 18, x(n)), y: 210, "text-anchor": "middle" }, "today"));
     let lowest = points.length ? Math.min(...points.map(([, v]) => v)) : 100;
     // Each zero falls on its own day, said under the axis (rule BAT-17).
     const zeroes = [];
@@ -8319,6 +8418,11 @@ class DeviceSentinelPanel extends HTMLElement {
         g.append(svg("polyline", { class: "futureline", fill: "none", stroke: "var(--error-color, #db4437)", "stroke-width": 2.6,
           "stroke-linecap": "round", points: line.line.map(([i, v]) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(" ") }));
         if (line.zero !== null) zeroes.push(line.zero);
+        const when = line.zero === null ? "" : `, about ${fmtDay(dayAt(Math.round(line.zero)), { local: true })}`;
+        const reach = floor > 0 ? `reaches ${floor}%` : "is empty";
+        marks.push({ line: line.line.map(([i, v]) => [x(i), y(v)]), words: { title: `Expected fall${when}.`,
+          text: near === far ? `When this battery ${reach}, by how it has fallen so far.`
+            : `The ${line === near ? "soonest" : "latest"} this battery ${reach}, by how it has fallen so far.` } });
       }
     }
     const zeroText = (i) => fmtDay(dayAt(Math.round(i)), { local: true });
@@ -8336,20 +8440,20 @@ class DeviceSentinelPanel extends HTMLElement {
         g.append(svg("text", { class: "axis zerodate", x: Math.min(right - 30, Math.max(left + 30, lx)), y: 210,
           "text-anchor": "middle", fill: "var(--error-color, #db4437)" }, words));
       }
-      // A month's name that would sit on a date gives way to it.
-      for (const label of [...g.querySelectorAll("text.axis")]) {
-        if (label.classList.contains("zerodate") || label.getAttribute("y") !== "210") continue;
-        const mx = Number(label.getAttribute("x"));
-        if (labels.some(([lx]) => Math.abs(lx - mx) < 60)) label.remove();
-      }
+    }
+    // A month's name gives way to "today", and both to an expected date.
+    const under = [...g.querySelectorAll("text.axis")].filter((label) => label.getAttribute("y") === "210");
+    const rank = (label) => (label.classList.contains("zerodate") ? 2 : label.classList.contains("nowdate") ? 1 : 0);
+    for (const label of under) {
+      const mx = Number(label.getAttribute("x"));
+      if (under.some((other) => rank(other) > rank(label) && Math.abs(Number(other.getAttribute("x")) - mx) < 60)) label.remove();
     }
     // The low battery line, only where something reaches it.
     const threshold = battery.threshold;
     if (typeof threshold === "number" && lowest <= threshold) {
       g.append(svg("line", { x1: left, y1: y(threshold), x2: right, y2: y(threshold),
-        stroke: "var(--error-color, #db4437)", "stroke-dasharray": "4 4" }),
-        svg("text", { x: left + 6, y: y(threshold) - 4, class: "axis", fill: "var(--error-color, #db4437)" },
-          `low battery ${threshold}%`));
+        class: "thresholdline", stroke: "var(--error-color, #db4437)", "stroke-dasharray": "4 4" }));
+      marks.push({ line: [[left, y(threshold)], [right, y(threshold)]], words: lowLineTold(threshold) });
     }
     // Simple says why the fall stops at the threshold (rule BAT-13); Advanced
     // says it in the sentence above its table.
@@ -8357,10 +8461,262 @@ class DeviceSentinelPanel extends HTMLElement {
     const words = ahead > 0 && battery.left
       ? (floor > 0 ? `Expected to reach ${floor}% in ${battery.left}.${why}` : `Expected empty in ${battery.left}.`)
       : beyond !== null ? (floor > 0 ? `Reaches ${floor}% after ${beyond} days.` : `Empty after ${beyond} days.`) : "";
-    return el("div", { class: "futurechart" }, g, words ? el("p", { class: "small", style: "margin:4px 0 0" }, words) : null,
+    return el("div", { class: "futurechart" }, chartWithTips(g, marks), words ? el("p", { class: "small", style: "margin:4px 0 0" }, words) : null,
       // What each point is (rule BAT-17).
       el("p", { class: "small batteryhelp", style: "margin:4px 0 0" },
         todays ? "Each point is the day's highest reading. Today's point is its highest so far." : "Each point is the day's highest reading."));
+  }
+
+  // The Response card, a device's or a network's (rules SIG-30, SIG-31):
+  // its figures, the week in a sentence, the day under the pointer, and a
+  // bar a day of the commands missed and slow. The chart begins at the
+  // first recorded day and ends today, so its days are its own rather than
+  // the other charts'.
+  _responseCard(r, { days = null, updates = [], changes = [], network = false, onPick = null, simple = this._isSimple() }) {
+    const all = r.commands || [];
+    const from = days === null ? 0 : Math.max(0, all.length - (days + 1));
+    const count = all.length - from;
+    const first = r.first ? new Date(`${r.first}T12:00:00`) : null;
+    const dayAt = (i) => new Date(first.getFullYear(), first.getMonth(), first.getDate() + i);
+    const last = all.length - 1;
+    const name = (i) => (i === last ? "today" : fmtDay(dayAt(i), { local: true }));
+    const others = r.others || null;
+    const row = (i) => ({ commands: all[i], missed: r.missed[i], slow: r.slowed[i] });
+    const week = r.window;
+    const span7 = `last ${r.window_days} days`;
+    const rate = (one) => { const words = rateWords(one); return words.startsWith("1 in ") ? words.replace("1 in", "1 command in") : words; };
+    // ------------------------------------------------ figures and words
+    const cells = [
+      [`MISSED, ${span7.toUpperCase()}`, `${week.missed} of ${countText(week.commands)}`, week.missed > 0],
+      [`SLOW, ${span7.toUpperCase()}`, `${week.slow} of ${countText(week.commands)}`],
+      [network ? "THIS NETWORK FAILS" : "THIS DEVICE FAILS", rate(week)],
+      ...(network ? [...(r.before_days >= 3 ? [[`${r.before_days} DAYS BEFORE`, rate(r.before)]] : []), ["DEVICES MEASURED", String(r.measured)]]
+        : [...(others ? [[`OTHER ${others.network.toUpperCase()} DEVICES`, rate(others.window)]] : []),
+          ["USUAL SPEED", r.learning ? `Learning: ${r.learned} of ${r.learn_needed} commands` : speedText(r.usual_ms)]]),
+    ];
+    const figures = el("div", { class: "scroll" }, el("table", { class: "figures", "data-shares": "even" },
+      el("thead", {}, el("tr", {}, ...cells.map(([h]) => el("th", {}, h)))),
+      el("tbody", {}, el("tr", {}, ...cells.map(([, words, bad]) => el("td", { style: bad ? `color:${MISSED_COLOUR}` : "" }, words))))));
+    const failed = failedOf(week);
+    const said = [];
+    const share = rateWords(week);
+    if (!week.commands) said.push(`Home Assistant sent ${network ? "its devices" : "it"} no commands in the ${span7}.`);
+    else if (!failed) said.push(`No command was missed or slow in the ${span7}.`);
+    else if (share.startsWith("1 in ")) said.push(`About 1 command in ${share.slice(5)} was missed or slow in the ${span7}.`);
+    else said.push(`${failed} of ${week.commands} ${week.commands === 1 ? "command" : "commands"} ${failed === 1 ? "was" : "were"} missed or slow in the ${span7}.`);
+    if (failed && others && others.window.commands >= 20) {
+      const theirs = rateWords(others.window);
+      said.push(failedOf(others.window) ? `For your other ${others.network} devices it was ${theirs}.` : `Your other ${others.network} devices had none.`);
+    }
+    const entities = r.entities || [];
+    if (!network && entities.length > 1) {
+      const whole = entities.reduce((sum, one) => sum + failedOf(one), 0);
+      if (failedOf(entities[0]) >= 3 && failedOf(entities[0]) > whole * 0.6) said.push(`Most were for ${entities[0].name}.`);
+    }
+    if (network && failed >= 10) {
+      // The fewest devices that had four in five of them, where that is
+      // fewer than half of the devices.
+      let sum = 0;
+      let these = 0;
+      for (const one of r.worst || []) {
+        if (sum >= failed * 0.8) break;
+        sum += failedOf(one);
+        these += 1;
+      }
+      if (sum >= failed * 0.8 && these < r.measured / 2) said.push(`${these} of its ${r.measured} measured devices had ${sum} of the ${failed}.`);
+    }
+    if (!network && r.learning) said.push("Slow commands are counted once Device Sentinel has learned how fast this device usually is.");
+    // --------------------------------------------------------- the chart
+    const info = el("p", { class: "responseday", style: "margin:0;line-height:1.5", "aria-live": "polite" });
+    let chart = null;
+    if (count > 0) {
+      // Drawn narrower on a phone, so its words and bars can be read.
+      const across = this.clientWidth && this.clientWidth < 600 ? 480 : 1100;
+      const right = across - 10;
+      const step = (right - 44) / count;
+      const x = (i, hour = 12) => 44 + (i - from + hour / 24) * step;
+      const expected = (others && others.expected) || [];
+      const most = Math.max(1, ...all.map((_n, i) => (i < from ? 0 : Math.max(r.missed[i] + r.slowed[i], expected[i] || 0))));
+      const tick = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 5000, 20000, 100000].find((t) => most / t <= 4) || Math.ceil(most / 4);
+      const high = Math.max(tick * 2, Math.ceil(most / tick) * tick);
+      const y = (v) => 190 - (v / high) * 168;
+      // A date and a count under each day where they fit.
+      const each = step >= 50;
+      const g = svg("svg", { viewBox: `0 0 ${across} ${each ? 240 : 220}`, role: "img", class: "responsechart",
+        "aria-label": `Commands missed and slow each day for ${count} ${count === 1 ? "day" : "days"}` });
+      const lit = svg("rect", { class: "dayband", x: 44, y: 16, width: step, height: 174, fill: "var(--primary-text-color)", "fill-opacity": 0.08, opacity: 0 });
+      g.append(lit);
+      for (let v = 0; v <= high; v += tick) {
+        g.append(svg("line", { x1: 44, y1: y(v), x2: right, y2: y(v), stroke: "var(--divider-color)" }),
+          svg("text", { x: 38, y: y(v) + 4, class: "axis", "text-anchor": "end" }, countText(v)));
+      }
+      // Updates and battery changes at their hour, explained when pointed at.
+      const marks = [];
+      const slotOf = (day) => (first ? Math.round((new Date(`${day}T12:00:00`) - first) / 86400e3) : -1);
+      const byDay = new Map();
+      for (const update of updates) {
+        const slot = slotOf(update.day);
+        if (slot < from || slot > last) continue;
+        if (!byDay.has(slot)) byDay.set(slot, []);
+        byDay.get(slot).push(update);
+      }
+      for (const [slot, list] of byDay) {
+        const at = clockParts(new Date(list[0].at));
+        marks.push(updateMark(list, x(slot, Number(at.hour) + Number(at.minute) / 60), network));
+      }
+      for (const change of changes) {
+        const slot = slotOf(change.day);
+        if (slot >= from && slot <= last) marks.push(changeMark(change, x(slot, 0)));
+      }
+      g.append(...marks.map(({ node }) => node));
+      const wide = Math.min(28, Math.max(3, step * 0.62));
+      // A bar with its top corners rounded.
+      const bar = (at, bottom, tall, colour, top, kind) => {
+        const round = top ? Math.min(4, tall / 2, wide / 2) : 0;
+        return svg("path", { class: kind, fill: colour,
+          d: `M${at.toFixed(1)},${bottom.toFixed(1)} v${(-(tall - round)).toFixed(1)} q0,${-round} ${round},${-round} h${(wide - 2 * round).toFixed(1)} q${round},0 ${round},${round} v${(tall - round).toFixed(1)} z` });
+      };
+      const columns = [];
+      for (let i = from; i <= last; i += 1) {
+        const one = row(i);
+        const left = x(i) - wide / 2;
+        const down = 190 - y(one.missed);
+        const late = 190 - y(one.slow);
+        const gap = one.missed && one.slow && late > 4 ? 2 : 0;
+        const avg = expected[i];
+        const line = avg === null || avg === undefined ? null : y(avg);
+        if (one.missed) {
+          g.append(bar(left, 190, down, MISSED_COLOUR, !one.slow, "missedbar"));
+          // The count inside, clear of the average's line; the day's own
+          // line gives it where the bar is too small.
+          if (wide >= 14 && down >= 20) {
+            let at = 190 - down / 2;
+            if (line !== null && Math.abs(line - at) < 11) at = line + 14 <= 184 ? line + 14 : line - 14;
+            if (at - 7 > 190 - down && at + 6 < 190) {
+              g.append(svg("text", { x: x(i), y: at + 5, class: "barcount", "text-anchor": "middle" }, String(one.missed)));
+            }
+          }
+        }
+        if (one.slow) g.append(bar(left, 190 - down - gap, late - gap, SLOW_COLOUR, true, "slowbar"));
+        if (line !== null) {
+          const reach = Math.min(step * 0.44, wide / 2 + 9);
+          const node = svg("line", { class: "averageline", x1: x(i) - reach, x2: x(i) + reach, y1: line, y2: line, stroke: "var(--primary-text-color)", "stroke-width": 2.5 });
+          g.append(svg("line", { x1: x(i) - reach, x2: x(i) + reach, y1: line, y2: line, stroke: "var(--card-background-color, #fff)", "stroke-width": 6.5 }), node);
+          marks.push({ line: [[x(i) - reach, line], [x(i) + reach, line]], node, words: { title: `Average of your other ${others.network} devices.`,
+            text: `They missed or were slow on ${others.failed[i]} of ${countText(others.commands[i])} commands that day. At that rate, ${Math.round(avg) ? `about ${Math.round(avg)}` : "none"} of this device's ${countText(one.commands)} would have been.` } });
+        }
+        if (each) {
+          g.append(svg("text", { x: x(i), y: 210, class: "axis", "text-anchor": "middle" }, name(i)),
+            svg("text", { x: x(i), y: 230, class: "axis faint", "text-anchor": "middle" }, countText(one.commands)));
+        }
+        columns.push(svg("rect", { class: "daycolumn", x: x(i, 0), y: 16, width: step, height: 178, fill: "transparent",
+          onmouseenter: () => pick(i), onclick: () => pick(i) }));
+      }
+      if (each) g.append(svg("text", { x: 38, y: 230, class: "axis faint", "text-anchor": "end" }, "sent"));
+      else {
+        // One date in so many, counted back from today.
+        const every = Math.ceil(76 / step);
+        for (let i = last; i >= from; i -= every) g.append(svg("text", { x: Math.max(62, Math.min(right - 18, x(i))), y: 210, class: "axis", "text-anchor": "middle" }, name(i)));
+      }
+      const tell = (i) => {
+        const one = row(i);
+        lit.setAttribute("x", x(i, 0));
+        lit.setAttribute("opacity", 1);
+        const when = i === last ? "Today so far" : name(i);
+        if (!one.commands) { info.textContent = `${when}: no commands sent.`; return; }
+        const parts = [`${when}: ${countText(one.commands)} ${one.commands === 1 ? "command" : "commands"} sent, ${one.missed || "none"} missed, ${one.slow || "none"} slow.`];
+        if (network) parts.push(failedOf(one) ? `${Math.round((failedOf(one) / one.commands) * 100) || "Under 1"}% failed.` : "");
+        else {
+          if ((r.usual || [])[i] != null) parts.push(`Usual speed ${speedText(r.usual[i])}.`);
+          if (expected[i] != null) parts.push(`Your other ${others.network} devices would have had ${Math.round(expected[i]) || "none"}.`);
+        }
+        info.textContent = parts.filter(Boolean).join(" ");
+      };
+      const pick = (i) => {
+        this._responseDay = last - i;
+        tell(i);
+        // The other charts end yesterday.
+        if (onPick) onPick(last - i - 1);
+      };
+      g.append(...columns);
+      // The marks hold their place as the page paints itself again; at
+      // first, the newest day with a command.
+      const held = this._responseDay;
+      let rest = last;
+      while (rest > from && !all[rest]) rest -= 1;
+      tell(held !== null && held !== undefined && last - held >= from ? last - held : rest);
+      if (held === null || held === undefined) lit.setAttribute("opacity", 0);
+      if (!network) {
+        this._responsePick = (back) => {
+          const i = last - back - 1;
+          if (i >= from && i <= last) { this._responseDay = last - i; tell(i); }
+        };
+      }
+      chart = chartWithTips(g, marks, across);
+    }
+    const swatch = (style, words) => el("span", {}, el("span", { class: "swatch", style }), words);
+    const legend = chart ? el("div", { class: "legend" },
+      swatch(`width:11px;height:11px;border:none;background:${MISSED_COLOUR}`, "missed"),
+      swatch(`width:11px;height:11px;border:none;background:${SLOW_COLOUR}`, network || r.slow_line_ms == null ? "slow" : `slow, over ${speedText(r.slow_line_ms)}`),
+      others && (others.expected || []).some((v) => v !== null) ? swatch("border-top:3px solid var(--primary-text-color)", `average of your other ${others.network} devices`) : null,
+      // The page's own legend says so in Advanced.
+      (network || simple) && updates.some((u) => !u.own && r.first && u.day >= r.first)
+        ? swatch(`border-top:2px dashed ${UPDATE_COLOUR}`, "its coordinator, hub or Zigbee2MQTT was updated") : null,
+      simple && updates.some((u) => u.own && r.first && u.day >= r.first) ? swatch(`border-top:2px solid ${UPDATE_COLOUR}`, "this device's firmware was updated") : null) : null;
+    const meaning = el("p", { class: "small", style: "margin:0;line-height:1.5" },
+      "Missed: the device did not carry out the command, or had not by the time it was sent again. Slow: more than three times its usual, and at least a second over it.");
+    // ------------------------------------------------ Advanced: which one
+    const parts = [];
+    if (!network && !simple) {
+      if (entities.length > 1) {
+        const top = Math.max(...entities.map((one) => failedOf(one) / one.commands), 0.01);
+        parts.push(el("div", {}, el("h4", {}, `Which One, Last ${r.window_days} Days`), ...entities.slice(0, 8).map((one) => {
+          const of = (n) => `${((n / one.commands / top) * 100).toFixed(1)}%`;
+          const share7 = rateWords(one);
+          return el("div", { class: "whichrow" }, el("span", {}, one.name), el("div", { class: "whichbar" }, el("div", { class: "whichtrack" },
+            one.missed ? el("i", { style: `width:${of(one.missed)};background:${MISSED_COLOUR}` }) : null,
+            one.slow ? el("i", { style: `width:${of(one.slow)};background:${SLOW_COLOUR}` }) : null),
+          el("span", {}, share7.startsWith("1 in ") ? `${failedOf(one)} of ${countText(one.commands)}, about ${share7}` : share7)));
+        }), entities.length > 8 ? el("p", { class: "small", style: "margin:4px 0 0" }, `And ${entities.length - 8} more.`) : null,
+        // Kept from the update that began it: fewer than the week's own.
+        r.entities_from && entities.reduce((sum, one) => sum + one.commands, 0) < week.commands
+          ? el("p", { class: "small", style: "margin:4px 0 0" }, `Counted since ${fmtDay(new Date(`${r.entities_from}T12:00:00`), { local: true })}.`) : null));
+      }
+      if ((r.last || []).length) {
+        const which = entities.length > 1 || new Set(r.last.map((one) => one.name)).size > 1;
+        const ended = (one) => (one.outcome === "slow" ? `slow, ${speedText(one.ms)}` : one.outcome === "sent_again" ? "missed, then sent again" : "missed");
+        parts.push(el("div", {}, el("h4", {}, "Latest Missed or Slow"), el("div", { class: "scroll" }, el("table", { class: "latest", "data-shares": "even" },
+          el("thead", {}, el("tr", {}, ...["TIME", "WHAT HAPPENED", ...(which ? ["WHICH ONE"] : []), "COMMAND"].map((h) => el("th", {}, h)))),
+          el("tbody", {}, ...r.last.map((one) => el("tr", {}, el("td", {}, moment(one.at)),
+            el("td", { style: one.outcome === "slow" ? "" : `color:${MISSED_COLOUR}` }, ended(one)),
+            which ? el("td", {}, one.name || "") : null, el("td", {}, String(one.service).replace(/_/g, " ")))))))));
+      }
+    }
+    return el("div", { class: "chart responsecard" },
+      el("div", { class: "statusline" }, el("strong", {}, "Response"), el("span", { class: "small" },
+        network ? "commands from Home Assistant its devices missed or were slow to carry out" : RESPONSE_NOTE_DEVICE)),
+      figures, el("p", { style: "margin:0;line-height:1.5" }, said.join(" ")), chart ? info : null, chart, legend, meaning,
+      parts.length ? el("div", { class: "whichtwo" }, ...parts) : null);
+  }
+
+  // The devices on a network with the most missed or slow commands (rule
+  // SIG-31). By how many rather than by share: a plug that failed one of
+  // its two commands would come first by share.
+  _worstOffenders(r) {
+    const rows = r.worst || [];
+    const before = r.before_days >= 3;
+    const heads = ["DEVICE", "MISSED", "SLOW", "SENT", "FAILS", ...(before ? [`${r.before_days} DAYS BEFORE`] : []), "LATEST"];
+    return [el("h3", { class: "section" }, `Worst Offenders${rows.length ? ` (${rows.length})` : ""}`),
+      el("p", { class: "small", style: "margin:0;line-height:1.5" }, `Devices with ${r.worst_min} or more missed or slow commands in the last ${r.window_days} days.`),
+      rows.length ? el("div", { class: "scroll" }, el("table", { class: "worst" },
+        el("thead", {}, el("tr", {}, ...heads.map((h) => el("th", {}, h)))),
+        el("tbody", {}, ...rows.map((one) => el("tr", {},
+          el("td", {}, this._nameLink(one.name, one.device_id)),
+          el("td", { style: one.missed ? `color:${MISSED_COLOUR};font-weight:600` : "" }, String(one.missed)),
+          el("td", {}, String(one.slow)), el("td", {}, countText(one.commands)), el("td", {}, rateWords(one)),
+          before ? el("td", {}, one.before.commands ? rateWords(one.before) : "\u2013") : null,
+          el("td", {}, one.at ? moment(one.at) : one.day ? fmtDay(new Date(`${one.day}T12:00:00`), { local: true }) : ""))))))
+        : el("p", { class: "muted", style: "margin:0" }, "None.")];
   }
 
   _graphs(page) {
@@ -8373,9 +8729,12 @@ class DeviceSentinelPanel extends HTMLElement {
     const rail = page.signal.railed_days;
     const judged = page.signal.judged || [];
     const gaps = page.rhythm.daily || [];
-    const wins = page.rhythm.windows || [];
+    // A device judged by its connection or its hub has no wait of its own
+    // (rules STACK-07, STACK-10).
+    const unjudged = Boolean(page.status && (page.status.connection || page.status.judged_by));
+    const wins = unjudged ? [] : page.rhythm.windows || [];
     const outages = page.outages || [];
-    const recorded = Math.max(battery.length, p50.length, gaps.length, (page.response && page.response.usual || []).length, 1);
+    const recorded = Math.max(battery.length, p50.length, gaps.length, 1);
     // The Future view (rule BAT-17) shows every kept day in the other
     // graphs and the battery with its expected fall.
     const future = this._range === "future";
@@ -8425,11 +8784,11 @@ class DeviceSentinelPanel extends HTMLElement {
       if (!byDay.has(back)) byDay.set(back, []);
       byDay.get(back).push(update);
     }
-    const updates = nameUpdates([...byDay].sort(([a], [b]) => b - a).map(([back, list]) => {
+    const updates = [...byDay].sort(([a], [b]) => b - a).map(([back, list]) => {
       const at = clockParts(new Date(list[0].at));
       const where = x(back) + ((Number(at.hour) + Number(at.minute) / 60) / 24 - 0.5) * step;
-      return { updates: list, at: Math.min(1090, Math.max(44, where)) };
-    }), changes.map(({ at }) => changeStretch(at)));
+      return { updates: list, own: list.some((u) => u.own), at: Math.min(1090, Math.max(44, where)) };
+    });
     const updatesOn = (back) => (byDay.get(back) || []).map(updateWords);
     // Outages on this device's path, placed at their hour of the day.
     const bands = outages.map((o) => {
@@ -8443,6 +8802,8 @@ class DeviceSentinelPanel extends HTMLElement {
       // so a month of restarts does not bar the chart (rule BAT-17).
       return { back, o, x: centre, w: Math.max(1.5, (o.minutes / 1440) * step) };
     }).filter(Boolean);
+    const outageTold = (o) => ({ title: `${moment(o.start)}: ${o.what} was down for ${o.minutes < 90 ? `${o.minutes}m` : span(o.minutes * 60)}.`,
+      text: `${o.worst != null ? `${o.worst} of ${o.devices} ${o.devices === 1 ? "device" : "devices"} went down. ` : ""}This device reports through it.${o.maintenance ? " This was during Maintenance Mode." : ""}` });
     const outagesOn = (back) => bands.filter((b) => b.back === back).map((b) =>
       `${b.o.what} down ${b.o.minutes < 90 ? `${b.o.minutes}m` : span(b.o.minutes * 60)}${b.o.worst != null ? `, ${b.o.worst} of ${b.o.devices} devices went down` : ""}${b.o.maintenance ? " (during maintenance)" : ""}`);
 
@@ -8460,6 +8821,7 @@ class DeviceSentinelPanel extends HTMLElement {
             if (disabled) return;
             this._range = key;
             this._hover = null;
+            this._responseDay = null;
             this._paintDevicePage();
           },
         }, key === "all" ? `All (${dayCount(recorded)})` : label);
@@ -8470,14 +8832,15 @@ class DeviceSentinelPanel extends HTMLElement {
         onclick: () => {
           this._range = "future";
           this._hover = null;
+          this._responseDay = null;
           this._paintDevicePage();
         },
       }, "Future")] : []),
       el("span", { class: "small", style: "align-self:center" },
         `${dayCount(recorded)} recorded; your history setting keeps up to ${page.history_days}.`));
-    const readout = el("div", { class: "readout", "aria-live": "polite" }, "Point at a day for its values.");
+    const readout = el("div", { class: "readout", "aria-live": "polite" }, "Point at a day for its values, or at a line to see what it is.");
     const lines = [];
-    const setHover = (back) => {
+    const setHover = (back, picked = false) => {
       this._hover = back;
       for (const line of lines) {
         line.setAttribute("x1", x(back));
@@ -8496,14 +8859,15 @@ class DeviceSentinelPanel extends HTMLElement {
       if (gap != null) parts.push(`longest gap ${hours(gap)}${at(wins, back) ? `, window ${hours(at(wins, back))}` : ""}`);
       readout.textContent = `${fmt(dayOf(back))}: ${parts.concat(updatesOn(back), outagesOn(back)).join("; ")}`;
       if (this._rhythmMarks) this._rhythmMarks(back);
+      if (!picked && this._responsePick) this._responsePick(back);
     };
     const frame = (low, high, labels, label) => {
       const y = (v) => 190 - ((v - low) / (high - low)) * 170;
       const g = svg("svg", { viewBox: "0 0 1100 220", role: "img", "aria-label": label });
-      for (const b of bands) {
-        g.append(svg("rect", { x: b.x, y: 20, width: b.w, height: 170,
-          fill: "var(--info-color, #4f7cac)", "fill-opacity": b.o.maintenance ? 0.15 : 0.3 }));
-      }
+      const marks = bands.map((b) => ({ x: b.x + b.w / 2, w: b.w, words: outageTold(b.o),
+        node: svg("rect", { class: "outageband", x: b.x, y: 20, width: b.w, height: 170,
+          fill: "var(--info-color, #4f7cac)", "fill-opacity": b.o.maintenance ? 0.15 : 0.3 }) }));
+      g.append(...marks.map(({ node }) => node));
       for (const [v, text] of labels) {
         g.append(svg("line", { x1: 44, y1: y(v), x2: 1090, y2: y(v), stroke: "var(--divider-color)" }),
           svg("text", { x: 38, y: y(v) + 4, class: "axis", "text-anchor": "end" }, text));
@@ -8512,8 +8876,21 @@ class DeviceSentinelPanel extends HTMLElement {
         g.append(svg("line", { x1: x(b), y1: 20, x2: x(b), y2: 190, stroke: "var(--divider-color)", "stroke-opacity": 0.5 }),
           svg("text", { x: x(b), y: 210, class: "axis", "text-anchor": anchor }, fmt(d)));
       }
-      return { g, y };
+      return { g, y, marks };
     };
+    // One line across for each run of measured days, each point with its
+    // own words (rule DASH-24).
+    const across = (chart, values, words) => {
+      let run = [];
+      const flush = () => { if (run.length) chart.marks.push({ line: run }); run = []; };
+      values.forEach((v, i) => {
+        const back = values.length - 1 - i;
+        if (back >= days || v === null || v === undefined) flush();
+        else run.push([x(back), chart.y(v), words(v, back, i)]);
+      });
+      flush();
+    };
+    const level = (chart, v, words) => chart.marks.push({ line: [[44, chart.y(v)], [1090, chart.y(v)]], words });
     // The histories are laid out one slot a day (rule STOR-16): a day with no
     // measurement is empty, and a line breaks there rather than joining
     // across it. Each run of measured days is its own stretch of path.
@@ -8541,9 +8918,11 @@ class DeviceSentinelPanel extends HTMLElement {
     const pathOf = (arr, y, split = null) => runsOf(arr, y, split)
       .map((r) => `M${r[0]}${r.length > 1 ? ` L${r.slice(1).join(" L")}` : ""}`)
       .join(" ");
-    const addHover = (g) => {
-      g.append(...updateLines(updates));
-      for (const { change, at: where } of changes) g.append(...changeLine(change, where));
+    const addHover = ({ g, marks }) => {
+      const own = [...updates.map(({ updates: list, at: where }) => updateMark(list, where)),
+        ...changes.map(({ change, at: where }) => changeMark(change, where))];
+      marks.push(...own);
+      g.append(...own.map(({ node }) => node));
       const line = svg("line", { x1: 44, y1: 16, x2: 44, y2: 194, stroke: "var(--primary-text-color)", opacity: 0 });
       lines.push(line);
       g.append(line);
@@ -8551,6 +8930,7 @@ class DeviceSentinelPanel extends HTMLElement {
         g.append(svg("rect", { x: x(b) - step / 2, y: 16, width: step, height: 178, fill: "transparent",
           onmouseenter: () => setHover(b), onclick: () => setHover(b) }));
       }
+      return chartWithTips(g, marks);
     };
     const LOGNORMAL_COLOUR = "#2a78d6";
     const key = (colour, text, dashed, dot, ring, band) => el("span", {},
@@ -8590,12 +8970,9 @@ class DeviceSentinelPanel extends HTMLElement {
       const bat = frame(lowAxis, highB, [[highB, `${highB}${unit}`], [mid, `${mid}${unit}`], [lowAxis, `${lowAxis}${unit}`]],
         `Battery level for ${days} days, between ${lowAxis} and ${highB}${percent ? " percent" : ""}`);
       if (showThreshold) {
-        bat.g.append(svg("line", { x1: 44, y1: bat.y(b.threshold), x2: 1090, y2: bat.y(b.threshold),
-          stroke: "var(--error-color, #db4437)", "stroke-dasharray": "4 4" }),
-        // Left of a battery change near the right edge.
-        svg("text", { x: Math.min(1086, ...changes.map(({ at: where }) => where).filter((where) => where > 960).map((where) => where - 8)),
-          y: bat.y(b.threshold) - 5, class: "axis", "text-anchor": "end", fill: "var(--error-color, #db4437)" },
-          `your threshold, ${b.threshold}%`));
+        bat.g.append(svg("line", { class: "thresholdline", x1: 44, y1: bat.y(b.threshold), x2: 1090, y2: bat.y(b.threshold),
+          stroke: "var(--error-color, #db4437)", "stroke-dasharray": "4 4" }));
+        level(bat, b.threshold, lowLineTold(b.threshold));
       }
       // At 90 days and longer, the usual bounce as a shaded band, under
       // the daily level, around the smoothed line Simple draws, so the
@@ -8615,13 +8992,15 @@ class DeviceSentinelPanel extends HTMLElement {
             points: band.map(([i, lo]) => `${at(i).toFixed(1)},${inside(lo).toFixed(1)}`)
               .concat(band.slice().reverse().map(([i, , hi]) => `${at(i).toFixed(1)},${inside(hi).toFixed(1)}`)).join(" ") }));
           smoothed.push(smooth.map(([i, v]) => `${at(i).toFixed(1)},${inside(v).toFixed(1)}`).join(" "));
+          bat.marks.push({ line: smooth.map(([i, v]) => [at(i), inside(v)]), words: SMOOTH_TOLD });
         }
         if (!smoothed.length) smoothed = null;
       }
       bat.g.append(svg("path", { d: pathOf(battery, bat.y, cut), fill: "none", stroke: "var(--primary-color)", "stroke-width": 1.5, "stroke-linejoin": "round" }));
-      // Today's highest level so far, the daily line's last point, and
-      // the day said in words: its high, its low and the reading now
-      // (rule BAT-17).
+      across(bat, battery, (v, back) => ({ title: `Daily level, ${percent ? levelText(v) : v}.`, text: `The highest reading on ${fmt(dayOf(back))}.` }));
+      // Today's highest level so far, the daily line's last point; its
+      // high, its low and the reading now are said there (rules BAT-17,
+      // DASH-24).
       if (todayBattery) {
         const inside = (v) => bat.y(Math.max(lowAxis, Math.min(highB, v)));
         const last = battery.length ? battery[battery.length - 1] : null;
@@ -8629,15 +9008,8 @@ class DeviceSentinelPanel extends HTMLElement {
           bat.g.append(svg("line", { class: "todayline", x1: x(0), y1: inside(last), x2: x(-1), y2: inside(todayBattery.high),
             stroke: "var(--primary-color)", "stroke-width": 1.5 }));
         }
-        const words = `today: high ${levelText(todayBattery.high)}, low ${levelText(todayBattery.low)}${typeof b.now === "number" ? `, now ${levelText(b.now)}` : ""}`;
-        // Left of the line where the battery was changed, where that line
-        // would cross the words.
-        const crossed = changes.map(({ at: where }) => where).filter((where) => where > 1080 - 6.5 * words.length);
-        bat.g.append(svg("circle", { class: "todayhigh", cx: x(-1), cy: inside(todayBattery.high), r: 2.2, fill: "var(--primary-color)" }),
-          // Under the threshold's words where those sit at the top.
-          svg("text", { class: "axis todaylabel", x: crossed.length ? Math.min(...crossed) - 8 : 1086,
-            y: showThreshold && Math.abs(bat.y(b.threshold) - 5 - 32) < 14 ? Math.min(186, bat.y(b.threshold) + 16) : 32, "text-anchor": "end" },
-            words));
+        bat.g.append(svg("circle", { class: "todayhigh", cx: x(-1), cy: inside(todayBattery.high), r: 2.2, fill: "var(--primary-color)" }));
+        bat.marks.push({ x: x(-1), y: inside(todayBattery.high), words: todayTold(todayBattery, b.now) });
       }
       for (const points of smoothed || []) {
         bat.g.append(svg("polyline", { class: "smoothline", points, fill: "none",
@@ -8669,6 +9041,8 @@ class DeviceSentinelPanel extends HTMLElement {
           svg("text", { x: (x(startAgo) + x(endAgo)) / 2, y: bat.y(avg) - 7, class: "axis", "text-anchor": "middle",
             fill: WEEK, "font-weight": 600, "paint-order": "stroke", stroke: "var(--card-background-color, #fff)", "stroke-width": 3 },
           avg.toFixed(1)));
+          bat.marks.push({ line: [[x(startAgo), bat.y(avg)], [x(endAgo), bat.y(avg)]], words: { title: `Weekly average, ${avg.toFixed(1)}${unit}.`,
+            text: `${fmt(dayOf(endAgo + 6))} to ${fmt(dayOf(endAgo))}.` } });
           drawn += 1;
         }
         if (drawn) legend.push(key(WEEK, "Weekly average (bars).", false));
@@ -8692,6 +9066,8 @@ class DeviceSentinelPanel extends HTMLElement {
             bat.g.append(svg("polyline", { points: points.map(([ago, v]) => `${x(ago)},${bat.y(v)}`).join(" "),
               fill: "none", stroke: colour, "stroke-width": 1.3, "stroke-dasharray": "6 5" }));
             legend.push(key(colour, "Charge falling at a steady pace.", true));
+            bat.marks.push({ line: points.map(([ago, v]) => [x(ago), bat.y(v)]), words: { title: "Charge falling at a steady pace.",
+              text: "The straight line that fits this battery's readings best." } });
           }
         }
       }
@@ -8699,7 +9075,7 @@ class DeviceSentinelPanel extends HTMLElement {
       // A reading that is not a percentage is a raw sensor value, and
       // your threshold has nothing to say about it (rule BAT-03).
       if (!percent) legend.push(el("span", {}, "This is a raw reading rather than a percentage, so it is not judged against your threshold."));
-      addHover(bat.g);
+      const batteryChart = addHover(bat);
       // The last five weekly averages, with what each week lost beneath
       // it, in place of a rate per day (rule BAT-18).
       let figures = null;
@@ -8820,7 +9196,7 @@ class DeviceSentinelPanel extends HTMLElement {
       const modelNote = modelPaceWords(b.model_pace)
         ? el("p", { class: "small", style: "margin:4px 0 0;line-height:1.5" }, modelPaceWords(b.model_pace)) : null;
       batteryCard = card("Battery", b.now != null ? `${percent ? levelText(b.now) : b.now} now${percent && todayRange(b.today) ? `, ${todayRange(b.today)}` : ""}` : "", this._deviceQuestion(page), figures, meaning, lithiumNote, restingNote, modelNote, evidenceNote, earlier,
-        future && b.projection ? this._batteryFutureChart(b, { future: "advanced", updates: page.updates || [] }) : bat.g,
+        future && b.projection ? this._batteryFutureChart(b, { future: "advanced", updates: page.updates || [] }) : batteryChart,
         future && b.projection ? null : el("div", { class: "legend" }, ...legend),
         // What each point is (rule BAT-17).
         future && b.projection ? null : el("p", { class: "small batteryhelp", style: "margin:4px 0 0" },
@@ -8876,6 +9252,8 @@ class DeviceSentinelPanel extends HTMLElement {
         if (j && j.bad && back < days) {
           badDays.push({ back, low: p5[i], line: j.line });
           sig.g.append(svg("circle", { cx: x(back), cy: sig.y(p5[i]), r: 5, fill: "var(--error-color, #db4437)" }));
+          sig.marks.push({ x: x(back), y: sig.y(p5[i]), words: { title: `A bad day, ${fmt(dayOf(back))}.`,
+            text: `Its low end dropped to ${Math.round(p5[i])}, below that day's threshold of ${Math.round(j.line)}.` } });
         }
       });
       let railed = 0;
@@ -8884,20 +9262,18 @@ class DeviceSentinelPanel extends HTMLElement {
         if (n > 0 && back < days) {
           railed += 1;
           sig.g.append(svg("circle", { cx: x(back), cy: 30, r: 4, fill: "none", stroke: "var(--error-color, #db4437)" }));
+          sig.marks.push({ x: x(back), y: 30, words: { title: `Stuck readings, ${fmt(dayOf(back))}.`,
+            text: "Some readings were at the very end of the scale, so they say little about the signal." } });
         }
       });
-      // Inside the chart, on whichever side of the first day has room,
-      // so it never sits over the axis. Above the plot area, which
-      // starts at 20, because drawn halfway down it lies across the data
-      // lines.
+      // Where a signal kept for fewer days than are shown begins.
       if (p50.length < days) {
         const first = x(p50.length - 1);
-        const roomRight = first < (x(0) + x(days - 1)) / 2;
-        // Under the battery change's words where they would meet.
-        const meets = changes.some(({ at: where }) => Math.abs(where - (roomRight ? first + 90 : first - 90)) < 170)
-          || updates.some(({ label }) => label && Math.abs(label.at - (roomRight ? first + 90 : first - 90)) < 90 + 3.1 * label.words.length);
-        sig.g.append(svg("text", { x: roomRight ? first + 8 : first - 8, y: meets ? 34 : 14, class: "axis", "text-anchor": roomRight ? "start" : "end" },
-          roomRight ? `\u2039 recording began ${fmt(dayOf(p50.length - 1))}` : `recording began ${fmt(dayOf(p50.length - 1))} \u203a`));
+        const node = svg("line", { class: "beganline", x1: first, y1: 20, x2: first, y2: 190,
+          stroke: "var(--secondary-text-color)", "stroke-width": 1, "stroke-dasharray": "1 3" });
+        sig.g.append(node);
+        sig.marks.push({ x: first, node, words: { title: `Signal recording began, ${fmt(dayOf(p50.length - 1))}.`,
+          text: "Device Sentinel has no signal readings from before this day." } });
       }
       // The day its comparison started again (rule SIG-21): a dashed
       // line, and a sentence under the figures saying why.
@@ -8906,15 +9282,24 @@ class DeviceSentinelPanel extends HTMLElement {
       if (restartDay && !Number.isNaN(restartDay.getTime())) {
         const back = Math.round((new Date(end.getFullYear(), end.getMonth(), end.getDate(), 12) - restartDay) / 86400e3);
         if (back >= 0 && back < days) {
-          sig.g.append(svg("line", { x1: x(back), x2: x(back), y1: 20, y2: sig.y(lowS), class: "restartline",
-            stroke: "var(--secondary-text-color)", "stroke-width": 1, "stroke-dasharray": "4 3" }));
+          const node = svg("line", { x1: x(back), x2: x(back), y1: 20, y2: sig.y(lowS), class: "restartline",
+            stroke: "var(--secondary-text-color)", "stroke-width": 1, "stroke-dasharray": "4 3" });
+          sig.g.append(node);
+          sig.marks.push({ x: x(back), node, words: { title: `${fmt(restartDay)}: ${restart.reason === "channel" && restart.after
+            ? `its Zigbee network moved to channel ${restart.after}` : "this device was re-paired"}.`,
+          text: "Its signal is compared only with the days since this line." } });
         }
       }
       const restartWords = restartDay && !Number.isNaN(restartDay.getTime())
         ? ` Signal compared from ${fmt(restartDay)}, when ${restart.reason === "channel" && restart.after
           ? `its Zigbee network moved to channel ${restart.after}` : "it was re-paired"}.`
         : "";
-      addHover(sig.g);
+      across(sig, p50, (v, back) => ({ title: `Daily median, ${Math.round(v)}.`, text: `The middle of its signal readings on ${fmt(dayOf(back))}.` }));
+      across(sig, p5, (v, back) => ({ title: `Low end, ${Math.round(v)}.`, text: `Its weakest readings on ${fmt(dayOf(back))}: 1 in 20 was lower.` }));
+      across(sig, normal, (v) => ({ title: `Normal low, ${Math.round(v)}.`, text: "Where the low end of this device's days usually is." }));
+      across(sig, judged.map((j) => (j && j.line >= lowS ? j.line : null)), (v) => ({ title: `Bad-day threshold, ${Math.round(v)}.`,
+        text: "A day whose low end drops below this line is a bad day for its signal." }));
+      const signalChart = addHover(sig);
       const lastJudged = [...judged].reverse().find(Boolean);
       const inRange = p5.map((v, i) => ({ v, back: p5.length - 1 - i })).filter((o) => o.back < days && o.v != null);
       const lowest = inRange.reduce((a, o) => (a === null || o.v < a.v ? o : a), null);
@@ -8932,7 +9317,7 @@ class DeviceSentinelPanel extends HTMLElement {
         : "No bad day in this range: its low end stayed above its bad-day threshold.";
       const scaleWords = { lqi: "link quality", rssi: "RSSI" };
       signalCard = card("Signal", scaleWords[page.signal.scale] || "signal", figures,
-        el("p", { class: "small", style: "margin:0;line-height:1.5" }, words + restartWords), sig.g,
+        el("p", { class: "small", style: "margin:0;line-height:1.5" }, words + restartWords), signalChart,
         el("div", { class: "legend" },
           key("var(--primary-color)", "Daily median"), key("var(--primary-color)", "low end of each day", true),
           key("var(--secondary-text-color)", "normal low"), key("var(--error-color, #db4437)", "bad-day threshold", true),
@@ -8943,75 +9328,17 @@ class DeviceSentinelPanel extends HTMLElement {
     }
 
     // --------------------------------------------------------------- response
-    // How fast it carries out a command (rule SIG-25): only for a device
-    // whose commands are measured.
+    // The commands it missed or was slow to carry out (rule SIG-30): only
+    // for a device whose commands are measured.
     let responseCard = null;
-    const resp = page.response;
-    if (resp) {
-      const respText = (ms) => (ms == null ? "\u2013" : ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(1)} s`);
-      const usual = resp.usual || [];
-      const slowest = resp.max || [];
-      const shown = [];
-      usual.forEach((v, i) => { if (usual.length - 1 - i < days) shown.push(v, slowest[i]); });
-      if (resp.slow_line_ms != null) shown.push(resp.slow_line_ms);
-      const clean = shown.filter((v) => v != null);
-      let figuresOnly = null;
-      let chartPart = null;
-      if (clean.length) {
-        const highR = Math.max(...clean) * 1.15 || 1;
-        const r = frame(0, highR, [[highR, respText(highR)], [highR / 2, respText(highR / 2)], [0, "0"]],
-          `Usual and slowest response each day for ${days} days, with its normal and slow line`);
-        r.g.append(
-          svg("path", { d: pathOf(usual, r.y), fill: "none", stroke: "var(--primary-color)", "stroke-width": 2.2 }),
-          svg("path", { d: pathOf(slowest, r.y), fill: "none", stroke: "var(--primary-color)", "stroke-width": 1.2, "stroke-dasharray": "3 3" }));
-        if (resp.usual_ms != null) {
-          r.g.append(svg("line", { x1: 44, x2: 1090, y1: r.y(resp.usual_ms), y2: r.y(resp.usual_ms), stroke: "var(--secondary-text-color)", "stroke-width": 1.4 }));
-        }
-        if (resp.slow_line_ms != null) {
-          r.g.append(svg("line", { x1: 44, x2: 1090, y1: r.y(resp.slow_line_ms), y2: r.y(resp.slow_line_ms), stroke: "var(--error-color, #db4437)", "stroke-width": 1.4, "stroke-dasharray": "5 4" }));
-        }
-        (resp.slow || []).forEach((bad, i) => {
-          const back = (resp.slow || []).length - 1 - i;
-          if (bad && back < days && slowest[i] != null) {
-            r.g.append(svg("circle", { cx: x(back), cy: r.y(slowest[i]), r: 5, fill: "var(--error-color, #db4437)" }));
-          }
-        });
-        (resp.none || []).forEach((n, i) => {
-          const back = (resp.none || []).length - 1 - i;
-          if (n > 0 && back < days) {
-            r.g.append(svg("circle", { cx: x(back), cy: 30, r: 4, fill: "none", stroke: "var(--error-color, #db4437)" }));
-          }
-        });
-        addHover(r.g);
-        chartPart = r.g;
-      } else {
-        figuresOnly = el("p", { class: "muted", style: "margin:0" }, "No full day of commands recorded yet.");
-      }
-      const t = resp.today || {};
-      const figures = el("div", { class: "scroll" }, el("table", { class: "figures" },
-        el("thead", {}, el("tr", {}, ...["USUAL", "SLOWEST TODAY", "SLOW LINE", "SLOW DAYS", "NO RESPONSE", "COMMANDS A DAY"].map((h) => el("th", {}, h)))),
-        el("tbody", {}, el("tr", {},
-          el("td", {}, resp.learning ? `Learning: ${resp.learned} of ${resp.learn_needed} commands` : respText(resp.usual_ms)),
-          el("td", {}, respText(t.max_ms)),
-          el("td", {}, respText(resp.slow_line_ms)),
-          el("td", { style: resp.slow_days_7 ? "color:var(--error-color, #db4437)" : "" }, `${resp.slow_days_7} of the last ${resp.days_7} ${resp.days_7 === 1 ? "day" : "days"}`),
-          el("td", {}, String(resp.no_response_7 + (t.no_response || 0))),
-          el("td", {}, resp.commands_a_day != null ? `about ${resp.commands_a_day}` : "\u2013")))));
-      const words = resp.learning
-        ? "Device Sentinel is still learning how fast this device usually carries out a command."
-        : resp.slow_days_7
-          ? `A slow day has three commands over its slow line, or one the device did not carry out. ${resp.slow_days_7} of the last ${resp.days_7} ${resp.days_7 === 1 ? "day" : "days"} ${resp.slow_days_7 === 1 ? "was" : "were"} slow.`
-          : "No slow day in the last week: it carried out commands at its usual speed.";
-      responseCard = card("Response", "how long it takes to carry out a command from Home Assistant", figures,
-        el("p", { class: "small", style: "margin:0;line-height:1.5" }, words), figuresOnly, chartPart,
-        chartPart ? el("div", { class: "legend" },
-          key("var(--primary-color)", "usual each day"), key("var(--primary-color)", "slowest each day", true),
-          key("var(--secondary-text-color)", "normal"), key("var(--error-color, #db4437)", "slow line", true),
-          key("var(--error-color, #db4437)", "a slow day", false, true),
-          key("var(--error-color, #db4437)", "a command it did not carry out", false, false, true)) : null);
+    this._responsePick = null;
+    if (page.response) {
+      responseCard = this._responseCard(page.response, {
+        days: this._range === "all" || future ? null : this._range, updates: page.updates || [], changes: page.battery.changes || [],
+        onPick: (back) => { if (back >= 0 && back < days) setHover(back, true); } });
     } else if (page.response_note) {
       // A device whose commands are not timed says why (rule SIG-28).
-      responseCard = card("Response", "how long it takes to carry out a command from Home Assistant",
+      responseCard = card("Response", RESPONSE_NOTE_DEVICE,
         el("p", { class: "small", style: "margin:0;line-height:1.5" }, ...responseNoteParts(page.response_note, false)));
     }
 
@@ -9045,8 +9372,8 @@ class DeviceSentinelPanel extends HTMLElement {
       const cap = (hours) => (hours == null ? null : Math.min(hours, highG));
       // Both rules' waits (rule FRZ-05): the Trimmed Maximum in red, the
       // Log-Normal Percentile in blue; the shorter is the one in use.
-      const trimmedWins = page.rhythm.trimmed || wins;
-      const lognormalWins = page.rhythm.lognormal || [];
+      const trimmedWins = unjudged ? [] : page.rhythm.trimmed || wins;
+      const lognormalWins = unjudged ? [] : page.rhythm.lognormal || [];
       rhy.g.append(svg("path", { d: pathOf(trimmedWins.map((w) => (w ? cap(w / 3600) : null)), rhy.y), fill: "none",
         stroke: "var(--error-color, #db4437)", "stroke-width": 1.4, "stroke-dasharray": "5 4" }),
       svg("path", { d: pathOf(lognormalWins.map((w) => (w ? cap(w / 3600) : null)), rhy.y), fill: "none",
@@ -9078,7 +9405,7 @@ class DeviceSentinelPanel extends HTMLElement {
       const ruleLine = el("p", { class: "small rule-line", style: "margin:0;line-height:1.5" }, "");
       const deciding = page.rhythm.deciding || [];
       const asideAt = page.rhythm.aside || [];
-      const rules = page.rhythm.rule || [];
+      const rules = unjudged ? [] : page.rhythm.rule || [];
       const place = (node, index, dy) => {
         const back = index == null ? null : gaps.length - 1 - index;
         if (back == null || back < 0 || back >= days || gaps[index] == null) { node.setAttribute("opacity", 0); return; }
@@ -9088,7 +9415,12 @@ class DeviceSentinelPanel extends HTMLElement {
       };
       this._rhythmMarks = (back) => {
         const i = gaps.length - 1 - back;
-        if (i < 0 || !rules[i]) { place(ring, null, 0); place(cross, null, 0); ruleLine.textContent = `${fmt(dayOf(back))}: too few days for a wait yet.`; return; }
+        if (i < 0 || !rules[i]) {
+          place(ring, null, 0);
+          place(cross, null, 0);
+          ruleLine.textContent = unjudged ? "" : `${fmt(dayOf(back))}: ${gaps[i] == null ? "no report ended a gap that day" : "too few days for a wait yet"}.`;
+          return;
+        }
         place(ring, deciding[i], 0);
         place(cross, (asideAt[i] || [])[0], 5);
         const other = lognormalWins[i] && trimmedWins[i]
@@ -9098,19 +9430,27 @@ class DeviceSentinelPanel extends HTMLElement {
         ruleLine.textContent = `${fmt(dayOf(back))}: waiting ${hours(wins[i])} on the ${rules[i]}${other}${by}${off}.`;
       };
       this._rhythmMarks(0);
-      addHover(rhy.g);
+      across(rhy, gaps.map((g) => (g == null ? null : cap(g / 3600))), (_v, back, i) => ({ title: `Longest gap, ${hours(gaps[i])}.`,
+        text: `The longest this device went between two reports on ${fmt(dayOf(back))}${wins[i] && gaps[i] > wins[i] ? `, longer than its wait of ${hours(wins[i])}` : ""}.` }));
+      across(rhy, trimmedWins.map((w) => (w ? cap(w / 3600) : null)), (_v, _back, i) => ({ title: `Trimmed Maximum wait, ${hours(trimmedWins[i])}.`,
+        text: "How long Device Sentinel waits for a report, from the longest gaps of the 14 days before." }));
+      across(rhy, lognormalWins.map((w) => (w ? cap(w / 3600) : null)), (_v, _back, i) => ({ title: `Log-Normal Percentile wait, ${hours(lognormalWins[i])}.`,
+        text: "How long Device Sentinel waits for a report, from its pattern of the last 42 days." }));
+      const rhythmChart = addHover(rhy);
       rhythmCard = card("Rhythm", `longest gap between reports each day, in ${inMinutes ? "minutes" : "hours"}`,
         ruleLine,
-        el("p", { class: "small", style: "margin:0;line-height:1.5" }, over
-          ? `${over} ${over === 1 ? "day" : "days"} in this range had a gap longer than its window.`
-          : "No day in this range had a gap longer than its window."),
-        rhy.g,
+        el("p", { class: "small", style: "margin:0;line-height:1.5" }, unjudged
+          ? "This device is never called frozen, so its gaps are shown and not judged."
+          : over ? `${over} ${over === 1 ? "day" : "days"} in this range had a gap longer than its window.`
+            : "No day in this range had a gap longer than its window."),
+        rhythmChart,
         el("div", { class: "legend" }, key("var(--primary-color)", "Longest gap each day", false, true),
-          key("var(--error-color, #db4437)", "Trimmed Maximum wait", true),
-          key(LOGNORMAL_COLOUR, "Log-Normal Percentile wait", true),
-          el("span", {}, el("span", { class: "swatch", style: "width:10px;height:10px;border-radius:6px;border:2px solid var(--primary-text-color)" }), "the day that set the trimmed wait"),
-          el("span", {}, el("span", { class: "swatch", style: "border:none;width:auto" }, "\u2715"), "set aside"),
-          key("var(--error-color, #db4437)", "a gap longer than its window", false, true),
+          ...(unjudged ? [] : [
+            key("var(--error-color, #db4437)", "Trimmed Maximum wait", true),
+            key(LOGNORMAL_COLOUR, "Log-Normal Percentile wait", true),
+            el("span", {}, el("span", { class: "swatch", style: "width:10px;height:10px;border-radius:6px;border:2px solid var(--primary-text-color)" }), "the day that set the trimmed wait"),
+            el("span", {}, el("span", { class: "swatch", style: "border:none;width:auto" }, "\u2715"), "set aside"),
+            key("var(--error-color, #db4437)", "a gap longer than its window", false, true)]),
           clipped ? el("span", {}, "\u25B2 a day beyond the scale, drawn at the top.") : null));
     }
 
