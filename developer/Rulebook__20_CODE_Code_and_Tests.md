@@ -1,6 +1,6 @@
 # Device Sentinel Rulebook: Code and Tests (CODE)
 
-*Version: rulebook, 22 December 2026, on Device Sentinel 0.32.7. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
+*Version: rulebook, 28 December 2026, on Device Sentinel 0.33.2. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
 
 This section covers how Device Sentinel's code is written and checked: the code standard, comments and the rule IDs they cite, the header on each file, the linters and the type checker, and how tests are written, pinned and fed. How a release is proven and shipped is under [REL](Rulebook__19_REL_Releases.md); how stored files are checked is under [STOR](Rulebook__18_STOR_Storage.md).
 
@@ -91,8 +91,9 @@ This section covers how Device Sentinel's code is written and checked: the code 
 - **What goes where:** each report is its own file, except the maintainer reports, which share one file. Recording and wording live apart, because they never call each other.
 - **Tests first:** before a file is split, the tests are searched for imports from it. Where a thing has moved, the test imports it from its new home, rather than the old file pretending it is still there.
 - **Proving a split:** each function is compared before and after, the suite passes, and each report is written again from real house data and matches byte for byte.
+- **One name, one part (since 0.33.2):** the coordinator is made of many parts, and no two define the same name, except where one hands over to the other on purpose.
 
-*Proof:* none found.
+*Proof:* [`test_coordinator_parts.py`](../tests/test_coordinator_parts.py).
 
 ### CODE-12 Tests Are Named for Their Subject
 

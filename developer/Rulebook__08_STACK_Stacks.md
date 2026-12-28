@@ -1,6 +1,6 @@
 # Device Sentinel Rulebook: Stacks (STACK)
 
-*Version: rulebook, 27 December 2026, on Device Sentinel 0.33.1. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
+*Version: rulebook, 28 December 2026, on Device Sentinel 0.33.2. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
 
 What Device Sentinel knows about each radio stack and hub a house runs, and what it reads from each: Zigbee2MQTT, ZHA, Z-Wave, Matter and Thread, Lutron Caséta hubs, ESPHome, Lightwave and Tado. This section also covers when an integration's private state may be read, Extended Diagnostics and its probe file, and what Device Sentinel never sends to a stack. A stack going down and coming back is under [UP](Rulebook__07_UP_Upstream_Outages.md). Frozen and unavailable in general are under [FRZ](Rulebook__05_FRZ_Freeze.md) and UNAV. Mutes, including a hub's, are under [MUTE](Rulebook__03_MUTE_Muting_and_Exclusion.md).
 
@@ -83,7 +83,7 @@ What Device Sentinel knows about each radio stack and hub a house runs, and what
 - **Connection down:** a device that does not deep-sleep and whose connection is down is unavailable within a few minutes, whatever its Status sensor shows. A frozen verdict standing moves to unavailable on the same item.
 - **While disconnected:** a value written then, such as the Status sensor turning off, is not the device speaking, and the time it spent off the network is not learned.
 - **Freeze rule kept:** a device that deep-sleeps keeps the freeze rule, and so does one whose flags cannot be read.
-- **On its page and row (since 0.30.13; James, 28 November 2026):** a device that does not deep-sleep reads "Judged by its connection" with its connection, in place of a window, as a Bluetooth proxy judged by its connection alone does. Three voice assistants showed 23h to 34h windows they were never judged by.
+- **On its page and row (since 0.30.13; James, 28 November 2026):** a device that does not deep-sleep reads "Judged by its connection" with its connection, in place of a window (since 0.33.2 on its Rhythm chart too, which shows its gaps and no wait), as a Bluetooth proxy judged by its connection alone does. Three voice assistants showed 23h to 34h windows they were never judged by.
 
 *Proof:* [`test_esphome_connection.py`](../tests/test_esphome_connection.py), [`test_freeze.py`](../tests/test_freeze.py), [`test_recommendations.py`](../tests/test_recommendations.py).
 
@@ -131,7 +131,7 @@ What Device Sentinel knows about each radio stack and hub a house runs, and what
 - **Turning one on:** it gathers for that integration only, into the diagnostics download the person attaches to an issue. Nothing is sent anywhere.
 - **Turning it off:** gathering stops. The shapes it gathered are dropped at the next midnight fold. Lines already written to the probe file stay until they roll out ([STACK-12](#stack-12-the-stack-probe-file)).
 - **Built stacks:** a stack whose support is built may stay on the list, so its data can be gathered if trouble comes.
-- **What is offered:** the routers (UniFi, FRITZ!Box, AsusWRT, NETGEAR and MikroTik), Z-Wave, Matter, Hue, SmartThings, Tuya, Lutron Caséta, since 0.28.10 Tado, since 0.29.1 Sonos, read from what Home Assistant's Sonos integration holds for each speaker, and since 0.30.3 "Hub: Aqara", each only where the house has it. From 0.28.3 to 0.31.8 Problem Sensors and Polling, and from 0.31.2 Logged Errors, were boxes on every house; the switch runs both since 0.31.9. HomeKit Device and deCONZ are not, and Shelly needs nothing.
+- **What is offered:** the routers (UniFi, FRITZ!Box, AsusWRT, NETGEAR and MikroTik), Z-Wave, Matter, Hue, SmartThings, Tuya, Lutron Caséta, since 0.28.10 Tado, since 0.29.1 Sonos, read from what Home Assistant's Sonos integration holds for each speaker, since 0.30.3 "Hub: Aqara", and since 0.33.2 Network Health ([STACK-26](#stack-26-the-network-health-study)), each only where the house has it. From 0.28.3 to 0.31.8 Problem Sensors and Polling, and from 0.31.2 Logged Errors, were boxes on every house; the switch runs both since 0.31.9. HomeKit Device and deCONZ are not, and Shelly needs nothing.
 - **Hue and SmartThings:** read by sampling only, once a minute from memory, beside Device Sentinel's own record of each device's state changes, with no callback added to either library. A change shorter than a minute can be missed. Nothing judges from them until a house with them has sent its data.
 - **SmartThings and Tuya:** they are there for a cloud outage. Once each has recorded a real one, one rule for cloud integrations is built from them and those probes retire.
 - **Tado (since 0.28.10):** read from the data Home Assistant's own coordinator holds, never from tado, whose free accounts have 100 requests a day. A line at each change of a device's Connection State, battery or firmware; one at each refresh with the interval set, whether it worked and the requests left; each room's link sensor when it changes; and one a day per device with how often its connection timestamp moved, which tells whether that timestamp is a clock each device could be judged by. The current values are in the download.
@@ -316,3 +316,19 @@ What Device Sentinel knows about each radio stack and hub a house runs, and what
 - **Kept 14 days, across restarts.** Taking Matter off drops it at the next midnight; listening stops at once.
 
 *Proof:* [`test_thread_study.py`](../tests/test_thread_study.py).
+
+### STACK-26 The Network Health Study
+
+**With Network Health ticked in Extended Diagnostics, Device Sentinel counts what each Zigbee and Z-Wave network says about itself, for the diagnostics download, to learn what it could one day judge (James, 27 December 2026). Nothing here judges, alerts or shows on the dashboard.**
+- **Listening and memory only:** nothing is sent to a network, no message is published and no log level is changed ([STACK-13](#stack-13-what-device-sentinel-never-sends-to-a-stack)).
+- **Zigbee2MQTT:** its log, on `bridge/logging`, and its health report, on `bridge/health`, for each Zigbee2MQTT in the house. The log gives the commands and reads that failed, the pings with no answer, the devices that left, the routes that failed, and, on a Silicon Labs coordinator, the hourly counters of its radio and of its link to Zigbee2MQTT. The health report gives the messages from each device, and is counted from the report before it; the one kept on the broker is only the place to count from.
+- **ZHA:** the coordinator's counters, on a Silicon Labs coordinator, and each device's path of routers, once a minute from what ZHA holds in memory.
+- **Z-Wave:** each device's and the controller's own counters, and the route last used, once a minute from what Z-Wave JS sends Home Assistant.
+- **Counters that only rise** are counted from their last reading. The first reading after a start adds nothing, and one lower than the last began again from zero.
+- **What is kept:** a count by the hour for each network and by the day for each device, 14 days; the newest 300 commands that failed, devices that did not answer and devices that left, each with its time and the reason; and each device's present path.
+- **Never kept:** a line of the log, since it can hold anything. A warning or error of a kind not counted keeps the part of Zigbee2MQTT that wrote it, with a count, 40 kinds at most.
+- **Never in the download:** a device's address. Its name is hidden with the others when Share Names in Diagnostics is off ([STOR-21](Rulebook__18_STOR_Storage.md#stor-21-the-diagnostics-download)).
+- **A repeated line is counted once:** Zigbee2MQTT does not publish a line identical to the one just before it, so its log file can hold a few more. At a log level above "info" it writes no counters and no routes, so the download gives the level.
+- **Stopping:** taking the tick off stops the listening at once, and the counts are dropped at the next midnight.
+
+*Proof:* [`test_network_health_study.py`](../tests/test_network_health_study.py).

@@ -1,6 +1,6 @@
 # Device Sentinel Rulebook: Storage (STOR)
 
-*Version: rulebook, 27 December 2026, on Device Sentinel 0.33.1*
+*Version: rulebook, 28 December 2026, on Device Sentinel 0.33.2*
 
 What Device Sentinel keeps on disk, how each file is written, checked, backed up and repaired, how long things are kept, what the diagnostics download carries, and what removing the integration deletes. The Storage Write Interval and How Much History to Keep are set on the Advanced screen (CFG); the Data Trim tool is [CFG-10](Rulebook__17_CFG_Settings.md#cfg-10-data-trim). The repair cards themselves are under [REP](Rulebook__16_REP_Repairs.md); the brief's sentences about storage are under [BRIEF](Rulebook__13_BRIEF_Daily_Brief.md).
 
@@ -159,6 +159,7 @@ What Device Sentinel keeps on disk, how each file is written, checked, backed up
 - **Running figures:** the day's running figures, its reading count among them, live with the clocks and are folded into the daily histories at midnight. Since 0.29.3 the battery levels heard today with their counts, and the day's lowest and highest battery voltage, are among them ([BAT-06](Rulebook__09_BAT_Battery.md#bat-06-a-new-battery-is-detected)); since 0.32.4 so are the lowest level heard since the day's high and whether the device has just come back from an outage. A clocks file from an older release, without them, merges, and the main file's are kept.
 - **Second signal scale:** a device's second signal scale is one nested key on its record.
 - **The internet (since 0.33.1):** one record in the main file: each source's changes, 30 days and 400 at most, and the last 20 outages with the integrations that went during each ([UP-22](Rulebook__07_UP_Upstream_Outages.md#up-22-whether-the-internet-is-up)). A release before 0.33.1 never reads it and leaves it as it is.
+- **Network health (since 0.33.2):** one record in the main file while Network Health is ticked: 14 days of counts for each Zigbee and Z-Wave network, held under numbers instead of names to keep it small, and saved at most once an hour and at each stop ([STACK-26](Rulebook__08_STACK_Stacks.md#stack-26-the-network-health-study)).
 
 *Proof:* [`test_storage_split.py`](../tests/test_storage_split.py), [`test_signal_stats.py`](../tests/test_signal_stats.py), [`test_clock_strip.py`](../tests/test_clock_strip.py), [`test_storage_shape.py`](../tests/test_storage_shape.py), [`test_battery_day_ranges.py`](../tests/test_battery_day_ranges.py).
 
@@ -166,6 +167,7 @@ What Device Sentinel keeps on disk, how each file is written, checked, backed up
 
 **Each daily history records the date of its newest entry, how many entries the dates cover, and the days skipped, as ranges.** A day the device was not heard writes nothing to its battery history.
 - **Older histories:** histories saved before 0.24.4 read as consecutive days ending at their last fold, and dates already saved wrong are left as they are.
+- **Silent since before dates were kept (since 0.33.2):** nothing was ever added to such a device's histories, so nothing dated them, and they read as ending yesterday: a device that died in September drew September's readings as December's. At a start, a history with no dates whose device was last heard before yesterday is dated once, ending on the day it was last heard. Its battery level, which a release of that time wrote again for some days after, is dated from the day its gaps begin.
 - **Rollback:** a rollback to 0.23.20 with a full history, followed by a return, misdates a history by the nights spent on the older release.
 
 *Proof:* [`test_dated_histories.py`](../tests/test_dated_histories.py), [`test_daily_dates.py`](../tests/test_daily_dates.py).

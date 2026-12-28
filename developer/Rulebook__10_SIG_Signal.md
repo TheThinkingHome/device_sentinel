@@ -1,6 +1,6 @@
 # Device Sentinel Rulebook: Signal (SIG)
 
-*Version: rulebook, 26 December 2026, on Device Sentinel 0.32.12. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
+*Version: rulebook, 28 December 2026, on Device Sentinel 0.33.2. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
 
 How Device Sentinel reads a device's radio signal, what it keeps each day, how it judges a bad signal day and a stuck reading, and what the Signal Trends tab shows. Signal muting is under [MUTE](Rulebook__03_MUTE_Muting_and_Exclusion.md). How a railed signal reads on the Problem List is in [LIST](Rulebook__11_LIST_Problem_List.md); how it reaches a phone is in [NOTE](Rulebook__12_NOTE_Notifications.md). A device that keeps dropping out is under [UNAV](Rulebook__06_UNAV_Unavailable.md).
 
@@ -218,10 +218,11 @@ How Device Sentinel reads a device's radio signal, what it keeps each day, how i
 - **Which power decides (since 0.31.8; James, 13 December 2026):** Device Sentinel's own power record first, the one on the device page: a device set as Mains Powered waits a minute, one set on batteries five. Only where Device Sentinel knows nothing of its power does Zigbee2MQTT's list decide. Zigbee2MQTT lists some wall switches with no neutral as on batteries; one set Mains Powered waited five minutes before.
 - **Superseded:** a newer command to the same entity arrives first, such as on and then off within a second. The older command stops waiting when the newer one is sent.
 - **Failed:** reserved for a failure the device or Zigbee2MQTT reports; not yet sent.
-- **Not counted:** a command waiting across a clock step or a pause, one sent or ended while its network is down, and every superseded command. Each still has its event.
+- **Sent again (since 0.33.2; James, 28 December 2026):** a superseded command that had waited past the slow line ([SIG-24](#sig-24-the-response-normal-and-slow)) counts as missed: the device had not carried it out, and it was sent again. One replaced sooner, such as by an automation that sends twice at once, says nothing and is not counted; nor is one while the normal is being learned. The event still reads superseded. On James's house from 18 to 25 December, 10 of 12 such commands to one switch also failed in Zigbee2MQTT's log.
+- **Not counted:** a command waiting across a clock step or a pause, one sent or ended while its network is down, and any other superseded command. Each still has its event.
 - **At a stop,** commands still waiting are dropped without an event.
 
-*Proof:* [`test_response_times.py`](../tests/test_response_times.py).
+*Proof:* [`test_response_times.py`](../tests/test_response_times.py), [`test_response_cards.py`](../tests/test_response_cards.py).
 
 ### SIG-24 The Response Normal and Slow
 
@@ -237,12 +238,13 @@ How Device Sentinel reads a device's radio signal, what it keeps each day, how i
 
 ### SIG-25 Where Response Shows
 
-**Response times show in four places, and nowhere else in this release.**
-- **The device page:** a Response chart in the History stack, beside signal: the usual and slowest each day, the normal, the slow line, slow days and commands it did not carry out, with its figures: usual (or "Learning: 7 of 20 commands"), slowest today, slow line, slow days in the last week, no response, commands a day. Only for a device whose commands are measured.
-- **Signal Trends:** a RESPONSE column: the usual, and "slow 2 of 7 days" when it had slow days, in red; "learning" while learning.
+**What a device does with its commands shows in five places.**
+- **The device page:** the Response card ([SIG-30](#sig-30-the-response-card)).
+- **A network's page:** the same card for the whole network, and its Worst Offenders ([SIG-31](#sig-31-a-networks-response)).
+- **Signal Trends:** a RESPONSE column: the usual, then the last seven days' count, "220 ms, 27 missed, 15 slow", in red with any missed; "learning" while learning. Before 0.33.2 it counted slow days.
 - **The Daily Brief:** a Slow to Respond section, one line per device with a slow day yesterday: "Hall Light was slow to respond 6 times yesterday (up to 5.8 s; usually 400 ms)." or "…did not respond to 2 commands yesterday." A muted device, or one with its signal muted, is left out.
 - **The Networks tab:** a network where at least three measured devices, and at least a quarter of them, had a slow day yesterday says so on its row and on its page.
-- **Not in this release:** a Problem List item, a push, or a mute of its own.
+- **Nowhere else:** no Problem List item, push or mute of its own.
 
 *Proof:* [`test_response_views.py`](../tests/test_response_views.py).
 
@@ -277,7 +279,7 @@ How Device Sentinel reads a device's radio signal, what it keeps each day, how i
 - **Not proven yet, or not built:** why, and an invitation to become a contributor tester, linking to the Become a Contributor Tester discussion.
 - **A cloud or a polled integration:** why it cannot be timed, with no invitation, since a house cannot change it. Told by the integration's own class in its manifest.
 - **Takes commands:** an enabled entity of its own, not a setting, in a domain whose commands are followed ([SIG-22](#sig-22-what-is-measured)).
-- **Not shown:** for a device with no such entity, a device not watched, with Measure Response Times off, or on a device whose commands are timed. Simple shows it nowhere, as it shows no History.
+- **Not shown:** for a device with no such entity, a device not watched, with Measure Response Times off, or on a device whose commands are timed. Simple shows it nowhere.
 
 *Proof:* [`test_response_not_measured.py`](../tests/test_response_not_measured.py), [`check_response_note.js`](../tools/panel_checks/check_response_note.js).
 
@@ -295,3 +297,31 @@ How Device Sentinel reads a device's radio signal, what it keeps each day, how i
 - **In the startup grace:** none is added, and one that stands is kept.
 
 *Proof:* [`test_short_drop_outs.py`](../tests/test_short_drop_outs.py).
+
+### SIG-30 The Response Card
+
+**Since 0.33.2, a device's page counts the commands it missed and the commands it was slow to carry out, since those are what a person in the house notices (James, 28 December 2026).** Before, the card drew the usual and the slowest answer each day, which said little.
+- **Which devices:** one whose commands are measured ([SIG-22](#sig-22-what-is-measured)). Shown in Simple and in Advanced.
+- **The figures:** missed and slow in the last seven days, today included, out of those sent; how often this device fails; how often the other devices on its network do; and its usual speed. A share reads "1 command in 10"; under 20 commands it reads "3 of 12", and with none, "none of 40".
+- **The sentence:** the same in words, with the other devices' share and, where more than six in ten were for one of the device's entities, which one: "Most were for Shower Lights."
+- **The day:** a line above the chart says what happened on the day pointed at, and at first on the newest day with a command: "Dec 20: 68 commands sent, 12 missed, 1 slow. Usual speed 219 ms. Your other Zigbee2MQTT devices would have had 9."
+- **The chart:** a bar a day, missed in red with its number, slow above it in amber. It begins at the first recorded day, at most 30 days ago, and ends today, so its days are not the other charts' days; pointing at a day in one picks it in the others. A date and the number sent stand under each day where they fit. On a screen under 600 pixels it is drawn narrower, so its words can be read.
+- **The average of the other devices:** a line on each day, at what this device would have had at the share of the other measured devices on its network, itself left out. A day on which those had fewer than 10 commands has none. It tells a bad device from a bad day on the network.
+- **Lines for updates and battery changes** stand at their hour and are explained as on every chart ([DASH-24](Rulebook__14_DASH_Dashboard.md#dash-24-what-a-line-on-a-chart-is)).
+- **Which One (Advanced):** each entity of a device with more than one, with its own count over the same seven days. Kept by registry id, so a renamed entity keeps its count. A device's two lights can differ widely.
+- **Latest Missed or Slow (Advanced):** the newest six, each with its time, how it ended ("missed", "missed, then sent again" or "slow, 1.7 s"), the entity and the command.
+- **Kept from 0.33.2 on:** commands sent again, the entity and the newest six are recorded from the update, so they start empty; the days before it have their missed and slow counts. While they do not cover the whole seven days the card says since when they are counted.
+- **Storage:** beside the response block, not in it, so an older release still reads that one. A damaged detail is set aside at the storage check and starts again ([STOR-07](Rulebook__18_STOR_Storage.md)).
+
+*Proof:* [`test_response_cards.py`](../tests/test_response_cards.py), [`test_response_views.py`](../tests/test_response_views.py), [`check_response_card.js`](../tools/panel_checks/check_response_card.js).
+
+### SIG-31 A Network's Response
+
+**Since 0.33.2, a network's page has the Response card for all its devices together, and under it the devices that failed most (James, 28 December 2026).** Commands missed across a network are the plainest sign of how it is doing.
+- **Where:** the page of each network with a device whose commands are measured, under its devices, in Simple and Advanced.
+- **What differs from a device's card:** the figures give the days before the last seven, where there are at least three, and how many devices are measured; the day's line gives the share that failed; there is no average line, since there is nothing to compare the network with. Its update lines are its coordinator's, controller's or hub's, and Zigbee2MQTT's.
+- **A few devices or all of them:** where fewer than half the measured devices had four in five of the missed and slow commands, the sentence says so: "4 of its 13 measured devices had 80 of the 92."
+- **Worst Offenders:** each device with three or more missed or slow in the last seven days: DEVICE, MISSED, SLOW, SENT, FAILS, the days before, and LATEST. In order of how many, not of the share: a plug that failed one of its two commands would come first by share.
+- **What it does not cover:** only devices that take commands are measured. A sensor that loses messages does not show here.
+
+*Proof:* [`test_response_cards.py`](../tests/test_response_cards.py), [`check_response_card.js`](../tools/panel_checks/check_response_card.js).
