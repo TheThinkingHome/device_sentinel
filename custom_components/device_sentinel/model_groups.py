@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: model_groups.py, Version: 0.33.2 (2026-12-28)
+# File: model_groups.py, Version: 0.33.3 (2026-12-28)
 
 """Devices read as groups of the same maker, model and hardware (rule DEV-14).
 
@@ -54,7 +54,10 @@ from .const import (
     DEV_BATTERY_DAILY,
     DEV_BATTERY_VALUE,
     DEV_FIRMWARE_HISTORY,
+    DEV_DAILY_DATES,
+    DEV_FIRST_OBSERVED,
     DEV_LAST_ACTIVITY,
+    DEV_SET_ASIDE_SINCE,
     FIRMWARE_FLICKER_SECONDS,
     FIRMWARE_HOLD_SECONDS,
     DEV_SIGNAL_DAILY_P50,
@@ -64,7 +67,7 @@ from .const import (
     MODEL_GROUP_NOT_GIVEN,
     MODEL_GROUP_WINDOW_DAYS,
 )
-from .daily_dates import date_silent_histories
+from .daily_dates import DATES_BEGAN, date_silent_histories, undate_wrongly_dated
 from .detect_battery import clear_raw_battery
 from .device_fields import bridge_version, device_field, firmware_field
 from .power_source import is_placeholder, stands_for_none
@@ -529,13 +532,27 @@ class ModelGroupMixin:
         kept, once per start (rule STOR-16)."""
         yesterday = dt_util.now().date() - timedelta(days=1)
         changed = False
-        for device_id, record in (self.data.get(DATA_DEVICES) or {}).items():  # type: ignore[attr-defined]
+        records = self.data.get(DATA_DEVICES) or {}  # type: ignore[attr-defined]
+        # A house where no history has a date comes from a release that
+        # kept none, so its histories can run to today.
+        began = DATES_BEGAN if any(
+            isinstance(record, dict) and record.get(DEV_DAILY_DATES) for record in records.values()
+        ) else yesterday
+        for device_id, record in records.items():
             heard = record.get(DEV_LAST_ACTIVITY) if isinstance(record, dict) else None
             if not isinstance(heard, (int, float)) or isinstance(heard, bool):
                 continue
             try:
                 day = dt_util.as_local(dt_util.utc_from_timestamp(heard)).date()
-                changed = date_silent_histories(record, day, yesterday) or changed
+                if self.__dict__.get("_dated_by_0332"):
+                    first = dt_util.parse_datetime(str(record.get(DEV_FIRST_OBSERVED)))
+                    changed = undate_wrongly_dated(
+                        record, day, first.date() if first else None, self.retention_days  # type: ignore[attr-defined]
+                    ) or changed
+                aside = record.get(DEV_SET_ASIDE_SINCE)
+                if isinstance(aside, (int, float)) and not isinstance(aside, bool):
+                    day = min(day, dt_util.as_local(dt_util.utc_from_timestamp(aside)).date())
+                changed = date_silent_histories(record, min(day, began), yesterday) or changed
             except (ValueError, OverflowError, OSError, TypeError) as err:
                 LOGGER.debug("Histories of %s not dated: %s", device_id, err)
         if changed:

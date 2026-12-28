@@ -11,6 +11,10 @@
   "discussion": "https://github.com/TheThinkingHome/device_sentinel/discussions/63",
   "releases": [
     {
+      "version": "0.33.3",
+      "line": "**Weak routes and router changes.** Most Zigbee and Z-Wave devices reach the coordinator through a plug or a light. Your network's page now lists the weakest routes and shows which devices changed their router, and \"Its Way Home\" on a device's page shows each router on the way. To turn it on, tick **Network Health** under Extended Diagnostics in Settings. On Zigbee2MQTT, open your network's page and press \"Read the Network Map\". It keeps your Zigbee network busy for a few minutes, so Device Sentinel reads it only when you ask."
+    },
+    {
       "version": "0.33.2",
       "line": "**Missed and slow commands.** The Response card on a device's page now shows how many commands the device missed or was slow to carry out each day, beside the average of your other devices on the same network. On the Networks tab, each network's page has the same chart and a Worst Offenders table, so you can tell a bad device from a bad network. Point at any line on a device's graphs, or tap it on a phone, to see what it is. **Network Health** is a new box in Extended Diagnostics. Tick it, and the messages your Zigbee2MQTT, ZHA or Z-Wave network lost or had to send again are counted in your diagnostics download."
     },

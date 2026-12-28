@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: custom_components/device_sentinel/daily_dates.py, Version: 0.33.2 (2026-12-28)
+# File: custom_components/device_sentinel/daily_dates.py, Version: 0.33.3 (2026-12-28)
 
 """The date of every entry in a device's daily histories (rule STOR-16).
 
@@ -26,7 +26,8 @@ a list, changes the list, and writes it back, so a block can never
 disagree with its history. An older history, or one written after a
 downgrade, has no dates for some of its entries; those are taken as
 consecutive days. A device that went silent before dates were kept is
-dated once, at a start, from the day it was last heard.
+dated once, at a start, from the day it was last heard, or from the day
+dates began where that is earlier.
 """
 
 from __future__ import annotations
@@ -36,6 +37,10 @@ from typing import Any
 
 from .const import DEV_BATTERY_DAILY, DEV_SIGNAL_ALT, DEV_SIGNAL_DAILY_COUNT
 from .const import DEV_DAILY_DATES as DAILY_DATES
+
+# Each entry has had its date since this day, so an entry with none is no
+# newer.
+DATES_BEGAN = date(2026, 10, 4)
 
 # One block per family of histories written together at the fold.
 FAMILY_GAP = "daily_max"
@@ -219,6 +224,29 @@ def entry_removed(
     set_dates(holder, family, dates)
 
 
+def undate_wrongly_dated(record: dict[str, Any], heard: date, first: date | None, kept: int) -> bool:
+    """Take back the dates of a history that stopped long before its
+    device was last heard, dated by that day, so it is dated again.
+    Return whether any was.
+
+    Such dates run without a day skipped to the day the device was last
+    heard, and begin after dates did, on a device older than that. A
+    history dated by its folds began before, unless it was trimmed.
+    """
+    if first is None or first >= DATES_BEGAN:
+        return False
+    blocks = record.get(DAILY_DATES)
+    block = _block(record, FAMILY_GAP)
+    if not isinstance(blocks, dict) or block is None or block.get(_SKIPPED) or block.get(_LAST) != heard.isoformat():
+        return False
+    count = block.get(_COUNT)
+    if not isinstance(count, int) or count >= kept or heard - timedelta(days=count - 1) <= DATES_BEGAN:
+        return False
+    for family in (FAMILY_GAP, FAMILY_BATTERY, FAMILY_SIGNAL, FAMILY_SIGNAL_ALT):
+        blocks.pop(family, None)
+    return True
+
+
 def date_silent_histories(record: dict[str, Any], heard: date, yesterday: date) -> bool:
     """Date the histories of a device that went silent before dates were
     kept, and return whether anything was dated.
@@ -229,6 +257,10 @@ def date_silent_histories(record: dict[str, Any], heard: date, yesterday: date) 
     heard. The battery's level was written again for some days after
     that by a release that did so, and it began with the gaps, so its
     end is counted from their beginning.
+
+    A muted or set aside device can be heard long after its histories
+    stopped, so `heard` is given no later than the day it was set aside,
+    and never later than the day dates began.
     """
     if heard >= yesterday:
         return False

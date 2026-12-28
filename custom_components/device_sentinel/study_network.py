@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: custom_components/device_sentinel/study_network.py, Version: 0.33.2 (2026-12-28)
+# File: custom_components/device_sentinel/study_network.py, Version: 0.33.3 (2026-12-28)
 
 """The Network Health study: what each Zigbee and Z-Wave network says
 about itself, counted, for the diagnostics download (rule STACK-26).
@@ -48,6 +48,7 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.util import dt as dt_util
 
 from .const import (
+    DATA_NETWORK_PATHS,
     DATA_NETWORK_STUDY,
     LOGGER,
     NETWORK_STUDY_DAYS,
@@ -60,8 +61,10 @@ from .const import (
     Z2M_IDENTIFIER_MARK,
     Z2M_TOPIC_HEALTH,
     Z2M_TOPIC_LOGGING,
+    Z2M_TOPIC_MAP,
 )
 from .device_fields import identifier_values
+from .network_paths import read_node_dead
 from .normalise import COUNT_HIGHEST, MOMENT_HIGHEST, MOMENT_LOWEST
 from .stack_z2m import is_instance
 from .study_stacks import _listed, _plain, _read, entry_tags, live_entries, node_devices, tagged
@@ -451,7 +454,10 @@ class NetworkStudyMixin:
         state = self._netstudy_state()
         unsubs: list[Callable[[], None]] = []
         try:
-            for topic, heard in ((Z2M_TOPIC_LOGGING, self._netstudy_heard_line), (Z2M_TOPIC_HEALTH, self._netstudy_heard_health)):
+            for topic, heard in (
+                (Z2M_TOPIC_LOGGING, self._netstudy_heard_line), (Z2M_TOPIC_HEALTH, self._netstudy_heard_health),
+                (Z2M_TOPIC_MAP, self._map_heard),  # type: ignore[attr-defined]
+            ):
                 unsubs.append(await mqtt.async_subscribe(
                     self.hass, f"{reader.base_topic}/{topic}", self._netstudy_hearing(key, reader, heard)  # type: ignore[attr-defined]
                 ))
@@ -595,6 +601,7 @@ class NetworkStudyMixin:
                 continue
             path = [addresses.get(_plain_int(each) if _plain_int(each) is not None else -1, "not known") for each in relays]
             self._netstudy_path(STACK_ZHA, now, str(_read(device, "ieee")), path)
+        self._paths_read_zha(app, now)  # type: ignore[attr-defined]
 
     def _netstudy_path(self, key: str, now: float, device: str, path: list[str]) -> None:
         """The routers a device's messages pass through, and each change."""
@@ -636,6 +643,7 @@ class NetworkStudyMixin:
                 hops = route.get("repeaters") if isinstance(route, dict) else None
                 if isinstance(hops, (list, tuple)):
                     self._netstudy_path(key, now, name, [str(_plain(hop)) for hop in hops])
+                    self._paths_read_zwave(key, name, read_node_dead(node), route, now)  # type: ignore[attr-defined]
 
     # -------------------------------------------------------- stopping
 
@@ -661,6 +669,7 @@ class NetworkStudyMixin:
             self._netstudy_unlisten(key)
         state["last"].clear()
         state["health"].clear()
+        self._paths_clear()  # type: ignore[attr-defined]
         if state["unsaved"]:
             self._netstudy_save(dt_util.utcnow().timestamp())
 
@@ -678,7 +687,8 @@ class NetworkStudyMixin:
     def netstudy_fold(self) -> None:
         """Fourteen days, or nothing once the choice is taken off."""
         if NETWORK_STUDY_KEY not in self.studied:  # type: ignore[attr-defined]
-            if self.data.pop(DATA_NETWORK_STUDY, None) is not None:  # type: ignore[attr-defined]
+            dropped = [self.data.pop(name, None) for name in (DATA_NETWORK_STUDY, DATA_NETWORK_PATHS)]  # type: ignore[attr-defined]
+            if any(part is not None for part in dropped):
                 self._mark_cold_dirty()  # type: ignore[attr-defined]
             return
         now = dt_util.utcnow()
@@ -699,7 +709,10 @@ class NetworkStudyMixin:
         """The study for the diagnostics download (rule STACK-26)."""
         state = self._netstudy_state()
         found: dict[str, Any] = {}
-        for key, part in sorted(self._netstudy_record().items()):
+        record = self._netstudy_record()
+        # A network can have paths before it has a count.
+        for key in sorted({*record, *self._paths_record()}):  # type: ignore[attr-defined]
+            part = record.get(key) or _clean_network(None)
             devices = self._netstudy_devices(key)
 
             def shown(node: str, devices: dict[str, tuple[str, str]] = devices) -> dict[str, Any]:
@@ -734,6 +747,7 @@ class NetworkStudyMixin:
                     for at, what, node, why in part["events"]
                 ],
                 "other_lines": dict(part["other"]),
+                "paths": self.paths_download(key, shown),  # type: ignore[attr-defined]
             }
         return {"networks": found, **({"unreadable": dict(state["failed"])} if state["failed"] else {})}
 

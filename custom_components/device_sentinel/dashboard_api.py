@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: dashboard_api.py, Version: 0.32.9 (2026-12-24)
+# File: dashboard_api.py, Version: 0.33.3 (2026-12-28)
 
 """The WebSocket commands behind the dashboard, admins only.
 
@@ -36,6 +36,7 @@ from homeassistant.util import dt as dt_util
 from .device_actions import MUTE_SOURCES_SAID, NameInUse
 from .device_recommendations import NETWORK_RANK
 from .device_type import TYPE_CHOICES, TYPE_OTHER
+from .network_paths import MapRefused
 from .power_source import power_choices
 from .report_brief import RECOMMENDATIONS_CLOSING
 from .whats_new import WHATS_NEW_FILES
@@ -126,6 +127,7 @@ def async_register_dashboard_api(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_wifi_adapter_no)
     websocket_api.async_register_command(hass, ws_network)
     websocket_api.async_register_command(hass, ws_network_expected)
+    websocket_api.async_register_command(hass, ws_network_map)
     websocket_api.async_register_command(hass, ws_devices)
     websocket_api.async_register_command(hass, ws_device)
     websocket_api.async_register_command(hass, ws_use_trimmed_maximum)
@@ -562,6 +564,30 @@ async def ws_wifi_adapter_no(
     except Exception as err:  # noqa: BLE001 - the No is kept all the same
         LOGGER.debug("Wi-Fi adapter card not read: %s", err)
     connection.send_result(msg["id"], {"folded": folded, "card": card})
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {vol.Required("type"): "device_sentinel/network_map", vol.Required("key"): str}
+)
+@websocket_api.async_response
+async def ws_network_map(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """A person pressed Read the Network Map: the one message Device
+    Sentinel sends to a network (rules STACK-13, STACK-27)."""
+    coordinator = _coordinator(hass)
+    if coordinator is None:
+        _not_loaded(connection, msg["id"])
+        return
+    try:
+        await coordinator.network_map_ask(msg["key"])
+    except MapRefused as err:
+        connection.send_error(msg["id"], "refused", str(err))
+        return
+    connection.send_result(msg["id"], coordinator.network_routes(msg["key"]))
 
 
 @websocket_api.require_admin

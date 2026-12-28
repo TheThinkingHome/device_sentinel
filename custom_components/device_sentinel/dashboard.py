@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: dashboard.py, Version: 0.33.2 (2026-12-28)
+# File: dashboard.py, Version: 0.33.3 (2026-12-28)
 
 """What the dashboard reads from the coordinator.
 
@@ -63,6 +63,7 @@ from .const import (
     EXCLUDE_MEDIA_MORE,
     EXCLUSION_OFFER_REASONS,
     LIBRARY_FALSE_ALERTS,
+    LOGGER,
     RECOMMENDATION_LIBRARY,
     ROUTER_INTEGRATIONS,
     TODO_KIND_SEVERITY,
@@ -1927,6 +1928,8 @@ class DeviceViewMixin:
             # Why its commands are not timed, for a device that takes
             # commands on a network not timed (rule SIG-28).
             "response_note": self.response_note(device_id),  # type: ignore[attr-defined]
+            # Its way to the coordinator, with Network Health ticked (rule DEV-21).
+            "route": self._device_route_safe(device_id),
             "outages": self.device_outages(domain),
             # Its own updates and those of its coordinator, hub or
             # Zigbee2MQTT, for the lines on its graphs (rule DEV-15).
@@ -2062,6 +2065,13 @@ class DeviceViewMixin:
             return "off"
         state = self.hass.states.get(entity_id)
         return state.state if state is not None else "unknown"
+
+    def _device_route_safe(self, device_id: str) -> dict[str, Any] | None:
+        try:
+            return self.device_route(device_id)  # type: ignore[attr-defined, no-any-return]
+        except Exception as err:  # noqa: BLE001 - the page is shown without it
+            LOGGER.debug("The route of %s was not read: %s", device_id, err)
+            return None
 
     def _page_signal(self, record: dict[str, Any]) -> dict[str, Any]:
         """The signal history and each day's judgment, as the report

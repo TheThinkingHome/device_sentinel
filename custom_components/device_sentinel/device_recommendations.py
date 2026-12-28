@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: custom_components/device_sentinel/device_recommendations.py, Version: 0.32.10 (2026-12-24)
+# File: custom_components/device_sentinel/device_recommendations.py, Version: 0.33.3 (2026-12-28)
 
 """Recommendations about single devices, for the Recommendations tab.
 
@@ -175,9 +175,15 @@ def _short_day(iso: str) -> str:
     return clock.day_text(date.fromisoformat(iso))
 
 
-def _in_models(models: int) -> str:
-    """", in 24 models", where the devices share models."""
-    return f", in {_count(models, 'model', 'models')}" if models else ""
+def _answers_words(devices: int, answers: int) -> str:
+    """How many answers a card needs, as its title counts them, where
+    devices of one model share one (rule REC-08)."""
+    if answers >= devices:
+        return "One answer sets each device of that model"
+    return (
+        f"{_count(answers, 'answer covers', 'answers cover')} them all, since devices of one model "
+        "share an answer"
+    )
 
 
 def _parent_and_child(devices: Any, ids: list[str], kinds: dict[str, Any]) -> bool:
@@ -257,8 +263,8 @@ class DeviceRecommendationsMixin:
                 row["model"] = " ".join(part for part in (maker, model) if part) if row["model_key"] else ""
             return listed
 
-        def models_in(listed: list[dict[str, Any]]) -> int:
-            return len({row["model_key"] for row in listed if row["model_key"]})
+        def answers_in(listed: list[dict[str, Any]]) -> int:
+            return len({row["model_key"] or row["device_id"] for row in listed})
 
         cards: list[dict[str, Any]] = []
         # Each kind is built on its own (rule REC-14): one that cannot be
@@ -311,8 +317,8 @@ class DeviceRecommendationsMixin:
                     "grouped": True,
                     "body": (
                         f"{_count(len(power), 'device has', 'devices have')} no battery or power "
-                        f"source set{_in_models(models_in(listed))}. One answer sets each device "
-                        "of that model, and a low battery warning names the battery to buy."
+                        f"source set. {_answers_words(len(power), answers_in(listed))}, and a low "
+                        "battery warning names the battery to buy."
                     ),
                     "devices": listed,
                     # The title counts the answers still needed, one for
@@ -626,9 +632,8 @@ class DeviceRecommendationsMixin:
                     "grouped": True,
                     "body": (
                         f"{_count(len(untyped), 'device has', 'devices have')} no "
-                        f"type{_in_models(models_in(listed))}. One answer sets each device of that "
-                        "model, and it joins the others of its kind on the Devices and Battery "
-                        "Trends tabs."
+                        f"type. {_answers_words(len(untyped), answers_in(listed))}, and each "
+                        "device joins the others of its kind on the Devices and Battery Trends tabs."
                     ),
                     "devices": listed,
                 })

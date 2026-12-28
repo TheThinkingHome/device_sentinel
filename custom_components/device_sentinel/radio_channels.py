@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: radio_channels.py, Version: 0.32.12 (2026-12-26)
+# File: radio_channels.py, Version: 0.33.3 (2026-12-28)
 
 """Which radio channel each network and device uses (rules SIG-19, SIG-20).
 
@@ -532,7 +532,7 @@ class RadioChannelsMixin:
         elif over and network is not None and (network in ZIGBEE_STACKS or network.startswith(f"{STACK_Z2M}:")) and self._open_card(network, lambda c: True):
             strongest = max(over, key=lambda r: r["signal"] or 0)
             radio["warn"] = (
-                f"A neighbour's Wi-Fi on channel {strongest['channel']}, heard at "
+                f"A neighbor's Wi-Fi on channel {strongest['channel']}, heard at "
                 f"{strongest['signal']}%, covers this channel."
             )
         return radio
@@ -769,7 +769,7 @@ class RadioChannelsMixin:
                 heard = f"heard at {top['signal']}%"
                 if top.get("heard_at"):
                     heard = f"last heard at {top['signal']}% {_when(top['heard_at'], now)}"
-                why.append(f"overlaps a neighbour's network on channel {top['channel']}, {heard}")
+                why.append(f"overlaps a neighbor's network on channel {top['channel']}, {heard}")
             clear = load(best, channel)
             loudest = "the strongest network heard near it is"
             if beside(best, channel) > score(wifi_mhz(best)):
@@ -819,7 +819,7 @@ class RadioChannelsMixin:
             "kind": "channel", "channel": best,
             "reason": f"{key}:{net['channel']}",
             "sentence": (
-                f"{net['name']} is on channel {net['channel']}, inside a neighbour's Wi-Fi on channel "
+                f"{net['name']} is on channel {net['channel']}, inside a neighbor's Wi-Fi on channel "
                 f"{top['channel']}, heard at {top['signal']}%, and {cost} of its devices "
                 f"{'has' if cost == 1 else 'have'} a weak link. Channel {best} is clearer."
             ),

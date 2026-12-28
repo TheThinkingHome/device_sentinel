@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: const.py, Version: 0.33.2 (2026-12-28)
+# File: const.py, Version: 0.33.3 (2026-12-28)
 
 """Constants for the Device Sentinel integration."""
 
@@ -172,6 +172,10 @@ Z2M_TOPIC_EVENT = "bridge/event"
 # (rule STACK-26).
 Z2M_TOPIC_LOGGING = "bridge/logging"
 Z2M_TOPIC_HEALTH = "bridge/health"
+# Its network map: asked for only when a person presses the button, and
+# heard whoever asked (rules STACK-13, STACK-27).
+Z2M_TOPIC_MAP_REQUEST = "bridge/request/networkmap"
+Z2M_TOPIC_MAP = "bridge/response/networkmap"
 Z2M_EVENT_JOINED = "device_joined"
 # The device starting up and rejoining on its own, as it does when its
 # battery is taken out and put back (measured on three Zigbee2MQTT
@@ -4198,6 +4202,22 @@ NETWORK_STUDY_DAYS = 14
 NETWORK_STUDY_EVENTS = 300
 NETWORK_STUDY_DEVICES = 500
 NETWORK_STUDY_KINDS = 40
+# Each device's path to the coordinator (rules STACK-27, DEV-21): the
+# newest changes of router kept for a device, the most hops of a path,
+# and how many of the weakest a network's page lists.
+DATA_NETWORK_PATHS = "network_paths"
+PATH_CHANGES_KEEP = 20
+PATH_HOPS_MOST = 16
+PATH_WEAKEST = 10
+# Hardest to Reach on a network's page: over how many days, and how many
+# devices it lists (rule STACK-28).
+HARDEST_DAYS = 7
+HARDEST_ROWS = 10
+# Zigbee2MQTT's map keeps the network busy for minutes: none is asked for
+# until this long after the last. How many minutes one is waited for.
+MAP_AGAIN_SECONDS = 1800
+MAP_WAIT_LEAST = 10
+MAP_WAIT_MOST = 60
 THREAD_RESTARTS_KEPT = 50
 # Restarts this close together are taken together, as a power cut is.
 THREAD_TOGETHER_SECONDS = 300

@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: coordinator.py, Version: 0.33.2 (2026-12-28)
+# File: coordinator.py, Version: 0.33.3 (2026-12-28)
 
 """Coordinator for the Device Sentinel integration.
 
@@ -389,6 +389,8 @@ from .dashboard import (
 )
 from .journal import JournalMixin
 from .network_extras import NetworkExtrasMixin
+from .network_health import NetworkHealthMixin
+from .network_paths import NetworkPathsMixin
 from .networks import NetworksMixin
 from .short_drops import ShortDropMixin, forget_restart_drops
 from .wifi_addresses import WifiAddressMixin
@@ -506,6 +508,8 @@ class DeviceSentinelCoordinator(
     MatterContactMixin,
     ThreadStudyMixin,
     NetworkStudyMixin,
+    NetworkPathsMixin,
+    NetworkHealthMixin,
     PowerMixin,
     TypeMixin,
     AnswersMixin,
@@ -2226,6 +2230,9 @@ class DeviceSentinelCoordinator(
             and _store_version_tuple(came_from) < (0, 27, 7)
             and CONF_EXCLUDED_INTEGRATIONS not in self.entry.options
         )
+        # 0.33.2 dated some histories to the day their device was last
+        # heard, months after they stopped (rule STOR-16).
+        self._dated_by_0332 = came_from == "0.33.2"
         # The What's New tab opens again on a version change, from the
         # last release whose page this house opened (rule DASH-21).
         loaded[DATA_WHATS_NEW] = note_version(
