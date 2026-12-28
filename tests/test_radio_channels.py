@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_radio_channels.py, Version: 0.32.12 (2026-12-26)
+# File: tests/test_radio_channels.py, Version: 0.33.3 (2026-12-28)
 
 """Radio channels (rules SIG-19, SIG-20, REC-13, DASH-19).
 
@@ -251,7 +251,7 @@ async def test_wifi_card_moves_to_six(hass: HomeAssistant, supervisor: FakeSuper
     cards = coord.channel_cards(WIFI_KEY)
     assert len(cards) == 1 and cards[0]["channel"] == 6
     assert cards[0]["sentence"].startswith(
-        "Your Wi-Fi on channel 4 overlaps a neighbour's network on channel 1, heard at 52%. "
+        "Your Wi-Fi on channel 4 overlaps a neighbor's network on channel 1, heard at 52%. "
         "If your router lets you choose, channel 6 is clearer"
     )
 
@@ -329,7 +329,7 @@ async def test_zigbee_card_only_when_the_mesh_shows_the_cost(hass: HomeAssistant
     cards = coord.channel_cards(STACK_Z2M)
     assert len(cards) == 1 and cards[0]["channel"] == 20
     assert cards[0]["sentence"] == (
-        "Zigbee2MQTT is on channel 11, inside a neighbour's Wi-Fi on channel 1, heard at 52%, "
+        "Zigbee2MQTT is on channel 11, inside a neighbor's Wi-Fi on channel 1, heard at 52%, "
         "and 2 of its devices have a weak link. Channel 20 is clearer."
     )
     assert "pairing some devices again" in cards[0]["question"]
@@ -674,7 +674,7 @@ async def test_the_device_warning_follows_its_card(hass: HomeAssistant, supervis
     coord.is_flapping = lambda _d: False
     assert coord.device_radio("zb")["warn"] is None
     coord.is_flapping = lambda _d: True
-    assert coord.device_radio("zb")["warn"] == "A neighbour's Wi-Fi on channel 1, heard at 52%, covers this channel."
+    assert coord.device_radio("zb")["warn"] == "A neighbor's Wi-Fi on channel 1, heard at 52%, covers this channel."
     [card] = coord.channel_cards(STACK_Z2M)
     coord.mark_network_cards(STACK_Z2M, [card])
     coord.set_recommendation_ack(True, line=card["ack_key"])
@@ -731,4 +731,4 @@ async def test_networks_four_channels_apart_do_not_overlap(hass: HomeAssistant):
 
 async def test_networks_three_channels_apart_still_overlap(hass: HomeAssistant):
     [card] = await _own_and_neighbours(hass, (HOME, 2432, 84), ("Loud", 2417, 87))
-    assert "overlaps a neighbour's network on channel 2, heard at 87%" in card["sentence"]
+    assert "overlaps a neighbor's network on channel 2, heard at 87%" in card["sentence"]

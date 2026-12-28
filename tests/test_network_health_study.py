@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_network_health_study.py, Version: 0.33.2 (2026-12-28)
+# File: tests/test_network_health_study.py, Version: 0.33.3 (2026-12-28)
 
 """What each Zigbee and Z-Wave network says about itself, counted (rule STACK-26).
 
@@ -474,9 +474,14 @@ async def test_the_download_hides_names_and_never_shows_an_address(hass: HomeAss
     await hass.async_block_till_done()
     assert house.coord.netstudy_download()["networks"]["zha"]["devices"][0]["path"] == ["Porch Light"]
 
+    # A device's route and its router's changes name routers too.
+    (one,), other = house.coord._netstudy_devices("zha"), "aa:aa:aa:aa:aa:aa:aa:aa"
+    house.coord._paths_keep("zha", 1_798_000_000.0, {one: [[other, 90], ["", 120]]})
+    house.coord._paths_keep("zha", 1_798_000_600.0, {one: [["", 80]], other: [[one, 70], ["", 80]]})
+    assert "Porch Light" in json.dumps(house.coord.netstudy_download()["networks"]["zha"]["paths"]["devices"])
     text = json.dumps((await async_get_config_entry_diagnostics(hass, house.entry))["classification"]["study"]["network_health"], default=str)
-    assert "commands_failed" in text
-    for hidden in ("Hall Light", "Porch Light", "0x00bb", "52853", "00:11:22"):
+    assert "commands_failed" in text and "router_changes" in text and "the coordinator" in text
+    for hidden in ("aa:aa", "Hall Light", "Porch Light", "0x00bb", "52853", "00:11:22"):
         assert hidden not in text, hidden
 
 

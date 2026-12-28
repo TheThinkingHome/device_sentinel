@@ -3,13 +3,14 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_daily_dates.py, Version: 0.33.2 (2026-12-28)
+# File: tests/test_daily_dates.py, Version: 0.33.3 (2026-12-28)
 
 """The dates of a daily history's entries (rules FRZ-02, STOR-16)."""
 
 from __future__ import annotations
 
-from datetime import date, timedelta
+import copy
+from datetime import date, datetime, timedelta
 
 import pytest
 
@@ -24,7 +25,9 @@ from custom_components.device_sentinel.daily_dates import (
     entry_removed,
     set_dates,
     trimmed_to,
+    undate_wrongly_dated,
 )
+from custom_components.device_sentinel.model_groups import ModelGroupMixin
 
 D = date(2026, 10, 3)
 
@@ -149,3 +152,68 @@ def test_a_battery_older_than_the_gaps_never_passes_yesterday():
     record = _silent(3, 400, 0)
     assert date_silent_histories(record, D - timedelta(days=30), D)
     assert dates_for(record, FAMILY_BATTERY, 400, D)[-1] == D
+
+
+class _House(ModelGroupMixin):
+    """The start's dating step alone, on records given to it."""
+
+    retention_days = 180
+
+    def __init__(self, records: dict, from_0332: bool = False) -> None:
+        self.data = {"devices": records}
+        self._dated_by_0332 = from_0332
+        self.saved = 0
+
+    def _mark_cold_dirty(self) -> None:
+        self.saved += 1
+
+
+def _record(gaps: int, heard: str, **more) -> dict:
+    at = datetime.fromisoformat(f"{heard}T17:00:00+00:00").timestamp()
+    return {**_silent(gaps, 0, 0), "last_activity": at, "first_observed": "2026-07-11T01:17:48+00:00", **more}
+
+
+DATED = {DAILY_DATES: {FAMILY_GAP: {"last": "2026-12-27", "count": 5, "skipped": []}}}
+
+
+@pytest.mark.parametrize("from_0332", [False, True], ids=["not dated yet", "dated by 0.33.2"])
+@pytest.mark.parametrize(("aside", "end"), [
+    (None, date(2026, 10, 4)), ("2026-09-11", date(2026, 9, 11)),
+], ids=["a muted device", "a device set aside"])
+def test_histories_that_stopped_before_the_device_did_end_no_later_than_dates_began(freezer, from_0332, aside, end):
+    """A muted wall panel last heard ten weeks after its 50 days of gaps
+    ended: they were drawn as its last 50 days."""
+    freezer.move_to("2026-12-28T17:00:00+00:00")
+    record = _record(50, "2026-12-13")
+    if aside:
+        record["set_aside_since"] = datetime.fromisoformat(f"{aside}T17:00:00+00:00").timestamp()
+    if from_0332:
+        set_dates(record, FAMILY_GAP, [date(2026, 12, 13) - timedelta(days=i) for i in range(49, -1, -1)])
+    house = _House({"panel": record, "other": _record(5, "2026-12-27", **copy.deepcopy(DATED))}, from_0332)
+    house._date_silent_histories()
+    dates = dates_for(record, FAMILY_GAP, 50, date(2026, 12, 27))
+    assert (dates[0], dates[-1], house.saved) == (end - timedelta(days=49), end, 1)
+    # Once: nothing is left to date at the next start.
+    house._dated_by_0332 = False
+    house._date_silent_histories()
+    assert house.saved == 1
+
+
+def test_a_house_whose_histories_have_no_dates_at_all_is_not_held_to_that_day(freezer):
+    """It comes from a release that kept none, and ran until now."""
+    freezer.move_to("2026-12-28T17:00:00+00:00")
+    record = _record(50, "2026-12-13")
+    _House({"panel": record})._date_silent_histories()
+    assert dates_for(record, FAMILY_GAP, 50, D)[-1] == date(2026, 12, 13)
+
+
+@pytest.mark.parametrize(("count", "skipped", "first"), [
+    (180, [], "2026-05-01"), (50, [["2026-11-01", "2026-11-02"]], "2026-07-11"),
+    (50, [], "2026-10-24"), (90, [], "2026-07-11"),
+], ids=["trimmed to the days kept", "dated by its folds", "a device added since", "begins before dates did"])
+def test_true_dates_are_not_taken_back(count, skipped, first):
+    record = {**_record(count, "2026-12-13"), DAILY_DATES: {
+        FAMILY_GAP: {"last": "2026-12-13", "count": count, "skipped": skipped}}}
+    before = copy.deepcopy(record)
+    assert not undate_wrongly_dated(record, date(2026, 12, 13), date.fromisoformat(first), 180)
+    assert record == before

@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_recommendation_models.py, Version: 0.32.10 (2026-12-24)
+# File: tests/test_recommendation_models.py, Version: 0.33.3 (2026-12-28)
 
 """Cards whose answer covers a model, grouped by it (rules DEV-06,
 DEV-10, REC-04).
@@ -68,7 +68,8 @@ async def test_power_not_set_carries_each_rows_model(hass: HomeAssistant):
     assert keys["Dimmer"] == model_key("LightwaveRF", "L40MK2", None)
     assert keys["Accessory"] is None
     assert next(row for row in card["devices"] if row["name"] == "Socket 0")["model"] == "LightwaveRF L42MK3"
-    assert "in 2 models" in card["body"] and "One answer sets each device of that model" in card["body"]
+    # The answers as the title counts them: two models and the one with none.
+    assert card["body"].startswith("5 devices have no battery or power source set. 3 answers cover them all, "), card["body"]
     # The Daily Brief's line says both numbers: devices, and answers
     # (rule REC-08).
     brief = "\n".join(coord._recommendations_section())
@@ -85,7 +86,7 @@ async def test_type_not_set_is_grouped_too(hass: HomeAssistant):
         _model(hass, device, "LightwaveRF", "L42MK3")
     coord = await setup_coordinator(hass)
     card = _card(coord, KIND_TYPE)
-    assert card["grouped"] is True and "in 1 model" in card["body"]
+    assert card["grouped"] is True and " covers them all, since devices of one model share an answer" in card["body"].replace("cover them", "covers them")
     assert {row["model_key"] for row in card["devices"] if row["name"].startswith("Socket")} == {model_key("LightwaveRF", "L42MK3", None)}
 
 
