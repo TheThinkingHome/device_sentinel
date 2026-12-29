@@ -1,6 +1,6 @@
 # Device Sentinel Rulebook: Storage (STOR)
 
-*Version: rulebook, 28 December 2026, on Device Sentinel 0.33.3*
+*Version: rulebook, 28 December 2026, on Device Sentinel 0.33.4*
 
 What Device Sentinel keeps on disk, how each file is written, checked, backed up and repaired, how long things are kept, what the diagnostics download carries, and what removing the integration deletes. The Storage Write Interval and How Much History to Keep are set on the Advanced screen (CFG); the Data Trim tool is [CFG-10](Rulebook__17_CFG_Settings.md#cfg-10-data-trim). The repair cards themselves are under [REP](Rulebook__16_REP_Repairs.md); the brief's sentences about storage are under [BRIEF](Rulebook__13_BRIEF_Daily_Brief.md).
 
@@ -19,11 +19,12 @@ What Device Sentinel keeps on disk, how each file is written, checked, backed up
 
 **Routine activity is held in memory and written once per Storage Write Interval (1 to 60 minutes, default 15). Anything that carries a judgment is written at once, to both files.**
 - **Routine writes:** the clocks file is written each time, and the main file only when a log row is waiting.
-- **Judgments:** a freeze verdict, a battery change of state, a Problem List change, an acknowledgment, a settings change, midnight and a stop are written at once to both files, main file first.
+- **Judgments:** a freeze verdict, a battery change of state, a Problem List item that opens, closes or changes its problem, an acknowledgment, a settings change, midnight and a stop are written at once to both files, main file first.
+- **Words alone (since 0.33.4):** an item whose problems and their start times are the same but whose words changed, such as a battery's level or when ZHA last heard the device, waits for the routine write and takes the main file with it. The words are worked out again within a minute of a restart, so nothing is lost. No item says an age that changes with the clock.
 - **Order:** one scheduler writes both files, so the clocks file is always the newer of the pair. A clean stop always writes both itself, main file first.
 - **History file:** it is not written through the day. It is written only when its part changes ([STOR-03](#stor-03-the-history-file)).
 
-*Proof:* [`test_storage_timing.py`](../tests/test_storage_timing.py), [`test_storage_split.py`](../tests/test_storage_split.py), [`test_shutdown_flush.py`](../tests/test_shutdown_flush.py), [`test_settings.py`](../tests/test_settings.py).
+*Proof:* [`test_storage_timing.py`](../tests/test_storage_timing.py), [`test_problem_list_saves.py`](../tests/test_problem_list_saves.py), [`test_storage_split.py`](../tests/test_storage_split.py), [`test_shutdown_flush.py`](../tests/test_shutdown_flush.py), [`test_settings.py`](../tests/test_settings.py).
 
 ### STOR-03 The History File
 
