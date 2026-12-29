@@ -2,7 +2,7 @@
 // Licensed under GPL-3.0-or-later. See the LICENSE file in this repository.
 // Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 //   Repository: https://github.com/TheThinkingHome/device_sentinel
-// File: panel.js, Version: 0.33.3 (2026-12-28)
+// File: panel.js, Version: 0.33.5 (2026-12-29)
 //
 // The Device Sentinel dashboard. One plain custom element: no framework,
 // no build step. Data comes from the integration's WebSocket commands
@@ -308,15 +308,45 @@ const changeMark = (change, at) => {
 // the device's own firmware, dashed for what it reports through. Updates
 // on one day share a line, solid where one of them is the device's own.
 const UPDATE_COLOUR = "var(--purple-color, #926bc7)";
-const updateWords = (u) => `${u.own ? "firmware" : u.name} updated ${u.from ? `from ${u.from} ` : ""}to ${u.to}`;
+// A change that is no update, such as a new Zigbee channel (rule SIG-32),
+// has a kind and shares the network's line.
+const updateWords = (u) => (u.kind ? `${u.name} changed ${u.from ? `from ${u.from} ` : ""}to ${u.to}`
+  : `${u.own ? "firmware" : u.name} updated ${u.from ? `from ${u.from} ` : ""}to ${u.to}`);
 // Older firmware can be put back, so the box says "changed".
-const updateTold = (u) => `${moment(u.at)}: ${u.own ? "this device's firmware" : u.name === "Zigbee2MQTT" ? u.name : `${u.name}'s firmware`} changed${u.from ? ` from ${u.from}` : ""} to ${u.to}.`;
+const updateTold = (u) => (u.kind ? `${moment(u.at)}: ${updateWords(u).replace(/^Zigbee channel/, "the Zigbee channel")}.` : `${moment(u.at)}: ${u.own ? "this device's firmware" : u.name === "Zigbee2MQTT" ? u.name : `${u.name}'s firmware`} changed${u.from ? ` from ${u.from}` : ""} to ${u.to}.`);
+// What a dashed purple line stands for, from the lines drawn.
+const throughLegend = (list) => (list.some((u) => u.kind) ? "a change to its network: an update or a new channel"
+  : "its coordinator, hub or Zigbee2MQTT was updated");
+// The Response chart's help on a network's page (rule SIG-31), in the
+// author's words; what a purple line can be and what to do about a weak
+// corner of the house differ with the network.
+const responseHelp = (key) => {
+  const zigbee = /^(z2m|zha)/.test(key);
+  const zwave = key === "zwave_js";
+  const lines = key.startsWith("z2m") ? "A purple line is a change to your network, such as a coordinator or Zigbee2MQTT update, or a new Zigbee channel."
+    : zigbee ? "A purple line is a change to your network, such as a coordinator update or a new Zigbee channel."
+      : zwave ? "A purple line is an update to your Z-Wave controller."
+        : key.startsWith("hub:") ? "A purple line is an update to this hub." : "";
+  return [
+    ["What this chart shows.", `Each bar is one day. Red is commands a device missed, and amber is commands it was slow to carry out.${lines ? ` ${lines}` : ""}`],
+    ["Why it matters.", "Home Assistant commands a device, and the device does not respond, or it responds slower than usual. This graph can help you identify trends. "
+      + (zigbee ? "Did a firmware update, a Wi-Fi or Zigbee channel change, or a new neighbor network improve or degrade your mesh? "
+        : "Did a firmware update or a new device improve or degrade your network? ")
+      + "This chart can help you identify signal issues that would otherwise be invisible."],
+    ["How to use it.", `Choose 90 Days to look for a trend, or 14 Days to see each day up close. ${lines ? `Compare the bars before and after a change that affects your ${zigbee ? "mesh" : "network"}. ` : ""}`
+      + "Then look at Worst Offenders. If a few devices have most of the failures, start with those. Are they in the same area of the house? "
+      + (zigbee ? "You may need another Zigbee router there, such as a smart plug. "
+        : zwave ? "You may need another Z-Wave device there that is always powered, such as a smart plug. " : "Check the signal there. ")
+      + `If devices throughout the whole home are degrading, suspect ${zigbee ? "the coordinator" : zwave ? "the controller" : key.startsWith("hub:") ? "the hub" : key === "matter" ? "your border router, a hub" : "your router"} or a recent update.`],
+  ];
+};
 const updateMark = (updates, at, network = false) => {
   const own = updates.some((u) => u.own);
   const through = updates.some((u) => !u.own);
+  const what = updates.some((u) => u.kind) ? "change" : "update";
   return { x: at, words: { title: updates.map(updateTold).join(" "),
-    text: network ? "If this network got better or worse from here, the update may be the reason."
-      : `${through ? "This device reports through it. " : ""}If this device got better or worse from here, the update may be the reason.` },
+    text: network ? "If this network got better or worse from here, the change may be the reason."
+      : `${through ? "This device reports through it. " : ""}If this device got better or worse from here, the ${what} may be the reason.` },
   node: svg("line", { class: "updateline", x1: at, y1: 18, x2: at, y2: 190, stroke: UPDATE_COLOUR, "stroke-width": 2,
     ...(own ? {} : { "stroke-dasharray": "5 4" }) }) };
 };
@@ -1537,6 +1567,10 @@ const STYLE = `
   .chart .barcount { fill: #fff; font-size: 13px; font-weight: 700; pointer-events: none; }
   .averageline.lit { stroke-width: 4; }
   .whichtwo { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 12px 26px; margin-top: 6px; }
+  table.around { table-layout: auto; }
+  table.around th, table.around td { white-space: nowrap; width: 1%; }
+  table.around td:nth-child(2) { white-space: normal; min-width: 150px; width: 40%; }
+  @media (max-width: 600px) { table.around td:nth-child(2) { min-width: 96px; } table.around td:nth-child(3) { white-space: normal; min-width: 64px; } table.around th, table.around td { padding-left: 4px; padding-right: 6px; } }
   .whichtwo h4 { margin: 0 0 8px; font-size: 14px; font-weight: 600; }
   .whichrow { display: grid; grid-template-columns: minmax(90px, 30%) 1fr; gap: 10px; align-items: center; margin: 10px 0; font-size: 14px; }
   .whichbar { display: flex; flex-direction: column; gap: 3px; font-size: 13px; }
@@ -5163,7 +5197,8 @@ class DeviceSentinelPanel extends HTMLElement {
     // The commands its devices missed or were slow to carry out, and the
     // devices that had the most of them (rule SIG-31).
     if (page.response) {
-      sections.push(this._responseCard(page.response, { network: true, updates: page.response.updates || [] }), ...this._worstOffenders(page.response));
+      sections.push(this._responseCard(page.response, { network: page.key, updates: page.response.updates || [], paint: () => this._paintNetworkPage() }),
+        ...this._worstOffenders(page.response));
     }
     // What the network says about itself, and each device's way to the
     // coordinator, with Network Health ticked (rules STACK-27, STACK-28).
@@ -6968,7 +7003,7 @@ class DeviceSentinelPanel extends HTMLElement {
     const who = this._page.identity;
     const own = ((who.firmware || {}).history || []).map((row, i, all) => ({
       own: true, at: row.since, what: "This device", from: i ? all[i - 1].version : null, to: row.version, first: !i }));
-    const others = (this._page.updates || []).filter((u) => !u.own).map((u) => ({ ...u, what: u.name }));
+    const others = (this._page.updates || []).filter((u) => !u.own && !u.kind).map((u) => ({ ...u, what: u.name }));
     const rows = own.concat(others).sort((a, b) => String(b.at || "").localeCompare(String(a.at || "")));
     this._closeDialog();
     const close = el("button", { class: "chip", type: "button", onclick: () => this._closeDialog() }, "Close");
@@ -8271,7 +8306,7 @@ class DeviceSentinelPanel extends HTMLElement {
         ...(rhythmShown && !judged ? [el("h3", { class: "section" }, "Gaps, Last 14 Days"), silences] : []),
         ...(batteryChart ? [el("h3", { class: "section" }, "Battery"), batteryChart] : []),
         // The same card as Advanced, without its last two parts (rule SIG-30).
-        ...(page.response ? [this._responseCard(page.response, { updates: page.updates || [], changes: page.battery.changes || [] })] : []),
+        ...(page.response ? [this._responseCard(page.response, { updates: page.updates || [], changes: page.battery.changes || [], paint: () => this._paintDevicePage() })] : []),
         ...this._wayHome(page.route)]);
       this._paintReadings();
       return;
@@ -8516,9 +8551,15 @@ class DeviceSentinelPanel extends HTMLElement {
   // bar a day of the commands missed and slow. The chart begins at the
   // first recorded day and ends today, so its days are its own rather than
   // the other charts'.
-  _responseCard(r, { days = null, updates = [], changes = [], network = false, onPick = null, simple = this._isSimple() }) {
+  // `layout` is the other charts' on a device's page, so its days stand
+  // under theirs; without one it has the range chips itself, and `paint`
+  // draws the page again when one is pressed.
+  _responseCard(r, { layout = null, updates = [], changes = [], network = null, onPick = null, paint = null, simple = this._isSimple() }) {
     const all = r.commands || [];
-    const from = days === null ? 0 : Math.max(0, all.length - (days + 1));
+    const recorded = Math.max(0, all.length - 1);
+    const days = layout ? layout.days : typeof this._range === "number" ? Math.min(this._range, recorded) : recorded;
+    // Below zero are the days before the first one timed.
+    const from = all.length ? all.length - 1 - days : 0;
     const count = all.length - from;
     const first = r.first ? new Date(`${r.first}T12:00:00`) : null;
     const dayAt = (i) => new Date(first.getFullYear(), first.getMonth(), first.getDate() + i);
@@ -8571,20 +8612,21 @@ class DeviceSentinelPanel extends HTMLElement {
     }
     if (!network && r.learning) said.push("Slow commands are counted once Device Sentinel has learned how fast this device usually is.");
     // --------------------------------------------------------- the chart
+    const drawn = [];
     const info = el("p", { class: "responseday", style: "margin:0;line-height:1.5", "aria-live": "polite" });
     let chart = null;
     if (count > 0) {
-      const across = this._chartWide();
-      const right = across - 10;
-      const step = (right - 44) / count;
-      const x = (i, hour = 12) => 44 + (i - from + hour / 24) * step;
+      const across = layout ? layout.wide : this._chartWide();
+      const right = layout ? layout.right : across - 10;
+      const step = layout ? layout.step : (right - 44) / count;
+      const x = (i, hour = 12) => (layout ? layout.x(last - i - 1) + (hour / 24 - 0.5) * step : 44 + (i - from + hour / 24) * step);
       const expected = (others && others.expected) || [];
       const most = Math.max(1, ...all.map((_n, i) => (i < from ? 0 : Math.max(r.missed[i] + r.slowed[i], expected[i] || 0))));
       const tick = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 5000, 20000, 100000].find((t) => most / t <= 4) || Math.ceil(most / 4);
       const high = Math.max(tick * 2, Math.ceil(most / tick) * tick);
       const y = (v) => 190 - (v / high) * 168;
       // A date and a count under each day where they fit.
-      const each = step >= 50;
+      const each = step >= 46;
       const g = svg("svg", { viewBox: `0 0 ${across} ${each ? 240 : 220}`, role: "img", class: "responsechart",
         "aria-label": `Commands missed and slow each day for ${count} ${count === 1 ? "day" : "days"}` });
       const lit = svg("rect", { class: "dayband", x: 44, y: 16, width: step, height: 174, fill: "var(--primary-text-color)", "fill-opacity": 0.08, opacity: 0 });
@@ -8592,6 +8634,18 @@ class DeviceSentinelPanel extends HTMLElement {
       for (let v = 0; v <= high; v += tick) {
         g.append(svg("line", { x1: 44, y1: y(v), x2: right, y2: y(v), stroke: "var(--divider-color)" }),
           svg("text", { x: 38, y: y(v) + 4, class: "axis", "text-anchor": "end" }, countText(v)));
+      }
+      if (!each && layout) {
+        for (const [back, , ] of layout.ticks) {
+          g.append(svg("line", { x1: layout.x(back), x2: layout.x(back), y1: 20, y2: 190, stroke: "var(--divider-color)", "stroke-opacity": 0.5 }));
+        }
+      }
+      // The days before Device Sentinel timed its commands: not a day
+      // without a fault, so they are shaded and say so.
+      if (from < 0) {
+        const edge = x(0, 0);
+        g.append(svg("rect", { class: "untimed", x: 44, y: 20, width: Math.max(0, edge - 44), height: 170, fill: "var(--secondary-text-color)", "fill-opacity": 0.1 }));
+        if (edge - 44 >= 130) g.append(svg("text", { x: (44 + edge) / 2, y: 109, class: "axis", "text-anchor": "middle" }, "not measured yet"));
       }
       // Updates and battery changes at their hour, explained when pointed at.
       const marks = [];
@@ -8602,17 +8656,18 @@ class DeviceSentinelPanel extends HTMLElement {
         if (slot < from || slot > last) continue;
         if (!byDay.has(slot)) byDay.set(slot, []);
         byDay.get(slot).push(update);
+        drawn.push(update);
       }
       for (const [slot, list] of byDay) {
         const at = clockParts(new Date(list[0].at));
-        marks.push(updateMark(list, x(slot, Number(at.hour) + Number(at.minute) / 60), network));
+        marks.push(updateMark(list, x(slot, Number(at.hour) + Number(at.minute) / 60), Boolean(network)));
       }
       for (const change of changes) {
         const slot = slotOf(change.day);
         if (slot >= from && slot <= last) marks.push(changeMark(change, x(slot, 0)));
       }
       g.append(...marks.map(({ node }) => node));
-      const wide = Math.min(28, Math.max(3, step * 0.62));
+      const wide = Math.min(28, Math.max(1.5, step * 0.62));
       // A bar with its top corners rounded.
       const bar = (at, bottom, tall, colour, top, kind) => {
         const round = top ? Math.min(4, tall / 2, wide / 2) : 0;
@@ -8620,7 +8675,12 @@ class DeviceSentinelPanel extends HTMLElement {
           d: `M${at.toFixed(1)},${bottom.toFixed(1)} v${(-(tall - round)).toFixed(1)} q0,${-round} ${round},${-round} h${(wide - 2 * round).toFixed(1)} q${round},0 ${round},${round} v${(tall - round).toFixed(1)} z` });
       };
       const columns = [];
-      for (let i = from; i <= last; i += 1) {
+      for (let i = Math.min(from, 0); i < 0; i += 1) {
+        columns.push(svg("rect", { class: "daycolumn", x: x(i, 0), y: 16, width: step, height: 178, fill: "transparent",
+          onmouseenter: () => pick(i), onclick: () => pick(i) }));
+        if (each) g.append(svg("text", { x: x(i), y: 210, class: "axis", "text-anchor": "middle" }, name(i)));
+      }
+      for (let i = Math.max(from, 0); i <= last; i += 1) {
         const one = row(i);
         const left = x(i) - wide / 2;
         const down = 190 - y(one.missed);
@@ -8656,15 +8716,18 @@ class DeviceSentinelPanel extends HTMLElement {
           onmouseenter: () => pick(i), onclick: () => pick(i) }));
       }
       if (each) g.append(svg("text", { x: 38, y: 230, class: "axis faint", "text-anchor": "end" }, "sent"));
-      else {
+      else if (layout) {
+        for (const [back, words, anchor] of layout.ticks) g.append(svg("text", { x: layout.x(back), y: 210, class: "axis", "text-anchor": anchor }, words));
+      } else {
         // One date in so many, counted back from today.
         const every = Math.ceil(76 / step);
         for (let i = last; i >= from; i -= every) g.append(svg("text", { x: Math.max(62, Math.min(right - 18, x(i))), y: 210, class: "axis", "text-anchor": "middle" }, name(i)));
       }
       const tell = (i) => {
-        const one = row(i);
         lit.setAttribute("x", x(i, 0));
         lit.setAttribute("opacity", 1);
+        if (i < 0) { info.textContent = `${name(i)}: Device Sentinel had not begun to time ${network ? "these devices'" : "this device's"} commands.`; return; }
+        const one = row(i);
         const when = i === last ? "Today so far" : name(i);
         if (!one.commands) { info.textContent = `${when}: no commands sent.`; return; }
         const parts = [`${when}: ${countText(one.commands)} ${one.commands === 1 ? "command" : "commands"} sent, ${one.missed || "none"} missed, ${one.slow || "none"} slow.`];
@@ -8686,7 +8749,7 @@ class DeviceSentinelPanel extends HTMLElement {
       // first, the newest day with a command.
       const held = this._responseDay;
       let rest = last;
-      while (rest > from && !all[rest]) rest -= 1;
+      while (rest > Math.max(from, 0) && !all[rest]) rest -= 1;
       tell(held !== null && held !== undefined && last - held >= from ? last - held : rest);
       if (held === null || held === undefined) lit.setAttribute("opacity", 0);
       if (!network) {
@@ -8703,9 +8766,9 @@ class DeviceSentinelPanel extends HTMLElement {
       swatch(`width:11px;height:11px;border:none;background:${SLOW_COLOUR}`, network || r.slow_line_ms == null ? "slow" : `slow, over ${speedText(r.slow_line_ms)}`),
       others && (others.expected || []).some((v) => v !== null) ? swatch("border-top:3px solid var(--primary-text-color)", `average of your other ${others.network} devices`) : null,
       // The page's own legend says so in Advanced.
-      (network || simple) && updates.some((u) => !u.own && r.first && u.day >= r.first)
-        ? swatch(`border-top:2px dashed ${UPDATE_COLOUR}`, "its coordinator, hub or Zigbee2MQTT was updated") : null,
-      simple && updates.some((u) => u.own && r.first && u.day >= r.first) ? swatch(`border-top:2px solid ${UPDATE_COLOUR}`, "this device's firmware was updated") : null) : null;
+      (network || simple) && drawn.some((u) => !u.own)
+        ? swatch(`border-top:2px dashed ${UPDATE_COLOUR}`, network && drawn.some((u) => u.kind) ? "a change to this network" : throughLegend(drawn.filter((u) => !u.own))) : null,
+      simple && !network && drawn.some((u) => u.own) ? swatch(`border-top:2px solid ${UPDATE_COLOUR}`, "this device's firmware was updated") : null) : null;
     const meaning = el("p", { class: "small", style: "margin:0;line-height:1.5" },
       "Missed: the device did not carry out the command, or had not by the time it was sent again. Slow: more than three times its usual, and at least a second over it.");
     // ------------------------------------------------ Advanced: which one
@@ -8738,8 +8801,62 @@ class DeviceSentinelPanel extends HTMLElement {
     return el("div", { class: "chart responsecard" },
       el("div", { class: "statusline" }, el("strong", {}, "Response"), el("span", { class: "small" },
         network ? "commands from Home Assistant its devices missed or were slow to carry out" : RESPONSE_NOTE_DEVICE)),
-      figures, el("p", { style: "margin:0;line-height:1.5" }, said.join(" ")), chart ? info : null, chart, legend, meaning,
-      parts.length ? el("div", { class: "whichtwo" }, ...parts) : null);
+      network ? this._responseHelp(network) : null,
+      figures, el("p", { style: "margin:0;line-height:1.5" }, said.join(" ")),
+      chart && !layout && paint ? this._responseChips(recorded, paint) : null, chart ? info : null, chart, legend, meaning,
+      parts.length ? el("div", { class: "whichtwo" }, ...parts) : null, network ? this._aroundChanges(r) : null);
+  }
+
+  // What the chart is for and how to read it, in the author's words
+  // (rule SIG-31). Open until the person closes it.
+  _responseHelp(key) {
+    const node = el("details", { class: "devlist responsehelp" }, el("summary", {}, "What this chart shows and how to use it"),
+      ...responseHelp(key).map(([lead, words]) => el("p", { style: "margin:4px 0 8px;line-height:1.5" }, el("strong", {}, lead), " ", words)));
+    if (this._responseHelpShut !== true) node.setAttribute("open", "");
+    node.addEventListener("toggle", () => { this._responseHelpShut = !node.open; });
+    return node;
+  }
+
+  // The range chips for a chart with no other charts beside it. The
+  // range is the one the device pages use, so it holds from page to page.
+  _responseChips(recorded, paint) {
+    const dayCount = (n) => `${n} ${n === 1 ? "day" : "days"}`;
+    return el("div", { class: "chips", role: "group", "aria-label": "Time range for the graph" },
+      el("span", { class: "muted", style: "align-self:center" }, "Show"),
+      ...RANGES.map(([key, label]) => {
+        const disabled = key !== "all" && key > recorded;
+        // A range longer than what is recorded shows all of it.
+        const on = key === "all" ? !(typeof this._range === "number" && this._range <= recorded) : key === this._range && !disabled;
+        return el("button", { class: "chip", type: "button", "aria-pressed": String(on), "aria-disabled": String(disabled),
+          title: disabled ? `Only ${dayCount(recorded)} recorded so far` : "",
+          onclick: () => {
+            if (disabled) return;
+            this._range = key;
+            this._hover = null;
+            this._responseDay = null;
+            paint();
+          } }, key === "all" ? `All (${dayCount(recorded)})` : label);
+      }));
+  }
+
+  // Each change to the network, with how often commands failed on the
+  // days before it and after it (rule SIG-31).
+  _aroundChanges(r) {
+    const rows = (r.around || []).slice(0, 8);
+    if (!rows.length) return null;
+    const side = (one) => (one.commands ? `${rateWords({ commands: one.commands, missed: one.failed, slow: 0 })}, ${one.days} ${one.days === 1 ? "day" : "days"}` : "none sent");
+    return el("div", {}, el("h4", {}, "Before and After Each Change"),
+      el("p", { class: "small", style: "margin:0 0 6px;line-height:1.5" },
+        "How often commands were missed or slow on up to 14 days before a change and 14 days after it. The day of the change is left out. "
+        + "It shows what came after a change, not what caused it."),
+      el("div", { class: "scroll" }, el("table", { class: "around" },
+        el("thead", {}, el("tr", {}, ...["DATE", "WHAT CHANGED", "RESULT", "BEFORE", "AFTER"].map((h) => el("th", {}, h)))),
+        el("tbody", {}, ...rows.map((one) => el("tr", {},
+          el("td", {}, fmtDay(new Date(`${one.day}T12:00:00`), { local: true })),
+          el("td", {}, one.changes.map((u) => { const words = updateWords(u).replace(" updated ", " changed "); return words[0].toUpperCase() + words.slice(1); }).join("; ")),
+          el("td", { style: one.result === "more" ? `color:${MISSED_COLOUR}` : one.result === "fewer" ? "color:var(--success-color, #43a047)" : "" },
+            { fewer: "Fewer failures", more: "More failures", same: "About the same" }[one.result] || "Too few days to compare"),
+          el("td", {}, side(one.before)), el("td", {}, side(one.after))))))));
   }
 
   // The devices on a network with the most missed or slow commands (rule
@@ -9028,7 +9145,8 @@ class DeviceSentinelPanel extends HTMLElement {
     const unjudged = Boolean(page.status && (page.status.connection || page.status.judged_by));
     const wins = unjudged ? [] : page.rhythm.windows || [];
     const outages = page.outages || [];
-    const recorded = Math.max(battery.length, p50.length, gaps.length, 1);
+    const timed = page.response && page.response.first ? page.response.commands.length - 1 : 0;
+    const recorded = Math.max(battery.length, p50.length, gaps.length, timed, 1);
     // The Future view (rule BAT-17) shows every kept day in the other
     // graphs and the battery with its expected fall.
     const future = this._range === "future";
@@ -9041,12 +9159,17 @@ class DeviceSentinelPanel extends HTMLElement {
     // the same days under the same places.
     const todayBattery = page.battery && page.battery.readable !== false && page.battery.today
       && typeof page.battery.today.high === "number" && !future ? page.battery.today : null;
-    const slots = days - 1 + (todayBattery ? 1 : 0);
+    // The Response chart is bars, today's among them (rule SIG-30): with
+    // one on the page each day has a slot of its own on every chart, half
+    // a slot clear of each edge, and today has one too.
+    const bars = timed > 0 || Boolean(page.response && page.response.first);
+    const todaySlot = bars || Boolean(todayBattery);
+    const slots = days - 1 + (todaySlot ? 1 : 0);
     const wide = this._chartWide();
     const right = wide - 10;
     const room = right - 44;
-    const x = (back) => 44 + (slots <= 0 ? 0 : ((days - 1 - back) * room) / slots);
-    const step = slots <= 0 ? room : room / slots;
+    const step = bars ? room / (slots + 1) : slots <= 0 ? room : room / slots;
+    const x = (back) => (bars ? 44 + (days - 0.5 - back) * step : 44 + (slots <= 0 ? 0 : ((days - 1 - back) * room) / slots));
     const at = (arr, back) => {
       const i = arr.length - 1 - back;
       return i >= 0 && i < arr.length ? arr[i] : null;
@@ -9065,12 +9188,12 @@ class DeviceSentinelPanel extends HTMLElement {
       const clear = wide < 1100 ? Math.min(x(b) - 44, right - x(b)) >= 64 : b > 3 && b < days - 4;
       if (d.getDate() === 1 && clear) ticks.push([b, d, "middle"]);
     }
-    ticks.push(todayBattery ? [-1, dayOf(-1), "end"] : [0, end, "end"]);
+    ticks.push(todaySlot ? [-1, dayOf(-1), "end"] : [0, end, "end"]);
     // Where the battery was changed, by how many days back its new
     // battery's first day is; today's only where today has a slot.
     const changes = (page.battery.changes || [])
       .map((change) => ({ change, back: Math.round((end - new Date(`${change.day}T12:00:00`)) / 86400000) }))
-      .filter(({ back }) => back >= (todayBattery ? -1 : 0) && back < days)
+      .filter(({ back }) => back >= (todaySlot ? -1 : 0) && back < days)
       .map((row) => ({ ...row, at: Math.max(44, x(row.back) - step / 2) }));
     // The new battery's first slot in the history, or null.
     const cut = changes.length ? battery.length - 1 - changes[changes.length - 1].back : null;
@@ -9079,7 +9202,7 @@ class DeviceSentinelPanel extends HTMLElement {
     const byDay = new Map();
     for (const update of page.updates || []) {
       const back = Math.round((end - new Date(`${update.day}T12:00:00`)) / 86400000);
-      if (!(back >= (todayBattery ? -1 : 0) && back < days)) continue;
+      if (!(back >= (todaySlot ? -1 : 0) && back < days)) continue;
       if (!byDay.has(back)) byDay.set(back, []);
       byDay.get(back).push(update);
     }
@@ -9091,7 +9214,7 @@ class DeviceSentinelPanel extends HTMLElement {
     // Where another router began to pass its messages on (rule DEV-21).
     const moves = ((page.route && page.route.changes) || []).map((move) => {
       const back = Math.round((end - new Date(`${move.day}T12:00:00`)) / 86400000);
-      if (!(back >= (todayBattery ? -1 : 0) && back < days)) return null;
+      if (!(back >= (todaySlot ? -1 : 0) && back < days)) return null;
       const at = clockParts(new Date(move.at));
       return { move, at: Math.min(right, Math.max(44, x(back) + ((Number(at.hour) + Number(at.minute) / 60) / 24 - 0.5) * step)) };
     }).filter(Boolean);
@@ -9641,7 +9764,8 @@ class DeviceSentinelPanel extends HTMLElement {
     this._responsePick = null;
     if (page.response) {
       responseCard = this._responseCard(page.response, {
-        days: this._range === "all" || future ? null : this._range, updates: page.updates || [], changes: page.battery.changes || [],
+        layout: { days, x, step, right, wide, ticks: ticks.map(([b, d, anchor]) => [b, fmt(d), anchor]) },
+        updates: page.updates || [], changes: page.battery.changes || [],
         onPick: (back) => { if (back >= 0 && back < days) setHover(back, true); } });
     } else if (page.response_note) {
       // A device whose commands are not timed says why (rule SIG-28).
@@ -9794,7 +9918,7 @@ class DeviceSentinelPanel extends HTMLElement {
       el("h3", { class: "section" }, "History"), buttons, readout, batteryCard, signalCard, responseCard, rhythmCard,
       el("div", { class: "legend" },
         updates.some(({ own }) => own) ? key(UPDATE_COLOUR, "this device's firmware was updated") : null,
-        updates.some(({ own }) => !own) ? key(UPDATE_COLOUR, "its coordinator, hub or Zigbee2MQTT was updated", true) : null,
+        updates.some(({ own }) => !own) ? key(UPDATE_COLOUR, throughLegend((page.updates || []).filter((u) => !u.own)), true) : null,
         moves.length ? el("span", {}, el("span", { class: "swatch", style: `border-top:3px dotted ${MOVE_COLOUR}` }), "its router changed") : null,
         el("span", {}, el("span", { class: "swatch", style: "height:12px;background:var(--info-color, #4f7cac);opacity:0.3" }),
           "an outage on this device's path (its bridge, broker or integration), not caused by a restart"),
