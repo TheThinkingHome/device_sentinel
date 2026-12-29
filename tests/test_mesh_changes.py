@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_mesh_changes.py, Version: 0.33.6 (2026-12-29)
+# File: tests/test_mesh_changes.py, Version: 0.33.7 (2026-12-29)
 
 """Wi-Fi channels, routers, restarts and transmit power, noted as they
 change around a mesh (rules SIG-32, SIG-33)."""
@@ -270,9 +270,40 @@ async def test_a_router_that_joins_or_leaves(house: House):
     assert {row["said"] for row in coord.network_changes("z2m")} == {"a router joined: Plug Attic", "a router left: Plug Hall"}
     assert coord.data[DATA_NETWORK_KNOWN]["z2m"]["routers"] == {"0x2": "Plug Kitchen Left", "0x3": "Plug Attic"}
     # A list not read yet, as at a start, is not a house without routers.
-    reader.routers = {}
-    ticks(8)
+    reader.routers = None
+    ticks(int(ROUTER_HOLD_SECONDS // TALLY_SECONDS) + 8)
     assert len(coord.data[DATA_NETWORK_CHANGES]) == 2
+
+
+@pytest.mark.parametrize("network", ["z2m", "zha"])
+async def test_the_first_router_and_the_last(hass: HomeAssistant, house: House, network):
+    """A network read and found to have no router: the first one to join
+    is told, and so is the last one to leave."""
+    coord, reader = house.coord, _reader()
+    reader.routers = {}
+    devices = {"c": SimpleNamespace(ieee="c", nwk=0, is_router=True), "e": SimpleNamespace(ieee="e", nwk=6, is_router=False)}
+    if network == "zha":
+        hass.data["zha"] = SimpleNamespace(gateway_proxy=SimpleNamespace(gateway=SimpleNamespace(application_controller=SimpleNamespace(devices=devices))))
+        coord._netstudy_devices = lambda _key: {"r": ("id", "Plug Den")}
+    else:
+        coord._bridge_readers = {"z2m": reader}
+    now = START
+
+    def ticks():
+        nonlocal now
+        for _ in range(int(ROUTER_HOLD_SECONDS // TALLY_SECONDS) + 3):
+            now += TALLY_SECONDS
+            coord.around_tick(now)
+
+    ticks()
+    assert coord.data[DATA_NETWORK_KNOWN][network]["routers"] == {} and house.rows == []
+    reader.routers = {"r": "Plug Den"}
+    devices["r"] = SimpleNamespace(ieee="r", nwk=5, is_router=True)
+    ticks()
+    reader.routers = {}
+    del devices["r"]
+    ticks()
+    assert [(row["kind"], row["name"]) for row in coord.data[DATA_NETWORK_CHANGES]] == [(NC_ROUTER_ADDED, "Plug Den"), (NC_ROUTER_REMOVED, "Plug Den")]
 
 
 async def test_transmit_power_and_restarts(house: House):

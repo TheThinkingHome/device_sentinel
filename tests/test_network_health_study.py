@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_network_health_study.py, Version: 0.33.3 (2026-12-28)
+# File: tests/test_network_health_study.py, Version: 0.33.7 (2026-12-29)
 
 """What each Zigbee and Z-Wave network says about itself, counted (rule STACK-26).
 
@@ -330,6 +330,32 @@ async def test_zwaves_counters_and_routes(hass: HomeAssistant, mqtt_mock, freeze
     }
     assert _hours(part)["controller_sent"] == 5 and _hours(part)["controller_nak"] == 1
     assert next(row for row in part["devices"] if row["name"] == "Den Dimmer")["path"] == ["Garage Door"]
+
+
+def _noise(at, *channels):
+    return SimpleNamespace(timestamp=at, **{f"channel_{i}": SimpleNamespace(average=one, current=0) if one is not None else None for i, one in enumerate(channels)})
+
+
+async def test_the_noise_a_zwave_controller_hears(hass: HomeAssistant, mqtt_mock, freezer):
+    """Each reading once, by the time Z-Wave JS gives it; as decibels
+    above -128, with the highest beside the sum (rule STACK-26)."""
+    house = await _house(hass, freezer)
+    controller = SimpleNamespace(statistics=None, nodes={})
+    hass.config_entries.async_entries("zwave_js")[0].runtime_data = SimpleNamespace(
+        client=SimpleNamespace(driver=SimpleNamespace(controller=controller)))
+    readings = [
+        _noise(1, -105, -100, None, None), _noise(1, -105, -100, None, None), _noise(2, -95, -101.4, None, None),
+        # 127 is the radio's word for no reading, and nothing is a strength.
+        _noise(3, 127, -90, None, None), _noise(4, 127, None, None, None), _noise(5, True, float("nan"), "x", None), None,
+    ]
+    for minute, noise in enumerate(readings):
+        controller.statistics = SimpleNamespace(messages_tx=1, background_rssi=noise)
+        house.coord._netstudy_tick(1_798_000_000.0 + 60 * minute)
+    part = house.coord.netstudy_download()["networks"]["zwave_js"]
+    assert _hours(part) == {
+        "noise_readings": 3, "noise_channel_0": 23 + 33, "noise_channel_1": 28 + 27 + 38,
+        "noise_channel_0_max": 33, "noise_channel_1_max": 38,
+    }
 
 
 async def test_a_library_that_moved_costs_only_its_own_network(hass: HomeAssistant, mqtt_mock, freezer):
