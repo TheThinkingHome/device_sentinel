@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: test_zha_availability_view.py, Version: 0.28.5 (2026-11-08)
+# File: test_zha_availability_view.py, Version: 0.33.4 (2026-12-28)
 
 """ZHA's own view beside a verdict (rule STACK-04).
 
@@ -83,20 +83,20 @@ async def test_zha_holding_nothing_where_expected_is_no_opinion(hass: HomeAssist
 
 
 def test_the_sentences():
-    battery = {"available": True, "last_seen": NOW - 180, "class": "battery", "timeout_seconds": 21600}
-    assert zha_phrase(battery, NOW) == (
-        "ZHA reads it as available and last heard from it 3 minutes ago. "
+    at = "December 28, 2026 at 15:04"
+    battery = {"available": True, "class": "battery", "timeout_seconds": 21600}
+    assert zha_phrase(battery, at) == (
+        "ZHA reads it as available and last heard from it on December 28, 2026 at 15:04. "
         "ZHA waits 6 hours of silence from a battery device before it marks it unavailable."
     )
-    mains = {"available": True, "last_seen": NOW - 20, "class": "mains", "timeout_seconds": 7200}
-    assert zha_phrase(mains, NOW) == (
-        "ZHA reads it as available and last heard from it less than a minute ago. "
+    mains = {"available": True, "class": "mains", "timeout_seconds": 7200}
+    assert zha_phrase(mains, at) == (
+        "ZHA reads it as available and last heard from it on December 28, 2026 at 15:04. "
         "ZHA waits 2 hours of silence from a mains device before it marks it unavailable."
     )
-    assert zha_phrase({"available": False}, NOW) == "ZHA confirms it is unavailable."
-    unheard = {"available": True, "last_seen": None, "class": "battery", "timeout_seconds": 21600}
-    assert zha_phrase(unheard, NOW).startswith("ZHA reads it as available. ZHA waits 6 hours")
-    assert zha_phrase(None, NOW) is None
+    assert zha_phrase({"available": False}, at) == "ZHA confirms it is unavailable."
+    assert zha_phrase(battery, None).startswith("ZHA reads it as available. ZHA waits 6 hours")
+    assert zha_phrase(None, at) is None
 
 
 async def test_the_sentence_reaches_the_verdict(hass: HomeAssistant, freezer):
@@ -105,9 +105,19 @@ async def test_the_sentence_reaches_the_verdict(hass: HomeAssistant, freezer):
     hass.states.async_set(eid, "off")
     coord = await setup_coordinator(hass)
     await hass.async_block_till_done()
-    _radio(hass, last_seen=dt_util.utcnow().timestamp() - 600)
+    heard = dt_util.utcnow().timestamp() - 600
+    _radio(hass, last_seen=heard)
     phrase = coord.reachability_phrase(device.id)
-    assert phrase.startswith("ZHA reads it as available and last heard from it 10 minutes ago.")
+    assert phrase.startswith(
+        f"ZHA reads it as available and last heard from it on {coord._plausible_time(heard)}. "
+    )
+    # The same words ten minutes later: a time, never an age (rule STOR-02).
+    freezer.tick(600)
+    assert coord.reachability_phrase(device.id) == phrase
+    # A time that cannot be one is left out.
+    for wrong in (None, True, -5, 9e99, float("nan"), "soon"):
+        _radio(hass, last_seen=wrong)
+        assert coord.reachability_phrase(device.id).startswith("ZHA reads it as available. ZHA waits")
     # ZHA unreadable: the verdict stands alone.
     hass.data.pop("zha")
     assert coord.reachability_phrase(device.id) is None

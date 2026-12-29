@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_child_devices.py, Version: 0.29.8 (2026-11-19)
+# File: tests/test_child_devices.py, Version: 0.33.4 (2026-12-28)
 
 """Child devices are watched like any other device (rules WATCH-01, GEN-07).
 
@@ -525,3 +525,25 @@ async def test_a_child_in_its_parents_area_says_so_in_the_download(hass: HomeAss
     share_names_off(hass, entry)
     rows = (await async_get_config_entry_diagnostics(hass, entry))["devices"]
     assert rows[child.id]["area"] == rows[parent.id]["area"] == "Area 1"
+
+
+@pytest.mark.parametrize("how", ["excluded", "disabled"])
+async def test_a_child_set_aside_is_in_the_download_without_a_deprecated_read(
+    hass: HomeAssistant, hass_storage, how,
+):
+    """The download lists each device set aside with its model, which a
+    child device has none of. Read straight from the child, Home Assistant
+    logs a deprecation line naming Device Sentinel (the guard in conftest
+    fails this test on one)."""
+    source, registry, entities, parent = _boiler(hass)
+    child, _, _ = _child(hass, source, registry, entities, parent)
+    if how == "disabled":
+        registry.async_update_child_device(child.id, disabled_by=dr.DeviceEntryDisabler.USER)
+        entry = await setup_entry(hass)
+    else:
+        entry = await setup_entry(hass, {CONF_EXCLUDED_INTEGRATIONS: [SOURCE]})
+    dump = await diagnostics.async_get_config_entry_diagnostics(hass, entry)
+    rows = {row["device_id"]: row for row in dump["set_aside_devices"]}
+    assert rows[child.id]["model"] is None
+    if how == "excluded":
+        assert rows[parent.id]["model"] == "Biostar", "an ordinary device keeps its model"
