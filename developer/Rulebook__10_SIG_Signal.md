@@ -1,6 +1,6 @@
 # Device Sentinel Rulebook: Signal (SIG)
 
-*Version: rulebook, 28 December 2026, on Device Sentinel 0.33.3. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
+*Version: rulebook, 29 December 2026, on Device Sentinel 0.33.5. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
 
 How Device Sentinel reads a device's radio signal, what it keeps each day, how it judges a bad signal day and a stuck reading, and what the Signal Trends tab shows. Signal muting is under [MUTE](Rulebook__03_MUTE_Muting_and_Exclusion.md). How a railed signal reads on the Problem List is in [LIST](Rulebook__11_LIST_Problem_List.md); how it reaches a phone is in [NOTE](Rulebook__12_NOTE_Notifications.md). A device that keeps dropping out is under [UNAV](Rulebook__06_UNAV_Unavailable.md).
 
@@ -29,14 +29,14 @@ How Device Sentinel reads a device's radio signal, what it keeps each day, how i
 
 ### SIG-04 Readings That Are Refused
 
-**A signal reading must be a finite number inside its scale's physical range, -130 to 255. Text, infinity, NaN, or a number outside the range is ignored, never brought into range, and the next real reading is recorded as usual. A reading at the rail value ([SIG-07](#sig-07-a-railed-signal)) is counted as a rail and never feeds the day's statistics.**
+**A signal reading must be a finite number inside its scale's physical range, -130 to 255. Text, infinity, NaN, or a number outside the range is ignored, never brought into range, and the next real reading is recorded as usual. An RSSI reading at the rail value, -128 ([SIG-07](#sig-07-a-railed-signal)), is counted as a rail and never feeds the day's statistics.**
 
 *Proof:* [`test_signal.py`](../tests/test_signal.py), [`test_missed_fold.py`](../tests/test_missed_fold.py), [`test_storage_shape.py`](../tests/test_storage_shape.py).
 
 ### SIG-05 What Each Day Keeps
 
 **At each midnight, a device that spoke that day keeps one row, with the day's date.**
-- **What the row holds:** the level its link held for all but the worst 5 percent of the day (P5), the middle level (P50), the mean and spread, the highest reading, how many readings came, and how many were rails.
+- **What the row holds:** the level its link held for all but the worst 5 percent of the day (P5), the middle level (P50), the mean and spread, the highest reading, how many readings came, and how many were rails ([SIG-07](#sig-07-a-railed-signal)).
 - **Weighed by time:** the levels are weighed by minutes held, not by readings, so a busy hour does not outvote a quiet one. A reading held for no time counts for nothing.
 - **Empty days:** a day with no real reading writes no row. A day of nothing but rails writes a row with the rail count, a reading count of zero and no statistics.
 
@@ -50,7 +50,9 @@ How Device Sentinel reads a device's radio signal, what it keeps each day, how i
 
 ### SIG-07 A Railed Signal
 
-**A rail is a scale's fill value, 255 for LQI and -128 for RSSI. It is a field the device stopped filling, which looks like perfect signal and is the opposite.**
+**A rail is -128 dBm, the fill value of an RSSI field the device stopped filling. No radio hears that.**
+- **Link quality has no rail (since 0.33.5; James, 29 December 2026):** 255 is the top of the scale and a full signal, and counts as any other reading. Before, it was taken for an empty field. A device beside its coordinator can hold 255 for weeks: on James's house eight reports from 31 August to 6 December each went back to real readings, six by themselves, and no house's files hold one that did not. The value depends on the coordinator's firmware as well as the link.
+- **Days kept before:** a day of nothing but 255 was kept as a rail count with no statistics. It is never judged, is left as it is in the file, and is drawn on the device's page at 255, with no ring.
 - **When a signal is railed:** when, on three days in a row by the calendar, the device spoke and said nothing but the rail.
 - **On the Problem List:** a railed signal is a problem on the Problem List and reads "Signal railed" there, the same words as the Devices tab, the network pages, the alerts and the brief, never "low".
 - **Steady values:** a steady real value is never called stuck, since a strong steady link looks the same.
@@ -226,13 +228,14 @@ How Device Sentinel reads a device's radio signal, what it keeps each day, how i
 
 ### SIG-24 The Response Normal and Slow
 
-**Each device keeps the day's figures and one row a day for 30 days; its normal and its slow line are read from them.**
+**Each device keeps the day's figures and one row for each day with a command, for as long as How Much History to Keep; its normal and its slow line are read from the newest thirty.**
 - **The day in progress:** the median of its confirmed commands, the slowest, and how many commands, confirmed, slow and with no response. At the midnight fold it becomes a row; a day with no command leaves none.
 - **The normal:** the median of the daily medians of the last 14 days with at least three confirmed commands.
 - **Learning:** until 20 confirmed commands across at least three days. While learning there is no normal and nothing is slow.
 - **Slow:** a confirmed command more than three times the normal and at least a second over it.
 - **A slow day:** three slow commands, or any command with no response.
 - **Storage:** a damaged response block is set aside at the storage check and starts again ([STOR-07](Rulebook__18_STOR_Storage.md)).
+- **The older days (since 0.33.5; James, 29 December 2026):** the block holds thirty rows, as before, since an older release refuses one with more. A row that leaves it is kept under a key of its own (`response_older`) in the history file, never in the main file: the day, its usual speed, and how many commands were sent, slow and missed. At midnight it is held to the History setting, and a device gone from the house takes its days with it.
 
 *Proof:* [`test_response_storage.py`](../tests/test_response_storage.py).
 
@@ -305,7 +308,8 @@ How Device Sentinel reads a device's radio signal, what it keeps each day, how i
 - **The figures:** missed and slow in the last seven days, today included, out of those sent; how often this device fails; how often the other devices on its network do; and its usual speed. A share reads "1 command in 10"; under 20 commands it reads "3 of 12", and with none, "none of 40".
 - **The sentence:** the same in words, with the other devices' share and, where more than six in ten were for one of the device's entities, which one: "Most were for Shower Lights."
 - **The day:** a line above the chart says what happened on the day pointed at, and at first on the newest day with a command: "Dec 20: 68 commands sent, 12 missed, 1 slow. Usual speed 219 ms. Your other Zigbee2MQTT devices would have had 9."
-- **The chart:** a bar a day, missed in red with its number, slow above it in amber. It begins at the first recorded day, at most 30 days ago, and ends today, so its days are not the other charts' days; pointing at a day in one picks it in the others. A date and the number sent stand under each day where they fit. On a screen under 600 pixels it is drawn narrower, so its words can be read.
+- **The chart:** a bar a day, missed in red with its number, slow above it in amber. It ends today, and shows as many days as the range chosen. A date and the number sent stand under each day where they fit. On a screen under 600 pixels it is drawn narrower, so its words can be read.
+- **The range (since 0.33.5; James, 29 December 2026):** in Advanced the chips above the charts (All, 360, 180, 90, 30 and 14 Days) set this chart with the others, and each day stands under the same day on Battery, Signal and Rhythm, so a trend can be seen across them. With this chart on the page, every chart gives each day a slot of its own and has one for today. The days before Device Sentinel timed the device's commands are shaded and read "not measured yet"; they are not days without a fault. In Simple, and on a network's page, the card has the chips itself. The range is one for the whole dashboard and holds from page to page.
 - **The average of the other devices:** a line on each day, at what this device would have had at the share of the other measured devices on its network, itself left out. A day on which those had fewer than 10 commands has none. It tells a bad device from a bad day on the network.
 - **Lines for updates and battery changes** stand at their hour and are explained as on every chart ([DASH-24](Rulebook__14_DASH_Dashboard.md#dash-24-what-a-line-on-a-chart-is)).
 - **Which One (Advanced):** each entity of a device with more than one, with its own count over the same seven days. Kept by registry id, so a renamed entity keeps its count. A device's two lights can differ widely.
@@ -319,9 +323,23 @@ How Device Sentinel reads a device's radio signal, what it keeps each day, how i
 
 **Since 0.33.2, a network's page has the Response card for all its devices together, and under it the devices that failed most (James, 28 December 2026).** Commands missed across a network are the plainest sign of how it is doing.
 - **Where:** the page of each network with a device whose commands are measured, under its devices, in Simple and Advanced.
-- **What differs from a device's card:** the figures give the days before the last seven, where there are at least three, and how many devices are measured; the day's line gives the share that failed; there is no average line, since there is nothing to compare the network with. Its update lines are its coordinator's, controller's or hub's, and Zigbee2MQTT's.
+- **What differs from a device's card:** the figures give the days before the last seven, where there are at least three, and how many devices are measured; the day's line gives the share that failed; there is no average line, since there is nothing to compare the network with. Its lines are the updates of its coordinator, controller or hub, and of Zigbee2MQTT, and what else changed around it ([SIG-32](#sig-32-what-changed-around-a-network)).
+- **What the chart is for (since 0.33.5; James, 29 December 2026):** the card says, in three short paragraphs, what the chart shows, why it matters and how to use it, for a Zigbee network in his words and for each other kind with what applies to it. It is open until the person closes it.
+- **Before and After Each Change (since 0.33.5; James, 29 December 2026):** a table of the newest eight days with a change: what changed, how often commands were missed or slow before it and after it, and a result. A side is at most 14 days, leaves out the day of the change and stops at the change beside it, so no side holds two changes.
+- **The result** reads "Fewer failures" or "More failures" only when the share moved by half or more and by more than twice what the days differ among themselves; else "About the same". A side with under three days or under 100 commands reads "Too few days to compare". It says what came after a change, never that the change caused it.
 - **A few devices or all of them:** where fewer than half the measured devices had four in five of the missed and slow commands, the sentence says so: "4 of its 13 measured devices had 80 of the 92."
 - **Worst Offenders:** each device with three or more missed or slow in the last seven days: DEVICE, MISSED, SLOW, SENT, FAILS, the days before, and LATEST. In order of how many, not of the share: a plug that failed one of its two commands would come first by share.
 - **What it does not cover:** only devices that take commands are measured. A sensor that loses messages does not show here.
 
-*Proof:* [`test_response_cards.py`](../tests/test_response_cards.py), [`check_response_card.js`](../tools/panel_checks/check_response_card.js).
+*Proof:* [`test_response_cards.py`](../tests/test_response_cards.py), [`test_network_changes.py`](../tests/test_network_changes.py), [`check_response_card.js`](../tools/panel_checks/check_response_card.js).
+
+### SIG-32 What Changed Around a Network
+
+**A change around a network is written down when it is seen, so that what its devices did before and after can be compared (James, 29 December 2026).** A mesh often gets better or worse on the day something around it changed, and that day is hard to find weeks later.
+- **What is kept:** the moment, the network, what changed, and from what to what. Updates are not kept here: they are read from the firmware histories ([DEV-15](Rulebook__04_DEV_Device_Identity.md)).
+- **Zigbee channel (since 0.33.5):** the network of Zigbee2MQTT or ZHA moved to another channel. A channel read for the first time is no change, nor is one that could not be read for a moment.
+- **Where it shows:** a dashed purple line on the Response chart of the network's page and on every chart of its devices' pages, and a row in Before and After Each Change ([SIG-31](#sig-31-a-networks-response)).
+- **How long:** as long as How Much History to Keep, and at most 500 rows for the house.
+- **A kind this release does not know,** written by a newer one, is kept and not shown.
+
+*Proof:* [`test_network_changes.py`](../tests/test_network_changes.py), [`check_response_card.js`](../tools/panel_checks/check_response_card.js).

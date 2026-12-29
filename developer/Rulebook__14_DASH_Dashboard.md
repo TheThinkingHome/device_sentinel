@@ -1,6 +1,6 @@
 # Device Sentinel Rulebook: Dashboard (DASH)
 
-*Version: rulebook, 28 December 2026, on Device Sentinel 0.33.3.*
+*Version: rulebook, 29 December 2026, on Device Sentinel 0.33.5.*
 
 This section covers the Device Sentinel dashboard: how it is registered, its top band and tabs, Simple and Advanced, the device page's rows and actions, the Devices tab's filters, the update banner and the footer. The Battery chart and Battery Trends are under [BAT](Rulebook__09_BAT_Battery.md), the rhythm chart and the wait rules under [FRZ](Rulebook__05_FRZ_Freeze.md), and the signal chart under [SIG](Rulebook__10_SIG_Signal.md). The Recommendations tab and its cards are under [REC](Rulebook__15_REC_Recommendations.md), including the cards staying open. What a mute does is under [MUTE](Rulebook__03_MUTE_Muting_and_Exclusion.md). The answers in the Powered by, Type and Battery last replaced rows are under [DEV](Rulebook__04_DEV_Device_Identity.md) and BAT.
 
@@ -302,7 +302,7 @@ This section covers the Device Sentinel dashboard: how it is registered, its top
 ### DASH-24 What a Line on a Chart Is
 
 **Since 0.33.2, each line on a device's charts says what it is and why it is there, in a box beside the pointer or under a finger (James, 28 December 2026).** No line is named on the chart itself. Before, an update's name stood above the chart where there was room, so of several lines only the newest was named.
-- **Which lines:** a battery change, an update, an outage, the low battery threshold, today, the expected fall, the start of a signal's recording, a re-pair or a channel change, a bad day, stuck readings, the average of the other devices ([SIG-30](Rulebook__10_SIG_Signal.md#sig-30-the-response-card)), and each line of readings, thresholds and waits.
+- **Which lines:** a battery change, an update, another change to its network ([SIG-32](Rulebook__10_SIG_Signal.md#sig-32-what-changed-around-a-network)), an outage, the low battery threshold, today, the expected fall, the start of a signal's recording, a re-pair or a channel change, a bad day, stuck readings, the average of the other devices ([SIG-30](Rulebook__10_SIG_Signal.md#sig-30-the-response-card)), and each line of readings, thresholds and waits.
 - **What it says:** the line's own date and values first, then what it means for this device: "Dec 15, 10:42: SLZB-06M's firmware changed from core v3.4.7 to core v3.4.8. This device reports through it. If this device got better or worse from here, the update may be the reason." An update reads "changed", since an older version can be put back.
 - **Reach:** 7 pixels from a mouse, 14 from a finger, at any width of the chart. Upright lines and points come before the lines across; where several stand together, up to four are told, the nearest first. The line told is drawn thicker.
 - **The day's values** stay in the line above the charts, for the day pointed at.
