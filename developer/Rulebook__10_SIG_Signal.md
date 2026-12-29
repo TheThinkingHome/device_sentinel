@@ -1,6 +1,6 @@
 # Device Sentinel Rulebook: Signal (SIG)
 
-*Version: rulebook, 29 December 2026, on Device Sentinel 0.33.5. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
+*Version: rulebook, 29 December 2026, on Device Sentinel 0.33.6. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
 
 How Device Sentinel reads a device's radio signal, what it keeps each day, how it judges a bad signal day and a stuck reading, and what the Signal Trends tab shows. Signal muting is under [MUTE](Rulebook__03_MUTE_Muting_and_Exclusion.md). How a railed signal reads on the Problem List is in [LIST](Rulebook__11_LIST_Problem_List.md); how it reaches a phone is in [NOTE](Rulebook__12_NOTE_Notifications.md). A device that keeps dropping out is under [UNAV](Rulebook__06_UNAV_Unavailable.md).
 
@@ -325,7 +325,7 @@ How Device Sentinel reads a device's radio signal, what it keeps each day, how i
 - **Where:** the page of each network with a device whose commands are measured, under its devices, in Simple and Advanced.
 - **What differs from a device's card:** the figures give the days before the last seven, where there are at least three, and how many devices are measured; the day's line gives the share that failed; there is no average line, since there is nothing to compare the network with. Its lines are the updates of its coordinator, controller or hub, and of Zigbee2MQTT, and what else changed around it ([SIG-32](#sig-32-what-changed-around-a-network)).
 - **What the chart is for (since 0.33.5; James, 29 December 2026):** the card says, in three short paragraphs, what the chart shows, why it matters and how to use it, for a Zigbee network in his words and for each other kind with what applies to it. It is open until the person closes it.
-- **Before and After Each Change (since 0.33.5; James, 29 December 2026):** a table of the newest eight days with a change: what changed, how often commands were missed or slow before it and after it, and a result. A side is at most 14 days, leaves out the day of the change and stops at the change beside it, so no side holds two changes.
+- **Before and After Each Change (since 0.33.5; James, 29 December 2026):** a table of the newest eight days with a change: what changed, how often commands were missed or slow before it and after it, and a result. A side is at most 14 days, leaves out the day of the change and stops at the change beside it, so no side holds two changes. Since 0.33.6 a router or a Wi-Fi network that comes or goes does not cut short the days of an update, a new Zigbee channel or a new transmit power, which touch every device; its own days stop at any change.
 - **The result** reads "Fewer failures" or "More failures" only when the share moved by half or more and by more than twice what the days differ among themselves; else "About the same". A side with under three days or under 100 commands reads "Too few days to compare". It says what came after a change, never that the change caused it.
 - **A few devices or all of them:** where fewer than half the measured devices had four in five of the missed and slow commands, the sentence says so: "4 of its 13 measured devices had 80 of the 92."
 - **Worst Offenders:** each device with three or more missed or slow in the last seven days: DEVICE, MISSED, SLOW, SENT, FAILS, the days before, and LATEST. In order of how many, not of the share: a plug that failed one of its two commands would come first by share.
@@ -338,8 +338,30 @@ How Device Sentinel reads a device's radio signal, what it keeps each day, how i
 **A change around a network is written down when it is seen, so that what its devices did before and after can be compared (James, 29 December 2026).** A mesh often gets better or worse on the day something around it changed, and that day is hard to find weeks later.
 - **What is kept:** the moment, the network, what changed, and from what to what. Updates are not kept here: they are read from the firmware histories ([DEV-15](Rulebook__04_DEV_Device_Identity.md)).
 - **Zigbee channel (since 0.33.5):** the network of Zigbee2MQTT or ZHA moved to another channel. A channel read for the first time is no change, nor is one that could not be read for a moment.
+- **The coordinator's transmit power (since 0.33.6),** as Zigbee2MQTT's settings give it, in dBm, or "the default" where they give none.
+- **Routers (since 0.33.6):** a Zigbee router that joined the network or left it, from the list of Zigbee2MQTT or ZHA. It counts once it has held ten minutes, since a re-pair takes a router off the list for a moment, and is dated from when it was first seen. A list that cannot be read is no change, and a new name is none.
+- **Wi-Fi channels (since 0.33.6):** the house's own and the neighbors' ([SIG-33](#sig-33-when-a-wi-fi-channel-has-changed)).
+- **Zigbee2MQTT restarted (since 0.33.6):** it went offline and came back while Device Sentinel was listening. One within five minutes of a recorded outage is that outage.
 - **Where it shows:** a dashed purple line on the Response chart of the network's page and on every chart of its devices' pages, and a row in Before and After Each Change ([SIG-31](#sig-31-a-networks-response)).
+- **Listed, not drawn (since 0.33.6):** "What else happened around this network", under the chart and shut at first, lists a Wi-Fi change that does not reach the Zigbee channel, a restart, and each router that was frozen or unavailable for three hours or more, from the Problem List's own record. A person's own Wi-Fi can pick a new channel every day or two: on James's house it moved at least four times from 21 to 28 December, never near the Zigbee channel. Drawn, those lines would hide the ones that matter, and no change would have three days on each side.
+- **A network with no command timed** has no chart. Its page has the whole list instead, its updates included, under What Changed Around This Network.
+- **Outages (since 0.33.6):** the network's own outages are blue lines on its page's chart, as wide as they lasted, as a device's charts draw them, without those a restart of Home Assistant caused. They end no side in Before and After Each Change.
 - **How long:** as long as How Much History to Keep, and at most 500 rows for the house.
 - **A kind this release does not know,** written by a newer one, is kept and not shown.
 
-*Proof:* [`test_network_changes.py`](../tests/test_network_changes.py), [`check_response_card.js`](../tools/panel_checks/check_response_card.js).
+*Proof:* [`test_network_changes.py`](../tests/test_network_changes.py), [`test_mesh_changes.py`](../tests/test_mesh_changes.py), [`check_response_card.js`](../tools/panel_checks/check_response_card.js).
+
+### SIG-33 When a Wi-Fi Channel Has Changed
+
+**A Wi-Fi change counts once it has held for hours, and is dated from when it was first seen (since 0.33.6; James, 29 December 2026).** A network heard faintly comes and goes with each scan, and a phone's hotspot is there for an evening.
+- **What is watched:** the 2.4 GHz channels of the house's own Wi-Fi, taken together, and of each neighbor by its network's name, from the scan of [SIG-19](#sig-19-radio-channels), once in five minutes and judged by the hour.
+- **The house's own:** a new channel is heard in half of an hour's scans for three hours in a row; a channel is left when three hours pass with none. An access point heard now and then is still there.
+- **A neighbor:** begins to count at 50% signal or more, for six hours in a row, and is gone once it has been under 40% for six, so one heard at about 50% is not a change each day.
+- **A move** is told once: the half of it that is ripe first waits up to three hours for the other.
+- **The first nine hours** in a house say what is there. A restart in them begins them again; after them, what is known is kept across a restart.
+- **A network with no name** on the channel of a named one is taken for that router's own second network.
+- **Drawn or listed:** a change is drawn on a Zigbee network's charts when the Wi-Fi begins or ceases to cover its channel, by the test of [SIG-20](#sig-20-an-overlap-judged-bad), with the Zigbee channel the network had then. Every other one is listed ([SIG-32](#sig-32-what-changed-around-a-network)). On the Wi-Fi's own page, and its devices' pages, each change of the house's own is drawn; none has a row in Before and After Each Change, where a router that moves every day or two would leave nothing to compare.
+- **What it cannot say:** the scan is what the Home Assistant server hears from where it stands, not the coordinator. It needs Home Assistant OS or Supervised and a Wi-Fi adapter.
+- **In the download,** a neighbor's name is a stand-in, as each Wi-Fi name is ([STOR-21](Rulebook__18_STOR_Storage.md)).
+
+*Proof:* [`test_mesh_changes.py`](../tests/test_mesh_changes.py).
