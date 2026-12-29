@@ -1,4 +1,4 @@
-// File: tools/panel_checks/check_response_card.js, Version: 0.33.5 (2026-12-29)
+// File: tools/panel_checks/check_response_card.js, Version: 0.33.6 (2026-12-29)
 // Panel checks: the Response card, a device's and a network's, and a
 // network's Worst Offenders (rules SIG-30, SIG-31).
 // Run with: LC_ALL=en_US.UTF-8 node check_response_card.js [path/to/panel.js]
@@ -221,14 +221,23 @@ const STRAY = /undefined|NaN|null|\[object|Infinity/;
       && help.textContent.includes("such as a coordinator or Zigbee2MQTT update, or a new Zigbee channel."));
     check("the network has the chips too", chips(root).length === 6 && chips(root)[0].textContent === "All (9 days)");
     check("no change to compare: no table", !root.querySelector("table.around"));
-    const moved = { own: false, kind: "zigbee_channel", name: "Zigbee channel", from: "11", to: "20", day: dayAgo(4), at: at(4, 9) };
+    const moved = { own: false, kind: "zigbee_channel", name: "Zigbee channel", from: "11", to: "20", said: "the Zigbee channel changed from 11 to 20", day: dayAgo(4), at: at(4, 9) };
     const side = (days, commands, failed) => ({ days, commands, failed });
     const around = [{ day: dayAgo(4), changes: [moved], before: side(1, 55, 9), after: side(3, 170, 14), result: "too_few" },
       { day: dayAgo(6), changes: [UPDATES[0]], before: side(14, 1900, 118), after: side(12, 1500, 20), result: "fewer" },
       { day: dayAgo(8), changes: [UPDATES[0]], before: side(14, 1900, 20), after: side(0, 0, 0), result: "more" }];
-    const changed = (await open(`${PREFIX}/network/${key}`, net({ ...N, updates: [...UPDATES, moved], around }))).root;
-    const told = [...changed.querySelectorAll("table.around tbody tr")].map((tr) => [...tr.children].slice(1).map((td) => td.textContent).join(" / "));
-    check("before and after each change", told.join("|") === "Zigbee channel changed from 11 to 20 / Too few days to compare / 1 in 6, 1 day / 1 in 12, 3 days"
+    check("nothing else happened: no list and no blue line", !root.querySelector("details.aroundevents") && !card(root).querySelector(".outageband") && !card(root).querySelector(".legend").textContent.includes("outage"));
+    const outages = [{ start: at(3, 6), minutes: 45, what: "Bridge: Zigbee2MQTT", worst: 68, devices: 70 }, { start: at(40, 6), minutes: 45, what: "Zigbee2MQTT", worst: null, devices: null }];
+    const events = [{ kind: "wifi_own", said: "your Wi-Fi moved from channel 5 to 4", day: dayAgo(2), at: at(2, 8) }, { kind: "restarted", said: "Zigbee2MQTT restarted", day: dayAgo(3), at: at(3, 8) }];
+    const changed = (await open(`${PREFIX}/network/${key}`, net({ ...N, updates: [...UPDATES, moved], around, outages, events }))).root;
+    const band = [...card(changed).querySelectorAll(".outageband")];
+    check("an outage of the network is a blue line, one from before the chart is not", band.length === 1 && tipAt(band[0].closest("svg"), Number(band[0].getAttribute("x")), 40)[0].includes("Zigbee2MQTT was down for 45m. 68 of 70 devices went down."), band.length);
+    check("  and is in the legend", card(changed).querySelector(".legend").textContent.includes("an outage of this network"));
+    const others = changed.querySelector("details.aroundevents");
+    check("what else happened, shut at first", others && !others.hasAttribute("open") && others.textContent.includes("(2)")
+      && [...others.querySelectorAll("tbody tr")].map((tr) => tr.children[1].textContent).join("|") === "Your Wi-Fi moved from channel 5 to 4|Zigbee2MQTT restarted", others && others.textContent);
+    const told = [...changed.querySelector("table.around").querySelectorAll("tbody tr")].map((tr) => [...tr.children].slice(1).map((td) => td.textContent).join(" / "));
+    check("before and after each change", told.join("|") === "The Zigbee channel changed from 11 to 20 / Too few days to compare / 1 in 6, 1 day / 1 in 12, 3 days"
       + "|SLZB-06M changed from zigbee 1 to zigbee 2 / Fewer failures / 1 in 16, 14 days / 1 in 75, 12 days|SLZB-06M changed from zigbee 1 to zigbee 2 / More failures / 1 in 95, 14 days / none sent", told);
     const lines = [...card(changed).querySelectorAll("line.updateline")];
     check("a channel change has its own line and words", lines.length === 2 && tipOn(lines[1], 40)[0].includes(": the Zigbee channel changed from 11 to 20. If this network"), lines.map((l) => tipOn(l, 40)));
@@ -243,6 +252,10 @@ const STRAY = /undefined|NaN|null|\[object|Infinity/;
     check("none: says none", text(calm.root).includes("Worst Offenders") && text(calm.root).includes("None.") && !cells(calm.root).some(([h]) => h.endsWith("BEFORE")));
     const without = await open(`${PREFIX}/network/${key}`, net(null));
     check("a network with nothing measured has no card", !card(without.root) && !text(without.root).includes("Worst Offenders"));
+    payloads.network = { ...PAGE, changes: events };
+    const listed = await open(`${PREFIX}/network/${key}`, net(null));
+    check("  but lists what changed around it", text(listed.root).includes("What Changed Around This Network (2)") && text(listed.root).includes("Your Wi-Fi moved from channel 5 to 4"));
+    payloads.network = PAGE;
     const older = await open(`${PREFIX}/network/${key}`, net(undefined));
     check("nor an older server's answer", !card(older.root));
   }
