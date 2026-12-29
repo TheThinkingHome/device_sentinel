@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: diagnostics.py, Version: 0.33.1 (2026-12-27)
+# File: diagnostics.py, Version: 0.33.4 (2026-12-28)
 
 """Diagnostics support for the Device Sentinel integration.
 
@@ -206,7 +206,7 @@ def _set_aside_devices(coordinator: Any, registry: Any) -> list[dict[str, Any]]:
             "device_id": device_id,
             "name": name,
             "integration": domain,
-            "model": getattr(device, "model", None) if device is not None else None,
+            "model": device_field(device, "model"),
             "reason": reason,
         })
     return rows

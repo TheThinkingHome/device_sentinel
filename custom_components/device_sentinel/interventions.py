@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: interventions.py, Version: 0.33.0 (2026-12-27)
+# File: interventions.py, Version: 0.33.4 (2026-12-28)
 
 """Interventions and upstreams: the broker, the bridges and the integrations
 above the devices, their outages and recoveries, a person's hand on a
@@ -164,34 +164,21 @@ def _spell_minutes(minutes: int) -> str:
     return f"{shown} days"
 
 
-def _spell_ago(seconds: float) -> str:
-    """Return how long ago something happened, as a person would say it."""
-    minutes = int(max(0.0, seconds) // 60)
-    if minutes < 1:
-        return "less than a minute ago"
-    if minutes == 1:
-        return "1 minute ago"
-    return f"{_spell_minutes(minutes)} ago"
-
-
-def zha_phrase(view: dict[str, Any] | None, now: float) -> str | None:
+def zha_phrase(view: dict[str, Any] | None, heard_at: str | None) -> str | None:
     """Return the sentence a person reads beside a verdict on a ZHA device.
 
     ZHA's own judgment, with its timeout, as Zigbee2MQTT's is given: ZHA
     calls a battery device available for six hours of silence by default,
     so "available" alone would tell a person a dead sensor is fine (rule
-    STACK-04). None when ZHA cannot be read.
+    STACK-04). `heard_at` is when ZHA last heard the device, as a date and
+    time: counted in minutes, the sentence would change every minute and
+    the Problem List with it (rule STOR-02). None when ZHA cannot be read.
     """
     if not isinstance(view, dict) or not isinstance(view.get("available"), bool):
         return None
     if not view["available"]:
         return "ZHA confirms it is unavailable."
-    seen = view.get("last_seen")
-    heard = (
-        f" and last heard from it {_spell_ago(now - seen)}"
-        if isinstance(seen, (int, float)) and not isinstance(seen, bool)
-        else ""
-    )
+    heard = f" and last heard from it on {heard_at}" if heard_at else ""
     sentence = f"ZHA reads it as available{heard}."
     timeout = view.get("timeout_seconds")
     if isinstance(timeout, int) and not isinstance(timeout, bool) and timeout > 0:
@@ -703,10 +690,8 @@ class InterventionMixin:
         if seen is None:
             # ZHA keeps its own judgment of each device, read from its
             # own objects; any other stack has none (rule STACK-04).
-            return zha_phrase(
-                availability_view(self.hass, self._watched.get(device_id), device_id),
-                dt_util.utcnow().timestamp(),
-            )
+            view = availability_view(self.hass, self._watched.get(device_id), device_id)
+            return zha_phrase(view, self._plausible_time((view or {}).get("last_seen")))
         if seen.get("state") == "offline":
             return "Zigbee2MQTT confirms it is offline."
         minutes = seen.get("timeout_minutes")

@@ -11,6 +11,10 @@
   "discussion": "https://github.com/TheThinkingHome/device_sentinel/discussions/63",
   "releases": [
     {
+      "version": "0.33.4",
+      "line": "**Fewer writes to your storage if you use ZHA.** While a ZHA device was on the Problem List as Stopped reporting, Device Sentinel saved its files about once a minute. Those extra saves are gone. The item also gives the date and time ZHA last heard from the device, instead of counting the minutes. No alerts or history were affected."
+    },
+    {
       "version": "0.33.3",
       "line": "**Weak routes and router changes.** Most Zigbee and Z-Wave devices reach the coordinator through a plug or a light. Your network's page now lists the weakest routes and shows which devices changed their router, and \"Its Way Home\" on a device's page shows each router on the way. To turn it on, tick **Network Health** under Extended Diagnostics in Settings. On Zigbee2MQTT, open your network's page and press \"Read the Network Map\". It keeps your Zigbee network busy for a few minutes, so Device Sentinel reads it only when you ask."
     },

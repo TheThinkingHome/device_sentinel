@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: problem_list.py, Version: 0.33.0 (2026-12-27)
+# File: problem_list.py, Version: 0.33.4 (2026-12-28)
 
 """The problem list: the single memory every channel renders.
 
@@ -1959,6 +1959,7 @@ class ProblemListMixin(ProblemTextMixin):
                 ):
                     kinds[kind] = now
         changed = False
+        reworded = False
         kept: list[dict[str, Any]] = []
 
         for record in items:
@@ -2071,11 +2072,17 @@ class ProblemListMixin(ProblemTextMixin):
                 or record.get(TODO_DESCRIPTION) != description
                 or record.get(TODO_SORT_NAME) != problem["name"]
             ):
+                if new_kinds == stored_kinds:
+                    # The words alone, such as a battery's level: the
+                    # sync says them again after a restart, so they wait
+                    # for the routine save (rule STOR-02).
+                    reworded = True
+                else:
+                    changed = True
                 record[TODO_KINDS] = new_kinds
                 record[TODO_SUMMARY] = summary
                 record[TODO_DESCRIPTION] = description
                 record[TODO_SORT_NAME] = problem["name"]
-                changed = True
             kept.append(record)
 
         for device_id, problem in problems.items():
@@ -2122,11 +2129,12 @@ class ProblemListMixin(ProblemTextMixin):
             kept.append(item)
             changed = True
 
-        if changed:
+        if changed or reworded:
             self.data[DATA_TODO_ITEMS] = kept
             self._sort_todo_items()
-            self._dirty = True
-            self._critical = True
+            self._mark_cold_dirty()
+            if changed:
+                self._critical = True
             self._notify()
             # A problem opened, closed or changed: the dashboard's
             # Refresh has something new to show.
