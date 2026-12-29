@@ -1,4 +1,4 @@
-// File: tools/panel_checks/check_response_card.js, Version: 0.33.6 (2026-12-29)
+// File: tools/panel_checks/check_response_card.js, Version: 0.33.7 (2026-12-29)
 // Panel checks: the Response card, a device's and a network's, and a
 // network's Worst Offenders (rules SIG-30, SIG-31).
 // Run with: LC_ALL=en_US.UTF-8 node check_response_card.js [path/to/panel.js]
@@ -233,6 +233,14 @@ const STRAY = /undefined|NaN|null|\[object|Infinity/;
     const band = [...card(changed).querySelectorAll(".outageband")];
     check("an outage of the network is a blue line, one from before the chart is not", band.length === 1 && tipAt(band[0].closest("svg"), Number(band[0].getAttribute("x")), 40)[0].includes("Zigbee2MQTT was down for 45m. 68 of 70 devices went down."), band.length);
     check("  and is in the legend", card(changed).querySelector(".legend").textContent.includes("an outage of this network"));
+    check("  drawn plainly enough to be seen, where a long one lets the bars show through", band[0].classList.contains("thin") === (Number(band[0].getAttribute("width")) < 6)
+      && Number(band[0].getAttribute("width")) >= 3 && Number(band[0].getAttribute("fill-opacity")) === (band[0].classList.contains("thin") ? 0.85 : 0.3));
+    const wide = (table) => [...table.querySelectorAll("colgroup col")].map((c) => parseFloat(c.style.width));
+    check("a date takes little of the table", wide(changed.querySelector("table.around"))[0] < 12 && wide(changed.querySelector("details.aroundevents table"))[0] < 18, wide(changed.querySelector("table.around")));
+    const both = { ...around[1], messages: { before: side(14, 250000, 25000), after: side(12, 210000, 1300), result: "fewer" } };
+    const beside = (await open(`${PREFIX}/network/${key}`, net({ ...N, around: [both, around[2]] }))).root.querySelectorAll("table.around tbody tr");
+    check("the coordinator's messages under the commands of the same change", beside.length === 3
+      && [...beside[1].children].map((td) => td.textContent).join(" / ") === " / Messages that got no answer, sensors included / Fewer failures / 1 in 10, 14 days / 1 in 162, 12 days", [...beside[1].children].map((td) => td.textContent));
     const others = changed.querySelector("details.aroundevents");
     check("what else happened, shut at first", others && !others.hasAttribute("open") && others.textContent.includes("(2)")
       && [...others.querySelectorAll("tbody tr")].map((tr) => tr.children[1].textContent).join("|") === "Your Wi-Fi moved from channel 5 to 4|Zigbee2MQTT restarted", others && others.textContent);

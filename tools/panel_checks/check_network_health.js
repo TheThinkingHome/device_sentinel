@@ -1,4 +1,4 @@
-// File: tools/panel_checks/check_network_health.js, Version: 0.33.3 (2026-12-28)
+// File: tools/panel_checks/check_network_health.js, Version: 0.33.7 (2026-12-29)
 // Panel checks: Network Health and Hardest to Reach on a network's page
 // (rule STACK-28).
 // Run with: LC_ALL=en_US.UTF-8 node check_network_health.js [path/to/panel.js]
@@ -69,8 +69,11 @@ const at = (n, hour = 12) => { const d = new Date(); d.setHours(hour, 0, 0, 0); 
 // Ten days, the sixth with nothing heard, and today.
 const DAYS = Array.from({ length: 10 }, (_, i) => ({
   day: dayAgo(9 - i), heard: i !== 5, answered: i === 5 ? 0 : 900 + i, unanswered: i === 5 ? 0 : i * 10,
-  path_lost: i === 5 ? 0 : i, not_collected: i === 5 ? 0 : 3 * i, commands_failed: i === 8 ? 2 : 0, no_ping: 0,
+  path_lost: i === 5 ? 0 : i, not_collected: i === 5 ? 0 : 3 * i, commands_failed: i === 8 ? 2 : 0, no_ping: 0, sent_again: 0, air_busy: 0,
 }));
+// The same days with the coordinator's messages sent again, and the air
+// busy a few times a day.
+const RADIO = DAYS.map((d, i) => ({ ...d, sent_again: d.heard ? 200 + i * 20 : 0, air_busy: d.heard ? 4 : 0 }));
 const health = (more = {}) => ({ days: DAYS, hardest: [
   { device_id: DEVICE, name: "Leak Sensor", path_lost: 1240, not_collected: 7, no_ping: 0, commands_failed: 0 },
   { device_id: "gone", name: "Plug", path_lost: 3, not_collected: 0, no_ping: 0, commands_failed: 0 }],
@@ -132,6 +135,48 @@ const card = (root) => root.querySelector(".healthcard");
   {
     const { root } = await page(health({ days: DAYS.slice(-1) }));
     check("a single day draws", card(root).querySelectorAll("svg[role=img]").length === 2 && !/NaN|undefined/.test(card(root).innerHTML));
+  }
+  {
+    const { root, window } = await page(health({ days: RADIO }));
+    const box = card(root);
+    const [, again] = box.querySelectorAll("svg[role=img]");
+    check("messages sent again have a chart, for every 100", box.querySelectorAll("svg[role=img]").length === 3 && again.querySelectorAll(".againbar").length === 9
+      && box.textContent.includes("Messages Sent Again, for Every 100"), box.querySelectorAll("svg[role=img]").length);
+    check("and are in the day's sentence with how often the air was busy", /It sent a message again 380 times, 38 for every 100\. The air was busy 4 times\./.test(box.querySelector(".healthday").textContent), box.querySelector(".healthday").textContent);
+    check("the air has no chart where it was busy a few times a day", !box.textContent.includes("Times the Air Was Busy"));
+    again.querySelectorAll(".daycolumn")[5].dispatchEvent(new window.Event("mouseenter"));
+    check("a day with nothing heard says only that", /: nothing was heard from Zigbee2MQTT\.$/.test(box.querySelector(".healthday").textContent));
+  }
+  {
+    const { root } = await page(health({ days: RADIO.map((d, i) => (i === 3 ? { ...d, air_busy: 60 } : d)) }));
+    check("a day the air was busy for 1 in 100 gives it a chart", card(root).textContent.includes("Times the Air Was Busy, for Every 100 Messages") && card(root).querySelectorAll("svg[role=img]").length === 4);
+  }
+  {
+    const { root } = await page(health({ days: RADIO, updates: [{ day: dayAgo(2), at: at(2), kind: "router_added", said: "a router joined: Plug Den", name: "Plug Den", from: null, to: null }] }));
+    check("a change that is no update is called a change", card(root).textContent.includes("a change to this network") && !card(root).textContent.includes("was updated"));
+  }
+  {
+    // Commands were timed for 20 days and the log counted for 10 of them.
+    const zeros = Array(20).fill(0);
+    const response = { measured: 1, window: { commands: 9, missed: 0, slow: 0 }, window_days: 7, before: { commands: 0, missed: 0, slow: 0 }, before_days: 0,
+      first: dayAgo(19), commands: Array(20).fill(5), slowed: zeros, missed: zeros, worst: [], worst_min: 3, updates: [], around: [], events: [], outages: [] };
+    const { panel, root, window } = await open(`${PREFIX}/network/z2m`, { network: (one) => ({ ...one, key: "z2m", health: health({ days: RADIO }), routes: null, response }) });
+    const columns = (box) => [...box.querySelector("svg[role=img]").querySelectorAll(".daycolumn")].map((c) => Math.round(Number(c.getAttribute("x"))));
+    const above = root.querySelector(".responsecard");
+    check("its days stand under the same days of the Response chart", columns(card(root)).length === 20 && String(columns(card(root))) === String(columns(above).sort((a, b) => a - b)), [columns(card(root)), columns(above)]);
+    check("the days before it counted are shaded and say so", card(root).querySelector(".untimed") !== null && card(root).textContent.includes("not counted yet"));
+    card(root).querySelectorAll(".daycolumn")[2].dispatchEvent(new window.Event("mouseenter"));
+    check("and when pointed at", card(root).querySelector(".healthday").textContent.endsWith("Network Health had not begun to count."), card(root).querySelector(".healthday").textContent);
+    panel._range = 14;
+    panel._paintPane();
+    await settle();
+    check("the range pressed above is the one shown here", columns(card(root)).length === 15, columns(card(root)).length);
+    check("one set of range buttons for both", root.querySelectorAll(".chips[aria-label='Time range for the graph']").length === 1);
+  }
+  {
+    const LONG = Array.from({ length: 40 }, (_, i) => ({ ...RADIO[1], day: dayAgo(39 - i) }));
+    const { root } = await page(health({ days: LONG }));
+    check("with no Response chart, more than two weeks have the range buttons here", card(root).querySelector(".chips") !== null && card(root).querySelector(".daycolumn") !== null);
   }
   {
     const { panel, root } = await page(health());

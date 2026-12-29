@@ -1,4 +1,4 @@
-// File: tools/panel_checks/check_signal_chart.js, Version: 0.33.2 (2026-12-28)
+// File: tools/panel_checks/check_signal_chart.js, Version: 0.33.7 (2026-12-29)
 // Panel checks: the Signal chart on a device's page. Its card names
 // RSSI as RSSI, its legend explains the rings drawn on days with
 // railed readings, and the line where its recording began says so.
@@ -98,6 +98,18 @@ const withSignal = (scale, railedOn, reports = 2 * DAYS) => ({
   card = signalCard(root);
   check("A link quality device's card still says link quality", !!card && card.querySelector(".statusline .small").textContent === "link quality");
   check("No rings, no legend entry for them", !!card && !/railed readings/.test(card.querySelector(".legend").textContent));
+  // Link quality runs from 0 to 255, and so does its scale.
+  const strong = (scale, high, low) => ({ device: (page) => {
+    const base = withSignal(scale, []).device(page);
+    base.signal.p50 = Array.from({ length: DAYS }, (_, i) => (i % 2 ? high : high - 9));
+    base.signal.p5 = Array.from({ length: DAYS }, () => low);
+    return base;
+  } });
+  const ends = (one) => [...one.querySelectorAll("svg text.axis")].filter((t) => /^-?\d+$/.test(t.textContent)).map((t) => Number(t.textContent));
+  ({ root } = await open(`${PREFIX}/device/${DEVICE}`, strong("lqi", 255, 3)));
+  check("A link quality scale stops at 0 and 255", Math.max(...ends(signalCard(root))) === 255 && Math.min(...ends(signalCard(root))) === 0, ends(signalCard(root)));
+  ({ root } = await open(`${PREFIX}/device/${DEVICE}`, strong("rssi", -40, -90)));
+  check("An RSSI scale is its own", Math.max(...ends(signalCard(root))) > -40 && Math.min(...ends(signalCard(root))) < -90, ends(signalCard(root)));
   // The day its comparison started again (rule SIG-21): a
   // dashed line on the chart, and a sentence saying why.
   console.log("\nA signal comparison started again (0.30.13)");
