@@ -2,7 +2,7 @@
 // Licensed under GPL-3.0-or-later. See the LICENSE file in this repository.
 // Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 //   Repository: https://github.com/TheThinkingHome/device_sentinel
-// File: panel.js, Version: 0.33.5 (2026-12-29)
+// File: panel.js, Version: 0.33.6 (2026-12-29)
 //
 // The Device Sentinel dashboard. One plain custom element: no framework,
 // no build step. Data comes from the integration's WebSocket commands
@@ -308,14 +308,15 @@ const changeMark = (change, at) => {
 // the device's own firmware, dashed for what it reports through. Updates
 // on one day share a line, solid where one of them is the device's own.
 const UPDATE_COLOUR = "var(--purple-color, #926bc7)";
+const OUTAGE_COLOUR = "var(--info-color, #4f7cac)";
 // A change that is no update, such as a new Zigbee channel (rule SIG-32),
 // has a kind and shares the network's line.
-const updateWords = (u) => (u.kind ? `${u.name} changed ${u.from ? `from ${u.from} ` : ""}to ${u.to}`
+const updateWords = (u) => (u.kind ? u.said
   : `${u.own ? "firmware" : u.name} updated ${u.from ? `from ${u.from} ` : ""}to ${u.to}`);
 // Older firmware can be put back, so the box says "changed".
-const updateTold = (u) => (u.kind ? `${moment(u.at)}: ${updateWords(u).replace(/^Zigbee channel/, "the Zigbee channel")}.` : `${moment(u.at)}: ${u.own ? "this device's firmware" : u.name === "Zigbee2MQTT" ? u.name : `${u.name}'s firmware`} changed${u.from ? ` from ${u.from}` : ""} to ${u.to}.`);
+const updateTold = (u) => (u.kind ? `${moment(u.at)}: ${u.said}.` : `${moment(u.at)}: ${u.own ? "this device's firmware" : u.name === "Zigbee2MQTT" ? u.name : `${u.name}'s firmware`} changed${u.from ? ` from ${u.from}` : ""} to ${u.to}.`);
 // What a dashed purple line stands for, from the lines drawn.
-const throughLegend = (list) => (list.some((u) => u.kind) ? "a change to its network: an update or a new channel"
+const throughLegend = (list) => (list.some((u) => u.kind) ? "a change to its network, such as an update or a new channel"
   : "its coordinator, hub or Zigbee2MQTT was updated");
 // The Response chart's help on a network's page (rule SIG-31), in the
 // author's words; what a purple line can be and what to do about a weak
@@ -323,10 +324,11 @@ const throughLegend = (list) => (list.some((u) => u.kind) ? "a change to its net
 const responseHelp = (key) => {
   const zigbee = /^(z2m|zha)/.test(key);
   const zwave = key === "zwave_js";
-  const lines = key.startsWith("z2m") ? "A purple line is a change to your network, such as a coordinator or Zigbee2MQTT update, or a new Zigbee channel."
-    : zigbee ? "A purple line is a change to your network, such as a coordinator update or a new Zigbee channel."
-      : zwave ? "A purple line is an update to your Z-Wave controller."
-        : key.startsWith("hub:") ? "A purple line is an update to this hub." : "";
+  const lines = key.startsWith("z2m") ? "A purple line is a change to your network, such as a coordinator or Zigbee2MQTT update, or a new Zigbee channel. A blue line is an outage."
+    : zigbee ? "A purple line is a change to your network, such as a coordinator update or a new Zigbee channel. A blue line is an outage."
+      : zwave ? "A purple line is an update to your Z-Wave controller. A blue line is an outage."
+        : key.startsWith("hub:") ? "A purple line is an update to this hub."
+          : key === "wifi" ? "A purple line is a new channel for your 2.4 GHz Wi-Fi. A blue line is an outage." : "";
   return [
     ["What this chart shows.", `Each bar is one day. Red is commands a device missed, and amber is commands it was slow to carry out.${lines ? ` ${lines}` : ""}`],
     ["Why it matters.", "Home Assistant commands a device, and the device does not respond, or it responds slower than usual. This graph can help you identify trends. "
@@ -5199,6 +5201,9 @@ class DeviceSentinelPanel extends HTMLElement {
     if (page.response) {
       sections.push(this._responseCard(page.response, { network: page.key, updates: page.response.updates || [], paint: () => this._paintNetworkPage() }),
         ...this._worstOffenders(page.response));
+    } else if ((page.changes || []).length) {
+      // No command was timed, so there is no chart to draw them on.
+      sections.push(el("h3", { class: "section" }, `What Changed Around This Network (${page.changes.length})`), this._eventTable(page.changes));
     }
     // What the network says about itself, and each device's way to the
     // coordinator, with Network Health ticked (rules STACK-27, STACK-28).
@@ -8613,6 +8618,7 @@ class DeviceSentinelPanel extends HTMLElement {
     if (!network && r.learning) said.push("Slow commands are counted once Device Sentinel has learned how fast this device usually is.");
     // --------------------------------------------------------- the chart
     const drawn = [];
+    let anOutage = false;
     const info = el("p", { class: "responseday", style: "margin:0;line-height:1.5", "aria-live": "polite" });
     let chart = null;
     if (count > 0) {
@@ -8665,6 +8671,19 @@ class DeviceSentinelPanel extends HTMLElement {
       for (const change of changes) {
         const slot = slotOf(change.day);
         if (slot >= from && slot <= last) marks.push(changeMark(change, x(slot, 0)));
+      }
+      // The network's own outages, at their hour, as on a device's charts.
+      for (const o of (network && r.outages) || []) {
+        const start = new Date(o.start);
+        const slot = slotOf(houseDay(start));
+        if (slot < from || slot > last) continue;
+        const at = clockParts(start);
+        const left = x(slot, Number(at.hour) + Number(at.minute) / 60);
+        const w = Math.min(right - left, Math.max(1.5, (o.minutes / 1440) * step));
+        marks.push({ x: left + w / 2, w, words: { title: `${moment(o.start)}: ${o.what.replace(/^[A-Z][a-z]+: /, "")} was down for ${o.minutes < 90 ? `${o.minutes}m` : span(o.minutes * 60)}.`,
+          text: o.worst != null ? `${o.worst} of ${o.devices} ${o.devices === 1 ? "device" : "devices"} went down.` : "" },
+        node: svg("rect", { class: "outageband", x: left, y: 20, width: w, height: 170, fill: OUTAGE_COLOUR, "fill-opacity": 0.3 }) });
+        anOutage = true;
       }
       g.append(...marks.map(({ node }) => node));
       const wide = Math.min(28, Math.max(1.5, step * 0.62));
@@ -8768,6 +8787,7 @@ class DeviceSentinelPanel extends HTMLElement {
       // The page's own legend says so in Advanced.
       (network || simple) && drawn.some((u) => !u.own)
         ? swatch(`border-top:2px dashed ${UPDATE_COLOUR}`, network && drawn.some((u) => u.kind) ? "a change to this network" : throughLegend(drawn.filter((u) => !u.own))) : null,
+      anOutage ? swatch(`width:10px;height:10px;border:none;background:${OUTAGE_COLOUR}`, "an outage of this network") : null,
       simple && !network && drawn.some((u) => u.own) ? swatch(`border-top:2px solid ${UPDATE_COLOUR}`, "this device's firmware was updated") : null) : null;
     const meaning = el("p", { class: "small", style: "margin:0;line-height:1.5" },
       "Missed: the device did not carry out the command, or had not by the time it was sent again. Slow: more than three times its usual, and at least a second over it.");
@@ -8804,7 +8824,7 @@ class DeviceSentinelPanel extends HTMLElement {
       network ? this._responseHelp(network) : null,
       figures, el("p", { style: "margin:0;line-height:1.5" }, said.join(" ")),
       chart && !layout && paint ? this._responseChips(recorded, paint) : null, chart ? info : null, chart, legend, meaning,
-      parts.length ? el("div", { class: "whichtwo" }, ...parts) : null, network ? this._aroundChanges(r) : null);
+      parts.length ? el("div", { class: "whichtwo" }, ...parts) : null, network ? this._aroundChanges(r) : null, network ? this._aroundEvents(r, network) : null);
   }
 
   // What the chart is for and how to read it, in the author's words
@@ -8857,6 +8877,27 @@ class DeviceSentinelPanel extends HTMLElement {
           el("td", { style: one.result === "more" ? `color:${MISSED_COLOUR}` : one.result === "fewer" ? "color:var(--success-color, #43a047)" : "" },
             { fewer: "Fewer failures", more: "More failures", same: "About the same" }[one.result] || "Too few days to compare"),
           el("td", {}, side(one.before)), el("td", {}, side(one.after))))))));
+  }
+
+  // What else happened around the network, newest first (rule SIG-32):
+  // what is not drawn on the chart. Shut until the person opens it.
+  _aroundEvents(r, key) {
+    const rows = r.events || [];
+    if (!rows.length) return null;
+    const node = el("details", { class: "devlist aroundevents" }, el("summary", {}, `What else happened around this network (${rows.length})`),
+      el("p", { class: "small", style: "margin:4px 0 6px;line-height:1.5" },
+        key === "wifi" ? "These are not drawn on the chart."
+          : "These are not drawn on the chart. A Wi-Fi network is drawn only when it begins or stops covering this network's Zigbee channel."),
+      this._eventTable(rows));
+    if (this._aroundEventsOpen === true) node.setAttribute("open", "");
+    node.addEventListener("toggle", () => { this._aroundEventsOpen = node.open; });
+    return node;
+  }
+
+  _eventTable(rows) {
+    return el("div", { class: "scroll" }, el("table", { class: "around" },
+      el("thead", {}, el("tr", {}, el("th", {}, "WHEN"), el("th", {}, "WHAT HAPPENED"))),
+      el("tbody", {}, ...rows.map((one) => el("tr", {}, el("td", {}, moment(one.at)), el("td", {}, one.said[0].toUpperCase() + one.said.slice(1)))))));
   }
 
   // The devices on a network with the most missed or slow commands (rule
@@ -9295,7 +9336,7 @@ class DeviceSentinelPanel extends HTMLElement {
       const g = svg("svg", { viewBox: `0 0 ${wide} 220`, role: "img", "aria-label": label });
       const marks = bands.map((b) => ({ x: b.x + b.w / 2, w: b.w, words: outageTold(b.o),
         node: svg("rect", { class: "outageband", x: b.x, y: 20, width: b.w, height: 170,
-          fill: "var(--info-color, #4f7cac)", "fill-opacity": b.o.maintenance ? 0.15 : 0.3 }) }));
+          fill: OUTAGE_COLOUR, "fill-opacity": b.o.maintenance ? 0.15 : 0.3 }) }));
       g.append(...marks.map(({ node }) => node));
       for (const [v, text] of labels) {
         g.append(svg("line", { x1: 44, y1: y(v), x2: right, y2: y(v), stroke: "var(--divider-color)" }),
