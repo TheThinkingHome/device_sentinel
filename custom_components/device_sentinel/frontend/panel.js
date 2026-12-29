@@ -2,7 +2,7 @@
 // Licensed under GPL-3.0-or-later. See the LICENSE file in this repository.
 // Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 //   Repository: https://github.com/TheThinkingHome/device_sentinel
-// File: panel.js, Version: 0.33.6 (2026-12-29)
+// File: panel.js, Version: 0.33.7 (2026-12-29)
 //
 // The Device Sentinel dashboard. One plain custom element: no framework,
 // no build step. Data comes from the integration's WebSocket commands
@@ -887,6 +887,22 @@ const PROBLEM_SHARE = { "": 0.45, "DEVICE": 2.2, "REASON": 1.25, "DETAILS": 4.3,
 // it on the device page (rule DASH-09).
 const PICK_SEARCH_FROM = 8;
 
+// What changed around a network: a date takes little room, and what
+// changed takes the rest (rule SIG-31).
+// Why Zigbee2MQTT says a command failed, and what each reason means
+// (rule DEV-22).
+const FAILURE_WORDS = {
+  "no answer in time": "The device did not reply in time. It may have carried out the command.",
+  "not acknowledged": "The next device on the way did not confirm that it got the message. Interference or a weak signal can cause this.",
+  "no route": "The network had no path to the device.",
+  "delivery failed": "The message did not reach the device.",
+  "air busy": "Something else, such as Wi-Fi, was using the channel.",
+  "coordinator full": "The coordinator had too many messages waiting.",
+  other: "Zigbee2MQTT gave another reason. Its log has the details.",
+};
+const FAILURE_SHARE = { "REASON": 1.2, "TIMES": 0.5, "WHAT IT MEANS": 4, "LATEST": 1 };
+const AROUND_SHARE = { "DATE": 0.55, "WHEN": 0.85, "WHAT CHANGED": 2.6, "WHAT HAPPENED": 5, "RESULT": 1.15, "BEFORE": 1, "AFTER": 1 };
+
 function pinTable(table) {
   if (table.classList.contains("pinned")) return;
   const heads = table.tHead && table.tHead.rows[0]
@@ -899,7 +915,9 @@ function pinTable(table) {
   const own = table.dataset.shares === "battery" ? BATTERY_SHARE
     : table.dataset.shares === "integrations" ? INTEGRATION_SHARE
       : table.dataset.shares === "devices" ? DEVICES_SHARE
-        : table.dataset.shares === "problems" ? PROBLEM_SHARE : null;
+        : table.dataset.shares === "problems" ? PROBLEM_SHARE
+          : table.dataset.shares === "around" ? AROUND_SHARE
+            : table.dataset.shares === "failures" ? FAILURE_SHARE : null;
   if (own && heads) shares = heads.map((head) => own[head] ?? 1);
   // Figures side by side, none of them a name (rule SIG-30).
   else if (table.dataset.shares === "even") shares = Array(count).fill(1);
@@ -1563,15 +1581,17 @@ const STYLE = `
   .updateline.lit, .moveline.lit, .beganline.lit, .restartline.lit, .nowline.lit { stroke-width: 4; }
   .changeline.lit { stroke-width: 7; }
   .outageband.lit { fill-opacity: 0.7; }
+  .outageband.thin.lit { fill-opacity: 1; }
   .chart .axis { fill: var(--secondary-text-color); font-size: 12px; }
   /* The Response card (rules SIG-30, SIG-31). */
   .chart .faint { fill-opacity: 0.75; }
   .chart .barcount { fill: #fff; font-size: 13px; font-weight: 700; pointer-events: none; }
   .averageline.lit { stroke-width: 4; }
   .whichtwo { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 12px 26px; margin-top: 6px; }
-  table.around { table-layout: auto; }
-  table.around th, table.around td { white-space: nowrap; width: 1%; }
-  table.around td:nth-child(2) { white-space: normal; min-width: 150px; width: 40%; }
+  table.around th, table.around td { white-space: nowrap; }
+  table.around td:nth-child(2) { white-space: normal; min-width: 150px; }
+  table.around tr.hasmessages td { border-bottom: none; }
+  table.around tr.messages td { padding-top: 0; color: var(--secondary-text-color); }
   @media (max-width: 600px) { table.around td:nth-child(2) { min-width: 96px; } table.around td:nth-child(3) { white-space: normal; min-width: 64px; } table.around th, table.around td { padding-left: 4px; padding-right: 6px; } }
   .whichtwo h4 { margin: 0 0 8px; font-size: 14px; font-weight: 600; }
   .whichrow { display: grid; grid-template-columns: minmax(90px, 30%) 1fr; gap: 10px; align-items: center; margin: 10px 0; font-size: 14px; }
@@ -5207,7 +5227,7 @@ class DeviceSentinelPanel extends HTMLElement {
     }
     // What the network says about itself, and each device's way to the
     // coordinator, with Network Health ticked (rules STACK-27, STACK-28).
-    if (page.health) sections.push(...this._networkHealth(page.health));
+    if (page.health) sections.push(...this._networkHealth(page.health, page.response, () => this._paintNetworkPage()));
     if (page.routes) sections.push(...this._networkRoutes(page.key, page.name, page.routes));
     if (!simple && page.makeup) {
       const m = page.makeup;
@@ -8312,7 +8332,7 @@ class DeviceSentinelPanel extends HTMLElement {
         ...(batteryChart ? [el("h3", { class: "section" }, "Battery"), batteryChart] : []),
         // The same card as Advanced, without its last two parts (rule SIG-30).
         ...(page.response ? [this._responseCard(page.response, { updates: page.updates || [], changes: page.battery.changes || [], paint: () => this._paintDevicePage() })] : []),
-        ...this._wayHome(page.route)]);
+        ...this._failedCommands(page.failures), ...this._wayHome(page.route)]);
       this._paintReadings();
       return;
     }
@@ -8320,7 +8340,7 @@ class DeviceSentinelPanel extends HTMLElement {
       el("div", { class: "twocol" }, el("div", {}, el("h3", { class: "section" }, "Identity"), idTable), rhythm),
       // No silences for a device judged by its connection (rule STACK-07).
       ...(status.connection || judged ? [] : [el("h3", { class: "section" }, "Gaps, Last 14 Days"), silences]),
-      ...this._wayHome(page.route), this._graphs(page));
+      ...this._failedCommands(page.failures), ...this._wayHome(page.route), this._graphs(page));
     this._paintReadings();
   }
 
@@ -8679,10 +8699,14 @@ class DeviceSentinelPanel extends HTMLElement {
         if (slot < from || slot > last) continue;
         const at = clockParts(start);
         const left = x(slot, Number(at.hour) + Number(at.minute) / 60);
-        const w = Math.min(right - left, Math.max(1.5, (o.minutes / 1440) * step));
+        // A short one is a line, drawn plainly enough to be seen; a long
+        // one is a band the bars show through.
+        const wideOne = (o.minutes / 1440) * step;
+        const thin = wideOne < 6;
+        const w = Math.min(right - left, Math.max(3, wideOne));
         marks.push({ x: left + w / 2, w, words: { title: `${moment(o.start)}: ${o.what.replace(/^[A-Z][a-z]+: /, "")} was down for ${o.minutes < 90 ? `${o.minutes}m` : span(o.minutes * 60)}.`,
           text: o.worst != null ? `${o.worst} of ${o.devices} ${o.devices === 1 ? "device" : "devices"} went down.` : "" },
-        node: svg("rect", { class: "outageband", x: left, y: 20, width: w, height: 170, fill: OUTAGE_COLOUR, "fill-opacity": 0.3 }) });
+        node: svg("rect", { class: thin ? "outageband thin" : "outageband", x: left, y: 20, width: w, height: 170, fill: OUTAGE_COLOUR, "fill-opacity": thin ? 0.85 : 0.3 }) });
         anOutage = true;
       }
       g.append(...marks.map(({ node }) => node));
@@ -8865,18 +8889,24 @@ class DeviceSentinelPanel extends HTMLElement {
     const rows = (r.around || []).slice(0, 8);
     if (!rows.length) return null;
     const side = (one) => (one.commands ? `${rateWords({ commands: one.commands, missed: one.failed, slow: 0 })}, ${one.days} ${one.days === 1 ? "day" : "days"}` : "none sent");
+    const result = (words) => el("td", { style: words === "more" ? `color:${MISSED_COLOUR}` : words === "fewer" ? "color:var(--success-color, #43a047)" : "" },
+      { fewer: "Fewer failures", more: "More failures", same: "About the same" }[words] || "Too few days to compare");
+    // The coordinator's own messages, where they were counted on both
+    // sides: every device's, not only those that take commands.
+    const messages = (one) => (one.messages ? el("tr", { class: "messages" }, el("td", {}),
+      el("td", {}, "Messages that got no answer, sensors included"), result(one.messages.result),
+      el("td", {}, side(one.messages.before)), el("td", {}, side(one.messages.after))) : null);
     return el("div", {}, el("h4", {}, "Before and After Each Change"),
       el("p", { class: "small", style: "margin:0 0 6px;line-height:1.5" },
         "How often commands were missed or slow on up to 14 days before a change and 14 days after it. The day of the change is left out. "
         + "It shows what came after a change, not what caused it."),
-      el("div", { class: "scroll" }, el("table", { class: "around" },
+      el("div", { class: "scroll" }, el("table", { class: "around", "data-shares": "around" },
         el("thead", {}, el("tr", {}, ...["DATE", "WHAT CHANGED", "RESULT", "BEFORE", "AFTER"].map((h) => el("th", {}, h)))),
-        el("tbody", {}, ...rows.map((one) => el("tr", {},
+        el("tbody", {}, ...rows.flatMap((one) => [el("tr", { class: one.messages ? "hasmessages" : "" },
           el("td", {}, fmtDay(new Date(`${one.day}T12:00:00`), { local: true })),
           el("td", {}, one.changes.map((u) => { const words = updateWords(u).replace(" updated ", " changed "); return words[0].toUpperCase() + words.slice(1); }).join("; ")),
-          el("td", { style: one.result === "more" ? `color:${MISSED_COLOUR}` : one.result === "fewer" ? "color:var(--success-color, #43a047)" : "" },
-            { fewer: "Fewer failures", more: "More failures", same: "About the same" }[one.result] || "Too few days to compare"),
-          el("td", {}, side(one.before)), el("td", {}, side(one.after))))))));
+          result(one.result),
+          el("td", {}, side(one.before)), el("td", {}, side(one.after))), messages(one)]).filter(Boolean)))));
   }
 
   // What else happened around the network, newest first (rule SIG-32):
@@ -8895,7 +8925,7 @@ class DeviceSentinelPanel extends HTMLElement {
   }
 
   _eventTable(rows) {
-    return el("div", { class: "scroll" }, el("table", { class: "around" },
+    return el("div", { class: "scroll" }, el("table", { class: "around", "data-shares": "around" },
       el("thead", {}, el("tr", {}, el("th", {}, "WHEN"), el("th", {}, "WHAT HAPPENED"))),
       el("tbody", {}, ...rows.map((one) => el("tr", {}, el("td", {}, moment(one.at)), el("td", {}, one.said[0].toUpperCase() + one.said.slice(1)))))));
   }
@@ -8925,23 +8955,45 @@ class DeviceSentinelPanel extends HTMLElement {
   // What a Zigbee2MQTT network says about itself (rule STACK-28): the
   // share of the coordinator's messages that got no answer, how often a
   // device could not be reached, and the devices hardest to reach.
-  _networkHealth(h) {
-    const days = h.days || [];
+  // `response` is the page's Response card: these charts show the same
+  // days, so that a day stands under the same day above it.
+  _networkHealth(h, response = null, paint = null) {
+    const counted = h.days || [];
+    const recorded = Math.max(counted.length, response ? (response.commands || []).length : 0) - 1;
+    const count = (typeof this._range === "number" ? Math.min(this._range, recorded) : recorded) + 1;
+    const days = counted.slice(-count);
+    // The days before it began to count are shaded, and say so.
+    const untimed = counted.length ? count - days.length : 0;
+    for (let i = 0; i < untimed; i += 1) {
+      const next = new Date(`${days[0].day}T12:00:00`);
+      const day = new Date(next.getFullYear(), next.getMonth(), next.getDate() - 1);
+      days.unshift({ day: `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}`, before: true });
+    }
     const last = days.length - 1;
     const name = (i) => (i === last ? "today" : fmtDay(new Date(`${days[i].day}T12:00:00`), { local: true }));
     const share = (d) => (d.answered + d.unanswered ? (100 * d.unanswered) / (d.answered + d.unanswered) : null);
+    // For every 100 messages, so that a busy day and a quiet one compare.
+    const hundred = (of) => (d) => (d.answered + d.unanswered ? (100 * (d[of] || 0)) / (d.answered + d.unanswered) : null);
+    const [again, busy] = [hundred("sent_again"), hundred("air_busy")];
     const percent = (v) => (v > 0 && v < 1 ? "under 1%" : `${Math.round(v)}%`);
+    const plain = (v) => (v > 0 && v < 1 ? "under 1" : countText(Math.round(v)));
     const times = (n) => (n === 1 ? "once" : `${countText(n)} times`);
     const info = el("p", { class: "healthday", style: "margin:0;line-height:1.5", "aria-live": "polite" });
     const lights = [];
+    const drawn = new Set();
     const tell = (i) => {
       const d = days[i];
       const when = i === last ? "Today so far" : name(i);
       const parts = [];
-      if (!d.heard) parts.push("nothing was heard from Zigbee2MQTT.");
+      if (d.before) parts.push("Network Health had not begun to count.");
+      else if (!d.heard) parts.push("nothing was heard from Zigbee2MQTT.");
       else {
         const missed = share(d);
-        if (missed !== null) parts.push(`${percent(missed)} of the coordinator's messages got no answer.`);
+        if (missed !== null) {
+          parts.push(`${percent(missed)} of the coordinator's messages got no answer.`);
+          if (d.sent_again) parts.push(`It sent a message again ${times(d.sent_again)}, ${plain(again(d))} for every 100.`);
+          if (d.air_busy) parts.push(`The air was busy ${times(d.air_busy)}.`);
+        }
         parts.push(d.path_lost ? `A device's path was lost ${times(d.path_lost)}.` : "No device's path was lost.");
         if (d.not_collected) parts.push(`${countText(d.not_collected)} ${d.not_collected === 1 ? "message was" : "messages were"} never collected.`);
       }
@@ -8970,12 +9022,18 @@ class DeviceSentinelPanel extends HTMLElement {
         g.append(svg("line", { x1: 44, y1: y(v), x2: right, y2: y(v), stroke: "var(--divider-color)" }),
           svg("text", { x: 38, y: y(v) + 4, class: "axis", "text-anchor": "end" }, `${countText(v)}${unit}`));
       }
+      if (untimed) {
+        const edge = x(untimed, 0);
+        g.append(svg("rect", { class: "untimed", x: 44, y: 20, width: edge - 44, height: 170, fill: "var(--secondary-text-color)", "fill-opacity": 0.1 }));
+        if (edge - 44 >= 130) g.append(svg("text", { x: (44 + edge) / 2, y: 109, class: "axis", "text-anchor": "middle" }, "not counted yet"));
+      }
       const byDay = new Map();
       for (const update of h.updates || []) {
         const slot = days.findIndex((d) => d.day === update.day);
         if (slot < 0) continue;
         if (!byDay.has(slot)) byDay.set(slot, []);
         byDay.get(slot).push(update);
+        drawn.add(update);
       }
       const marks = [...byDay].map(([slot, list]) => {
         const at = clockParts(new Date(list[0].at));
@@ -9011,31 +9069,46 @@ class DeviceSentinelPanel extends HTMLElement {
     if (h.log_level) {
       body.push(line(`Zigbee2MQTT's log level is "${h.log_level}", so it does not say how its radio or its routes are doing. Set it to "info", its default, in Zigbee2MQTT's settings.`));
     }
-    if (!days.length) {
+    if (!counted.length) {
       body.push(line("Nothing is counted yet. The first numbers show within an hour of ticking Network Health."));
     } else {
+      if (!response && counted.length > 14 && paint) body.push(this._responseChips(recorded, paint));
       body.push(info);
       if (h.radio) {
         body.push(head("Messages the Coordinator Sent That Got No Answer"),
+          line("The device that receives a message confirms it. No answer means that the message or its confirmation was lost."),
           chart("The share of the coordinator's messages that got no answer, by day", [[share, MISSED_COLOUR, "unansweredbar"]], "%", (v) => percent(v)));
+        if (counted.some((d) => d.sent_again)) {
+          body.push(head("Messages Sent Again, for Every 100"),
+            line("The coordinator tries again when it gets no answer. The number goes up with interference or a weak signal."),
+            chart("How many times the coordinator sent a message again for every 100 messages, by day", [[again, SLOW_COLOUR, "againbar"]], "", plain));
+        }
+        // A few times in a day is nothing to look at: the sentence says it.
+        if (counted.some((d) => busy(d) >= 1)) {
+          body.push(head("Times the Air Was Busy, for Every 100 Messages"),
+            line("The coordinator listens before it sends. This is how often something else, such as Wi-Fi, was using the channel."),
+            chart("How often the air was busy for every 100 messages, by day", [[busy, SLOW_COLOUR, "busybar"]], "", plain));
+        }
       } else if (!h.log_level) {
         body.push(line("The coordinator has not said how many of its messages got no answer. A Silicon Labs coordinator says it once an hour, and others do not."));
       }
       if (h.routes) {
         body.push(head("Times a Device Could Not Be Reached"),
+          line("Zigbee2MQTT passes on a line of its log only once when it repeats, so the real number can be higher."),
           chart("How often a device could not be reached, by day", [[(d) => d.path_lost, MISSED_COLOUR, "pathbar"], [(d) => d.not_collected, SLOW_COLOUR, "heldbar"]], "", countText),
           el("div", { class: "legend" },
             swatch(`width:11px;height:11px;border:none;background:${MISSED_COLOUR}`, "its path was lost"),
             swatch(`width:11px;height:11px;border:none;background:${SLOW_COLOUR}`, "a sleeping device did not collect its message")));
       }
-      if ((h.updates || []).some((u) => u.day >= days[0].day)) {
-        body.push(el("div", { class: "legend" }, swatch(`border-top:2px dashed ${UPDATE_COLOUR}`, "its coordinator or Zigbee2MQTT was updated")));
+      if (drawn.size) {
+        body.push(el("div", { class: "legend" }, swatch(`border-top:2px dashed ${UPDATE_COLOUR}`,
+          [...drawn].some((u) => u.kind) ? "a change to this network" : "its coordinator or Zigbee2MQTT was updated")));
       }
       const held = this._healthDay;
       const at = held !== null && held !== undefined && last - held >= 0 ? last - held : last;
       if (held !== null && held !== undefined) lights.forEach((light) => light(at));
       tell(at);
-      if (h.since && days.length < 14) body.push(line(`Counted since ${moment(h.since)}.`));
+      if (h.since && counted.length < 14) body.push(line(`Counted since ${moment(h.since)}.`));
     }
     const card = el("div", { class: "chart healthcard" },
       el("div", { class: "statusline" }, el("strong", {}, "Network Health"), el("span", { class: "small" }, "what the network says about itself, sensors included")), ...body);
@@ -9138,6 +9211,19 @@ class DeviceSentinelPanel extends HTMLElement {
           one.path.length ? this._routeWords(null, one.path, r.unit).slice(1) : "Not known"])));
     }
     return sections.filter(Boolean);
+  }
+
+  // Why its commands failed, in Zigbee2MQTT's own reasons (rule DEV-22).
+  _failedCommands(f) {
+    if (!f) return [];
+    const sent = `${countText(f.failed)} ${f.failed === 1 ? "command" : "commands"}`;
+    const newer = f.since && (Date.now() - new Date(f.since)) / 86400e3 < f.days - 1;
+    return [el("h3", { class: "section" }, "Why Its Commands Failed"),
+      el("p", { style: "margin:0;line-height:1.5" }, `${f.network_name} reported ${sent} to this device as failed ${newer ? `since ${moment(f.since)}` : `in the last ${f.days} days`}.`),
+      f.reasons.length ? el("div", { class: "scroll" }, el("table", { class: "failures", "data-shares": "failures" },
+        el("thead", {}, el("tr", {}, ...["REASON", "TIMES", "WHAT IT MEANS", "LATEST"].map((h) => el("th", {}, h)))),
+        el("tbody", {}, ...f.reasons.map((one) => el("tr", {}, el("td", {}, one.why[0].toUpperCase() + one.why.slice(1)), el("td", {}, countText(one.times)),
+          el("td", {}, FAILURE_WORDS[one.why] || FAILURE_WORDS.other), el("td", {}, moment(one.last))))))) : null].filter(Boolean);
   }
 
   // Its Way Home, on a device's page (rule DEV-21).
@@ -9687,6 +9773,11 @@ class DeviceSentinelPanel extends HTMLElement {
       const pad = Math.max(4, (highS - lowS) * 0.15);
       lowS = Math.floor(lowS - pad);
       highS = Math.ceil(highS + pad);
+      // Link quality is a number from 0 to 255.
+      if (page.signal.scale === "lqi") {
+        lowS = Math.max(0, lowS);
+        highS = Math.min(255, highS);
+      }
       const midS = Math.round((lowS + highS) / 2);
       const sig = frame(lowS, highS, [[highS, String(highS)], [midS, String(midS)], [lowS, String(lowS)]],
         `Daily ${page.signal.scale || "signal"} for ${days} days: median, low end, normal low and bad-day threshold`);
