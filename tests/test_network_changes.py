@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_network_changes.py, Version: 0.33.5 (2026-12-29)
+# File: tests/test_network_changes.py, Version: 0.33.6 (2026-12-29)
 
 """What changed around a network, and how its devices answered before and
 after (rules SIG-31, SIG-32)."""
@@ -71,6 +71,17 @@ def test_two_changes_on_one_day_are_one_row_and_today_has_nothing_after():
     assert rows[0]["after"] == {"days": 0, "commands": 0, "failed": 0} and rows[0]["result"] == "too_few"
 
 
+def test_a_router_does_not_cut_short_the_days_of_an_update():
+    def of(day, kind):
+        return {**_on(day), "kind": kind}
+
+    rows = around_changes(DAYS, [_on(15), of(20, "router_removed"), of(23, "transmit_power"), of(25, "wifi_own")], TODAY)
+    days = {row["day"][-2:]: (row["before"]["days"], row["after"]["days"]) for row in rows}
+    # The update's days run to the new power; the router's stop at both, and
+    # at the Wi-Fi's.
+    assert days == {"15": (2, 7), "20": (4, 2), "23": (7, 6), "25": (1, 4)}
+
+
 def test_nothing_measured_or_nothing_changed():
     assert around_changes({}, [_on(20)], TODAY) == []
     assert around_changes(DAYS, [], TODAY) == []
@@ -110,7 +121,7 @@ async def test_a_new_zigbee_channel_is_a_change_on_the_network(hass: HomeAssista
     coord.note_zigbee_channels()
     assert coord.data[DATA_ZIGBEE_CHANNELS]["z2m"] == 20
     row, = coord.network_changes("z2m")
-    assert (row["name"], row["kind"], row["from"], row["to"], row["own"]) == ("Zigbee channel", NC_ZIGBEE_CHANNEL, "11", "20", False)
+    assert (row["said"], row["kind"], row["from"], row["to"], row["own"]) == ("the Zigbee channel changed from 11 to 20", NC_ZIGBEE_CHANNEL, "11", "20", False)
     assert row["day"] == dt_util.now().date().isoformat()
     assert coord.network_changes("zha") == []
     assert row in coord._network_updates("z2m", None), "it is drawn with the updates"
