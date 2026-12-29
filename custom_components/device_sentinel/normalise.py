@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: normalise.py, Version: 0.33.3 (2026-12-28)
+# File: normalise.py, Version: 0.33.5 (2026-12-29)
 
 """Check every stored record against its expected shape, and name
 what is wrong so the storage boundary can repair it (rule STOR-09).
@@ -48,6 +48,7 @@ from typing import Any
 from .records import _new_device_record
 from .psquare import psquare_state_ok
 from .response_days import block_ok as response_block_ok
+from .response_days import older_ok as response_older_ok
 from .response_detail import detail_ok as response_detail_ok
 from .const import (
     DATA_BATTERY_FORECAST_TALLY,
@@ -55,6 +56,8 @@ from .const import (
     DATA_BATTERY_CURVES,
     DATA_BATTERY_LIVES,
     DATA_BATTERY_WEEKS,
+    DATA_NETWORK_CHANGES,
+    DATA_RESPONSE_OLDER,
     FORECAST_OUTCOMES,
     DEV_LOGNORMAL_DAYS,
     DEV_LOGNORMAL_REASON,
@@ -297,6 +300,7 @@ DOWN_SINCE = "None or [moment, state]"
 HELD_VALUES = "None or a mapping of entity registry ids to held values"
 RESPONSE_BLOCK = "None or a response block"
 RESPONSE_DETAIL = "None or a response detail"
+RESPONSE_OLDER = "map of older response days"
 # A device's firmware history (rule DEV-15): [version, first seen] pairs,
 # the version a non-empty string and the moment a number.
 VERSION_HISTORY = "list of [version, first seen] pairs"
@@ -983,6 +987,8 @@ def _fault(kind: str, value: Any) -> str | None:
         return None if response_block_ok(value) else _describe(value)
     if kind == RESPONSE_DETAIL:
         return None if response_detail_ok(value) else _describe(value)
+    if kind == RESPONSE_OLDER:
+        return None if response_older_ok(value) else _describe(value)
     if kind == HELD_VALUES:
         if value is None:
             return None
@@ -1113,6 +1119,15 @@ ADDRESS_SHAPE: dict[str, str] = {
     "ap": STRING,
 }
 
+# What changed around a network (rule SIG-32).
+NETWORK_CHANGE_SHAPE: dict[str, str] = {
+    "when": REAL_MOMENT,
+    "network": TEXT,
+    "kind": TEXT,
+    "was": STRING,
+    "now": STRING,
+}
+
 DROP_SHAPE: dict[str, str] = {
     "device_id": TEXT,
     "went": REAL_MOMENT,
@@ -1210,6 +1225,7 @@ TABLES: dict[str, tuple[dict[str, str], frozenset[str]]] = {
     DATA_SHORT_DROPS: (DROP_SHAPE, frozenset()),
     DATA_SHORT_DROP_DAYS: (DROP_DAY_SHAPE, frozenset()),
     DATA_ADDRESS_CHANGES: (ADDRESS_SHAPE, frozenset()),
+    DATA_NETWORK_CHANGES: (NETWORK_CHANGE_SHAPE, frozenset()),
     # The outages a person expects (rule DASH-18); a row whose usual
     # length was never recorded holds None.
     DATA_EXPECTED_OUTAGES: (
@@ -1311,6 +1327,8 @@ SCALARS: dict[str, str] = {
     # good in the history file (rule BAT-20).
     DATA_BATTERY_WEEKS: WEEKS_MAP,
     DATA_BATTERY_CURVES: CURVES_MAP,
+    # Each device's response days older than its block's (rule SIG-24).
+    DATA_RESPONSE_OLDER: RESPONSE_OLDER,
 }
 
 # How many rows of one table are reported before the rest are counted.

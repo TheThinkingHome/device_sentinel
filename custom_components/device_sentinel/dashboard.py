@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: dashboard.py, Version: 0.33.3 (2026-12-28)
+# File: dashboard.py, Version: 0.33.5 (2026-12-29)
 
 """What the dashboard reads from the coordinator.
 
@@ -90,6 +90,8 @@ from .const import (
     BATTERY_STEPS_WORDS,
     BROKER_RIDER_DOMAINS,
     SYS_DETAIL,
+    SIGNAL_LQI_FULL,
+    SIGNAL_SCALE_LQI,
     SIGNAL_TREND_MIN_DAYS,
     DATA_INCIDENTS,
     INC_DEVICE_ID,
@@ -2077,6 +2079,18 @@ class DeviceViewMixin:
         """The signal history and each day's judgment, as the report
         makes it."""
         p5 = list(record.get(DEV_SIGNAL_DAILY_P5) or [])
+        p50 = list(record.get(DEV_SIGNAL_DAILY_P50) or [])
+        rails = list(record.get(DEV_SIGNAL_DAILY_RAIL) or [])
+        shown = p5
+        if record.get(DEV_SIGNAL_SCALE) == SIGNAL_SCALE_LQI:
+            # A day of nothing but 255, kept by an older release as a rail with
+            # no statistics, was a day at full signal (rule SIG-07).
+            full = [bool(rail) and level is None for rail, level in zip(rails, p5, strict=False)]
+            shown, p50 = (
+                [SIGNAL_LQI_FULL if index < len(full) and full[index] else value for index, value in enumerate(series)]
+                for series in (p5, p50)
+            )
+            rails = [0] * len(rails)
         counts = [
             value for value in (record.get(DEV_SIGNAL_DAILY_COUNT) or [])[-DAILY_MAX_KEEP:]
             if isinstance(value, (int, float))
@@ -2086,9 +2100,9 @@ class DeviceViewMixin:
             ordered = sorted(counts)
             middle = (ordered[len(counts) // 2 - 1] + ordered[len(counts) // 2]) / 2
         return {
-            "p5": self._signal_on_days(record, p5),
-            "p50": self._signal_on_days(record, list(record.get(DEV_SIGNAL_DAILY_P50) or [])),
-            "railed_days": self._signal_on_days(record, list(record.get(DEV_SIGNAL_DAILY_RAIL) or [])),
+            "p5": self._signal_on_days(record, shown),
+            "p50": self._signal_on_days(record, p50),
+            "railed_days": self._signal_on_days(record, rails),
             "scale": record.get(DEV_SIGNAL_SCALE),
             # Its last reading is not one it has now while it is
             # unavailable, as the Identity table says.

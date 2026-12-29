@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: coordinator.py, Version: 0.33.3 (2026-12-28)
+# File: coordinator.py, Version: 0.33.5 (2026-12-29)
 
 """Coordinator for the Device Sentinel integration.
 
@@ -391,6 +391,7 @@ from .journal import JournalMixin
 from .network_extras import NetworkExtrasMixin
 from .network_health import NetworkHealthMixin
 from .network_paths import NetworkPathsMixin
+from .network_changes import NetworkChangesMixin
 from .networks import NetworksMixin
 from .short_drops import ShortDropMixin, forget_restart_drops
 from .wifi_addresses import WifiAddressMixin
@@ -491,6 +492,7 @@ class DeviceSentinelCoordinator(
     RestartValuesMixin,
     FirmwareUpdatesMixin,
     FirmwareLinesMixin,
+    NetworkChangesMixin,
     ConnectivityRecordMixin,
     PollerGapMixin,
     PollerMixin,
@@ -6357,7 +6359,7 @@ class DeviceSentinelCoordinator(
         pushed = 0
         for device_id, record in self.data[DATA_DEVICES].items():
             # The day's response figures become a row (rule SIG-24).
-            self.response_fold(record, day.isoformat())
+            self.response_fold(record, day.isoformat(), device_id)
             if record[DEV_TODAY_MAX] is not None:
                 before = len(record[DEV_DAILY_MAX])
                 record[DEV_DAILY_MAX].append(record[DEV_TODAY_MAX])
@@ -6405,6 +6407,7 @@ class DeviceSentinelCoordinator(
             self._roll_dwell(record, now)
             self._roll_battery(record, device_id)
             self._prune_firmware(record, now)
+        self.response_older_fold()
         # Every daily series held to the retention, whether or not the
         # day appended to it, so a device silent all day, or with no
         # battery or signal reading that day, does not keep its old
@@ -6454,6 +6457,7 @@ class DeviceSentinelCoordinator(
         # The house events and signal stress rows held to the history
         # length here, not on each write (rule STOR-14).
         self._trim_house_tables(now)
+        self.network_changes_fold(now)
         self.rule_counts_fold(now)
         # Each battery forecast scored, and today's written (rule BAT-15), once
         # every battery history holds the day just closed.

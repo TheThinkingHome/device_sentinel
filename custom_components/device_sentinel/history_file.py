@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: history_file.py, Version: 0.31.10 (2026-12-15)
+# File: history_file.py, Version: 0.33.5 (2026-12-29)
 
 """The history file: the older part of the learned history, kept apart.
 
@@ -63,6 +63,7 @@ from .const import (
     ADDR_WHEN,
     DATA_BATTERY_CURVES,
     DATA_BATTERY_WEEKS,
+    DATA_RESPONSE_OLDER,
     DATA_SYSTEM_EVENTS,
     DEV_BATTERY_DAILY,
     DEV_BATTERY_DAILY_PREVIOUS,
@@ -125,7 +126,9 @@ H_DAY_RANGES = "battery_day_ranges"
 # Each battery's weeks and each device's newest good curve (rule BAT-20):
 # kept whole in the history file and never trimmed, under keys of their
 # own for the same reason.
-KEPT_WHOLE = (DATA_BATTERY_WEEKS, DATA_BATTERY_CURVES)
+# Beside them each device's older response days (rule SIG-24), trimmed to
+# the History setting at midnight.
+KEPT_WHOLE = (DATA_BATTERY_WEEKS, DATA_BATTERY_CURVES, DATA_RESPONSE_OLDER)
 
 LAST_GOOD = f"{STORAGE_HISTORY_KEY}.{BACKUP_LAST_GOOD_SUFFIX}"
 

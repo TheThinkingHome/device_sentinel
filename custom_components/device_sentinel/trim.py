@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: trim.py, Version: 0.29.5 (2026-11-17)
+# File: trim.py, Version: 0.33.5 (2026-12-29)
 
 """Erasing one device's or one integration's learned history.
 
@@ -52,6 +52,7 @@ from .const import (
     STORAGE_VERSION,
     ADDR_DEVICE_ID,
     DATA_ADDRESS_CHANGES,
+    DATA_RESPONSE_OLDER,
     DATA_DEVICES,
     DATA_EPISODES,
     DATA_INCIDENTS,
@@ -161,6 +162,12 @@ def trim_devices(
         for device_id in device_ids:
             if devices.pop(device_id, None) is not None:
                 removed["records"] += 1
+
+    # Its response days older than the record's own (rule SIG-24).
+    older = data.get(DATA_RESPONSE_OLDER)
+    if isinstance(older, dict):
+        for device_id in device_ids:
+            older.pop(device_id, None)
 
     for key, field, counter in (
         (DATA_EPISODES, INC_DEVICE_ID, "episodes"),

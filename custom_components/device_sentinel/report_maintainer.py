@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: report_maintainer.py, Version: 0.32.9 (2026-12-24)
+# File: report_maintainer.py, Version: 0.33.5 (2026-12-29)
 
 """The Markdown files written for whoever maintains the system:
 device telemetry, silence episodes, classification, and the stack
@@ -664,9 +664,9 @@ class MaintainerReportMixin:
             f"line. A "
             f"warning sign at the front of the cell marks a device "
             f"that spoke for three days and said nothing but the "
-            f"rail fill value: a stuck reading that shows as perfect "
-            f"signal and is the opposite, a near-certain fault worth "
-            f"a power cycle or a re-bind. BAT LEVEL is "
+            f"-128 dBm, the value of an empty RSSI field: a stuck "
+            f"reading, a near-certain fault worth a power cycle or a "
+            f"re-bind. BAT LEVEL is "
             f"the daily battery level, with any reading at or below "
             f"the low threshold **bold**. excl means signal-muted: "
             f"still recorded, not judged.",

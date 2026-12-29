@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: custom_components/device_sentinel/response_views.py, Version: 0.33.2 (2026-12-28)
+# File: custom_components/device_sentinel/response_views.py, Version: 0.33.5 (2026-12-29)
 
 """The Response card of a device's page and of a network's page: the
 commands missed and the commands slow, a day at a time (rules SIG-30,
@@ -24,16 +24,30 @@ from homeassistant.util import dt as dt_util
 
 from .const import (
     DATA_DEVICES,
+    DATA_RESPONSE_OLDER,
     DEV_RESPONSE,
     DEV_RESPONSE_DETAIL,
     LOGGER,
     RESPONSE_CONFIRMED,
-    RESPONSE_DAYS_KEEP,
     RESPONSE_OTHERS_MIN,
     RESPONSE_WINDOW_DAYS,
     RESPONSE_WORST_MIN,
 )
-from .response_days import ROW_COMMANDS, ROW_DAY, ROW_NONE, ROW_SLOW, block_ok, is_slow
+from .network_changes import around_changes
+from .response_days import (
+    OLDER_COMMANDS,
+    OLDER_DAY,
+    OLDER_NONE,
+    OLDER_SLOW,
+    OLDER_USUAL,
+    ROW_COMMANDS,
+    ROW_DAY,
+    ROW_NONE,
+    ROW_SLOW,
+    block_ok,
+    is_slow,
+    older_row_ok,
+)
 from .response_detail import MISSED, SENT_AGAIN, SLOW, count_command, detail_ok, entity_totals, window_start
 
 _KEYS = ("commands", "slow", "missed")
@@ -48,11 +62,16 @@ def _add(into: dict[str, int], row: dict[str, int]) -> None:
         into[key] += row[key]
 
 
-def day_counts(block: Any) -> dict[str, dict[str, int]]:
-    """Each day's commands from a device's block, today's included."""
+def day_counts(block: Any, older: Any = None) -> dict[str, dict[str, int]]:
+    """Each day's commands from a device's block, today's included, and
+    from its days older than those (rule SIG-24)."""
     if block is None or not block_ok(block):
         return {}
     found = {
+        row[OLDER_DAY]: {"commands": row[OLDER_COMMANDS], "slow": row[OLDER_SLOW], "missed": row[OLDER_NONE]}
+        for row in (older if isinstance(older, list) else ()) if older_row_ok(row)
+    }
+    found |= {
         row[ROW_DAY]: {"commands": row[ROW_COMMANDS], "slow": row[ROW_SLOW], "missed": row[ROW_NONE]}
         for row in block["days"]
     }
@@ -85,12 +104,12 @@ def windows(days: dict[str, dict[str, int]], today: date) -> dict[str, Any]:
     }
 
 
-def laid_out(days: dict[str, dict[str, int]], today: date) -> dict[str, Any]:
+def laid_out(days: dict[str, dict[str, int]], today: date, keep: int) -> dict[str, Any]:
     """The days one slot each, from the first recorded to today, which
     ends the chart. A day with no command is a slot with none. No more
-    than the days kept: a device used once a week has rows from months
+    than `keep` days: a device used once a week has rows from months
     ago, and a clock that was wrong has one from another year."""
-    earliest = (today - timedelta(days=RESPONSE_DAYS_KEEP)).isoformat()
+    earliest = (today - timedelta(days=keep)).isoformat()
     shown = [day for day in days if earliest <= day <= today.isoformat()]
     if not shown:
         return {"first": None, "commands": [], "slowed": [], "missed": []}
@@ -132,7 +151,15 @@ class ResponseViewsMixin:
 
     def _response_days(self, device_id: str) -> dict[str, dict[str, int]]:
         record = (self.data.get(DATA_DEVICES) or {}).get(device_id)  # type: ignore[attr-defined]
-        return day_counts(record.get(DEV_RESPONSE)) if isinstance(record, dict) else {}
+        if not isinstance(record, dict):
+            return {}
+        return day_counts(record.get(DEV_RESPONSE), self._response_older(device_id))
+
+    def _response_older(self, device_id: str) -> list[Any]:
+        """A device's days older than its block holds (rule SIG-24)."""
+        table = self.data.get(DATA_RESPONSE_OLDER)  # type: ignore[attr-defined]
+        rows = table.get(device_id) if isinstance(table, dict) else None
+        return rows if isinstance(rows, list) else []
 
     def _response_entity_name(self, entry: Any, device_name: str) -> str:
         """An entity's name on its own device's page, without the
@@ -219,14 +246,15 @@ class ResponseViewsMixin:
             return None
         today = dt_util.now().date()
         days = self._response_days(device_id)
-        chart = laid_out(days, today)
+        chart = laid_out(days, today, int(self.retention_days))  # type: ignore[attr-defined]
         slots = [(date.fromisoformat(chart["first"]) + timedelta(days=i)).isoformat() for i in range(len(chart["commands"]))]
         try:
             others = self._response_others(device_id, slots, days, today)
         except Exception as err:  # noqa: BLE001 - the card is shown without its line
             LOGGER.debug("The network's average for %s not read: %s", device_id, err)
             others = None
-        usual = {row["day"]: row["usual_ms"] for row in view["days"]}
+        usual = {row[OLDER_DAY]: row[OLDER_USUAL] for row in self._response_older(device_id) if older_row_ok(row)}
+        usual.update({row["day"]: row["usual_ms"] for row in view["days"]})
         usual[view["today"]["day"]] = view["today"]["usual_ms"]
         return {
             **{key: view[key] for key in ("usual_ms", "learning", "learned", "learn_needed", "slow_line_ms")},
@@ -274,13 +302,15 @@ class ResponseViewsMixin:
         except Exception as err:  # noqa: BLE001 - the card is shown without its lines
             LOGGER.debug("Updates of %s not read: %s", key, err)
             updates = []
+        updates = [{k: v for k, v in row.items() if k != "when"} for row in updates]
         return {
             "measured": measured,
             **windows(total, today),
-            **laid_out(total, today),
+            **laid_out(total, today, int(self.retention_days)),  # type: ignore[attr-defined]
             "worst": worst,
             "worst_min": RESPONSE_WORST_MIN,
-            "updates": [{k: v for k, v in row.items() if k != "when"} for row in updates],
+            "updates": updates,
+            "around": around_changes(total, updates, today),
         }
 
 

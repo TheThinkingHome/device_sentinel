@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: custom_components/device_sentinel/response_times.py, Version: 0.33.2 (2026-12-28)
+# File: custom_components/device_sentinel/response_times.py, Version: 0.33.5 (2026-12-29)
 
 """How fast each device carries out a command (rules SIG-22 to SIG-26).
 
@@ -30,7 +30,7 @@ the median of the daily figures; a command well over it is slow.
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timedelta
 from functools import partial
 from typing import Any
 
@@ -44,6 +44,7 @@ from homeassistant.util import dt as dt_util
 from .const import (
     CONF_MEASURE_RESPONSE,
     DATA_DEVICES,
+    DATA_RESPONSE_OLDER,
     DEFAULT_MEASURE_RESPONSE,
     DEV_RESPONSE,
     EVENT_RESPONSE,
@@ -73,6 +74,7 @@ from .const import (
 )
 from .psquare import psquare_feed, psquare_new, psquare_read
 from .response_days import (
+    OLDER_DAY,
     ROW_COMMANDS,
     ROW_CONFIRMED,
     ROW_DAY,
@@ -85,6 +87,7 @@ from .response_days import (
     learning_progress,
     is_slow,
     new_block,
+    older_ok,
     slow_day,
     usual_ms,
 )
@@ -818,7 +821,7 @@ class ResponseTimesMixin:
             return
         if ms is not None and ms < 0:
             return
-        self._resp_count(record, RESPONSE_NO_RESPONSE if again else outcome, ms, usual)
+        self._resp_count(record, RESPONSE_NO_RESPONSE if again else outcome, ms, usual, pending["device_id"])
         # Which entity it was, and the newest that went wrong (rule SIG-30).
         try:
             self.response_detail_count(  # type: ignore[attr-defined]
@@ -826,13 +829,16 @@ class ResponseTimesMixin:
         except Exception as err:  # noqa: BLE001 - the figures above are kept without it
             LOGGER.debug("Device Sentinel: a command's detail not kept: %s", err)
 
-    def _resp_count(self, record: dict[str, Any], outcome: str, ms: float | None, usual: float | None) -> None:
+    def _resp_count(
+        self, record: dict[str, Any], outcome: str, ms: float | None, usual: float | None,
+        device_id: str | None = None,
+    ) -> None:
         day = dt_util.as_local(dt_util.utcnow()).date().isoformat()
         block = record.get(DEV_RESPONSE)
         if not block_ok(block) or block is None:
             block = new_block(day)
             record[DEV_RESPONSE] = block
-        fold_block(block, day)
+        self._resp_close_day(block, day, device_id)
         today = block["today"]
         today["n"] += 1
         if outcome == RESPONSE_CONFIRMED and ms is not None:
@@ -847,7 +853,35 @@ class ResponseTimesMixin:
             today["none"] += 1
         self._mark_cold_dirty()  # type: ignore[attr-defined]
 
-    def response_fold(self, record: dict[str, Any], day: str) -> None:
+    def _resp_close_day(self, block: dict[str, Any], before: str, device_id: str | None) -> None:
+        """Close the day in progress, and keep the row that leaves the
+        block with the device's older days (rule SIG-24)."""
+        left: list[list[Any]] = []
+        fold_block(block, before, left)
+        if not left or device_id is None:
+            return
+        table = self.data.get(DATA_RESPONSE_OLDER)  # type: ignore[attr-defined]
+        if not older_ok(table):
+            table = self.data[DATA_RESPONSE_OLDER] = {}  # type: ignore[attr-defined]
+        rows = {row[OLDER_DAY]: row for row in [*table.get(device_id, []), *left]}
+        table[device_id] = [rows[one] for one in sorted(rows)]
+
+    def response_older_fold(self) -> None:
+        """At midnight, the older days held to How Much History to Keep,
+        and those of a device gone from the house let go (rule SIG-24)."""
+        table = self.data.get(DATA_RESPONSE_OLDER)  # type: ignore[attr-defined]
+        if not table:
+            return
+        devices = self.data.get(DATA_DEVICES) or {}  # type: ignore[attr-defined]
+        first = (dt_util.now().date() - timedelta(days=int(self.retention_days))).isoformat()  # type: ignore[attr-defined]
+        held = {
+            device_id: kept for device_id, rows in (table.items() if older_ok(table) else ())
+            if device_id in devices and (kept := [row for row in rows if row[OLDER_DAY] >= first])
+        }
+        if held != table:
+            self.data[DATA_RESPONSE_OLDER] = held  # type: ignore[attr-defined]
+
+    def response_fold(self, record: dict[str, Any], day: str, device_id: str | None = None) -> None:
         """The midnight fold: close the day that ended (rule SIG-24).
 
         `day` is the day being closed; the new day follows it.
@@ -863,7 +897,7 @@ class ResponseTimesMixin:
             before = datetime.fromordinal(after).date().isoformat()
         except ValueError:
             return
-        fold_block(block, before)
+        self._resp_close_day(block, before, device_id)
 
     # ------------------------------------------------------------- views
 

@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: detect_signal.py, Version: 0.30.13 (2026-11-28)
+# File: detect_signal.py, Version: 0.33.5 (2026-12-29)
 
 """Signal: the day's statistics, the bad-day judgment, and the rails.
 
@@ -19,8 +19,7 @@ Two findings come out of this file and they are not the same thing.
 A weak day is recorded, charted and reported and never reaches a
 phone, because nobody has yet shown which signal pattern predicts a
 real failure and an alert that cries wolf teaches its owner to
-ignore it. A railed reading, pinned at exactly 255 LQI or -128 RSSI
-for three days, is a false reading rather than a weak link, and it
+ignore it. A railed reading, pinned at exactly -128 RSSI for three days, is a false reading rather than a weak link, and it
 does notify. Anything written for a reader has to keep those two
 apart; saying signal never alerts is wrong.
 
@@ -119,7 +118,6 @@ from .const import (
     SIGNAL_SCALE_RSSI,
     DEV_SIGNAL_ALT,
     DEV_SIGNAL_SCALE,
-    SIGNAL_RAIL_LQI,
     SIGNAL_RAIL_RSSI,
     TODO_DEVICE_ID,
     TODO_KINDS,
@@ -587,9 +585,11 @@ class SignalMixin:
     ) -> None:
         """Route one signal reading to the device's statistics.
 
-        Only real readings feed the day's statistics; a rail value
-        (255, -128) is the type's fill value, not a measurement, so it
-        is counted as a rail instead, which the rail detector reads.
+        Only real readings feed the day's statistics; -128 dBm is the
+        fill value of an empty field, not a measurement, so it is
+        counted as a rail instead, which the rail detector reads. A link
+        quality of 255 is a full signal and counts as any other (rule
+        SIG-07).
         """
         # Which of the device's scales this reading belongs to. The
         # primary is the record itself; a second scale is its own
@@ -598,7 +598,7 @@ class SignalMixin:
 
         bucket[DEV_SIGNAL_VALUE] = value
 
-        if value in (SIGNAL_RAIL_LQI, SIGNAL_RAIL_RSSI):
+        if value == SIGNAL_RAIL_RSSI:
             bucket[DEV_SIGNAL_RAIL_COUNT] = (
                 int(bucket.get(DEV_SIGNAL_RAIL_COUNT) or 0) + 1
             )
@@ -797,9 +797,10 @@ class SignalMixin:
     def signal_railed(self, record: dict[str, Any]) -> bool:
         """Return whether this device's signal is stuck at the rail.
 
-        A rail is the type's fill value, 255 for LQI or -128 for RSSI:
-        the empty value of a field the device stopped populating,
-        which reads as perfect signal and is the opposite. It is
+        A rail is -128 dBm: the empty value of an RSSI field the device
+        stopped populating. Link quality has none, since 255 is a full
+        signal (rule SIG-07); its days an older release kept as rails are
+        never judged. It is
         confirmed over time, not on a single reading: for
         RAIL_CONFIRM_DAYS consecutive days the device spoke and
         everything it said was the stuck value, read as a zero
@@ -815,6 +816,8 @@ class SignalMixin:
         is not judged here: a device with a strong steady link reports
         the same value for hours and cannot be told from a stuck one.
         """
+        if record.get(DEV_SIGNAL_SCALE) != SIGNAL_SCALE_RSSI:
+            return False
         counts = record.get(DEV_SIGNAL_DAILY_COUNT) or []
         rails = record.get(DEV_SIGNAL_DAILY_RAIL) or []
         if len(counts) < RAIL_CONFIRM_DAYS or len(rails) < RAIL_CONFIRM_DAYS:
@@ -932,10 +935,8 @@ class SignalMixin:
     def signal_problem_list(self) -> list[dict[str, Any]]:
         """Return devices whose signal reading is stuck at a rail.
 
-        A rail is the type's fill value, 255 for LQI or -128 for
-        RSSI: the empty value of a field the device stopped
-        populating, which reads as perfect signal and is the
-        opposite. Confirmed over three days rather than on a single
+        A rail is -128 dBm, the empty value of an RSSI field the
+        device stopped populating. Confirmed over three days rather than on a single
         reading (rule SIG-07), so what lands here is a fault rather
         than a bad afternoon.
 

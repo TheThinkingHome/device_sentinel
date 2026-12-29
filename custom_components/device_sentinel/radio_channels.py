@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: radio_channels.py, Version: 0.33.3 (2026-12-28)
+# File: radio_channels.py, Version: 0.33.5 (2026-12-29)
 
 """Which radio channel each network and device uses (rules SIG-19, SIG-20).
 
@@ -38,6 +38,7 @@ from . import clock
 from .const import (
     DATA_DEVICES,
     DATA_ZIGBEE_CHANNELS,
+    NC_ZIGBEE_CHANNEL,
     LOGGER,
     SIGNAL_FROM_CHANNEL,
     STACK_DISPLAY_NAMES,
@@ -344,6 +345,7 @@ class RadioChannelsMixin:
             restart_signal(record, f"{SIGNAL_FROM_CHANNEL}:{before}:{after}", today)
             started += 1
         for key, (before, after) in moved.items():
+            self.note_network_change(key, NC_ZIGBEE_CHANNEL, before, after)  # type: ignore[attr-defined]
             LOGGER.info(
                 "%s moved from channel %s to %s; its devices' signal is compared afresh from today",
                 self.network_name(key), before, after,  # type: ignore[attr-defined]

@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: sensor.py, Version: 0.32.8 (2026-12-23)
+# File: sensor.py, Version: 0.33.5 (2026-12-29)
 
 """Sensor platform for the Device Sentinel integration.
 
@@ -396,9 +396,8 @@ class DeviceSentinelClassificationSensor(DeviceSentinelBaseSensor):
 class DeviceSentinelSignalRailsSensor(DeviceSentinelBaseSensor):
     """How many devices report a signal stuck at its rail.
 
-    A rail is the type's fill value, 255 for LQI or -128 for RSSI:
-    the empty value of a field the device stopped populating, which
-    reads as perfect signal and is the opposite. Confirmed over three
+    A rail is -128 dBm, the empty value of an RSSI field the device
+    stopped populating. Confirmed over three
     days rather than on one reading (rule SIG-07), so this counts
     faults rather than bad afternoons, and it is the one signal
     condition that reaches the problem list and the phone.

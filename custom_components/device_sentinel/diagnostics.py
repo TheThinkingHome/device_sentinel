@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: diagnostics.py, Version: 0.33.4 (2026-12-28)
+# File: diagnostics.py, Version: 0.33.5 (2026-12-29)
 
 """Diagnostics support for the Device Sentinel integration.
 
@@ -54,6 +54,7 @@ from .const import (
     DATA_WIFI_ADAPTER_CARD,
     DATA_SIGNAL_STRESS,
     DATA_ADDRESS_CHANGES,
+    DATA_NETWORK_CHANGES,
     DATA_EXPECTED_OUTAGES,
     DATA_SHORT_DROP_DAYS,
     DATA_SHORT_DROPS,
@@ -874,9 +875,8 @@ async def _learned_state(
                 "window_basis": window_basis,
                 "set_aside_indices": sorted(set_aside_indices),
                 "signal_muted": coordinator._signal_muted(device_id),
-                # A rail is a reading stuck at the protocol's fill value
-                # (LQI 255, RSSI -128), which is a dead reading rather
-                # than a perfect link. It is confirmed only when the
+                # A rail is a reading stuck at -128 dBm, the value of an
+                # empty RSSI field. It is confirmed only when the
                 # device spoke for three consecutive days and said
                 # nothing but the fill value: a zero reading count
                 # beside a rail count above zero (rule SIG-07).
@@ -1190,6 +1190,7 @@ async def _learned_state(
         # and any address two devices hold at once (rule UP-19); the
         # addresses themselves are replaced below.
         "address_changes": coordinator.data.get(DATA_ADDRESS_CHANGES, []),
+        "network_changes": coordinator.data.get(DATA_NETWORK_CHANGES, []),
         # The outages the person expects (rule DASH-18).
         "expected_outages": coordinator.data.get(DATA_EXPECTED_OUTAGES, []),
         "shared_addresses": coordinator.shared_addresses(),

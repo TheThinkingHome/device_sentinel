@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: custom_components/device_sentinel/response_days.py, Version: 0.31.6 (2026-12-12)
+# File: custom_components/device_sentinel/response_days.py, Version: 0.33.5 (2026-12-29)
 
 """A device's response figures: the day in progress, the day rows, and
 the normal and slow judgments read from them (rules SIG-23, SIG-24).
@@ -106,11 +106,34 @@ def new_block(day: str) -> dict[str, Any]:
     return {"today": _new_today(day), "days": []}
 
 
-def fold_block(block: dict[str, Any], before: str) -> bool:
+# An older row, out of the block: day, usual ms, commands, slow, no response.
+OLDER_LENGTH = 5
+OLDER_DAY, OLDER_USUAL, OLDER_COMMANDS, OLDER_SLOW, OLDER_NONE = range(5)
+
+
+def older_row_ok(row: Any) -> bool:
+    """One row of a device's older days (rule SIG-24)."""
+    return (
+        isinstance(row, list) and len(row) == OLDER_LENGTH and _day_ok(row[OLDER_DAY])
+        and (row[OLDER_USUAL] is None or (_number(row[OLDER_USUAL]) and row[OLDER_USUAL] >= 0))
+        and all(_count(row[index]) for index in (OLDER_COMMANDS, OLDER_SLOW, OLDER_NONE))
+    )
+
+
+def older_ok(table: Any) -> bool:
+    """The older days of each device, by device id (rule STOR-07)."""
+    return isinstance(table, dict) and all(
+        isinstance(device, str) and isinstance(rows, list) and all(older_row_ok(row) for row in rows)
+        for device, rows in table.items()
+    )
+
+
+def fold_block(block: dict[str, Any], before: str, older: list[list[Any]] | None = None) -> bool:
     """Close every day in progress older than `before` into a row.
 
     Returns whether anything changed. A day with no command leaves no
-    row. Only RESPONSE_DAYS_KEEP rows are kept.
+    row. Only RESPONSE_DAYS_KEEP rows are kept in the block; the rows
+    that leave it are added to `older`.
     """
     today = block["today"]
     if today["day"] >= before:
@@ -130,6 +153,11 @@ def fold_block(block: dict[str, Any], before: str) -> bool:
         days.append(row)
         days.sort(key=lambda r: r[ROW_DAY])
         block["days"] = days[-RESPONSE_DAYS_KEEP:]
+        if older is not None:
+            older.extend(
+                [one[ROW_DAY], one[ROW_USUAL], one[ROW_COMMANDS], one[ROW_SLOW], one[ROW_NONE]]
+                for one in days[:-RESPONSE_DAYS_KEEP]
+            )
     block["today"] = _new_today(before)
     return True
 

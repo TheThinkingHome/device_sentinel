@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: const.py, Version: 0.33.3 (2026-12-28)
+# File: const.py, Version: 0.33.5 (2026-12-29)
 
 """Constants for the Device Sentinel integration."""
 
@@ -2245,20 +2245,21 @@ CONF_UNAVAILABLE_MUTED_DEVICES = "unavailable_muted_devices"
 CONF_FREEZE_MUTED_INTEGRATIONS = "freeze_muted_integrations"
 CONF_FREEZE_MUTED_LABELS = "freeze_muted_labels"
 
-# The rails. A rail is a value that is flat and at the type's extreme:
-# healthy LQI tops out near 224, so a flat 255 is the fill value of a
-# field the device never filled, not a reading. -128 is the dBm rail on
-# the RSSI side. Rail readings never feed the day's statistics; they are
-# counted for the rail detector instead (rule SIG-04). A railed device
-# stays watched until a person mutes it for signal (rule SIG-07).
-SIGNAL_RAIL_LQI = 255.0
+# The rail: -128 dBm, the fill value of an RSSI field the device never
+# filled. No radio hears that. Such readings never feed the day's
+# statistics; they are counted for the rail detector instead (rule
+# SIG-04). A railed device stays watched until a person mutes it for
+# signal (rule SIG-07).
 SIGNAL_RAIL_RSSI = -128.0
+# The top of the link quality scale, a real reading: a device
+# beside its coordinator can hold it for weeks. Before, a day of nothing
+# else was kept as a rail count with no statistics, and is read as this.
+SIGNAL_LQI_FULL = 255.0
 # The physical range of the two scales (rule SIG-04). LQI is a byte, 0 to
 # 255; RSSI is received power in dBm, and nothing a Zigbee, Z-Wave or
 # Wi-Fi radio reports sits below about -130. A finite reading outside the
-# range is not a reading and is ignored, never brought into range: the
-# edge of each scale is the rail value read as a stale reading (rule
-# SIG-07), so a clamped value would raise a false rail problem. A finite
+# range is not a reading and is ignored, never brought into range: a
+# value moved to the edge would read as a full signal or as none. A finite
 # check alone is not enough, because a reading near 1e308 overflows the
 # day's running mean into NaN.
 SIGNAL_LQI_HIGHEST = 255.0
@@ -2271,7 +2272,7 @@ BATTERY_LEVEL_LOWEST = 0.0
 BATTERY_LEVEL_HIGHEST = 100.0
 
 # A signal is railed when the device spoke on this many consecutive days
-# and said nothing but the fill value (255, -128), read as a zero reading
+# and said nothing but the fill value (-128 dBm), read as a zero reading
 # count beside a rail count above zero (rule SIG-07): a kind of signal
 # problem rather than a sensor of its own. A live repeat counter cannot
 # tell a stuck signal from a healthy steady link, because some devices
@@ -3137,6 +3138,19 @@ DATA_BRIDGE_SEEN = "bridge_seen"
 # Each Zigbee network's channel when last read, so a move to another
 # channel is seen (rule SIG-21).
 DATA_ZIGBEE_CHANNELS = "zigbee_channels"
+# What changed around a network, one row each, oldest first: a line on
+# its graphs (rule SIG-32). Kept to the History setting.
+DATA_NETWORK_CHANGES = "network_changes"
+NC_WHEN = "when"
+NC_NETWORK = "network"
+NC_KIND = "kind"
+NC_WAS = "was"
+NC_NOW = "now"
+# The network moved to another Zigbee channel.
+NC_ZIGBEE_CHANNEL = "zigbee_channel"
+# The most rows kept: a value that changes back and forth each minute
+# must not fill the file.
+NETWORK_CHANGES_KEEP = 500
 # The broker state, kept across a restart for the same reason (rules
 # UP-02, UP-04).
 DATA_BROKER_SEEN = "broker_seen"
@@ -4119,6 +4133,10 @@ RESPONSE_SET_WINDOW_SECONDS = 2.0
 RESPONSE_CONTEXT_SECONDS = 5.0
 # Days of response rows kept, as signal keeps.
 RESPONSE_DAYS_KEEP = 30
+# The day rows older than those, by device, for as long as How Much
+# History to Keep: kept in the history file, not in the response block,
+# which an older release refuses with more rows than it knows (rule SIG-24).
+DATA_RESPONSE_OLDER = "response_older"
 # The normal: the median of the daily figures of the last fourteen days
 # that had at least three confirmed commands.
 RESPONSE_NORMAL_DAYS = 14
@@ -4135,6 +4153,14 @@ RESPONSE_SLOW_DAY_COUNT = 3
 # today included, and the days before those they are compared with
 # (rules SIG-30, SIG-31).
 RESPONSE_WINDOW_DAYS = 7
+# Before and after each change to a network (rule SIG-31): the most days
+# on each side, and what each side needs before the two are compared.
+RESPONSE_COMPARE_DAYS = 14
+RESPONSE_COMPARE_MIN_DAYS = 3
+RESPONSE_COMPARE_MIN_COMMANDS = 100
+# How far apart the two sides must be to be called different.
+RESPONSE_COMPARE_RATIO = 1.5
+RESPONSE_COMPARE_SURE = 2.0
 # The newest missed or slow commands kept for a device (rule SIG-30).
 RESPONSE_LAST_KEEP = 6
 # The fewest commands the other devices on its network must have had in

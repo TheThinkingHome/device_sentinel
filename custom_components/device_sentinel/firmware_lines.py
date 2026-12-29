@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: custom_components/device_sentinel/firmware_lines.py, Version: 0.33.0 (2026-12-27)
+# File: custom_components/device_sentinel/firmware_lines.py, Version: 0.33.5 (2026-12-29)
 
 """The updates drawn on a device's graphs (rule DEV-15).
 
@@ -151,7 +151,8 @@ class FirmwareLinesMixin:
             ]
             versions = entry.get(BRIDGE_SEEN_VERSIONS)
             found += [self._update("Zigbee2MQTT", False, *step) for step in _steps(versions)]
-        return found
+        # What else changed around it, such as its channel (rule SIG-32).
+        return found + self.network_changes(key)  # type: ignore[attr-defined]
 
     @staticmethod
     def _update(name: str | None, own: bool, before: str | None, after: str, when: float) -> dict[str, Any]:
