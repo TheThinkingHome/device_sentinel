@@ -1,6 +1,6 @@
 # Device Sentinel Rulebook: Stacks (STACK)
 
-*Version: rulebook, 28 December 2026, on Device Sentinel 0.33.4. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
+*Version: rulebook, 29 December 2026, on Device Sentinel 0.33.7. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
 
 What Device Sentinel knows about each radio stack and hub a house runs, and what it reads from each: Zigbee2MQTT, ZHA, Z-Wave, Matter and Thread, Lutron Caséta hubs, ESPHome, Lightwave and Tado. This section also covers when an integration's private state may be read, Extended Diagnostics and its probe file, and what Device Sentinel never sends to a stack. A stack going down and coming back is under [UP](Rulebook__07_UP_Upstream_Outages.md). Frozen and unavailable in general are under [FRZ](Rulebook__05_FRZ_Freeze.md) and UNAV. Mutes, including a hub's, are under [MUTE](Rulebook__03_MUTE_Muting_and_Exclusion.md).
 
@@ -324,13 +324,13 @@ What Device Sentinel knows about each radio stack and hub a house runs, and what
 - **Listening and memory only:** nothing is sent to a network, no message is published and no log level is changed, but for the map a person asks for ([STACK-27](#stack-27-each-devices-route), [STACK-13](#stack-13-what-device-sentinel-never-sends-to-a-stack)).
 - **Zigbee2MQTT:** its log, on `bridge/logging`, and its health report, on `bridge/health`, for each Zigbee2MQTT in the house. The log gives the commands and reads that failed, the pings with no answer, the devices that left, the routes that failed, and, on a Silicon Labs coordinator, the hourly counters of its radio and of its link to Zigbee2MQTT. The health report gives the messages from each device, and is counted from the report before it; the one kept on the broker is only the place to count from.
 - **ZHA:** the coordinator's counters, on a Silicon Labs coordinator, and each device's path of routers, once a minute from what ZHA holds in memory.
-- **Z-Wave:** each device's and the controller's own counters, and the route last used, once a minute from what Z-Wave JS sends Home Assistant.
+- **Z-Wave:** each device's and the controller's own counters, and the route last used, once a minute from what Z-Wave JS sends Home Assistant. Since 0.33.7 (James, 29 December 2026) also the radio noise the controller hears on each channel, as the number of readings, their sum and the highest, held as decibels above -128 dBm. It goes into the download only, until a house shows what is normal.
 - **Counters that only rise** are counted from their last reading. The first reading after a start adds nothing, and one lower than the last began again from zero.
-- **What is kept:** a count by the hour for each network and by the day for each device, 14 days; the newest 300 commands that failed, devices that did not answer and devices that left, each with its time and the reason; and each device's present path.
+- **What is kept:** a count by the hour for each network and by the day for each device, 14 days; the newest 1,000 (300 before 0.33.7) commands that failed, devices that did not answer and devices that left, each with its time and the reason; and each device's present path.
 - **Never kept:** a line of the log, since it can hold anything. A warning or error of a kind not counted keeps the part of Zigbee2MQTT that wrote it, with a count, 40 kinds at most.
 - **Never in the download:** a device's address. Its name is hidden with the others when Share Names in Diagnostics is off ([STOR-21](Rulebook__18_STOR_Storage.md#stor-21-the-diagnostics-download)).
-- **A repeated line is counted once:** Zigbee2MQTT does not publish a line identical to the one just before it, so its log file can hold a few more. At a log level above "info" it writes no counters and no routes, so the download gives the level.
-- **Stopping:** taking the tick off stops the listening at once, and the counts are dropped at the next midnight.
+- **A repeated line is counted once:** Zigbee2MQTT does not publish a line identical to the one just before it, so its log file can hold more: on James's house on 29 December, 268 expired messages of one sleeping sensor in three hours of the log were 95 here, and each of the 22 other kinds was the same. At a log level above "info" it writes no counters and no routes, so the download gives the level.
+- **Stopping:** taking the tick off stops the listening at once, and the counts are dropped at the next midnight, and the kept days ([STACK-28](#stack-28-network-health-on-the-page)) with them.
 
 *Proof:* [`test_network_health_study.py`](../tests/test_network_health_study.py).
 
@@ -352,10 +352,14 @@ What Device Sentinel knows about each radio stack and hub a house runs, and what
 ### STACK-28 Network Health on the Page
 
 **Since 0.33.3 (James, 28 December 2026), a Zigbee2MQTT network's page shows what [STACK-26](#stack-26-the-network-health-study) counts, in Simple and Advanced, while Network Health is ticked. Nothing on it is judged: no share is called good or bad.**
-- **Two charts, a bar a day, 14 days at most:** the share of the coordinator's messages that got no answer, and how many times a device could not be reached: its path was lost, or a sleeping device did not collect its message. Pointing at a day lights it on both, and a sentence above gives its figures. Updates of the coordinator or Zigbee2MQTT are lines.
+- **A bar a day in each chart:** the share of the coordinator's messages that got no answer; since 0.33.7 how many messages it sent again, for every 100; and how many times a device could not be reached: its path was lost, or a sleeping device did not collect its message. Pointing at a day lights it on each, and a sentence above gives its figures. Updates and the other changes around the network ([SIG-32](Rulebook__10_SIG_Signal.md#sig-32-what-changed-around-a-network)) are lines.
+- **For every 100 messages (since 0.33.7; James, 29 December 2026):** a busy day sends more, so a count alone would not compare one day with another. On James's log of 18 to 25 December, messages sent again were 33 to 52 for every 100 in a day, and 5 to 11% got no answer.
+- **How often the air was busy (since 0.33.7):** in the day's sentence. It has a chart only once a day reaches 1 for every 100 messages: on James's house it was 2 to 8 times in some 20,000 messages, and a chart of that would look like trouble.
+- **The days are kept as long as How Much History to Keep (since 0.33.7),** so that a change can be compared with the days before it ([SIG-31](Rulebook__10_SIG_Signal.md#sig-31-a-networks-response)). Before, they went after 14. A day is added up once, at the midnight that ends it, while all of its hours are there.
+- **The same days as the Response chart above (since 0.33.7),** under the same range buttons, so a day stands under the same day. The days before the count began are shaded and say "not counted yet". A page with no Response chart has the range buttons here, once there are more than 14 days.
 - **A day with nothing heard** says so and has no bar, so it is never read as a day with no trouble.
 - **A number that can't be had gives its reason:** a log level above "info", named with where to change it; or a coordinator that does not count its radio, since only Silicon Labs coordinators do.
 - **Hardest to Reach:** the ten devices the network lost most often in the last seven days, with only the columns that have a number.
 - **ZHA and Z-Wave** have their Routes section and no charts yet: their counts wait for a tester's house.
 
-*Proof:* [`test_network_health_page.py`](../tests/test_network_health_page.py), [`tools/panel_checks/check_network_health.js`](../tools/panel_checks/check_network_health.js).
+*Proof:* [`test_network_health_page.py`](../tests/test_network_health_page.py), [`test_network_days.py`](../tests/test_network_days.py), [`tools/panel_checks/check_network_health.js`](../tools/panel_checks/check_network_health.js).
