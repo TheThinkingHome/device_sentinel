@@ -1,4 +1,4 @@
-// File: tools/panel_checks/check_response_card.js, Version: 0.33.2 (2026-12-28)
+// File: tools/panel_checks/check_response_card.js, Version: 0.33.5 (2026-12-29)
 // Panel checks: the Response card, a device's and a network's, and a
 // network's Worst Offenders (rules SIG-30, SIG-31).
 // Run with: LC_ALL=en_US.UTF-8 node check_response_card.js [path/to/panel.js]
@@ -92,7 +92,11 @@ const page = (response, dashboard = "advanced", over = {}) => ({
 const card = (root) => root.querySelector(".responsecard");
 const cells = (root) => [...card(root).querySelectorAll("table.figures th")].map((th, i) => [th.textContent, card(root).querySelectorAll("table.figures td")[i].textContent]);
 const columns = (root) => [...card(root).querySelectorAll("rect.daycolumn")];
-const point = (root, i) => columns(root)[i].dispatchEvent(new (root.host.ownerDocument.defaultView.Event)("mouseenter"));
+// The days with a record: on a device's page in Advanced the chart has the
+// other charts' days, and these are its last ones.
+const timed = (root) => columns(root).slice(-SENT.length);
+const chips = (root) => [...card(root).querySelectorAll(".chips button")];
+const point = (root, i) => timed(root)[i].dispatchEvent(new (root.host.ownerDocument.defaultView.Event)("mouseenter"));
 const day = (root) => card(root).querySelector(".responseday").textContent;
 const show = async (response, dashboard, over) => (await open(`${PREFIX}/device/${DEVICE}`, page(response, dashboard, over))).root;
 const STRAY = /undefined|NaN|null|\[object|Infinity/;
@@ -107,7 +111,17 @@ const STRAY = /undefined|NaN|null|\[object|Infinity/;
     check("its usual speed", figures["USUAL SPEED"] === "220 ms");
     check("the week in a sentence", text(root).includes("About 1 command in 9 was missed or slow in the last 7 days. For your other Zigbee2MQTT devices it was 1 in 20. Most were for Shower Lights."), card(root).textContent.slice(0, 400));
     check("at first, the newest day with a command", day(root).startsWith("Today so far: 9 commands sent, 1 missed, none slow."), day(root));
-    check("a column for each day, today the last", columns(root).length === 10);
+    // Forty days of the other charts and today: thirty-one before the first timed.
+    check("a column for each day of the other charts, today the last", columns(root).length === 41, columns(root).length);
+    check("the days before it was timed are shaded and say so", card(root).querySelectorAll("rect.untimed").length === 1 && [...card(root).querySelectorAll("svg text")].some((t) => t.textContent === "not measured yet"));
+    columns(root)[4].dispatchEvent(new (root.host.ownerDocument.defaultView.Event)("mouseenter"));
+    check("  and so does one of them", day(root).endsWith(": Device Sentinel had not begun to time this device's commands."), day(root));
+    const middle0 = (r) => Number(r.getAttribute("x")) + Number(r.getAttribute("width")) / 2;
+    const rhythm = [...root.querySelectorAll(".chart")].find((c) => c.textContent.startsWith("Rhythm"));
+    const dots = [...rhythm.querySelectorAll("svg circle")].map((c) => Number(c.getAttribute("cx"))).filter((v) => v > 0);
+    check("each day stands under the same day of the Rhythm chart", dots.length === 40 && dots.every((v, i) => Math.abs(v - middle0(columns(root)[i])) < 0.1), [dots.slice(0, 3), columns(root).slice(0, 3).map(middle0)]);
+    check("its dates are the other charts'", [...card(root).querySelectorAll("svg text.axis")].filter((t) => t.getAttribute("y") === "210").map((t) => t.textContent).join() === [...rhythm.querySelectorAll("svg text.axis")].filter((t) => t.getAttribute("y") === "210").map((t) => t.textContent).join());
+    check("no chips of its own: the page's set it", chips(root).length === 0);
     check("a red bar where some were missed, an amber one where some were slow", card(root).querySelectorAll(".missedbar").length === MISSED.filter(Boolean).length
       && card(root).querySelectorAll(".slowbar").length === SLOWED.filter(Boolean).length);
     check("the count is inside the bar", [...card(root).querySelectorAll(".barcount")].some((t) => t.textContent === "9"));
@@ -119,10 +133,10 @@ const STRAY = /undefined|NaN|null|\[object|Infinity/;
     check("a day without a command says so", day(root).endsWith(": no commands sent."), day(root));
     const line = card(root).querySelector("line.updateline");
     check("an update's line explains itself", tipOn(line, 40)[0].includes("SLZB-06M's firmware changed from zigbee 1 to zigbee 2. This device reports through it."), tipOn(line, 40));
-    const average = card(root).querySelectorAll("line.averageline")[3];
+    const average = card(root).querySelectorAll("line.averageline")[6];
     const middle = (Number(average.getAttribute("x1")) + Number(average.getAttribute("x2"))) / 2;
     const said = tipAt(average.closest("svg"), middle, Number(average.getAttribute("y1")));
-    check("the average's line explains itself", said[0] === "Average of your other Zigbee2MQTT devices. They missed or were slow on 3 of 100 commands that day. At that rate, about 2 of this device's 65 would have been.", said);
+    check("the average's line explains itself", said[0] === "Average of your other Zigbee2MQTT devices. They missed or were slow on 7 of 100 commands that day. At that rate, about 5 of this device's 70 would have been.", said);
     check("what missed and slow mean", text(root).includes("Missed: the device did not carry out the command, or had not by the time it was sent again."));
     check("nothing stray", !STRAY.test(card(root).textContent));
   }
@@ -158,7 +172,7 @@ const STRAY = /undefined|NaN|null|\[object|Infinity/;
     const learning = await show({ ...CARD, learning: true, learned: 4, usual_ms: null, slow_line_ms: null });
     check("learning says so", text(learning).includes("Learning: 4 of 20 commands") && text(learning).includes("Slow commands are counted once Device Sentinel has learned how fast this device usually is."));
     const one = await show({ ...CARD, first: dayAgo(0), commands: [1], slowed: [0], missed: [1], usual: [null], window: { commands: 1, slow: 0, missed: 1 }, others: null });
-    check("one command on one day", text(one).includes("1 of 1 command was missed or slow in the last 7 days.") && columns(one).length === 1 && !STRAY.test(card(one).textContent), card(one).textContent.slice(0, 300));
+    check("one command on one day", text(one).includes("1 of 1 command was missed or slow in the last 7 days.") && columns(one).length === 41 && card(one).querySelectorAll('.missedbar').length === 1 && !STRAY.test(card(one).textContent), card(one).textContent.slice(0, 300));
     const many = await show({ ...CARD, commands: Array(31).fill(4000), missed: Array(31).fill(1500), slowed: Array(31).fill(900), usual: Array(31).fill(200), first: dayAgo(30), others: null });
     const x = [...card(many).querySelectorAll("svg text.axis")].filter((t) => t.getAttribute("y") === "210").map((t) => Number(t.getAttribute("x")));
     check("a month of thousands: dates apart, bars inside", x.every((v, i) => i === 0 || Math.abs(v - x[i - 1]) >= 70) && [...card(many).querySelectorAll(".slowbar")].length === 31, x);
@@ -168,6 +182,14 @@ const STRAY = /undefined|NaN|null|\[object|Infinity/;
     const root = await show({ ...CARD, commands: Array(25).fill(10), missed: Array(25).fill(1), slowed: Array(25).fill(0), usual: Array(25).fill(200), first: dayAgo(24), others: null });
     [...root.querySelectorAll("button")].find((b) => b.textContent === "14 Days").click(); await settle();
     check("14 Days is fourteen and today", columns(root).length === 15, columns(root).length);
+    check("  with no day before it was timed", !card(root).querySelector("rect.untimed"));
+    const simple = await show({ ...CARD, commands: Array(25).fill(10), missed: Array(25).fill(1), slowed: Array(25).fill(0), usual: Array(25).fill(200), first: dayAgo(24), others: null }, "simple");
+    check("Simple has the chips on the card", chips(simple).map((b) => b.textContent).join("|") === "All (24 days)|360 Days|180 Days|90 Days|30 Days|14 Days", chips(simple).map((b) => b.textContent));
+    check("  those past what is recorded are off", chips(simple).filter((b) => b.getAttribute("aria-disabled") === "true").length === 4);
+    chips(simple)[4].click(); await settle();
+    check("  and pressing one does nothing", columns(simple).length === 25);
+    chips(simple)[5].click(); await settle();
+    check("  14 Days shows fourteen and today", columns(simple).length === 15 && chips(simple)[5].getAttribute("aria-pressed") === "true");
   }
   console.log("A network's page");
   {
@@ -190,10 +212,33 @@ const STRAY = /undefined|NaN|null|\[object|Infinity/;
     point(root, 3);
     check("a day gives the share that failed", day(root).endsWith("65 commands sent, 9 missed, 1 slow. 15% failed."), day(root));
     check("no average line", !root.querySelector(".averageline"));
-    check("its update line speaks of the network", tipOn(card(root).querySelector("line.updateline"), 40)[0].endsWith("If this network got better or worse from here, the update may be the reason."));
+    check("its update line speaks of the network", tipOn(card(root).querySelector("line.updateline"), 40)[0].endsWith("If this network got better or worse from here, the change may be the reason."));
     const rows = [...root.querySelectorAll("table.worst tbody tr")].map((tr) => [...tr.children].slice(0, 6).map((td) => td.textContent).join(" / "));
     check("the worst offenders", rows[0] === "Bath Switch / 70 / 11 / 422 / 1 in 5 / 1 in 21" && rows[1] === "Hall Switch / 1 / 2 / 19 / 3 of 19 / \u2013", rows);
     check("each opens its page", root.querySelector("table.worst a, table.worst button") !== null);
+    const help = root.querySelector("details.responsehelp");
+    check("the help says what it shows, why and how, open at first", help.hasAttribute("open") && ["What this chart shows.", "Why it matters.", "How to use it."].every((w) => help.textContent.includes(w))
+      && help.textContent.includes("such as a coordinator or Zigbee2MQTT update, or a new Zigbee channel."));
+    check("the network has the chips too", chips(root).length === 6 && chips(root)[0].textContent === "All (9 days)");
+    check("no change to compare: no table", !root.querySelector("table.around"));
+    const moved = { own: false, kind: "zigbee_channel", name: "Zigbee channel", from: "11", to: "20", day: dayAgo(4), at: at(4, 9) };
+    const side = (days, commands, failed) => ({ days, commands, failed });
+    const around = [{ day: dayAgo(4), changes: [moved], before: side(1, 55, 9), after: side(3, 170, 14), result: "too_few" },
+      { day: dayAgo(6), changes: [UPDATES[0]], before: side(14, 1900, 118), after: side(12, 1500, 20), result: "fewer" },
+      { day: dayAgo(8), changes: [UPDATES[0]], before: side(14, 1900, 20), after: side(0, 0, 0), result: "more" }];
+    const changed = (await open(`${PREFIX}/network/${key}`, net({ ...N, updates: [...UPDATES, moved], around }))).root;
+    const told = [...changed.querySelectorAll("table.around tbody tr")].map((tr) => [...tr.children].slice(1).map((td) => td.textContent).join(" / "));
+    check("before and after each change", told.join("|") === "Zigbee channel changed from 11 to 20 / Too few days to compare / 1 in 6, 1 day / 1 in 12, 3 days"
+      + "|SLZB-06M changed from zigbee 1 to zigbee 2 / Fewer failures / 1 in 16, 14 days / 1 in 75, 12 days|SLZB-06M changed from zigbee 1 to zigbee 2 / More failures / 1 in 95, 14 days / none sent", told);
+    const lines = [...card(changed).querySelectorAll("line.updateline")];
+    check("a channel change has its own line and words", lines.length === 2 && tipOn(lines[1], 40)[0].includes(": the Zigbee channel changed from 11 to 20. If this network"), lines.map((l) => tipOn(l, 40)));
+    check("  and the legend covers both", card(changed).querySelector(".legend").textContent.includes("a change to this network"));
+    for (const [other, words] of [["zha", "such as a coordinator update or a new Zigbee channel"], ["zwave_js", "A purple line is an update to your Z-Wave controller."], ["wifi", "Check the signal there."]]) {
+      payloads.network = { ...PAGE, key: other, name: other };
+      const there = (await open(`${PREFIX}/network/${other}`, net(N))).root.querySelector("details.responsehelp").textContent;
+      check(`${other}: the help is for that network`, there.includes(words) && !there.includes("Zigbee2MQTT") && (other === "zha" || !there.includes("Zigbee")), there);
+    }
+    payloads.network = PAGE;
     const calm = await open(`${PREFIX}/network/${key}`, net({ ...N, worst: [], before_days: 0 }));
     check("none: says none", text(calm.root).includes("Worst Offenders") && text(calm.root).includes("None.") && !cells(calm.root).some(([h]) => h.endsWith("BEFORE")));
     const without = await open(`${PREFIX}/network/${key}`, net(null));
