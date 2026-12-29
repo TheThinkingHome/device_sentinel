@@ -3,12 +3,12 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: test_signal.py, Version: 0.31.3 (2026-12-10)
+# File: test_signal.py, Version: 0.33.5 (2026-12-29)
 
 """Signal detection: the floor line and the rail (rules SIG-06, SIG-07).
 
 A device's floor is the plain minimum of its daily P5 levels, and it
-judges nothing. A rail (LQI 255, RSSI -128) is not a
+judges nothing. A rail (RSSI -128) is not a
 reading: it feeds neither the floor nor the estimators, and the
 confirmed rail is three consecutive days on which the device spoke and
 said nothing but the fill value, read as a zero reading count beside a
@@ -36,7 +36,6 @@ from custom_components.device_sentinel.const import (
     DEV_SIGNAL_SCALE,
     DEV_SIGNAL_TODAY_MIN,
     DEV_SIGNAL_VALUE,
-    SIGNAL_RAIL_LQI,
     SIGNAL_RAIL_RSSI,
     SIGNAL_SCALE_LQI,
     SIGNAL_SCALE_RSSI,
@@ -92,7 +91,7 @@ def _armed_rssi_record():
 
 
 async def _rail_coordinator(hass):
-    """A coordinator with one registered link-quality device, returning
+    """A coordinator with one registered RSSI device, returning
     the coordinator and that device's id. The rail tests read and write
     the device's series directly, so they need its id in hand."""
     source = MockConfigEntry(domain="test")
@@ -108,6 +107,8 @@ async def _rail_coordinator(hass):
         device_id=device.id, config_entry=source,
     )
     coord = await setup_coordinator(hass)
+    # The one scale with a rail (rule SIG-07).
+    coord.data["devices"][device.id]["signal_scale"] = "rssi"
     return coord, device.id
 
 
@@ -159,10 +160,10 @@ async def test_rail_feeds_neither_floor_nor_estimators(hass: HomeAssistant):
     minimum or the estimators. It is still a reading, so it stamps
     the signal value like any other."""
     coord = await setup_coordinator(hass)
-    record = _armed_lqi_record()
-    coord._feed_signal(record, SIGNAL_RAIL_LQI, 1000.0)
+    record = _armed_rssi_record()
+    coord._feed_signal(record, SIGNAL_RAIL_RSSI, 1000.0)
     assert record[DEV_SIGNAL_TODAY_MIN] is None
-    assert record[DEV_SIGNAL_VALUE] == SIGNAL_RAIL_LQI
+    assert record[DEV_SIGNAL_VALUE] == SIGNAL_RAIL_RSSI
     assert "signal_last_change" not in record
 
 
@@ -182,11 +183,11 @@ async def test_a_real_reading_after_a_rail_counts(
     """The recovered-by-hand case: the moment a revived sensor sends a
     real value, it is the reading and it feeds the day (rule SIG-07)."""
     coord = await setup_coordinator(hass)
-    record = _armed_lqi_record()
-    coord._feed_signal(record, SIGNAL_RAIL_LQI, 1000.0)
-    coord._feed_signal(record, 116.0, 2000.0)
-    assert record[DEV_SIGNAL_VALUE] == 116.0
-    assert record[DEV_SIGNAL_TODAY_MIN] == 116.0
+    record = _armed_rssi_record()
+    coord._feed_signal(record, SIGNAL_RAIL_RSSI, 1000.0)
+    coord._feed_signal(record, -61.0, 2000.0)
+    assert record[DEV_SIGNAL_VALUE] == -61.0
+    assert record[DEV_SIGNAL_TODAY_MIN] == -61.0
 
 
 # ------------------------------------------ the rail confirmed over three days

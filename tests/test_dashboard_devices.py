@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_dashboard_devices.py, Version: 0.30.0 (2026-11-21)
+# File: tests/test_dashboard_devices.py, Version: 0.33.5 (2026-12-29)
 
 """The Devices tab and each device's page (rules DASH-08, DASH-16).
 
@@ -249,7 +249,8 @@ async def test_a_devices_page_carries_everything_known(hass: HomeAssistant, hass
     assert page["battery"]["daily"] == [100.0] * 63
     assert page["battery"]["threshold"] == coord.threshold_for(device.id)
     assert page["signal"]["p50"] == [233.0] * 38
-    assert page["signal"]["railed_days"][16] == 2
+    # Two readings of 255 that day: a full signal, not a rail (SIG-07).
+    assert page["signal"]["railed_days"][16] == 0
     assert page["signal"]["scale"] == "lqi"
     assert page["history_days"] == coord.retention_days
     assert page["series_end"] < dt_util.now().date().isoformat()

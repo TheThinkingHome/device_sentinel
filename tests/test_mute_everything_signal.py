@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: test_mute_everything_signal.py, Version: 0.27.10 (2026-10-27)
+# File: test_mute_everything_signal.py, Version: 0.33.5 (2026-12-29)
 
 """Mute everything judges a device for nothing, a railed signal included,
 so the rail leaves the Problem List, the card and the to-do count
@@ -27,6 +27,7 @@ async def _railed(hass):
     rec = coord.data["devices"][device_id]
     rec[DEV_SIGNAL_DAILY_COUNT] = [400, 380, 0, 0, 0]
     rec[DEV_SIGNAL_DAILY_RAIL] = [0, 2, 9, 7, 8]
+    rec["signal_scale"] = "rssi"
     assert coord.signal_railed(rec)
     return coord, device_id
 

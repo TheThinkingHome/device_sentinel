@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: test_signal_stats.py, Version: 0.31.3 (2026-12-10)
+# File: test_signal_stats.py, Version: 0.33.5 (2026-12-29)
 
 """The good-state statistics, what each signal day keeps, and the
 signal sensors (rules SIG-05, SIG-07, SIG-09, SIG-10, SIG-11).
@@ -63,7 +63,7 @@ from custom_components.device_sentinel.const import (
     EP_SINCE,
     REPORT_BRIEF_HTML,
     REPORT_DIR,
-    SIGNAL_RAIL_LQI,
+    SIGNAL_RAIL_RSSI,
 )
 
 from .helpers import registry_settled, register_device, setup_coordinator, setup_entry
@@ -118,11 +118,11 @@ async def test_readings_accumulate_and_rails_do_not(
     # held rather than readings taken (rule SIG-05): a value fed at
     # the same instant as the last was held for no time and counts
     # for nothing. One minute each gives the three equal weight.
-    for index, value in enumerate((100.0, 120.0, 110.0)):
+    for index, value in enumerate((-80.0, -60.0, -70.0)):
         coord._feed_signal(record, value, 1000.0 + index * 60.0)
-    coord._feed_signal(record, float(SIGNAL_RAIL_LQI), 1180.0)
+    coord._feed_signal(record, float(SIGNAL_RAIL_RSSI), 1180.0)
 
-    assert record[DEV_SIGNAL_MEAN_RUN] == pytest.approx(110.0)
+    assert record[DEV_SIGNAL_MEAN_RUN] == pytest.approx(-70.0)
     # M2 is the sum of squared distances from the mean: 100+100+0.
     assert record[DEV_SIGNAL_M2] == pytest.approx(200.0)
     # Two minutes counted, not three: the last value's minute is fed
@@ -131,7 +131,7 @@ async def test_readings_accumulate_and_rails_do_not(
     # because the unfed value is the mean.
     assert record[DEV_SIGNAL_COUNT] == 2
     assert record[DEV_SIGNAL_READS] == 3
-    assert record[DEV_SIGNAL_TODAY_MAX] == 120.0
+    assert record[DEV_SIGNAL_TODAY_MAX] == -60.0
 
 
 async def test_the_roll_produces_mean_deviation_and_maximum(
@@ -227,10 +227,10 @@ async def test_a_rail_only_day_writes_the_rail_and_nulls(
     device, _ = register_device(hass, "st5", "Railed Device")
     await registry_settled(hass)
     record = coord.data[DATA_DEVICES][device.id]
-    record[DEV_SIGNAL_SCALE] = "lqi"
+    record[DEV_SIGNAL_SCALE] = "rssi"
 
-    coord._feed_signal(record, 255.0, 1000.0)
-    coord._feed_signal(record, 255.0, 2000.0)
+    coord._feed_signal(record, -128.0, 1000.0)
+    coord._feed_signal(record, -128.0, 2000.0)
     coord._roll_signal_stats(record, 86400.0)
 
     assert record.get(DEV_SIGNAL_DAILY_RAIL) == [2]
@@ -530,6 +530,7 @@ async def test_a_railed_device_is_not_counted_twice(
     device, _ = register_device(hass, "sp5", "Railed Link")
     await registry_settled(hass)
     record = coord.data[DATA_DEVICES][device.id]
+    record["signal_scale"] = "rssi"
     record[DEV_SIGNAL_DAILY_COUNT] = [0] * 4
     record[DEV_SIGNAL_DAILY_RAIL] = [7] * 4
 
@@ -569,9 +570,9 @@ async def test_the_fold_records_count_line_and_rail(
     device, _ = register_device(hass, "gs7", "Recorded Link")
     await registry_settled(hass)
     record = _seed_signal(
-        coord, device.id, [100.0] * 14, 140.0, 20.0
+        coord, device.id, [-60.0] * 14, -50.0, 4.0
     )
-    for value in (140.0, 144.0, 255.0, 136.0, 255.0):
+    for value in (-50.0, -54.0, -128.0, -46.0, -128.0):
         coord._feed_signal(record, value, 1000.0)
 
     coord._roll_signal_stats(record, 86400.0)
@@ -780,15 +781,15 @@ async def test_a_rail_day_does_not_crash_the_readers(
     device, _ = register_device(hass, "st8", "Railed All Day")
     await registry_settled(hass)
     record = coord.data[DATA_DEVICES][device.id]
-    record[DEV_SIGNAL_SCALE] = "lqi"
+    record[DEV_SIGNAL_SCALE] = "rssi"
 
     # Day one: real readings, so the ceiling has something to rest on.
-    coord._feed_signal(record, 180.0, 1000.0)
-    coord._feed_signal(record, 184.0, 2000.0)
+    coord._feed_signal(record, -60.0, 1000.0)
+    coord._feed_signal(record, -58.0, 2000.0)
     coord._roll_signal_stats(record, 86400.0)
 
     # Day two: nothing but rails.
-    coord._feed_signal(record, 255.0, 86400.0 + 1000.0)
+    coord._feed_signal(record, -128.0, 86400.0 + 1000.0)
     coord._roll_signal_stats(record, 2 * 86400.0)
     assert (record.get(DEV_SIGNAL_DAILY_MEAN) or [])[-1] is None
 
@@ -808,7 +809,53 @@ async def test_a_rail_day_does_not_crash_the_readers(
     other, _ = register_device(hass, "st9", "Born Railed")
     await registry_settled(hass)
     fresh = coord.data[DATA_DEVICES][other.id]
-    fresh[DEV_SIGNAL_SCALE] = "lqi"
-    coord._feed_signal(fresh, 255.0, 1000.0)
+    fresh[DEV_SIGNAL_SCALE] = "rssi"
+    coord._feed_signal(fresh, -128.0, 1000.0)
     coord._roll_signal_stats(fresh, 86400.0)
     assert coord.signal_badday(fresh) is None
+
+
+async def test_a_link_quality_of_255_is_a_full_signal(hass: HomeAssistant):
+    """Beside its coordinator a device can read 255 all day, for weeks:
+    the top of the scale, not an empty field (rule SIG-07)."""
+    coord = await setup_coordinator(hass)
+    device, _ = register_device(hass, "st10", "Beside The Coordinator")
+    await registry_settled(hass)
+    record = coord.data[DATA_DEVICES][device.id]
+    for day in range(5):
+        coord._feed_signal(record, 255.0, day * 86400.0 + 1000.0)
+        coord._feed_signal(record, 255.0, day * 86400.0 + 2000.0)
+        coord._roll_signal_stats(record, (day + 1) * 86400.0)
+    assert record[DEV_SIGNAL_SCALE] == "lqi"
+    assert record[DEV_SIGNAL_DAILY_RAIL][-5:] == [0] * 5
+    assert record[DEV_SIGNAL_DAILY_MEAN][-5:] == [255.0] * 5
+    assert not coord.signal_railed(record)
+    assert device.id not in {row["device_id"] for row in coord.signal_problem_list}
+
+
+async def test_days_kept_as_rails_before_are_read_as_full_signal(hass: HomeAssistant):
+    """An update finds two days of nothing but 255 kept as rails. The
+    third never raises a problem, and the page draws them at the top."""
+    coord = await setup_coordinator(hass)
+    device, _ = register_device(hass, "st11", "Window Dining")
+    await registry_settled(hass)
+    record = coord.data[DATA_DEVICES][device.id]
+    record[DEV_SIGNAL_SCALE] = "lqi"
+    record[DEV_SIGNAL_DAILY_COUNT] = [200, 180, 0, 0, 0]
+    record[DEV_SIGNAL_DAILY_RAIL] = [0, 6, 7, 7, 8]
+    for key in (DEV_SIGNAL_DAILY_MEAN, DEV_SIGNAL_DAILY_MAX, "signal_daily_sd", "signal_daily_p5", "signal_daily_p50"):
+        record[key] = [248.0, 249.0, None, None, None]
+    assert not coord.signal_railed(record)
+    page = coord._page_signal(record)
+    assert page["p50"][-5:] == [248.0, 249.0, 255.0, 255.0, 255.0]
+    assert page["p5"][-3:] == [255.0] * 3
+    assert not any(page["railed_days"])
+    assert record["signal_daily_p50"][-1] is None, "the stored days are left as they are"
+    # A day with no reading and no rail stays empty.
+    record[DEV_SIGNAL_DAILY_RAIL][-1] = 0
+    assert coord._page_signal(record)["p50"][-1] is None
+    # The same days on the other scale are what they were: a stuck field.
+    record[DEV_SIGNAL_SCALE] = "rssi"
+    record[DEV_SIGNAL_DAILY_RAIL][-1] = 8
+    assert coord.signal_railed(record)
+    assert any(coord._page_signal(record)["railed_days"])

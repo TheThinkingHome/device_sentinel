@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: test_hardening.py, Version: 0.33.1 (2026-12-27)
+# File: test_hardening.py, Version: 0.33.5 (2026-12-29)
 
 """Report edges, old-field cleanup, and the per-screen wiki links hold
 (rules CODE-06, CODE-07, CODE-10, CODE-14, STOR-19, CFG-03).
@@ -693,6 +693,7 @@ async def test_the_rail_verdict_survives_uneven_series(
     record = coord.data["devices"][device.id]
     record[DEV_SIGNAL_DAILY_COUNT] = [0, 0, 0, 0, 0]
     record[DEV_SIGNAL_DAILY_RAIL] = [9, 7]
+    record["signal_scale"] = "rssi"
 
     # Two rail days against five silent ones is not three railed days.
     assert coord.signal_railed(record) is False

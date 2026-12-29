@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_dated_histories.py, Version: 0.31.3 (2026-12-10)
+# File: tests/test_dated_histories.py, Version: 0.33.5 (2026-12-29)
 
 """The daily histories keep their calendar (rules FRZ-02, STOR-16).
 
@@ -196,6 +196,7 @@ async def test_a_rail_broken_by_a_silent_day_is_not_confirmed(hass: HomeAssistan
     yesterday = dt_util.as_local(dt_util.utcnow() - timedelta(days=1)).date()
     record[DEV_SIGNAL_DAILY_COUNT] = [0, 0, 0]
     record[DEV_SIGNAL_DAILY_RAIL] = [9, 9, 9]
+    record["signal_scale"] = "rssi"
     set_dates(record, FAMILY_SIGNAL, [yesterday - timedelta(days=2), yesterday - timedelta(days=1), yesterday])
     assert coord.signal_railed(record), "three consecutive rail days did not confirm"
     set_dates(record, FAMILY_SIGNAL, [yesterday - timedelta(days=3), yesterday - timedelta(days=1), yesterday])
@@ -307,6 +308,7 @@ async def test_a_full_signal_history_dates_each_night(hass: HomeAssistant, freez
     _midnight(freezer, 0)
     _full(record, FAMILY_SIGNAL, DEV_SIGNAL_DAILY_COUNT, 5)
     record[DEV_SIGNAL_DAILY_RAIL] = [0] * LIMIT
+    record["signal_scale"] = "rssi"
     _rows(coord, monkeypatch, [(True, False)] * 3)
     days = [await _fold(hass, freezer, ahead) for ahead in (1, 2, 3)]
     assert len(record[DEV_SIGNAL_DAILY_COUNT]) == LIMIT
@@ -322,6 +324,7 @@ async def test_a_rail_broken_by_a_silent_night_at_the_limit_is_not_confirmed(
     _midnight(freezer, 0)
     _full(record, FAMILY_SIGNAL, DEV_SIGNAL_DAILY_COUNT, 5)
     record[DEV_SIGNAL_DAILY_RAIL] = [0] * LIMIT
+    record["signal_scale"] = "rssi"
     # Rail, a silent night, rail, rail: three rail rows, not three days.
     _rows(coord, monkeypatch, [(True, True), (False, False), (True, True), (True, True)])
     for ahead in (1, 2, 3, 4):
