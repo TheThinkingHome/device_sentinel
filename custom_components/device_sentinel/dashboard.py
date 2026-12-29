@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: dashboard.py, Version: 0.33.5 (2026-12-29)
+# File: dashboard.py, Version: 0.33.6 (2026-12-29)
 
 """What the dashboard reads from the coordinator.
 
@@ -2119,6 +2119,17 @@ class DeviceViewMixin:
             "restarted": self.signal_restart_view(record),
         }
 
+    def restart_spans(self) -> list[tuple[float, float]]:
+        """When Home Assistant was going down, was down or was starting:
+        from its downtime, plus a margin for the shutdown itself, to the end
+        of the grace after it. An outage that began in one was the restart's."""
+        return [
+            (row[SYS_WHEN] - float(row.get(SYS_DURATION) or 0.0) - 120.0, row[SYS_WHEN] + STARTUP_GRACE_SECONDS)
+            for row in self.data.get(DATA_SYSTEM_EVENTS) or []
+            if isinstance(row, dict) and row.get(SYS_KIND) in (SYS_RESTART, SYS_UNCLEAN_RESTART)
+            and isinstance(row.get(SYS_WHEN), (int, float))
+        ]
+
     def device_outages(self, domain: str | None) -> list[dict[str, Any]]:
         """Natural outages on this device's own path, oldest first.
 
@@ -2136,12 +2147,7 @@ class DeviceViewMixin:
             (row for row in self.data.get(DATA_SYSTEM_EVENTS) or [] if isinstance(row, dict)),
             key=lambda row: row.get(SYS_WHEN) or 0,
         )
-        restarts = [
-            (row[SYS_WHEN], float(row.get(SYS_DURATION) or 0.0))
-            for row in rows
-            if row.get(SYS_KIND) in (SYS_RESTART, SYS_UNCLEAN_RESTART)
-            and isinstance(row.get(SYS_WHEN), (int, float))
-        ]
+        restarted = self.restart_spans()
         windows: list[tuple[float, float]] = []
         opened: float | None = None
         for row in rows:
@@ -2162,14 +2168,6 @@ class DeviceViewMixin:
                 return scope == domain
             return False
 
-        def caused_by_restart(start: float) -> bool:
-            # From going down (its downtime, plus a margin for the
-            # shutdown itself) to the end of the grace after it.
-            return any(
-                at - downtime - 120.0 <= start <= at + STARTUP_GRACE_SECONDS
-                for at, downtime in restarts
-            )
-
         found: list[dict[str, Any]] = []
         open_rows: dict[tuple[str, Any], float] = {}
         for row in rows:
@@ -2187,7 +2185,7 @@ class DeviceViewMixin:
                 # The return knows how long it was down, which is truer
                 # than a down row that may belong to another episode.
                 started = when - duration
-            if started is None or caused_by_restart(started):
+            if started is None or any(a <= started <= b for a, b in restarted):
                 continue
             found.append({
                 "start": dt_util.utc_from_timestamp(started).isoformat(),

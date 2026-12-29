@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: stack_z2m.py, Version: 0.33.2 (2026-12-28)
+# File: stack_z2m.py, Version: 0.33.6 (2026-12-29)
 
 """Zigbee2MQTT: everything Device Sentinel knows about this stack.
 
@@ -456,6 +456,22 @@ class Z2MBridgeReader:
         self._coordinator_firmware: str | None = None
         self._channel: int | None = None
         self._z2m_version: str | None = None
+        # The power the coordinator sends with, in dBm, or "default" where
+        # Zigbee2MQTT's settings give none (rule SIG-32).
+        self._transmit_power: int | str | None = None
+
+    @property
+    def transmit_power(self) -> int | str | None:
+        """The coordinator's transmit power, None until it is known."""
+        return self._transmit_power
+
+    @property
+    def routers(self) -> dict[str, str]:
+        """Each router Zigbee2MQTT lists, by address, with its name."""
+        return {
+            entry["ieee_address"]: name for name, entry in self._devices_by_name.items()
+            if entry.get("type") == "Router"
+        }
 
     @property
     def hardware(self) -> dict[str, Any]:
@@ -900,6 +916,13 @@ class Z2MBridgeReader:
             serial = config.get("serial")
             if isinstance(serial, dict) and isinstance(serial.get("port"), str):
                 self._serial_port = serial["port"]
+            advanced = config.get("advanced")
+            if isinstance(advanced, dict):
+                power = advanced.get("transmit_power")
+                if power is None:
+                    self._transmit_power = "default"
+                elif isinstance(power, int) and not isinstance(power, bool) and -128 <= power <= 127:
+                    self._transmit_power = power
             health = config.get("health")
             if isinstance(health, dict):
                 self._health_starts_again = health.get("reset_on_check") is True

@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: coordinator.py, Version: 0.33.5 (2026-12-29)
+# File: coordinator.py, Version: 0.33.6 (2026-12-29)
 
 """Coordinator for the Device Sentinel integration.
 
@@ -391,6 +391,7 @@ from .journal import JournalMixin
 from .network_extras import NetworkExtrasMixin
 from .network_health import NetworkHealthMixin
 from .network_paths import NetworkPathsMixin
+from .mesh_changes import MeshChangesMixin
 from .network_changes import NetworkChangesMixin
 from .networks import NetworksMixin
 from .short_drops import ShortDropMixin, forget_restart_drops
@@ -493,6 +494,7 @@ class DeviceSentinelCoordinator(
     FirmwareUpdatesMixin,
     FirmwareLinesMixin,
     NetworkChangesMixin,
+    MeshChangesMixin,
     ConnectivityRecordMixin,
     PollerGapMixin,
     PollerMixin,
@@ -6692,6 +6694,8 @@ class DeviceSentinelCoordinator(
             self.note_zigbee_channels()
         except Exception as err:  # noqa: BLE001
             LOGGER.debug("device_sentinel: Zigbee channels not noted: %s", err)
+        # Wi-Fi channels, routers and restarts (rule SIG-33).
+        self.around_tick_safe(dt_util.utcnow().timestamp())
         self._sweep_storms(dt_util.utcnow().timestamp())
         self.probe_tick(dt_util.utcnow().timestamp())
         # Each Zigbee2MQTT bridge's command topics (rule SIG-23).

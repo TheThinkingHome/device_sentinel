@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: diagnostics.py, Version: 0.33.5 (2026-12-29)
+# File: diagnostics.py, Version: 0.33.6 (2026-12-29)
 
 """Diagnostics support for the Device Sentinel integration.
 
@@ -1190,7 +1190,10 @@ async def _learned_state(
         # and any address two devices hold at once (rule UP-19); the
         # addresses themselves are replaced below.
         "address_changes": coordinator.data.get(DATA_ADDRESS_CHANGES, []),
+        # What changed around each network, and what it looks like now
+        # (rules SIG-32, SIG-33).
         "network_changes": coordinator.data.get(DATA_NETWORK_CHANGES, []),
+        "network_known": coordinator.network_known_diagnostics(),
         # The outages the person expects (rule DASH-18).
         "expected_outages": coordinator.data.get(DATA_EXPECTED_OUTAGES, []),
         "shared_addresses": coordinator.shared_addresses(),

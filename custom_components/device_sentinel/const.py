@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: const.py, Version: 0.33.5 (2026-12-29)
+# File: const.py, Version: 0.33.6 (2026-12-29)
 
 """Constants for the Device Sentinel integration."""
 
@@ -3148,6 +3148,24 @@ NC_WAS = "was"
 NC_NOW = "now"
 # The network moved to another Zigbee channel.
 NC_ZIGBEE_CHANNEL = "zigbee_channel"
+# The house's own 2.4 GHz Wi-Fi moved to another channel; a neighbor's
+# strong network appeared, moved or went. Both under the network "wifi",
+# and drawn where they reach a Zigbee network's channel.
+NC_WIFI_OWN = "wifi_own"
+NC_WIFI_NEIGHBOR = "wifi_neighbor"
+# A Zigbee router joined the network or left it.
+NC_ROUTER_ADDED = "router_added"
+NC_ROUTER_REMOVED = "router_removed"
+# The coordinator's transmit power, as Zigbee2MQTT gives it.
+NC_POWER = "transmit_power"
+# Zigbee2MQTT went offline and came back.
+NC_RESTARTED = "restarted"
+# A neighbor's network, and a router. The keys the diagnostics hide.
+NC_SSID = "ssid"
+NC_NAME = "name"
+# What each network looked like when last read, so a change is seen
+# across a restart (rule SIG-32).
+DATA_NETWORK_KNOWN = "network_known"
 # The most rows kept: a value that changes back and forth each minute
 # must not fill the file.
 NETWORK_CHANGES_KEEP = 500

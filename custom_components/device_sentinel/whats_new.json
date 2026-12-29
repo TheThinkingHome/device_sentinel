@@ -11,6 +11,10 @@
   "discussion": "https://github.com/TheThinkingHome/device_sentinel/discussions/63",
   "releases": [
     {
+      "version": "0.33.6",
+      "line": "**What changed around your Zigbee network?** Your network's Response chart now also marks a router that joined or left, a new transmit power, an outage, and a Wi-Fi network that moved onto your Zigbee channel or off it, yours or a neighbor's. \"What else happened around this network\" lists the rest: other Wi-Fi channel changes, Zigbee2MQTT restarts, and routers that were away for hours. Device Sentinel notes these from this update on. Wi-Fi channels need Home Assistant OS or Supervised, and a Wi-Fi adapter in your server."
+    },
+    {
       "version": "0.33.5",
       "line": "**Did that update help your network?** Your network's Response chart now shows its updates and Zigbee channel changes. Under it, \"Before and After Each Change\" shows how often commands were missed or slow on the days before each one and the days after. The chart also has the time range buttons, and new help text explains how to use it. On a device's page, the Response chart now lines up with Battery, Signal and Rhythm, so you can look for one day on all four. Device Sentinel keeps response days for as long as **How Much History to Keep**, where it used to keep 30. **Signal railed:** a Zigbee device with a link quality of 255 is no longer reported. That is a full signal."
     },

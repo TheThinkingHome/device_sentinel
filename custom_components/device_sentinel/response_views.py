@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: custom_components/device_sentinel/response_views.py, Version: 0.33.5 (2026-12-29)
+# File: custom_components/device_sentinel/response_views.py, Version: 0.33.6 (2026-12-29)
 
 """The Response card of a device's page and of a network's page: the
 commands missed and the commands slow, a day at a time (rules SIG-30,
@@ -28,12 +28,14 @@ from .const import (
     DEV_RESPONSE,
     DEV_RESPONSE_DETAIL,
     LOGGER,
+    NC_WIFI_OWN,
     RESPONSE_CONFIRMED,
     RESPONSE_OTHERS_MIN,
     RESPONSE_WINDOW_DAYS,
     RESPONSE_WORST_MIN,
+    WIFI_KEY,
 )
-from .network_changes import around_changes
+from .network_changes import EVENTS_MOST, around_changes
 from .response_days import (
     OLDER_COMMANDS,
     OLDER_DAY,
@@ -303,6 +305,12 @@ class ResponseViewsMixin:
             LOGGER.debug("Updates of %s not read: %s", key, err)
             updates = []
         updates = [{k: v for k, v in row.items() if k != "when"} for row in updates]
+        try:
+            events = [{k: v for k, v in row.items() if k != "when"} for row in self.network_events(key, members)[:EVENTS_MOST]]  # type: ignore[attr-defined]
+            outages = self._network_outage_lines(key)
+        except Exception as err:  # noqa: BLE001 - the card is shown without them
+            LOGGER.debug("What else happened around %s not read: %s", key, err)
+            events, outages = [], []
         return {
             "measured": measured,
             **windows(total, today),
@@ -310,7 +318,24 @@ class ResponseViewsMixin:
             "worst": worst,
             "worst_min": RESPONSE_WORST_MIN,
             "updates": updates,
-            "around": around_changes(total, updates, today),
+            # A router that picks its own Wi-Fi channel can move every day or
+            # two: drawn on the Wi-Fi's page, with nothing to compare.
+            "around": around_changes(total, [row for row in updates if key != WIFI_KEY or row.get("kind") != NC_WIFI_OWN], today),
+            "events": events,
+            "outages": outages,
         }
+
+    def _network_outage_lines(self, key: str) -> list[dict[str, Any]]:
+        """A network's own outages, as a device page's charts draw them:
+        without those a restart of Home Assistant caused. One still open is
+        left to the page's status."""
+        restarted = self.restart_spans()  # type: ignore[attr-defined]
+        return [
+            {"start": row["went_down"], "minutes": round(row["duration"] / 60), "what": row["what"],
+             "worst": row["worst"], "devices": row["devices"]}
+            for row in self.network_outages(key, int(self.retention_days))  # type: ignore[attr-defined]
+            if row["duration"] is not None and "worst" in row
+            and not any(a <= dt_util.as_timestamp(row["went_down"]) <= b for a, b in restarted)
+        ]
 
 

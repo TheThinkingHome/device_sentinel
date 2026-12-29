@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: normalise.py, Version: 0.33.5 (2026-12-29)
+# File: normalise.py, Version: 0.33.6 (2026-12-29)
 
 """Check every stored record against its expected shape, and name
 what is wrong so the storage boundary can repair it (rule STOR-09).
@@ -57,6 +57,7 @@ from .const import (
     DATA_BATTERY_LIVES,
     DATA_BATTERY_WEEKS,
     DATA_NETWORK_CHANGES,
+    DATA_NETWORK_KNOWN,
     DATA_RESPONSE_OLDER,
     FORECAST_OUTCOMES,
     DEV_LOGNORMAL_DAYS,
@@ -1126,6 +1127,9 @@ NETWORK_CHANGE_SHAPE: dict[str, str] = {
     "kind": TEXT,
     "was": STRING,
     "now": STRING,
+    # A neighbor's network, or a router. An older row has neither.
+    "ssid": STRING,
+    "name": STRING,
 }
 
 DROP_SHAPE: dict[str, str] = {
@@ -1225,7 +1229,7 @@ TABLES: dict[str, tuple[dict[str, str], frozenset[str]]] = {
     DATA_SHORT_DROPS: (DROP_SHAPE, frozenset()),
     DATA_SHORT_DROP_DAYS: (DROP_DAY_SHAPE, frozenset()),
     DATA_ADDRESS_CHANGES: (ADDRESS_SHAPE, frozenset()),
-    DATA_NETWORK_CHANGES: (NETWORK_CHANGE_SHAPE, frozenset()),
+    DATA_NETWORK_CHANGES: (NETWORK_CHANGE_SHAPE, frozenset({"ssid", "name"})),
     # The outages a person expects (rule DASH-18); a row whose usual
     # length was never recorded holds None.
     DATA_EXPECTED_OUTAGES: (
@@ -1268,6 +1272,7 @@ SCALARS: dict[str, str] = {
     DATA_SETUP_COUNT: INTEGER,
     DATA_BRIDGE_SEEN: MAPPING,
     DATA_ZIGBEE_CHANNELS: MAPPING,
+    DATA_NETWORK_KNOWN: MAPPING,
     DATA_BROKER_SEEN: MAPPING,
     # A Wi-Fi outage still open, checked whole: a damaged one is
     # dropped and nothing is resumed (rule UP-04).

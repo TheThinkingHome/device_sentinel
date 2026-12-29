@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: networks.py, Version: 0.33.3 (2026-12-28)
+# File: networks.py, Version: 0.33.6 (2026-12-29)
 
 """The Networks tab and each network's page (rule DASH-17).
 
@@ -588,7 +588,10 @@ class NetworksMixin:
             "pairing": self._network_pairing(key, members),
             # Commands its devices missed or were slow to carry out, and
             # the devices that had the most of them (rule SIG-31).
-            "response": self._network_response_safe(key, members),
+            "response": (response := self._network_response_safe(key, members)),
+            # Where no command was timed there is no chart to draw them on:
+            # every change around it, in a list (rule SIG-32).
+            "changes": self._network_changes_safe(key, members) if response is None else [],
             # What the network says about itself, and each device's path,
             # with Network Health ticked (rules STACK-27, STACK-28).
             "health": self._network_part_safe("network_health", key),
@@ -605,6 +608,13 @@ class NetworksMixin:
         except Exception as err:  # noqa: BLE001 - one card never breaks a page
             LOGGER.debug("Response of network %s not read: %s", key, err)
             return None
+
+    def _network_changes_safe(self, key: str, members: list[str]) -> list[dict[str, Any]]:
+        try:
+            return self.network_list(key, members)  # type: ignore[attr-defined, no-any-return]
+        except Exception as err:  # noqa: BLE001 - one card never breaks a page
+            LOGGER.debug("What changed around network %s not read: %s", key, err)
+            return []
 
     def _network_part_safe(self, part: str, key: str) -> dict[str, Any] | None:
         try:
