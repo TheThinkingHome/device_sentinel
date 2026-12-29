@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: custom_components/device_sentinel/study_network.py, Version: 0.33.3 (2026-12-28)
+# File: custom_components/device_sentinel/study_network.py, Version: 0.33.7 (2026-12-29)
 
 """The Network Health study: what each Zigbee and Z-Wave network says
 about itself, counted, for the diagnostics download (rule STACK-26).
@@ -27,7 +27,7 @@ it can hold anything: a warning or error of a kind not counted here
 keeps the part of Zigbee2MQTT that wrote it, with a count.
 
 Zigbee2MQTT sends a line of its log once when the same line comes twice
-in a row, so its log file can hold a few more than are counted here.
+in a row, so its log file can hold more than are counted here.
 
 The counts are stored under numbers, not names, which keeps fourteen
 days small: `FIELDS` may only be added to at its end.
@@ -48,6 +48,7 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.util import dt as dt_util
 
 from .const import (
+    DATA_NETWORK_DAYS,
     DATA_NETWORK_PATHS,
     DATA_NETWORK_STUDY,
     LOGGER,
@@ -100,7 +101,16 @@ FIELDS = (
     "response_timeouts", "round_trip_ms_max", "controller_sent", "controller_received",
     "controller_dropped_sending", "controller_dropped_receiving", "controller_nak", "controller_can",
     "controller_ack_timeouts", "controller_response_timeouts", "controller_callback_timeouts",
+    # The radio noise a Z-Wave controller hears between messages, on each
+    # of its channels: how many readings, their sum and the highest.
+    "noise_readings",
+    "noise_channel_0", "noise_channel_1", "noise_channel_2", "noise_channel_3",
+    "noise_channel_0_max", "noise_channel_1_max", "noise_channel_2_max", "noise_channel_3_max",
 )
+# Noise is a strength in dBm, -127 to 0, and a count is never negative, so
+# it is held as how far above this it is. A higher number is no strength:
+# the radio's word for a reading it does not have.
+NOISE_FLOOR = -128
 _NUMBER = {name: str(number) for number, name in enumerate(FIELDS)}
 
 # The coordinator's counters by the name Silicon Labs gives each, as ZHA
@@ -349,7 +359,7 @@ class NetworkStudyMixin:
         reading of each counter that only rises, and the last save."""
         if "_netstudy_run" not in self.__dict__:
             self._netstudy_run: dict[str, Any] = {
-                "unsubs": {}, "starting": {}, "last": {}, "health": {},
+                "unsubs": {}, "starting": {}, "last": {}, "health": {}, "noise": {},
                 "unsaved": False, "marked": 0.0, "failed": {},
             }
         return self._netstudy_run
@@ -628,6 +638,7 @@ class NetworkStudyMixin:
                 continue
             stats = _read(controller, "statistics")
             self._netstudy_add(key, now, self._netstudy_rise(key, "controller", _whole_fields(stats, _ZWAVE_CONTROLLER)))
+            self._netstudy_noise(key, now, _read(stats, "background_rssi"))
             for node in _listed(_read(controller, "nodes")):
                 if _read(node, "is_controller_node"):
                     continue
@@ -644,6 +655,24 @@ class NetworkStudyMixin:
                 if isinstance(hops, (list, tuple)):
                     self._netstudy_path(key, now, name, [str(_plain(hop)) for hop in hops])
                     self._paths_read_zwave(key, name, read_node_dead(node), route, now)  # type: ignore[attr-defined]
+
+    def _netstudy_noise(self, key: str, now: float, noise: Any) -> None:
+        """One reading of the noise on each channel, counted once: Z-Wave
+        JS gives the time of each."""
+        at = _plain(_read(noise, "timestamp"))
+        seen = self._netstudy_state()["noise"]
+        if at is None or seen.get(key) == at:
+            return
+        seen[key] = at
+        fields = {}
+        for channel in range(4):
+            heard = _plain(_read(_read(noise, f"channel_{channel}"), "average"))
+            if isinstance(heard, (int, float)) and not isinstance(heard, bool) and NOISE_FLOOR < heard <= 0:
+                above = round(heard) - NOISE_FLOOR
+                fields[f"noise_channel_{channel}"] = above
+                fields[f"noise_channel_{channel}_max"] = above
+        if fields:
+            self._netstudy_add(key, now, {"noise_readings": 1, **fields})
 
     # -------------------------------------------------------- stopping
 
@@ -685,12 +714,15 @@ class NetworkStudyMixin:
             LOGGER.debug("device_sentinel: Network Health did not take the new choice: %s", err)
 
     def netstudy_fold(self) -> None:
-        """Fourteen days, or nothing once the choice is taken off."""
+        """Fourteen days by the hour, and nothing once the choice is taken
+        off."""
         if NETWORK_STUDY_KEY not in self.studied:  # type: ignore[attr-defined]
-            dropped = [self.data.pop(name, None) for name in (DATA_NETWORK_STUDY, DATA_NETWORK_PATHS)]  # type: ignore[attr-defined]
+            dropped = [self.data.pop(name, None) for name in (DATA_NETWORK_STUDY, DATA_NETWORK_DAYS, DATA_NETWORK_PATHS)]  # type: ignore[attr-defined]
             if any(part is not None for part in dropped):
                 self._mark_cold_dirty()  # type: ignore[attr-defined]
             return
+        # Before the oldest hours go, each finished day is added up.
+        self.network_days_fold()  # type: ignore[attr-defined]
         now = dt_util.utcnow()
         oldest = now.timestamp() - NETWORK_STUDY_DAYS * 24 * HOUR
         first = dt_util.as_local(now).date().toordinal() - (NETWORK_STUDY_DAYS - 1)
@@ -746,6 +778,7 @@ class NetworkStudyMixin:
                     {"at": dt_util.utc_from_timestamp(at).isoformat(), "what": what, **shown(node), "why": why}
                     for at, what, node, why in part["events"]
                 ],
+                "days": {day: _named(row) for day, row in sorted(self._network_days_record().get(key, {}).items())},  # type: ignore[attr-defined]
                 "other_lines": dict(part["other"]),
                 "paths": self.paths_download(key, shown),  # type: ignore[attr-defined]
             }

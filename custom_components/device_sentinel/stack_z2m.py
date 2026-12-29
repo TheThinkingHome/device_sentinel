@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: stack_z2m.py, Version: 0.33.6 (2026-12-29)
+# File: stack_z2m.py, Version: 0.33.7 (2026-12-29)
 
 """Zigbee2MQTT: everything Device Sentinel knows about this stack.
 
@@ -466,8 +466,12 @@ class Z2MBridgeReader:
         return self._transmit_power
 
     @property
-    def routers(self) -> dict[str, str]:
-        """Each router Zigbee2MQTT lists, by address, with its name."""
+    def routers(self) -> dict[str, str] | None:
+        """Each router Zigbee2MQTT lists, by address, with its name; None
+        until its list of devices has been read, which is not a network
+        without routers."""
+        if not self._devices_by_name:
+            return None
         return {
             entry["ieee_address"]: name for name, entry in self._devices_by_name.items()
             if entry.get("type") == "Router"

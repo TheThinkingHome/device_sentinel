@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: normalise.py, Version: 0.33.6 (2026-12-29)
+# File: normalise.py, Version: 0.33.7 (2026-12-29)
 
 """Check every stored record against its expected shape, and name
 what is wrong so the storage boundary can repair it (rule STOR-09).
@@ -1296,6 +1296,8 @@ SCALARS: dict[str, str] = {
     "thread_study": MAPPING,
     # The Network Health study, each part read with care (rule STACK-26).
     "network_study": MAPPING,
+    # Its counts by the day, each part read with care (rule STACK-28).
+    "network_days": MAPPING,
     # Each device's path, each part read with care (rule STACK-27).
     "network_paths": MAPPING,
     # The devices that move together, by domain (rule UP-17).

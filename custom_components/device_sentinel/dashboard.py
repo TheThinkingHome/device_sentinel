@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: dashboard.py, Version: 0.33.6 (2026-12-29)
+# File: dashboard.py, Version: 0.33.7 (2026-12-29)
 
 """What the dashboard reads from the coordinator.
 
@@ -1932,6 +1932,9 @@ class DeviceViewMixin:
             "response_note": self.response_note(device_id),  # type: ignore[attr-defined]
             # Its way to the coordinator, with Network Health ticked (rule DEV-21).
             "route": self._device_route_safe(device_id),
+            # Its commands that Zigbee2MQTT could not deliver, and why,
+            # with Network Health ticked (rule DEV-22).
+            "failures": self._device_failures_safe(device_id),
             "outages": self.device_outages(domain),
             # Its own updates and those of its coordinator, hub or
             # Zigbee2MQTT, for the lines on its graphs (rule DEV-15).
@@ -2073,6 +2076,13 @@ class DeviceViewMixin:
             return self.device_route(device_id)  # type: ignore[attr-defined, no-any-return]
         except Exception as err:  # noqa: BLE001 - the page is shown without it
             LOGGER.debug("The route of %s was not read: %s", device_id, err)
+            return None
+
+    def _device_failures_safe(self, device_id: str) -> dict[str, Any] | None:
+        try:
+            return self.device_failures(device_id)  # type: ignore[attr-defined, no-any-return]
+        except Exception as err:  # noqa: BLE001 - the page is shown without them
+            LOGGER.debug("The failed commands of %s were not read: %s", device_id, err)
             return None
 
     def _page_signal(self, record: dict[str, Any]) -> dict[str, Any]:

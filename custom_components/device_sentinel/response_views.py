@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: custom_components/device_sentinel/response_views.py, Version: 0.33.6 (2026-12-29)
+# File: custom_components/device_sentinel/response_views.py, Version: 0.33.7 (2026-12-29)
 
 """The Response card of a device's page and of a network's page: the
 commands missed and the commands slow, a day at a time (rules SIG-30,
@@ -35,7 +35,7 @@ from .const import (
     RESPONSE_WORST_MIN,
     WIFI_KEY,
 )
-from .network_changes import EVENTS_MOST, around_changes
+from .network_changes import EVENTS_MOST, around_changes, beside_changes
 from .response_days import (
     OLDER_COMMANDS,
     OLDER_DAY,
@@ -311,6 +311,14 @@ class ResponseViewsMixin:
         except Exception as err:  # noqa: BLE001 - the card is shown without them
             LOGGER.debug("What else happened around %s not read: %s", key, err)
             events, outages = [], []
+        # A router that picks its own Wi-Fi channel can move every day or
+        # two: drawn on the Wi-Fi's page, with nothing to compare.
+        compare = [row for row in updates if key != WIFI_KEY or row.get("kind") != NC_WIFI_OWN]
+        around = around_changes(total, compare, today)
+        try:
+            beside_changes(around, self.network_messages(key), compare, today)  # type: ignore[attr-defined]
+        except Exception as err:  # noqa: BLE001 - the commands are compared without them
+            LOGGER.debug("The messages of %s not compared: %s", key, err)
         return {
             "measured": measured,
             **windows(total, today),
@@ -318,9 +326,7 @@ class ResponseViewsMixin:
             "worst": worst,
             "worst_min": RESPONSE_WORST_MIN,
             "updates": updates,
-            # A router that picks its own Wi-Fi channel can move every day or
-            # two: drawn on the Wi-Fi's page, with nothing to compare.
-            "around": around_changes(total, [row for row in updates if key != WIFI_KEY or row.get("kind") != NC_WIFI_OWN], today),
+            "around": around,
             "events": events,
             "outages": outages,
         }

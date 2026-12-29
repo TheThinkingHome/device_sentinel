@@ -11,6 +11,10 @@
   "discussion": "https://github.com/TheThinkingHome/device_sentinel/discussions/63",
   "releases": [
     {
+      "version": "0.33.7",
+      "line": "**Is your Zigbee network having trouble, or only a device?** On Zigbee2MQTT, with **Network Health** ticked in Extended Diagnostics, your network's page now shows how often the coordinator had to send a message again, under the same days as the Response chart. \"Before and After Each Change\" also compares the messages that got no answer, sensors included. The days are kept for as long as **How Much History to Keep**. A device's page now has \"Why Its Commands Failed\", with the reasons from Zigbee2MQTT."
+    },
+    {
       "version": "0.33.6",
       "line": "**What changed around your Zigbee network?** Your network's Response chart now also marks a router that joined or left, a new transmit power, an outage, and a Wi-Fi network that moved onto your Zigbee channel or off it, yours or a neighbor's. \"What else happened around this network\" lists the rest: other Wi-Fi channel changes, Zigbee2MQTT restarts, and routers that were away for hours. Device Sentinel notes these from this update on. Wi-Fi channels need Home Assistant OS or Supervised, and a Wi-Fi adapter in your server."
     },

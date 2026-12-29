@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: const.py, Version: 0.33.6 (2026-12-29)
+# File: const.py, Version: 0.33.7 (2026-12-29)
 
 """Constants for the Device Sentinel integration."""
 
@@ -4243,9 +4243,13 @@ THREAD_STUDY_DAYS = 14
 NETWORK_STUDY_KEY = "network_health"
 DATA_NETWORK_STUDY = "network_study"
 NETWORK_STUDY_DAYS = 14
-NETWORK_STUDY_EVENTS = 300
+NETWORK_STUDY_EVENTS = 1000
 NETWORK_STUDY_DEVICES = 500
 NETWORK_STUDY_KINDS = 40
+# The same counts a day at a time, for as long as How Much History to
+# Keep, so that a change can be compared with the days before it (rule
+# STACK-28).
+DATA_NETWORK_DAYS = "network_days"
 # Each device's path to the coordinator (rules STACK-27, DEV-21): the
 # newest changes of router kept for a device, the most hops of a path,
 # and how many of the weakest a network's page lists.

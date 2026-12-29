@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: custom_components/device_sentinel/mesh_changes.py, Version: 0.33.6 (2026-12-29)
+# File: custom_components/device_sentinel/mesh_changes.py, Version: 0.33.7 (2026-12-29)
 
 """What changes around a mesh, seen as it happens (rules SIG-32, SIG-33).
 
@@ -235,13 +235,15 @@ class MeshChangesMixin:
 
     def _zigbee_routers(self) -> dict[str, dict[str, str]]:
         """Each Zigbee network's routers, by address, where its list can be
-        read now: Zigbee2MQTT's own, and ZHA's."""
+        read now: Zigbee2MQTT's own, and ZHA's. A network read and found to
+        have none is there with none, so that its first router is told; one
+        not read yet is not there."""
         from .stack_z2m import is_instance
 
         found: dict[str, dict[str, str]] = {}
         for key, reader in (getattr(self, "_bridge_readers", {}) or {}).items():
             routers = getattr(reader, "routers", None)
-            if is_instance(key) and routers:
+            if is_instance(key) and isinstance(routers, dict):
                 found[key] = dict(routers)
         app = _read(_read(_read(self.hass.data.get("zha"), "gateway_proxy"), "gateway"), "application_controller")  # type: ignore[attr-defined]
         devices = _read(app, "devices")
@@ -254,8 +256,7 @@ class MeshChangesMixin:
                 # address 0.
                 if _read(device, "is_router") is True and _read(device, "nwk") != 0:
                     routers[address] = names.get(address) or address
-            if routers:
-                found[STACK_ZHA] = routers
+            found[STACK_ZHA] = routers
         return found
 
     def _note_routers(self, now: float) -> None:

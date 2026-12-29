@@ -3,14 +3,15 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: custom_components/device_sentinel/network_health.py, Version: 0.33.3 (2026-12-28)
+# File: custom_components/device_sentinel/network_health.py, Version: 0.33.7 (2026-12-29)
 
 """Network Health on a Zigbee2MQTT network's page: how much of what the
 coordinator sent got no answer, how often a device could not be reached,
 and the devices hardest to reach (rule STACK-28).
 
 It shows what the Network Health study counted (rule STACK-26), a day at
-a time. Nothing here judges a network or a device.
+a time, for as long as the days are kept (network_days.py). Nothing here
+judges a network or a device.
 """
 
 from __future__ import annotations
@@ -34,6 +35,8 @@ _FIGURES = {
     "not_collected": ("route_held_message_expired",),
     "commands_failed": ("commands_failed",),
     "no_ping": ("not_answering",),
+    "sent_again": ("radio_retries",),
+    "air_busy": ("air_busy",),
 }
 _NUMBERS = {
     figure: tuple(str(FIELDS.index(field)) for field in fields) for figure, fields in _FIGURES.items()
@@ -60,9 +63,7 @@ class NetworkHealthMixin:
         reader = self._netstudy_state()["unsubs"].get(key, (None, None))[0]  # type: ignore[attr-defined]
         level = _read(reader, "log_level")
         since = part["since"] if part else None
-        by_day: dict[date, list[dict[str, int]]] = {}
-        for hour, row in (part["hours"] if part else {}).items():
-            by_day.setdefault(dt_util.as_local(dt_util.utc_from_timestamp(int(hour))).date(), []).append(row)
+        by_day = {date.fromisoformat(day): [row] for day, row in self.network_day_rows(key).items()}  # type: ignore[attr-defined]
         today = dt_util.now().date()
         days = []
         if by_day:
