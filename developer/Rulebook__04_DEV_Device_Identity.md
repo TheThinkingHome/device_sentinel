@@ -1,6 +1,6 @@
 # Device Sentinel Rulebook: Device Identity (DEV)
 
-*Version: rulebook, 29 December 2026, on Device Sentinel 0.33.7. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
+*Version: rulebook, 30 December 2026, on Device Sentinel 0.33.8. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
 
 This section covers what a device is called, what kind of device it is, what powers it and how it connects. It also covers which other devices it is grouped with and what firmware it has run. How the battery itself is read and judged is under [BAT](Rulebook__09_BAT_Battery.md), and where the answers are stored is under [STOR](Rulebook__18_STOR_Storage.md). The Power Not Set, Type Not Set and Model With More Than One Type cards are under [REC](Rulebook__15_REC_Recommendations.md); the rest of the device page is under [DASH](Rulebook__14_DASH_Dashboard.md).
 
@@ -226,5 +226,14 @@ This section covers what a device is called, what kind of device it is, what pow
 - **It is not the Response card's count.** Zigbee2MQTT reports a command that got no reply within its own wait, whoever sent it; the Response card goes by whether the device did what Home Assistant asked ([SIG-30](Rulebook__10_SIG_Signal.md)). A device can carry out a command and have its reply lost, so "no answer in time" says so. On James's house all 328 failures of nine days were of that kind.
 - **Where the newest 1,000 events of a network no longer hold a failure,** the number still counts it, and its reason is not shown.
 - **Nothing judges.**
+
+*Proof:* [`test_network_days.py`](../tests/test_network_days.py), [`tools/panel_checks/check_failed_commands.js`](../tools/panel_checks/check_failed_commands.js).
+
+### DEV-23 A Device Zigbee2MQTT Could Not Set Up
+
+**Since 0.33.8 (James, 30 December 2026), with Network Health ticked, a device's page says when Zigbee2MQTT last failed to set it up, and what to do.** Zigbee2MQTT tells a device what to report when it joins and at each start. One that sleeps through it may never report its battery.
+- **From its log:** "Failed to configure", three tries at each start. It goes when Zigbee2MQTT says it has set the device up, or after 14 days with no new failure.
+- **What to do:** wake the device and press Reconfigure on its page in Zigbee2MQTT.
+- **In Simple and Advanced.** Nothing judges.
 
 *Proof:* [`test_network_days.py`](../tests/test_network_days.py), [`tools/panel_checks/check_failed_commands.js`](../tools/panel_checks/check_failed_commands.js).
