@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_network_health_page.py, Version: 0.33.8 (2026-12-30)
+# File: tests/test_network_health_page.py, Version: 0.33.11 (2026-12-30)
 
 """Network Health and Most Messages Lost on a network's page (rule STACK-28)."""
 
@@ -66,8 +66,19 @@ async def test_before_anything_is_counted_the_card_is_there_with_no_days(hass: H
 
 async def test_a_quiet_log_level_is_said(hass: HomeAssistant, mqtt_mock, freezer):
     house = await _house(hass, freezer)
-    house.coord._bridge_readers[STACK_Z2M]._on_info(SimpleNamespace(payload=json.dumps({"log_level": "warning"}), retain=True))
-    assert house.coord.network_health(STACK_Z2M)["log_level"] == "warning"
+    reader = house.coord._bridge_readers[STACK_Z2M]
+
+    def said(level, kind):
+        reader._on_info(SimpleNamespace(payload=json.dumps({"log_level": level, "coordinator": {"type": kind}}), retain=True))
+        health = house.coord.network_health(STACK_Z2M)
+        return health["log_level"], health["log_words"]
+
+    level, words = said("warning", "EmberZNet")
+    assert level == "warning" and words.startswith("It leaves out the messages that got no answer")
+    # Another coordinator writes nothing much below a warning.
+    assert said("warning", "ZStack3x0") == (None, None)
+    assert said("error", "ZStack3x0")[0] == "error"
+    assert said("info", "EmberZNet") == (None, None)
 
 
 async def test_only_zigbee2mqtt_and_only_with_the_box_ticked(hass: HomeAssistant, mqtt_mock, freezer):

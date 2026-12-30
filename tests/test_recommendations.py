@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_recommendations.py, Version: 0.32.5 (2026-12-21)
+# File: tests/test_recommendations.py, Version: 0.33.11 (2026-12-30)
 
 """The brief's Recommendations section and the device cards (rules
 REC-02, REC-04, REC-10).
@@ -19,6 +19,7 @@ from __future__ import annotations
 
 from datetime import timedelta
 
+import pytest
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
@@ -299,8 +300,10 @@ class _Reader:
 async def test_z2m_availability_off_is_said(hass: HomeAssistant):
     coord = await setup_coordinator(hass)
     coord._bridge_readers = {"z2m": _Reader(False)}
+    # It is changed in Zigbee2MQTT, so its card opens that network's page.
+    assert [row["network"] for row in coord._recommendation_entries() if row["key"] == "z2m_availability"] == ["z2m"]
     assert any(
-        line.startswith("Zigbee2MQTT availability is disabled:")
+        line.startswith("Zigbee2MQTT's Availability Is Off: Device Sentinel can't see a router or another device go offline,")
         for line in coord._recommendation_items()
     )
 
@@ -310,7 +313,7 @@ async def test_z2m_availability_on_or_unknown_says_nothing(hass: HomeAssistant):
     for state in (True, None):
         coord._bridge_readers = {"z2m": _Reader(state)}
         assert not any(
-            "Zigbee2MQTT availability" in line
+            "Zigbee2MQTT's Availability" in line
             for line in coord._recommendation_items()
         )
 
@@ -595,3 +598,33 @@ async def test_the_card_leaves_off_only_the_devices_judgment_leaves_off(hass: Ho
         _wait_of(coord, device.id, 40 * 3600.0)
     coord.data[DATA_DEVICES][standing.id][DEV_FROZEN_CATEGORY] = FREEZE_CATEGORY_FROZEN
     assert [row["name"] for row in _slow_card(coord)["devices"]] == ["Device sleep", "Device stand"]
+
+
+# ---------------------------------------- Zigbee2MQTT's log level
+
+
+class _Logs(_Reader):
+    def __init__(self, level, kind):
+        super().__init__(True)
+        self.log_level = level
+        self.hardware = {"type": kind}
+
+
+@pytest.mark.parametrize(("level", "kind", "said"), [
+    ("warning", "EmberZNet", True), ("error", "EmberZNet", True), ("warning", "EZSP v8", True),
+    ("warning", "ZStack3x0", False), ("error", "ZStack3x0", True), ("error", "ConBee2/RaspBee2", True),
+    ("info", "EmberZNet", False), ("debug", "EmberZNet", False), (None, "EmberZNet", False),
+    ("warning", None, False), ("error", None, False),
+])
+async def test_a_log_level_that_hides_what_network_health_counts_is_said(hass: HomeAssistant, monkeypatch, level, kind, said):
+    coord = await setup_coordinator(hass)
+    monkeypatch.setattr(coord, "_bridge_readers", {"z2m": _Logs(level, kind)})
+    assert not [row for row in coord._recommendation_entries() if row["key"].startswith("z2m_log_level")]
+    monkeypatch.setattr(type(coord), "studied", {"network_health"})
+    rows = [row for row in coord._recommendation_entries() if row["key"] == "z2m_log_level:z2m"]
+    lines = [row["text"] for row in rows]
+    assert len(lines) == said
+    if said:
+        assert rows[0]["network"] == "z2m"
+        assert lines[0].startswith(f'Zigbee2MQTT\'s Log Level Is Too Low for Network Health: it is set to "{level}". It leaves out')
+        assert lines[0].endswith('Set it to "info", its default, in Zigbee2MQTT: Settings, Advanced, Log level.')

@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_internet.py, Version: 0.33.8 (2026-12-30)
+# File: tests/test_internet.py, Version: 0.33.11 (2026-12-30)
 
 """Whether the internet is up, and what is said when it is not
 (rule UP-22)."""
@@ -639,3 +639,78 @@ async def test_a_house_starting_after_a_power_cut_waits_for_its_router(hass: Hom
     await _pass(hass, freezer, coord, 3)
     assert [row[0] for row in _kinds(coord)] == [SYS_INTERNET_DOWN] and len(sent) == 1
     assert coord.internet_down_at == began
+
+
+# ------------------------------------------- nothing that could say so
+
+
+def _said(coord):
+    return [row["text"] for row in coord._recommendation_entries() if row["key"] == "internet_source"]
+
+
+async def test_a_house_with_nothing_to_ask_is_told_what_to_add(hass: HomeAssistant, monkeypatch, freezer):
+    freezer.move_to(START)
+    coord, _sent = await _house(hass, monkeypatch, supervisor=False)
+    [line] = _said(coord)
+    assert line.startswith("Internet Outages Can't Be Detected: nothing tells Device Sentinel whether your internet is up.")
+    assert "add the Ping integration with 1.1.1.1 as its host" in line and line.endswith("choose the new sensor under Internet Sensors.")
+    # Once the house has one, it is the one to choose.
+    _router(hass, "online")
+    coord._internet_listen()
+    assert _said(coord)[0].endswith("In Device Sentinel's settings, open Internet and choose TP-Link Router Internet status under Internet Sensors.")
+    _stick(hass, "on")
+    coord._internet_listen()
+    assert "choose SLZB Internet or TP-Link Router Internet status under" in _said(coord)[0]
+
+
+async def test_nothing_is_said_in_a_startup_nor_where_something_decides(hass: HomeAssistant, monkeypatch, freezer):
+    freezer.move_to(START)
+    _router(hass, "online")
+    coord, _sent = await _house(hass, monkeypatch, {CONF_INTERNET_SENSORS: [ROUTER]}, supervisor=False)
+    assert not _said(coord)
+    # A chosen sensor that is quiet for now has said so before.
+    _router(hass, "unavailable")
+    await hass.async_block_till_done()
+    await _pass(hass, freezer, coord, 65)
+    assert not _said(coord)
+    # Gone from Home Assistant, it never will.
+    hass.states.async_remove(ROUTER)
+    await hass.async_block_till_done()
+    assert _said(coord)[0].startswith("Internet Outages Can't Be Detected: the sensor you chose is no longer in Home Assistant.")
+    monkeypatch.setattr(coord, "_in_startup_grace", lambda: True)
+    assert not _said(coord)
+
+
+async def test_home_assistant_os_decides_so_nothing_is_said(hass: HomeAssistant, monkeypatch, freezer):
+    freezer.move_to(START)
+    coord, _sent = await _house(hass, monkeypatch, been_up=False)
+    await _pass(hass, freezer, coord, 70)
+    # Its check has not been read: nothing is known, so nothing is said.
+    assert not _said(coord)
+    _os(hass, True)
+    await hass.async_block_till_done()
+    assert not _said(coord)
+
+
+async def test_a_check_the_network_blocks_is_said_after_an_hour(hass: HomeAssistant, monkeypatch, freezer):
+    freezer.move_to(START)
+    coord, _sent = await _house(hass, monkeypatch, been_up=False)
+    _os(hass, False)
+    await hass.async_block_till_done()
+    await _pass(hass, freezer, coord, 50)
+    assert not _said(coord)
+    await _pass(hass, freezer, coord, 11)
+    assert _said(coord)[0].startswith("Internet Outages Can't Be Detected: Home Assistant OS tests your internet connection, and the test has failed")
+    _os(hass, True)
+    await hass.async_block_till_done()
+    assert not _said(coord)
+
+
+async def test_chosen_sensors_that_never_say_up_are_said_after_an_hour(hass: HomeAssistant, monkeypatch, freezer):
+    freezer.move_to(START)
+    _router(hass, "17.2")
+    _stick(hass, "off")
+    coord, _sent = await _house(hass, monkeypatch, {CONF_INTERNET_SENSORS: [ROUTER, STICK]}, supervisor=False, been_up=False)
+    assert not _said(coord)
+    await _pass(hass, freezer, coord, 61)
+    assert _said(coord)[0].startswith("Internet Outages Can't Be Detected: the sensors you chose have not said that your internet is up")

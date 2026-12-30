@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_network_paths.py, Version: 0.33.3 (2026-12-28)
+# File: tests/test_network_paths.py, Version: 0.33.11 (2026-12-30)
 
 """Each device's path to the coordinator, how strong each hop is, and
 when its router changed (rules STACK-13, STACK-27, DEV-21)."""
@@ -18,8 +18,9 @@ from types import SimpleNamespace
 import pytest
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import device_registry as dr
 from homeassistant.util import dt as dt_util
-from pytest_homeassistant_custom_component.common import async_fire_mqtt_message, async_fire_time_changed
+from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_mqtt_message, async_fire_time_changed
 
 from custom_components.device_sentinel.const import DATA_NETWORK_PATHS, NETWORK_STUDY_KEY, STACK_Z2M, STACK_ZHA
 from custom_components.device_sentinel.network_paths import (
@@ -340,6 +341,33 @@ async def test_zha_is_read_once_for_each_scan_and_not_again_after_a_restart(hass
     house.coord._paths_clear()
     house.coord._paths_read_zha(_zha(), start + 20000)
     assert record["read"] == round(start + 14400)
+
+
+async def test_the_coordinators_own_device_is_not_one_with_a_route_to_find(hass: HomeAssistant, mqtt_mock, freezer, monkeypatch):
+    # ZHA and Z-Wave JS list the coordinator with their devices, which are
+    # registered as connected through it: "3 of its 4 devices" on a house
+    # whose three devices all had one.
+    house = await _mapped(hass, freezer)
+    registry = dr.async_get(hass)
+    entry = MockConfigEntry(domain="zha", title="ZHA")
+    entry.add_to_hass(hass)
+    stick = registry.async_get_or_create(config_entry_id=entry.entry_id, identifiers={("zha", COORD)}, name="Stick")
+    nodes = {COORD: (stick.id, "Stick")}
+    for node in (HALL, FAR, DOOR, "new"):
+        device = registry.async_get_or_create(config_entry_id=entry.entry_id, identifiers={("zha", node)}, name=node)
+        registry.async_update_device(device.id, via_device_id=stick.id)
+        nodes[node] = (device.id, node)
+    monkeypatch.setattr(house.coord, "_netstudy_devices", lambda key: nodes)
+    house.coord._paths_read_zha(_zha(), dt_util.utcnow().timestamp())
+    page = house.coord.network_routes(STACK_ZHA)
+    assert (page["placed"], page["devices"]) == (3, 4)
+    del nodes["new"]
+    page = house.coord.network_routes(STACK_ZHA)
+    assert (page["placed"], page["devices"]) == (3, 3)
+    # One with a route of its own is a device, whatever hangs from it.
+    registry.async_update_device(nodes[DOOR][0], via_device_id=nodes[HALL][0])
+    page = house.coord.network_routes(STACK_ZHA)
+    assert (page["placed"], page["devices"]) == (3, 3)
 
 
 def test_a_zwave_route_reads_from_the_device_to_the_controller():
