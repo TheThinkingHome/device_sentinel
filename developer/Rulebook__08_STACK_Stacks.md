@@ -1,6 +1,6 @@
 # Device Sentinel Rulebook: Stacks (STACK)
 
-*Version: rulebook, 30 December 2026, on Device Sentinel 0.33.8. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
+*Version: rulebook, 30 December 2026, on Device Sentinel 0.33.9. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
 
 What Device Sentinel knows about each radio stack and hub a house runs, and what it reads from each: Zigbee2MQTT, ZHA, Z-Wave, Matter and Thread, Lutron Caséta hubs, ESPHome, Lightwave and Tado. This section also covers when an integration's private state may be read, Extended Diagnostics and its probe file, and what Device Sentinel never sends to a stack. A stack going down and coming back is under [UP](Rulebook__07_UP_Upstream_Outages.md). Frozen and unavailable in general are under [FRZ](Rulebook__05_FRZ_Freeze.md) and UNAV. Mutes, including a hub's, are under [MUTE](Rulebook__03_MUTE_Muting_and_Exclusion.md).
 
@@ -354,6 +354,7 @@ What Device Sentinel knows about each radio stack and hub a house runs, and what
 ### STACK-28 Network Health on the Page
 
 **Since 0.33.3 (James, 28 December 2026), a Zigbee2MQTT network's page shows what [STACK-26](#stack-26-the-network-health-study) counts, in Simple and Advanced, while Network Health is ticked. Nothing on it is judged: no share is called good or bad.**
+- **Since 0.33.9 these charts are The Numbers by Day,** shut until a person opens them, under the bad spells ([STACK-30](#stack-30-bad-spells-and-this-week-against-the-last)), and Network Health comes first on the page, before the Response chart. Where the radio is not counted they stand as before.
 - **A bar a day in each chart:** the share of the coordinator's messages that got no answer; since 0.33.7 how many messages it sent again, for every 100; and how many messages were lost on the way: from a device to the coordinator, from the coordinator to a device, or not collected by a sleeping device. Before 0.33.8 the first two were one bar, "its path was lost", under "Times a Device Could Not Be Reached": 78% of them on James's log were messages from the device. Pointing at a day lights it on each, and a sentence above gives its figures. Updates and the other changes around the network ([SIG-32](Rulebook__10_SIG_Signal.md#sig-32-what-changed-around-a-network)) are lines.
 - **"Got no answer" is the first step only (since 0.33.8):** the coordinator to the router or device it speaks to directly. The page says so, and that what happens further along is not counted there.
 - **For every 100 messages (since 0.33.7; James, 29 December 2026):** a busy day sends more, so a count alone would not compare one day with another. On James's log of 18 to 25 December, messages sent again were 33 to 52 for every 100 in a day, and 5 to 11% got no answer.
@@ -369,7 +370,7 @@ What Device Sentinel knows about each radio stack and hub a house runs, and what
 
 ### STACK-29 A Network's Hours, Kept
 
-**Since 0.33.8 (James, 30 December 2026), with Network Health ticked, what tells a network's bad hours is kept by the hour for as long as How Much History to Keep: "we can compare and show trends." What is not recorded cannot be compared later, so it is recorded a release before the page shows it. Nothing here judges.**
+**Since 0.33.8 (James, 30 December 2026), with Network Health ticked, what tells a network's bad hours is kept by the hour for as long as How Much History to Keep: "we can compare and show trends." What is not recorded cannot be compared later, so it is recorded a release before the page shows it ([STACK-30](#stack-30-bad-spells-and-this-week-against-the-last)). Nothing here judges.**
 - **For each hour:** the messages the coordinator sent that were answered and that were not, the commands that failed, and the messages sent again. They are taken from the study ([STACK-26](#stack-26-the-network-health-study)) at midnight, and again for as long as it holds the hour, since an hour's counters come after it has ended.
 - **What happened in it:** each device that rejoined and each router that went offline, with how many times, written down as it happens.
 - **A bad spell is worked out from these,** so it is as old as they are, and is not kept apart.
@@ -378,3 +379,19 @@ What Device Sentinel knows about each radio stack and hub a house runs, and what
 - **Kept** while the box is ticked, and dropped at the next midnight once it is not. In the download each device goes by its name, never its address.
 
 *Proof:* [`test_network_hours.py`](../tests/test_network_hours.py), [`test_network_days.py`](../tests/test_network_days.py).
+
+### STACK-30 Bad Spells, and This Week Against the Last
+
+**Since 0.33.9 (James, 30 December 2026), a Zigbee2MQTT network's page says first whether the network is quiet or in trouble, when it was in trouble before, what else happened then, and how this week compares with the last.** He saw it as a mock-up on his own log first: "this was definately worthwhile. The one advantage we have is that we store history, so we can not only present data from now, or from day's past, but we can compare and show trends." It is worked out from the kept hours ([STACK-29](#stack-29-a-networks-hours-kept)) each time the page asks, in Simple and Advanced. Nothing alerts.
+- **A bad hour:** at least three times this house's own middle hour of the last 28 days got no answer, and never under 5%. An hour with fewer than 100 messages says nothing, and nothing is called bad before 24 hours are counted. The one house another tool measures against ([STACK-26](#stack-26-the-network-health-study)) is not used. On James's log of 18 to 30 December the middle hour was 3%, so an hour was bad from 9%: a third of them, in 25 spells.
+- **A spell:** bad hours with at most one better hour between them.
+- **One sentence:** "Quiet since ..." with the last spell, "In trouble since ..." while the newest hour counted is in one, or what it is waiting for. Nothing counted for three hours is said.
+- **The squares:** an hour each, a row for each day, for 15 days; beyond that a day each, a column for each week, unless 14 Days is chosen. Four colors: usual, above it, bad, and very bad, from 20% or twice the limit. A change to the network ([SIG-32](Rulebook__10_SIG_Signal.md#sig-32-what-changed-around-a-network)) outlines its square. Pointing at one, or pressing it, gives its numbers. An hour that comes twice when the clocks go back is both of them.
+- **Most bad hours are from ... to ...:** hours of the day bad at least a quarter more often than the average hour, two together at least, once ten hours in a week or more were bad. Not said where they hold less than half of the bad hours.
+- **Bad Spells:** the newest six and all on asking, each with its length, share, failed commands, the routers that Zigbee2MQTT called offline and the devices that rejoined five times or more, four of them by name.
+- **What Keeps Turning Up:** a device that rejoined, or a router that went offline, in four hours or more, and inside spells more often than chance would give (under 1 in 100), once there are three spells. It and the bad hours of the day are of the last 28 days. The page gives the number chance would give, and says it does not show which causes the other.
+- **This Week and Last Week:** the last seven days beside the seven before, for messages with no answer, bad hours, failed commands and rejoins, the last two for a day. Compared only when each week has three days counted.
+- **Devices That Rejoined:** the ten that did the most, a day, this week and the week before. More often, or less, from three times and five a day; New where the week before had none. A week that ended before rejoins were counted says so.
+- **Before and After Each Change** has a third row, the bad hours on each side ([SIG-31](Rulebook__10_SIG_Signal.md#sig-31-a-networks-response)).
+
+*Proof:* [`test_network_spells.py`](../tests/test_network_spells.py), [`tools/panel_checks/check_network_spells.js`](../tools/panel_checks/check_network_spells.js).
