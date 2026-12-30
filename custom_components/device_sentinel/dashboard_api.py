@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: dashboard_api.py, Version: 0.33.3 (2026-12-28)
+# File: dashboard_api.py, Version: 0.33.8 (2026-12-30)
 
 """The WebSocket commands behind the dashboard, admins only.
 
@@ -1342,18 +1342,25 @@ def ws_brief(
 
 @websocket_api.require_admin
 @websocket_api.websocket_command({vol.Required("type"): "device_sentinel/battery_trends"})
-@callback
-def ws_battery_trends(
+@websocket_api.async_response
+async def ws_battery_trends(
     hass: HomeAssistant,
     connection: websocket_api.ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
-    """Return the Battery Trends tab."""
+    """Return the Battery Trends tab, built in the executor as Signal
+    Trends is, so that Home Assistant does not wait for it."""
     coordinator = _coordinator(hass)
     if coordinator is None:
         _not_loaded(connection, msg["id"])
         return
-    connection.send_result(msg["id"], coordinator.battery_trends())
+    try:
+        page = await hass.async_add_executor_job(coordinator.battery_trends)
+    except RuntimeError:
+        # A device was added or removed while it read them: once more,
+        # where nothing can change underneath.
+        page = coordinator.battery_trends()
+    connection.send_result(msg["id"], page)
 
 
 @websocket_api.require_admin

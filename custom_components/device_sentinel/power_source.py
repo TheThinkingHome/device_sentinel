@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: custom_components/device_sentinel/power_source.py, Version: 0.30.22 (2026-12-06)
+# File: custom_components/device_sentinel/power_source.py, Version: 0.33.8 (2026-12-30)
 
 """What powers each device (rule DEV-06).
 
@@ -309,11 +309,16 @@ class LibraryAnswer:
         return power_words(self.battery_type, self.quantity)
 
 
+# The most answers kept: more kinds of device than a house has.
+ANSWERS_KEPT = 5000
+
+
 class BatteryLibrary:
     """Battery Notes' library, indexed by manufacturer, with its rules."""
 
     def __init__(self, devices: list[dict[str, Any]]) -> None:
         self.size = 0
+        self._answers: dict[tuple[Any, ...], LibraryAnswer | None] = {}
         self._by_maker: dict[str, list[dict[str, Any]]] = {}
         skipped = 0
         for entry in devices:
@@ -353,7 +358,29 @@ class BatteryLibrary:
         model_id: str | None = None,
         hw_version: str | None = None,
     ) -> LibraryAnswer | None:
-        """Battery Notes' answer for a device, or None.
+        """Battery Notes' answer for a device, or None. One page asks for
+        the same device many times, so each answer is kept: the library
+        never changes while it is loaded."""
+        asked = (manufacturer, model, model_id, hw_version)
+        try:
+            return self._answers[asked]
+        except (KeyError, TypeError):
+            pass
+        answer = self._match(*asked)
+        if all(value is None or isinstance(value, str) for value in asked):
+            if len(self._answers) >= ANSWERS_KEPT:
+                self._answers.clear()
+            self._answers[asked] = answer
+        return answer
+
+    def _match(
+        self,
+        manufacturer: str | None,
+        model: str | None,
+        model_id: str | None,
+        hw_version: str | None,
+    ) -> LibraryAnswer | None:
+        """The search itself.
 
         Battery Notes' own search and nothing looser, because a match
         that is not certain is worse than "Not known" and a report to

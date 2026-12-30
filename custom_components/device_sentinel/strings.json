@@ -273,10 +273,12 @@
         "title": "Internet",
         "description": "Device Sentinel can tell you when your internet goes down and when it is back. On Home Assistant OS this works with nothing to set, but Home Assistant OS can take several minutes to notice. Your router usually knows sooner, so choose its sensor here. [Internet Outages on the wiki]({wiki_link})",
         "data": {
-          "internet_sensors": "Internet Sensors"
+          "internet_sensors": "Internet Sensors",
+          "internet_when": "Report the Internet Down When"
         },
         "data_description": {
-          "internet_sensors": "Choose the sensor that knows first, usually your router's. One is enough. If you choose more than one, your internet is down only when all of them say so, which suits a router with two internet connections. An outage is reported after two minutes, so a quick restart of your router is not. Leave this empty and Home Assistant OS decides."
+          "internet_sensors": "Choose the sensor that knows first, usually your router's. One is enough. An outage is reported after two minutes, so a quick restart of your router is not. Leave this empty and Home Assistant OS decides.",
+          "internet_when": "This matters when you choose more than one sensor. All suits a router with two internet connections, because one of them can go down while the other works. Any tells you sooner, because the first sensor to notice is enough. A sensor that is unavailable or unknown is ignored."
         }
       },
       "extended": {
@@ -315,6 +317,12 @@
       "options": {
         "simple": "Simple",
         "advanced": "Advanced"
+      }
+    },
+    "internet_when": {
+      "options": {
+        "all": "All of the Sensors Say So",
+        "any": "Any One of the Sensors Says So"
       }
     }
   },

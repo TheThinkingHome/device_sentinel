@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: custom_components/device_sentinel/mesh_changes.py, Version: 0.33.7 (2026-12-29)
+# File: custom_components/device_sentinel/mesh_changes.py, Version: 0.33.8 (2026-12-30)
 
 """What changes around a mesh, seen as it happens (rules SIG-32, SIG-33).
 
@@ -27,6 +27,7 @@ from .const import (
     DATA_NETWORK_KNOWN,
     LOGGER,
     NC_POWER,
+    NC_LOST_COORDINATOR,
     NC_RESTARTED,
     NC_ROUTER_ADDED,
     NC_ROUTER_REMOVED,
@@ -307,7 +308,8 @@ class MeshChangesMixin:
             went, came = getattr(reader, "went_offline_at", None), getattr(reader, "came_online_at", None)
             if isinstance(went, float) and isinstance(came, float) and came >= went and told.get(key) != came:
                 told[key] = came
-                self.note_network_change(key, NC_RESTARTED, None, None, when=came)  # type: ignore[attr-defined]
+                lost = self.netstudy_lost_coordinator(key, went)  # type: ignore[attr-defined]
+                self.note_network_change(key, NC_RESTARTED, None, NC_LOST_COORDINATOR if lost else None, when=came)  # type: ignore[attr-defined]
 
     def around_tick(self, now: float) -> None:
         """Every five minutes: what has changed around each mesh."""

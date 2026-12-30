@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: custom_components/device_sentinel/study_network.py, Version: 0.33.7 (2026-12-29)
+# File: custom_components/device_sentinel/study_network.py, Version: 0.33.8 (2026-12-30)
 
 """The Network Health study: what each Zigbee and Z-Wave network says
 about itself, counted, for the diagnostics download (rule STACK-26).
@@ -29,6 +29,13 @@ keeps the part of Zigbee2MQTT that wrote it, with a count.
 Zigbee2MQTT sends a line of its log once when the same line comes twice
 in a row, so its log file can hold more than are counted here.
 
+The log is read as the author of the driver that writes it reads it, in
+Zigbee2MQTT Ember Helper: each failed try of one message writes a line of
+its own, so the same error for the same device within 2.5 seconds is one
+message, and the errors of Zigbee2MQTT's first minute are left out. The
+coordinator's counters are written once an hour for the hour before, so
+they are counted half an hour back.
+
 The counts are stored under numbers, not names, which keeps fourteen
 days small: `FIELDS` may only be added to at its end.
 """
@@ -49,6 +56,7 @@ from homeassistant.util import dt as dt_util
 
 from .const import (
     DATA_NETWORK_DAYS,
+    DATA_NETWORK_HOURS,
     DATA_NETWORK_PATHS,
     DATA_NETWORK_STUDY,
     LOGGER,
@@ -74,6 +82,14 @@ HOUR = 3600
 # New counts are saved at most this often, and always at a stop. A
 # network that is counted has new counts every minute.
 _SAVE_SECONDS = 3600
+# The coordinator's hourly counters belong to the hour before their line.
+_COUNTERS_BACK_SECONDS = HOUR / 2
+# The same route error for the same device this soon after is another try
+# of the same message, and one this soon after a start is no fault.
+ROUTE_REPEAT_SECONDS = 2.5
+ROUTE_START_SECONDS = 60.0
+# How near Zigbee2MQTT's stop its word that the coordinator is gone comes.
+LOST_NEAR_SECONDS = 90.0
 # Zigbee2MQTT's own clock and its uptime are each rounded, so a start
 # this close to the last one known is the same start.
 _SAME_START_SECONDS = 120
@@ -106,10 +122,17 @@ FIELDS = (
     "noise_readings",
     "noise_channel_0", "noise_channel_1", "noise_channel_2", "noise_channel_3",
     "noise_channel_0_max", "noise_channel_1_max", "noise_channel_2_max", "noise_channel_3_max",
+    # A device that rejoined, a router that Zigbee2MQTT called offline, and
+    # the joins that came straight to the coordinator.
+    "rejoined", "went_offline", "joined_at_coordinator",
+    # A device Zigbee2MQTT set up after it had failed to, and the times it
+    # stopped because it lost its coordinator.
+    "set_up", "coordinator_lost",
 )
-# Noise is a strength in dBm, -127 to 0, and a count is never negative, so
-# it is held as how far above this it is. A higher number is no strength:
-# the radio's word for a reading it does not have.
+# Noise is a strength in dBm, -127 to -1, and a count is never negative,
+# so it is held as how far above this it is. 0 and more are no strength:
+# the radio's word for a reading it does not have, or for a channel its
+# region does not use.
 NOISE_FLOOR = -128
 _NUMBER = {name: str(number) for number, name in enumerate(FIELDS)}
 
@@ -127,6 +150,7 @@ _EZSP = {
     "NEIGHBOR_ADDED": (13, "neighbours_added"),
     "NEIGHBOR_REMOVED": (14, "neighbours_removed"),
     "NEIGHBOR_STALE": (15, "neighbours_stale"),
+    "JOIN_INDICATION": (16, "joined_at_coordinator"),
     "CHILD_REMOVED": (17, "children_removed"),
     "ALLOCATE_PACKET_BUFFER_FAILURE": (27, "out_of_buffers"),
     "RELAYED_UNICAST": (28, "relayed"),
@@ -166,6 +190,8 @@ _PUBLISH = re.compile(r"Publish '(set|get)' '.*?' to '(.+?)' failed: '", re.DOTA
 _PING = re.compile(r"Failed to ping '(.+?)' \(attempt (\d+)/(\d+), ")
 _RECONNECT = re.compile(r"Failed to read state of '(.+?)' after reconnect")
 _CONFIGURE = re.compile(r"Failed to configure '(.+?)', attempt ")
+_SET_UP = re.compile(r"Successfully configured '(.+?)'")
+_LOST = "Adapter disconnected, stopping"
 _LEFT = re.compile(r"Device '(.+?)' left the network")
 _ROUTE = re.compile(r"network/route error ROUTE_ERROR_(\w+) for \"?(\d+|0x[0-9a-fA-F]+)\"?")
 _COUNTERS = re.compile(r"\[(NCP|ASH) COUNTERS\] ([\d,]+)")
@@ -263,9 +289,12 @@ def read_line(message: str) -> dict[str, Any] | None:
             "add": {"pings_failed": 1, "not_answering": 1},
             "name": found.group(1), "event": "did not answer",
         }
+    if body.startswith(_LOST):
+        return {"add": {"coordinator_lost": 1}}
     for pattern, field, event in (
         (_RECONNECT, "reads_after_reconnect_failed", None),
-        (_CONFIGURE, "setup_failed", None),
+        (_CONFIGURE, "setup_failed", "could not be set up"),
+        (_SET_UP, "set_up", "was set up"),
         (_LEFT, "left_the_network", "left the network"),
     ):
         found = pattern.match(body)
@@ -360,7 +389,7 @@ class NetworkStudyMixin:
         if "_netstudy_run" not in self.__dict__:
             self._netstudy_run: dict[str, Any] = {
                 "unsubs": {}, "starting": {}, "last": {}, "health": {}, "noise": {},
-                "unsaved": False, "marked": 0.0, "failed": {},
+                "unsaved": False, "marked": 0.0, "failed": {}, "routes": {}, "lost": {},
             }
         return self._netstudy_run
 
@@ -531,14 +560,52 @@ class NetworkStudyMixin:
                 if kind in other or len(other) < NETWORK_STUDY_KINDS:
                     other[kind] = other.get(kind, 0) + 1
             return
+        counted_at = now
+        if "address" in found and self._netstudy_same_message(key, reader, found, now):
+            return
+        if "radio_delivered" in found["add"] or "link_resent" in found["add"]:
+            counted_at = now - _COUNTERS_BACK_SECONDS
+        if "coordinator_lost" in found["add"]:
+            self._netstudy_state()["lost"][key] = now
         device = None
         if "name" in found:
             device = reader.address_named(found["name"]) or "not a device"
         elif "address" in found:
             device = reader.address_at(found["address"]) or "not known"
-        self._netstudy_add(key, now, found["add"], device)
+        self._netstudy_add(key, counted_at, found["add"], device)
         if "event" in found and device is not None:
             self._netstudy_event(key, now, next(reversed(found["add"])), device, found["event"])
+
+    def _netstudy_same_message(self, key: str, reader: Any, found: dict[str, Any], now: float) -> bool:
+        """Whether a route error is another try of a message counted a
+        moment ago, or belongs to Zigbee2MQTT's own start."""
+        came = _read(reader, "came_online_at")
+        if isinstance(came, float) and 0 <= now - came < ROUTE_START_SECONDS:
+            return True
+        counted = self._netstudy_state()["routes"]
+        error = (key, next(iter(found["add"])), found["address"])
+        if 0 <= now - counted.get(error, -math.inf) < ROUTE_REPEAT_SECONDS:
+            return True
+        if len(counted) > 4 * NETWORK_STUDY_DEVICES:
+            counted.clear()
+        counted[error] = now
+        return False
+
+    def netstudy_lost_coordinator(self, key: str, went: float) -> bool:
+        """Whether Zigbee2MQTT said, as it stopped at this moment, that it
+        had lost its coordinator."""
+        lost = self._netstudy_state()["lost"].get(key)
+        return lost is not None and abs(went - lost) <= LOST_NEAR_SECONDS
+
+    def netstudy_seen(self, key: str, address: str, field: str) -> None:
+        """A device rejoined, or a router went offline, as Zigbee2MQTT
+        says it: counted for the hour and the day, and kept by the hour
+        for as long as the history (rule STACK-29)."""
+        if NETWORK_STUDY_KEY not in self.studied:  # type: ignore[attr-defined]
+            return
+        now = dt_util.utcnow().timestamp()
+        self._netstudy_add(key, now, {field: 1}, address)
+        self.network_hours_seen(key, now, address, field)  # type: ignore[attr-defined]
 
     def _netstudy_heard_health(self, key: str, reader: Any, msg: Any) -> None:
         """The health report, every ten minutes. Its counts rise from
@@ -667,7 +734,7 @@ class NetworkStudyMixin:
         fields = {}
         for channel in range(4):
             heard = _plain(_read(_read(noise, f"channel_{channel}"), "average"))
-            if isinstance(heard, (int, float)) and not isinstance(heard, bool) and NOISE_FLOOR < heard <= 0:
+            if isinstance(heard, (int, float)) and not isinstance(heard, bool) and NOISE_FLOOR < heard < 0:
                 above = round(heard) - NOISE_FLOOR
                 fields[f"noise_channel_{channel}"] = above
                 fields[f"noise_channel_{channel}_max"] = above
@@ -717,12 +784,14 @@ class NetworkStudyMixin:
         """Fourteen days by the hour, and nothing once the choice is taken
         off."""
         if NETWORK_STUDY_KEY not in self.studied:  # type: ignore[attr-defined]
-            dropped = [self.data.pop(name, None) for name in (DATA_NETWORK_STUDY, DATA_NETWORK_DAYS, DATA_NETWORK_PATHS)]  # type: ignore[attr-defined]
+            dropped = [self.data.pop(name, None) for name in (DATA_NETWORK_STUDY, DATA_NETWORK_DAYS, DATA_NETWORK_HOURS, DATA_NETWORK_PATHS)]  # type: ignore[attr-defined]
             if any(part is not None for part in dropped):
                 self._mark_cold_dirty()  # type: ignore[attr-defined]
             return
-        # Before the oldest hours go, each finished day is added up.
+        # Before the oldest hours go, each finished day is added up, and
+        # what the bad spells are told from is kept by the hour.
         self.network_days_fold()  # type: ignore[attr-defined]
+        self.network_hours_fold()  # type: ignore[attr-defined]
         now = dt_util.utcnow()
         oldest = now.timestamp() - NETWORK_STUDY_DAYS * 24 * HOUR
         first = dt_util.as_local(now).date().toordinal() - (NETWORK_STUDY_DAYS - 1)
@@ -779,6 +848,7 @@ class NetworkStudyMixin:
                     for at, what, node, why in part["events"]
                 ],
                 "days": {day: _named(row) for day, row in sorted(self._network_days_record().get(key, {}).items())},  # type: ignore[attr-defined]
+                "kept_hours": self.network_hours_download(key, shown),  # type: ignore[attr-defined]
                 "other_lines": dict(part["other"]),
                 "paths": self.paths_download(key, shown),  # type: ignore[attr-defined]
             }

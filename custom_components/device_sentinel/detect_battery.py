@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: detect_battery.py, Version: 0.33.2 (2026-12-28)
+# File: detect_battery.py, Version: 0.33.8 (2026-12-30)
 
 """Battery: the level threshold and what is tracked.
 
@@ -1578,6 +1578,10 @@ class BatteryMixin:
 
     @property
     def battery_falling_list(self) -> list[dict[str, Any]]:
+        """The Battery: falling sensor's cells."""
+        return self.battery_falling_rows()
+
+    def battery_falling_rows(self, falling: list[dict[str, Any]] | None = None) -> list[dict[str, Any]]:
         """Return accelerating cells that reach their target inside Days
         Till Low Warning, and coin cells whose voltage is falling.
 
@@ -1593,10 +1597,10 @@ class BatteryMixin:
         that page and the daily brief cannot disagree about which cells
         are near the end or how long they have. Cells already low are
         absent: they have their own count, and one thing should be
-        counted once.
+        counted once. `falling` is those rows where a caller has them.
         """
         rows: list[dict[str, Any]] = []
-        for row in self._battery_brief_rows():
+        for row in self._battery_brief_rows(falling):
             left = self.battery_time_left_range(row["days"], row.get("days_far"))  # type: ignore[attr-defined]
             # The clause with its target: "reaches 15% in ..." (rule BAT-13).
             until = self.battery_until_words(row)  # type: ignore[attr-defined]
@@ -1617,7 +1621,7 @@ class BatteryMixin:
         # time left until there is data to forecast from. An
         # accelerating cell is said once, as accelerating (rule BAT-03).
         listed = {row["device_id"] for row in rows}
-        for device_id in self._battery_entity:
+        for device_id in list(self._battery_entity):
             record = self.data[DATA_DEVICES].get(device_id) or {}
             since = record.get(DEV_BATTERY_VOLTS_FALLING_SINCE)
             if (

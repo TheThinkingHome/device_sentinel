@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: const.py, Version: 0.33.7 (2026-12-29)
+# File: const.py, Version: 0.33.8 (2026-12-30)
 
 """Constants for the Device Sentinel integration."""
 
@@ -2705,6 +2705,9 @@ WIFI_SETTLE_TICKS = 2
 CONF_WIFI_NETWORKS = "wifi_networks"
 # The sensors that say whether the internet is up (rule UP-22).
 CONF_INTERNET_SENSORS = "internet_sensors"
+# Whether all of them must say that it is down, or any one is enough.
+CONF_INTERNET_WHEN = "internet_when"
+INTERNET_WHEN_ALL, INTERNET_WHEN_ANY = "all", "any"
 CONF_WIFI_CONFIRM_SECONDS = "wifi_confirm_seconds"
 DEFAULT_WIFI_CONFIRM_SECONDS = 120
 # The wait's limits, in seconds. On five test houses a trusted Wi-Fi
@@ -3160,6 +3163,9 @@ NC_ROUTER_REMOVED = "router_removed"
 NC_POWER = "transmit_power"
 # Zigbee2MQTT went offline and came back.
 NC_RESTARTED = "restarted"
+# What a restart's row and a bridge outage's detail hold when Zigbee2MQTT
+# stopped because it lost its coordinator.
+NC_LOST_COORDINATOR = "lost_coordinator"
 # A neighbor's network, and a router. The keys the diagnostics hide.
 NC_SSID = "ssid"
 NC_NAME = "name"
@@ -4250,6 +4256,9 @@ NETWORK_STUDY_KINDS = 40
 # Keep, so that a change can be compared with the days before it (rule
 # STACK-28).
 DATA_NETWORK_DAYS = "network_days"
+# What tells a bad hour, and what happened in it, by the hour for as long
+# as How Much History to Keep (rule STACK-29).
+DATA_NETWORK_HOURS = "network_hours"
 # Each device's path to the coordinator (rules STACK-27, DEV-21): the
 # newest changes of router kept for a device, the most hops of a path,
 # and how many of the weakest a network's page lists.

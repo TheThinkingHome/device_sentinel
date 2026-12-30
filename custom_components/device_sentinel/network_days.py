@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: custom_components/device_sentinel/network_days.py, Version: 0.33.7 (2026-12-29)
+# File: custom_components/device_sentinel/network_days.py, Version: 0.33.8 (2026-12-30)
 
 """What the Network Health study counted, kept a day at a time, and a
 device's commands that Zigbee2MQTT could not deliver.
@@ -30,6 +30,9 @@ from .stack_z2m import is_instance
 from .study_network import FIELDS, _clean_fields, _day_ok
 
 _FAILED = "commands_failed"
+# A day this recent has all its hours in the study, so it is added up anew:
+# the coordinator's last counters of a day come after its midnight.
+_LATE_DAYS = 2
 _HIGHEST = {str(number) for number, name in enumerate(FIELDS) if name.endswith("_max")}
 
 
@@ -70,17 +73,18 @@ class NetworkDaysMixin:
         return record
 
     def network_days_fold(self) -> None:
-        """Keep each finished day, once, before the study lets its hours
-        go. A day kept is not added up again: by then some of its hours
-        may be gone."""
+        """Keep each finished day before the study lets its hours go. A
+        day kept is not added up again once it is two days old: by the end
+        some of its hours are gone."""
         today = dt_util.now().date()
         oldest = (today - timedelta(days=int(self.retention_days))).isoformat()  # type: ignore[attr-defined]
+        late = (today - timedelta(days=_LATE_DAYS)).isoformat()
         record = self._network_days_record()
         for key, part in self._netstudy_record().items():  # type: ignore[attr-defined]
             kept = record.setdefault(key, {})
             for day, row in add_up(part["hours"]).items():
-                if day < today.isoformat():
-                    kept.setdefault(day, row)
+                if day < today.isoformat() and (day not in kept or day >= late):
+                    kept[day] = row
         for key, kept in list(record.items()):
             record[key] = {day: row for day, row in kept.items() if oldest <= day < today.isoformat()}
             if not record[key]:
@@ -89,7 +93,9 @@ class NetworkDaysMixin:
     def network_day_rows(self, key: str) -> dict[str, dict[str, int]]:
         """One network's counts by the day, today's so far included."""
         part = self._netstudy_record().get(key)  # type: ignore[attr-defined]
-        return {**add_up(part["hours"] if part else {}), **self._network_days_record().get(key, {})}
+        held = add_up(part["hours"] if part else {})
+        late = (dt_util.now().date() - timedelta(days=_LATE_DAYS)).isoformat()
+        return {**held, **self._network_days_record().get(key, {}), **{day: row for day, row in held.items() if day >= late}}
 
     def network_messages(self, key: str) -> dict[str, dict[str, int]]:
         """The messages a Zigbee2MQTT's coordinator sent by the day, and
@@ -106,6 +112,27 @@ class NetworkDaysMixin:
             if sent:
                 found[day] = {"commands": sent, "missed": sums["unanswered"], "slow": 0}
         return found
+
+    def device_setup(self, device_id: str) -> dict[str, Any] | None:
+        """When Zigbee2MQTT last failed to set a device up, or None where
+        it has not in the days the study keeps, or has since managed to
+        (rule DEV-23)."""
+        if NETWORK_STUDY_KEY not in self.studied:  # type: ignore[attr-defined]
+            return None
+        for key in self.device_networks(device_id):  # type: ignore[attr-defined]
+            part = self._netstudy_record().get(key) if is_instance(key) else None  # type: ignore[attr-defined]
+            if part is None:
+                continue
+            node = next((node for node, row in self._netstudy_devices(key).items() if row[0] == device_id), None)  # type: ignore[attr-defined]
+            last = next(
+                (row for row in reversed(part["events"]) if row[2] == node and row[1] in ("setup_failed", "set_up")), None)
+            if node is None or last is None or last[1] == "set_up":
+                return None
+            return {
+                "network_name": self.network_name(key),  # type: ignore[attr-defined]
+                "at": dt_util.utc_from_timestamp(last[0]).isoformat(),
+            }
+        return None
 
     def device_failures(self, device_id: str) -> dict[str, Any] | None:
         """A device's commands that Zigbee2MQTT could not deliver in the

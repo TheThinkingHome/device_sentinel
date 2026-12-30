@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: dashboard.py, Version: 0.33.7 (2026-12-29)
+# File: dashboard.py, Version: 0.33.8 (2026-12-30)
 
 """What the dashboard reads from the coordinator.
 
@@ -171,6 +171,7 @@ from .const import (
     STORM_DAY_COUNT,
     STORM_DAY_DATE,
     STORM_DAY_DOMAIN,
+    NC_LOST_COORDINATOR,
     SYS_BRIDGE_DOWN,
     SYS_BRIDGE_UP,
     SYS_BROKER_DOWN,
@@ -409,6 +410,9 @@ class DashboardMixin:
             "release": self.dashboard_release(),
             # Whether the What's New tab is on the row (rule DASH-21).
             "whats_new": self.whats_new_shown(),  # type: ignore[attr-defined]
+            # How many batteries it is asking about, for the name of a tab
+            # that is read only when it is opened (rule DASH-01).
+            "battery_asking": len(self.battery_question_rows()),  # type: ignore[attr-defined]
         }
 
     def dashboard_release(self) -> dict[str, str | None]:
@@ -445,6 +449,13 @@ _OPENERS = {
 }
 _CLOSERS = {closer: opener for opener, closer in _OPENERS.items()}
 OUTAGE_WINDOW_DAYS = 14
+
+
+def _why_down(opened: dict[str, Any] | None) -> str:
+    """Why a bridge went down, where Zigbee2MQTT said so (rule STACK-29)."""
+    if opened is None or opened.get(SYS_DETAIL) != NC_LOST_COORDINATOR:
+        return ""
+    return ", which lost its connection to the coordinator"
 
 
 class IntegrationViewMixin:
@@ -533,7 +544,7 @@ class IntegrationViewMixin:
                 continue
             found.append((opener, scope, {
                 "went_down": dt_util.utc_from_timestamp(went_down).isoformat(),
-                "what": self._outage_label(kind, scope, row.get(SYS_DETAIL)),
+                "what": self._outage_label(kind, scope, row.get(SYS_DETAIL)) + _why_down(opened),
                 "duration": duration if isinstance(duration, (int, float)) else None,
                 "devices": row.get(SYS_DEVICES),
                 "worst": row.get(SYS_WORST),
@@ -556,7 +567,7 @@ class IntegrationViewMixin:
                 continue
             found.append((kind, scope, {
                 "went_down": dt_util.utc_from_timestamp(row[SYS_WHEN]).isoformat(),
-                "what": self._outage_label(kind, scope, row.get(SYS_DETAIL)),
+                "what": self._outage_label(kind, scope, row.get(SYS_DETAIL)) + _why_down(row),
                 "duration": None,
                 # Wi-Fi's down carries the devices it watches; the
                 # others say how many went only with their return.
@@ -1935,6 +1946,8 @@ class DeviceViewMixin:
             # Its commands that Zigbee2MQTT could not deliver, and why,
             # with Network Health ticked (rule DEV-22).
             "failures": self._device_failures_safe(device_id),
+            # That Zigbee2MQTT could not set it up (rule DEV-23).
+            "setup": self._device_setup_safe(device_id),
             "outages": self.device_outages(domain),
             # Its own updates and those of its coordinator, hub or
             # Zigbee2MQTT, for the lines on its graphs (rule DEV-15).
@@ -2076,6 +2089,13 @@ class DeviceViewMixin:
             return self.device_route(device_id)  # type: ignore[attr-defined, no-any-return]
         except Exception as err:  # noqa: BLE001 - the page is shown without it
             LOGGER.debug("The route of %s was not read: %s", device_id, err)
+            return None
+
+    def _device_setup_safe(self, device_id: str) -> dict[str, Any] | None:
+        try:
+            return self.device_setup(device_id)  # type: ignore[attr-defined, no-any-return]
+        except Exception as err:  # noqa: BLE001 - the page is shown without it
+            LOGGER.debug("Whether %s was set up was not read: %s", device_id, err)
             return None
 
     def _device_failures_safe(self, device_id: str) -> dict[str, Any] | None:
@@ -2705,6 +2725,7 @@ class TrendsViewMixin:
                 out.append(item)
             return out
 
+        questions = self.battery_question_rows()  # type: ignore[attr-defined]
         problems, others = self._battery_page_groups(report, listed)
 
         return {
@@ -2733,7 +2754,7 @@ class TrendsViewMixin:
             "learning": self._battery_learning(),
             # The rises Device Sentinel asks about, at the top of the tab
             # and counted in its name (rule BAT-06).
-            "questions": self.battery_question_rows(),  # type: ignore[attr-defined]
+            "questions": questions,
         }
 
     def _battery_page_groups(
@@ -2751,7 +2772,7 @@ class TrendsViewMixin:
         """
         falling = {row["device_id"]: row for row in listed(report["falling"], falling=True)}
         falling_rows = {row["device_id"]: row for row in report["falling"]}
-        volts = {row["device_id"]: row for row in self.battery_falling_list if row.get("volts")}
+        volts = {row["device_id"]: row for row in self.battery_falling_rows(report["falling"]) if row.get("volts")}
         problems: list[dict[str, Any]] = []
         told: set[str] = set()
         for item in listed(report["low"]):

@@ -3,11 +3,11 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: custom_components/device_sentinel/network_health.py, Version: 0.33.7 (2026-12-29)
+# File: custom_components/device_sentinel/network_health.py, Version: 0.33.8 (2026-12-30)
 
 """Network Health on a Zigbee2MQTT network's page: how much of what the
-coordinator sent got no answer, how often a device could not be reached,
-and the devices hardest to reach (rule STACK-28).
+coordinator sent got no answer, how many messages were lost on the way,
+and the devices that lost the most (rule STACK-28).
 
 It shows what the Network Health study counted (rule STACK-26), a day at
 a time, for as long as the days are kept (network_days.py). Nothing here
@@ -26,12 +26,17 @@ from .stack_z2m import is_instance
 from .study_network import FIELDS
 from .study_stacks import _read
 
-# What each figure of a day is the sum of.
-_PATH_LOST = ("route_failed_many_to_one", "route_failed_source", "route_failed_other")
+# What each figure of a day is the sum of. A many-to-one failure is a
+# message from the device to the coordinator, a source route failure one
+# from the coordinator to the device; any other says no direction and is
+# only in the download (rule STACK-28).
+_LOST_FROM = ("route_failed_many_to_one",)
+_LOST_TO = ("route_failed_source",)
 _FIGURES = {
     "answered": ("radio_delivered",),
     "unanswered": ("radio_not_acknowledged",),
-    "path_lost": _PATH_LOST,
+    "lost_from": _LOST_FROM,
+    "lost_to": _LOST_TO,
     "not_collected": ("route_held_message_expired",),
     "commands_failed": ("commands_failed",),
     "no_ping": ("not_answering",),
@@ -86,7 +91,7 @@ class NetworkHealthMixin:
             "log_level": level if level in ("warning", "error") else None,
             # Only a Silicon Labs coordinator's log has the radio's counters.
             "radio": any(day["answered"] or day["unanswered"] for day in days),
-            "routes": any(day["path_lost"] or day["not_collected"] for day in days),
+            "routes": any(day["lost_from"] or day["lost_to"] or day["not_collected"] for day in days),
             "days": days,
             "hardest": self._hardest_to_reach(key, part, today) if part else [],
             "hardest_days": HARDEST_DAYS,
@@ -94,8 +99,8 @@ class NetworkHealthMixin:
         }
 
     def _hardest_to_reach(self, key: str, part: dict[str, Any], today: date) -> list[dict[str, Any]]:
-        """The devices with the most lost paths and uncollected messages
-        in the last days, the most first."""
+        """The devices with the most messages lost, in either direction, and
+        not collected in the last days, the most first."""
         first = (today - timedelta(days=HARDEST_DAYS - 1)).isoformat()
         rows: dict[str, list[dict[str, int]]] = {}
         for day, devices in part["days"].items():
@@ -104,14 +109,17 @@ class NetworkHealthMixin:
                     rows.setdefault(node, []).append(row)
         nodes = self._netstudy_devices(key)  # type: ignore[attr-defined]
         found = []
+        most: dict[str, int] = {}
         for node, counted in rows.items():
             who = nodes.get(node)
             sums = figures(counted)
-            if who is None or not (sums["path_lost"] or sums["not_collected"] or sums["no_ping"]):
+            trouble = sum(sums[name] for name in ("lost_from", "lost_to", "not_collected", "no_ping"))
+            if who is None or not trouble:
                 continue
             found.append({
                 "device_id": who[0], "name": self._device_name(who[0]) or who[1],  # type: ignore[attr-defined]
-                **{name: sums[name] for name in ("path_lost", "not_collected", "commands_failed", "no_ping")},
+                **{name: sums[name] for name in ("lost_from", "lost_to", "not_collected", "commands_failed", "no_ping")},
             })
-        found.sort(key=lambda row: (-(row["path_lost"] + row["not_collected"] + row["no_ping"]), str(row["name"]).casefold()))
+            most[who[0]] = trouble
+        found.sort(key=lambda row: (-most[row["device_id"]], str(row["name"]).casefold()))
         return found[:HARDEST_ROWS]

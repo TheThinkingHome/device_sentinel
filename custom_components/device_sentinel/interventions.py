@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: interventions.py, Version: 0.33.4 (2026-12-28)
+# File: interventions.py, Version: 0.33.8 (2026-12-30)
 
 """Interventions and upstreams: the broker, the bridges and the integrations
 above the devices, their outages and recoveries, a person's hand on a
@@ -138,6 +138,7 @@ from .const import (
     STORM_HISTORY_SECONDS,
     STORM_RELEASE_SECONDS,
     STORM_WINDOW_SECONDS,
+    NC_LOST_COORDINATOR,
     SYS_BRIDGE_DOWN,
     SYS_BRIDGE_UP,
     SYS_PAIRING_CLOSED,
@@ -409,6 +410,9 @@ class InterventionMixin:
             hear = getattr(reader, "set_announce_recorder", None)
             if callable(hear):
                 hear(self._record_announced)
+            gone = getattr(reader, "set_offline_recorder", None)
+            if callable(gone):
+                gone(self._record_offline)
             versions = getattr(reader, "set_version_recorder", None)
             if callable(versions):
                 versions(self._record_bridge_version)
@@ -551,7 +555,8 @@ class InterventionMixin:
     def _record_announced(self, stack: str, key: str) -> None:
         """A device announced itself, as it does when it starts up again
         after its battery was out: kept as a clue to a new cell (rule
-        BAT-06). Named by the key the stack knows it by, as a re-pair is."""
+        BAT-06), and counted as a rejoin (rule STACK-29). Named by the key
+        the stack knows it by, as a re-pair is."""
         for device_id, owner in list(self._stack_keys.items()):
             if owner[1] != key or self._stack_for_device(device_id) != stack:
                 continue
@@ -560,6 +565,11 @@ class InterventionMixin:
                 continue
             self.note_battery_joined(device_id, record)  # type: ignore[attr-defined]
             self._mark_changed()
+        self.netstudy_seen(stack, key, "rejoined")  # type: ignore[attr-defined]
+
+    def _record_offline(self, stack: str, key: str) -> None:
+        """Zigbee2MQTT called a router offline (rule STACK-29)."""
+        self.netstudy_seen(stack, key, "went_offline")  # type: ignore[attr-defined]
 
     def _record_bridge_version(self, stack: str, version: str) -> None:
         """Keep a bridge's Zigbee2MQTT version, and when it changed, so the
@@ -2707,7 +2717,8 @@ class InterventionMixin:
                     # Dated from when it went down, not from the check
                     # that ended the wait (rule UP-03).
                     self._record_system_event(
-                        SYS_BRIDGE_DOWN, scope=stack, when=began
+                        SYS_BRIDGE_DOWN, scope=stack, when=began,
+                        detail=NC_LOST_COORDINATOR if self.netstudy_lost_coordinator(stack, began) else None,  # type: ignore[attr-defined]
                     )
                     self._say_upstream_down(
                         UPSTREAM_BRIDGE, stack, stack, began, behind

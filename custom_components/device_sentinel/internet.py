@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: custom_components/device_sentinel/internet.py, Version: 0.33.2 (2026-12-28)
+# File: custom_components/device_sentinel/internet.py, Version: 0.33.8 (2026-12-30)
 
 """Is the internet up? Read from what the house knows (rule UP-22).
 
@@ -14,8 +14,9 @@ decides where none is chosen or none of them has a reading.
 
 The internet is down when every chosen sensor with a reading says so,
 for two minutes: a router's restart cuts it for about one. It is back
-when one of them says so, for two minutes. Both are dated from the
-moment they were first said. A source that has never said the internet
+when one of them says so, for two minutes. A person can have any one of
+them decide instead: then it is down when one says so, and back when
+none does. Both are dated from the moment they were first said. A source that has never said the internet
 is up decides nothing: Home Assistant OS says it is down for good on a
 network that blocks the page it tests.
 
@@ -40,10 +41,12 @@ from homeassistant.util import dt as dt_util
 
 from .const import (
     CONF_INTERNET_SENSORS,
+    CONF_INTERNET_WHEN,
     DATA_INCIDENTS,
     DATA_INTERNET,
     DATA_SHORT_DROPS,
     INTERNET_KEY,
+    INTERNET_WHEN_ANY,
     SYS_INTERNET_DOWN,
     SYS_INTERNET_UP,
     UPSTREAM_INTERNET,
@@ -54,6 +57,10 @@ from .wifi import has_supervisor
 HOLD_SECONDS = 120.0
 # The check runs each minute, a second or so early or late.
 HOLD_SLACK_SECONDS = 5.0
+# Where any one sensor decides, how long one that said "down" and then
+# lost its reading is waited for: a router that restarts takes its sensor
+# with it. After that it is ignored.
+QUIET_WAIT_SECONDS = 1800.0
 # Home Assistant OS's own check, among the sources.
 OS_SOURCE = "home_assistant_os"
 OS_NAME = "Home Assistant OS"
@@ -132,6 +139,7 @@ class InternetMixin:
         self._internet_os_at = 0.0
         self._internet_found: list[str] = []
         self._internet_said: dict[str, bool | None] = {}
+        self._internet_quiet: dict[str, float] = {}
         self._internet_gone: tuple[float, int] | None = None
         self._internet_back: tuple[float, int] | None = None
         self._internet_checks = 0
@@ -162,6 +170,7 @@ class InternetMixin:
         self._internet_heard = wanted
         for gone in set(self._internet_said) - set(wanted) - {OS_SOURCE}:
             self._internet_said.pop(gone)
+            self._internet_quiet.pop(gone, None)
         if wanted:
             self._internet_unsub = async_track_state_change_event(
                 self.hass, list(wanted), self._on_internet_sensor)  # type: ignore[attr-defined]
@@ -255,6 +264,10 @@ class InternetMixin:
         if source in self._internet_said and self._internet_said[source] is said:
             return
         first = source not in self._internet_said
+        if said is None and self._internet_said.get(source) is False:
+            self._internet_quiet[source] = now
+        else:
+            self._internet_quiet.pop(source, None)
         self._internet_said[source] = said
         store = self._internet_store()
         if said and source not in store[BEEN_UP]:
@@ -329,10 +342,25 @@ class InternetMixin:
             return chosen
         return [OS_SOURCE] if self._internet_os is not None and OS_SOURCE in been_up else []
 
+    @property
+    def internet_any(self) -> bool:
+        """Whether any one of the chosen sensors decides (rule UP-22)."""
+        return self.entry.options.get(CONF_INTERNET_WHEN) == INTERNET_WHEN_ANY  # type: ignore[attr-defined, no-any-return]
+
     def internet_reading(self) -> bool | None:
         """Whether the internet is up now: one deciding source that says so
-        is enough."""
+        is enough, unless a person has any one of them say that it is
+        down."""
         deciding = self.internet_deciding()
+        if self.internet_any and deciding != [OS_SOURCE]:
+            if any(self._internet_said.get(source) is False for source in deciding):
+                return False
+            now, been_up = dt_util.utcnow().timestamp(), self._internet_store()[BEEN_UP]
+            if any(
+                source in been_up and now - self._internet_quiet.get(source, -QUIET_WAIT_SECONDS) < QUIET_WAIT_SECONDS
+                for source in self.internet_sensors
+            ):
+                return None
         if not deciding:
             return None
         up = any(self._internet_said.get(source) for source in deciding)
@@ -525,6 +553,7 @@ class InternetMixin:
         return {
             "sources": rows,
             "chosen": len(self.internet_sensors),
+            "any": self.internet_any,
             "last": None if last is None else {
                 "start": _iso(last["start"]), "end": _iso(last["end"]),
                 "integrations": self._internet_went(last["integrations"]),

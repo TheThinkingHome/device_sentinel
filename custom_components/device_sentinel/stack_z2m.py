@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: stack_z2m.py, Version: 0.33.7 (2026-12-29)
+# File: stack_z2m.py, Version: 0.33.8 (2026-12-30)
 
 """Zigbee2MQTT: everything Device Sentinel knows about this stack.
 
@@ -416,6 +416,7 @@ class Z2MBridgeReader:
         self._pairing_changed_at: float | None = None
         self._join_recorder: Any = None
         self._announce_recorder: Any = None
+        self._offline_recorder: Any = None
         self._version_recorder: Any = None
         self._firmware_recorder: Any = None
         self._joins_live: bool = False
@@ -716,6 +717,11 @@ class Z2MBridgeReader:
         when it starts up again: called with the stack and the device's
         address, whether pairing is open or not."""
         self._announce_recorder = recorder
+
+    def set_offline_recorder(self, recorder: Any) -> None:
+        """Name who is told when Zigbee2MQTT calls a router offline that it
+        had called online: called with the stack and its address."""
+        self._offline_recorder = recorder
 
     @property
     def pairing_changed_at(self) -> float | None:
@@ -1100,7 +1106,17 @@ class Z2MBridgeReader:
             state = _decode(msg.payload).strip()
         if not isinstance(state, str) or state not in ("online", "offline"):
             return
+        before = self._availability.get(name)
         self._availability[name] = (state, dt_util.utcnow().isoformat())
+        if state != "offline" or before is None or before[0] != "online" or self._offline_recorder is None:
+            return
+        entry = self._devices_by_name.get(name)
+        if entry is None or entry.get("type") != "Router":
+            return
+        try:
+            self._offline_recorder(self.instance_key, entry["ieee_address"])
+        except Exception as err:  # noqa: BLE001 - a count never breaks the reader
+            LOGGER.debug("Zigbee2MQTT offline for %s not recorded: %s", entry["ieee_address"], err)
 
 
 def _pairing_deadline(value: Any) -> float | None:

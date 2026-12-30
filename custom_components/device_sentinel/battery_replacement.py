@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: custom_components/device_sentinel/battery_replacement.py, Version: 0.32.4 (2026-12-20)
+# File: custom_components/device_sentinel/battery_replacement.py, Version: 0.33.8 (2026-12-30)
 
 """Battery Last Replaced, and Device Sentinel's question about a rise
 (rules BAT-06, BAT-07).
@@ -348,7 +348,7 @@ class BatteryReplacementMixin:
         """Each watched battery device Device Sentinel is asking about,
         oldest rise first, for the top of Battery Trends (rule BAT-06)."""
         rows = [
-            row for row in (self.battery_question(device_id) for device_id in self._watched)  # type: ignore[attr-defined]
+            row for row in (self.battery_question(device_id) for device_id in list(self._watched))  # type: ignore[attr-defined]
             if row is not None
         ]
         rows.sort(key=lambda row: (row["day"], row["name"] or ""))

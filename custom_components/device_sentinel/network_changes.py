@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: custom_components/device_sentinel/network_changes.py, Version: 0.33.7 (2026-12-29)
+# File: custom_components/device_sentinel/network_changes.py, Version: 0.33.8 (2026-12-30)
 
 """What changed around a network, and what its devices did before and
 after (rules SIG-31, SIG-32).
@@ -40,6 +40,7 @@ from .const import (
     NC_NETWORK,
     NC_NOW,
     NC_POWER,
+    NC_LOST_COORDINATOR,
     NC_RESTARTED,
     NC_ROUTER_ADDED,
     NC_ROUTER_REMOVED,
@@ -283,7 +284,8 @@ class NetworkChangesMixin:
             elif kind == NC_ROUTER_REMOVED:
                 found.append((self._told(row, f"a router left: {name}"), True))
             elif kind == NC_RESTARTED:
-                found.append((self._told(row, "Zigbee2MQTT restarted"), False))
+                found.append((self._told(row, "Zigbee2MQTT lost its connection to the coordinator and restarted"
+                                         if now == NC_LOST_COORDINATOR else "Zigbee2MQTT restarted"), False))
         return found
 
     def network_changes(self, network: str) -> list[dict[str, Any]]:

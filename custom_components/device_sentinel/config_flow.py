@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: config_flow.py, Version: 0.33.2 (2026-12-28)
+# File: config_flow.py, Version: 0.33.8 (2026-12-30)
 
 """Config and options flows for the Device Sentinel integration.
 
@@ -95,6 +95,9 @@ from .const import (
     AQARA_KEY,
     CONF_WIFI_CONFIRM_SECONDS,
     CONF_INTERNET_SENSORS,
+    CONF_INTERNET_WHEN,
+    INTERNET_WHEN_ALL,
+    INTERNET_WHEN_ANY,
     CONF_WIFI_NETWORKS,
     DEFAULT_WIFI_CONFIRM_SECONDS,
     WIKI_LINK_EXTENDED,
@@ -2190,12 +2193,15 @@ class DeviceSentinelOptionsFlow(OptionsFlow):
 
         Offered: each sensor in the house that says so, by its name. Any
         other can be typed in as its entity id, such as one a person made.
-        One already chosen stays chosen while it has no reading.
+        One already chosen stays chosen while it has no reading. With more
+        than one, whether all of them must say so, or any one is enough.
         """
         if user_input is not None:
             wanted = [str(eid).strip() for eid in user_input.get(CONF_INTERNET_SENSORS) or []]
             return await self._save_and_return({
-                CONF_INTERNET_SENSORS: [eid for eid in dict.fromkeys(wanted) if valid_entity_id(eid)]})
+                CONF_INTERNET_SENSORS: [eid for eid in dict.fromkeys(wanted) if valid_entity_id(eid)],
+                CONF_INTERNET_WHEN: user_input.get(CONF_INTERNET_WHEN, INTERNET_WHEN_ALL)})
+        when = self.config_entry.options.get(CONF_INTERNET_WHEN)
         chosen = list(self.config_entry.options.get(CONF_INTERNET_SENSORS) or [])
         coordinator = getattr(self.config_entry, "runtime_data", None)
         found = coordinator.internet_candidates() if coordinator is not None else []
@@ -2218,6 +2224,15 @@ class DeviceSentinelOptionsFlow(OptionsFlow):
                         multiple=True,
                         mode=selector.SelectSelectorMode.DROPDOWN,
                         custom_value=True,
+                    )
+                ),
+                vol.Required(
+                    CONF_INTERNET_WHEN, default=INTERNET_WHEN_ANY if when == INTERNET_WHEN_ANY else INTERNET_WHEN_ALL,
+                ): selector.SelectSelector(
+                    selector.SelectSelectorConfig(
+                        options=[INTERNET_WHEN_ALL, INTERNET_WHEN_ANY],
+                        translation_key="internet_when",
+                        mode=selector.SelectSelectorMode.DROPDOWN,
                     )
                 ),
             }),

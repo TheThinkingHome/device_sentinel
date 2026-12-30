@@ -11,6 +11,10 @@
   "discussion": "https://github.com/TheThinkingHome/device_sentinel/discussions/63",
   "releases": [
     {
+      "version": "0.33.8",
+      "line": "**Any one sensor can report an internet outage.** If you chose more than one sensor under Settings, Internet, \"Report the Internet Down When\" lets the first one to notice be enough. **For Zigbee2MQTT, with Network Health ticked:** your network's page now tells you whether lost messages were coming from a device or going to it, and a device's page tells you when Zigbee2MQTT couldn't set it up. Device Sentinel also begins to record which devices rejoin your network, so that a later release can show you when your network had trouble and what else was happening."
+    },
+    {
       "version": "0.33.7",
       "line": "**Is your Zigbee network having trouble, or only a device?** On Zigbee2MQTT, with **Network Health** ticked in Extended Diagnostics, your network's page now shows how often the coordinator had to send a message again, under the same days as the Response chart. \"Before and After Each Change\" also compares the messages that got no answer, sensors included. The days are kept for as long as **How Much History to Keep**. A device's page now has \"Why Its Commands Failed\", with the reasons from Zigbee2MQTT."
     },

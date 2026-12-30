@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: report_battery.py, Version: 0.32.4 (2026-12-20)
+# File: report_battery.py, Version: 0.33.8 (2026-12-30)
 
 """Which cells are going to be low: the rows, rates and forecast.
 
@@ -520,7 +520,7 @@ class BatteryReportMixin:
                 return words
         return BATTERY_LEFT_BEYOND
 
-    def _battery_brief_rows(self) -> list[dict[str, Any]]:
+    def _battery_brief_rows(self, falling: list[dict[str, Any]] | None = None) -> list[dict[str, Any]]:
         """Return the accelerating cells close enough to warn about.
 
         The full warning, the Problem List, the phone, the brief and the
@@ -534,7 +534,7 @@ class BatteryReportMixin:
         """
         return [
             row
-            for row in self._battery_rows()["falling"]
+            for row in (self._battery_rows()["falling"] if falling is None else falling)
             if row["reading"] == READING_ACCELERATING
             and row["days"] <= self._battery_days() and not row["low"]
         ]
