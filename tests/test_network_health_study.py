@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_network_health_study.py, Version: 0.33.8 (2026-12-30)
+# File: tests/test_network_health_study.py, Version: 0.33.10 (2026-12-30)
 
 """What each Zigbee and Z-Wave network says about itself, counted (rule STACK-26).
 
@@ -131,7 +131,30 @@ def _device(part: dict, name: str) -> dict[str, int]:
     ("z2m: Failed to configure 'Hall Light', attempt 2 (Error: ZCL command 0x00bb/1",
      {"add": {"setup_failed": 1}, "name": "Hall Light", "event": "could not be set up"}),
     ("z2m: Successfully configured 'Hall Light' (definition v0.0.0)", {"add": {"set_up": 1}, "name": "Hall Light", "event": "was set up"}),
-    ("z2m: Adapter disconnected, stopping", {"add": {"coordinator_lost": 1}}),
+    ("z2m: Adapter disconnected, stopping", {"add": {"coordinator_lost": 1}, "who": "the coordinator", "event": "was lost"}),
+    ("zhc:tuya: Failed to sync time with 'Hall Light' (Error: ZCL command 0x00bb/1", {"add": {"time_not_given": 1}, "name": "Hall Light"}),
+    # What Zigbee2MQTT would not send.
+    ("z2m: Entity 'Hall Lamp' is unknown", {"add": {"commands_refused": 1}, "name": "Hall Lamp", "event": "no such device"}),
+    ("z2m: Cannot publish to unsupported device 'Hall Light'",
+     {"add": {"commands_refused": 1}, "name": "Hall Light", "event": "device not supported"}),
+    ("z2m: Device 'Hall Light' has no endpoint 'l3'",
+     {"add": {"commands_refused": 1}, "name": "Hall Light", "event": "no such part of the device"}),
+    ("z2m: No converter available for 'color' on 'Hall Light': ({\"x\":1})",
+     {"add": {"commands_refused": 1}, "name": "Hall Light", "event": "nothing the device can do"}),
+    ("z2m: Failed to interview 'Hall Light', device has not successfully been paired",
+     {"add": {"interviews_failed": 1}, "name": "Hall Light", "event": "could not be paired"}),
+    ("z2m: Request 'zigbee2mqtt/bridge/request/device/ota_update/update' failed with error: 'OTA update of 'Hall Light' failed (Timeout)'",
+     {"add": {"updates_failed": 1}, "name": "Hall Light", "event": "could not be updated"}),
+    ("z2m: Request 'zigbee2mqtt/bridge/request/device/ota_update/update' failed with error: "
+     "'Update of 'Hall Light' failed (No image currently available)'",
+     {"add": {"updates_failed": 1}, "name": "Hall Light", "event": "could not be updated"}),
+    # The coordinator's own trouble.
+    ("zh:ember:ezsp: An ID conflict was detected for network address '52853'. Corresponding devices kicked from the network.",
+     {"add": {"address_conflicts": 1}, "address": 52853, "event": "shared an address"}),
+    ("zh:ember:uart:ash: NOT READY - Signaling adapter", {"add": {"coordinator_busy": 1}, "who": "the coordinator"}),
+    ("zh:ember:ezsp: Adapter queue full (counter: 3). [FRAME: ID=52", {"add": {"coordinator_busy": 1}, "who": "the coordinator"}),
+    ("zh:ember:uart:ash: ASH disconnected | Adapter status: ASH_NCP_FATAL_ERROR",
+     {"add": {"coordinator_errors": 1}, "who": "the coordinator", "event": "failed"}),
     ("z2m: Device 'Hall Light' left the network",
      {"add": {"left_the_network": 1}, "name": "Hall Light", "event": "left the network"}),
     (ROUTE, {"add": {"route_failed_many_to_one": 1}, "address": 52853}),
@@ -144,19 +167,49 @@ def test_each_line_counts_as_what_it_says(message, found):
     assert read_line(message) == found
 
 
+@pytest.mark.parametrize(("error", "why"), [
+    # A Texas Instruments coordinator.
+    ("Data request failed with error: 'MAC_NO_ACK' (0xe9)", "not acknowledged"),
+    ("Data request failed with error: 'NWK_NO_ACK' (0xd1)", "not acknowledged"),
+    ("Data request failed with error: 'APS_NO_ACK' (0xb7)", "not acknowledged"),
+    ("Data request failed with error: 'NWK_NO_ROUTE' (0xcd)", "no route"),
+    ("Data request failed with error: 'MAC_CHANNEL_ACCESS_FAILURE' (0xe1)", "air busy"),
+    ("Data request failed with error: 'MAC_TRANSACTION_EXPIRED' (0xf0)", "not collected"),
+    ("Data request failed with error: 'BUFFER_FULL' (0x11)", "coordinator full"),
+    ("Data request failed with error: 'NWK_TABLE_FULL' (0xc7)", "coordinator full"),
+    ("Data request failed with error: 'MEM_ERROR' (0x10)", "coordinator full"),
+    ("Data request failed with error: 'TIMEOUT' (0x270f)", "no answer in time"),
+    # deCONZ and an older Silicon Labs driver.
+    ("Timeout for APS-DATA.request", "no answer in time"),
+    ("Delivery failed for '52853'.", "delivery failed"),
+    ("something new", "other"),
+])
+def test_why_a_command_failed_in_each_coordinators_words(error, why):
+    """Its own settings say timeout and disableResponse, and are no
+    reason."""
+    line = f"z2m: Publish 'set' 'state' to 'Lamp' failed: 'Error: ZCL command 0x1/1 genOnOff.on({{}}, {ZCL}) failed ({error})'"
+    assert read_line(line)["event"] == why
+
+
 def test_the_coordinators_counters_are_read_by_their_place():
     counted = read_line(NCP)["add"]
     assert (counted["radio_delivered"], counted["radio_retries"], counted["radio_not_acknowledged"]) == (683, 140, 10)
     assert (counted["messages_delivered"], counted["messages_failed"], counted["children_removed"]) == (443, 5, 2)
     # The devices that joined through the coordinator itself.
     assert read_line(NCP.replace("0,54,0,2", "0,54,9,2"))["add"]["joined_at_coordinator"] == 9
+    values = NCP.split("] ")[1].split(",")
+    values[21], values[25] = "7", "8"
+    counted = read_line("zh:ember: [NCP COUNTERS] " + ",".join(values))["add"]
+    assert (counted["repeats_dropped"], counted["messages_unreadable"]) == (7, 8)
     assert read_line(ASH)["add"] == {"link_resent": 3, "link_errors": 3, "link_timeouts": 4}
 
 
 @pytest.mark.parametrize("message", [
     "", "z2m", "z2m: ", "z2m: Publish 'set'", "z2m: Publish 'set' 'state' to '", "zh:ember: [NCP COUNTERS] 1,2,3",
     "zh:ember: [NCP COUNTERS] ,,,", "zh:ember: [STACK STATUS] Network up.", "z2m: Failed to ping 'x'",
-    "zh:ember:ezsp: Received network/route error", "z2m: Zigbee2MQTT started!", "\x00" * 5000, "z2m: Device 'x' joined",
+    "zh:ember:ezsp: Received network/route error", "zh:ember:ezsp: An ID conflict", "z2m: Entity 'x'",
+    # Said beside the line that is counted, where the log level is "debug".
+    "z2m: OTA update of 'x' failed (Error: Timeout)", "z2m: OTA update available for 'x'", "z2m: Zigbee2MQTT started!", "\x00" * 5000, "z2m: Device 'x' joined",
 ])
 def test_any_other_line_counts_as_nothing(message):
     assert read_line(message) is None
@@ -184,7 +237,7 @@ async def test_a_day_of_the_log_is_counted_by_hour_and_by_device(hass: HomeAssis
     _log(hass, NCP, "info")
     _log(hass, ASH, "info")
     _log(hass, FAILED.replace("Hall Light", "All Lights"))
-    _log(hass, "zhc:tuya: Failed to sync time with '0xa4' (Error: james@example.com)")
+    _log(hass, "zhc:tuya: Something new about '0xa4' (Error: james@example.com)")
     freezer.tick(timedelta(hours=1))
     _log(hass, FAILED)
     await hass.async_block_till_done()
@@ -223,6 +276,32 @@ async def test_each_try_of_one_message_is_one_message(hass: HomeAssistant, mqtt_
     assert (hours["route_failed_many_to_one"], hours["log_lines"]) == (3, 6)
 
 
+async def test_one_breakdown_is_one_error_and_what_repeats_is_one_event_an_hour(hass: HomeAssistant, mqtt_mock, freezer):
+    """A coordinator that fails writes several lines at once, of any
+    driver, and an automation that names no device asks all day."""
+    house = await _house(hass, freezer)
+    for line in ("zh:ember:uart:ash: Received ERROR from adapter, with code=ERROR_X.", "zh:ember:uart:ash: ASH disconnected | x",
+                 "zh:ember:ezsp: Fatal error, status=ASH_NCP_FATAL_ERROR.", "zh:zstack:znp: Error while parsing to ZpiObject 'x'"):
+        _log(hass, line)
+    for _again in range(40):
+        _log(hass, "z2m: Entity 'Hall Lamp' is unknown")
+        freezer.tick(timedelta(minutes=2))
+    _log(hass, "zh:zstack:znp: Error while parsing to ZpiObject 'x'")
+    # A warning, a message not delivered and the controller's own words are
+    # not the coordinator's fault.
+    freezer.tick(timedelta(minutes=2))
+    _log(hass, "zh:zstack: Something odd", "warning")
+    _log(hass, "zh:ember: Delivery of BROADCAST failed for '65533'.")
+    _log(hass, "zh:controller: Interview failed for 'x'")
+    await hass.async_block_till_done()
+    part = _z2m(house.coord)
+    hours = _hours(part)
+    assert (hours["coordinator_errors"], hours["commands_refused"]) == (2, 40)
+    assert [(row["what"], row["name"], row["why"]) for row in part["events"]] == [
+        ("coordinator_errors", "the coordinator", "failed"), ("commands_refused", "not a device", "no such device"),
+        ("commands_refused", "not a device", "no such device"), ("coordinator_errors", "the coordinator", "reported an error")]
+
+
 async def test_the_minute_after_zigbee2mqtt_starts_is_left_out(hass: HomeAssistant, mqtt_mock, freezer):
     house = await _house(hass, freezer)
     reader = house.coord._bridge_readers[STACK_Z2M]
@@ -238,6 +317,27 @@ async def test_the_minute_after_zigbee2mqtt_starts_is_left_out(hass: HomeAssista
     _log(hass, ROUTE, "info")
     await hass.async_block_till_done()
     assert _hours(_z2m(house.coord))["route_failed_many_to_one"] == 1
+
+
+async def test_home_assistants_own_start_leaves_nothing_out(hass: HomeAssistant, mqtt_mock, freezer):
+    """The broker says a Zigbee2MQTT is online to each that asks. That is
+    no start of its own."""
+    house = await _house(hass, freezer)
+    house.coord._bridge_readers[STACK_Z2M]._on_state(SimpleNamespace(payload="online", retain=True))
+    freezer.tick(timedelta(seconds=5))
+    _log(hass, ROUTE, "info")
+    await hass.async_block_till_done()
+    assert _hours(_z2m(house.coord))["route_failed_many_to_one"] == 1
+
+
+async def test_it_listens_as_soon_as_home_assistant_has_started(hass: HomeAssistant, mqtt_mock, freezer):
+    """Not from the first minute after it."""
+    house = await response_house(hass, STUDY)
+    coord = house.coord
+    coord._netstudy_clear()
+    await coord._start_bridge_readers()
+    await hass.async_block_till_done()
+    assert list(coord._netstudy_state()["unsubs"]) == [STACK_Z2M]
 
 
 async def test_the_coordinators_counters_are_put_in_the_hour_they_count(hass: HomeAssistant, mqtt_mock, freezer):
