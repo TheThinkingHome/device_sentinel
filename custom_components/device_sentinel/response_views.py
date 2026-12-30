@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: custom_components/device_sentinel/response_views.py, Version: 0.33.7 (2026-12-29)
+# File: custom_components/device_sentinel/response_views.py, Version: 0.33.9 (2026-12-30)
 
 """The Response card of a device's page and of a network's page: the
 commands missed and the commands slow, a day at a time (rules SIG-30,
@@ -319,6 +319,10 @@ class ResponseViewsMixin:
             beside_changes(around, self.network_messages(key), compare, today)  # type: ignore[attr-defined]
         except Exception as err:  # noqa: BLE001 - the commands are compared without them
             LOGGER.debug("The messages of %s not compared: %s", key, err)
+        try:
+            beside_changes(around, self.network_bad_hours(key), compare, today, "bad_hours")  # type: ignore[attr-defined]
+        except Exception as err:  # noqa: BLE001 - as above
+            LOGGER.debug("The bad hours of %s not compared: %s", key, err)
         return {
             "measured": measured,
             **windows(total, today),

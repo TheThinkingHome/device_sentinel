@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: custom_components/device_sentinel/network_changes.py, Version: 0.33.8 (2026-12-30)
+# File: custom_components/device_sentinel/network_changes.py, Version: 0.33.9 (2026-12-30)
 
 """What changed around a network, and what its devices did before and
 after (rules SIG-31, SIG-32).
@@ -171,15 +171,17 @@ def around_changes(
 
 def beside_changes(
     around: list[dict[str, Any]], messages: dict[str, dict[str, int]], changes: list[dict[str, Any]], today: date,
+    name: str = "messages",
 ) -> None:
-    """Put the coordinator's messages that got no answer beside the
-    commands of each change, where some were counted on both sides of it
-    (rule SIG-31). They are every device's, sensors included."""
+    """Put the coordinator's messages that got no answer, or the network's
+    bad hours, beside the commands of each change, where some were counted
+    on both sides of it (rule SIG-31). The messages are every device's,
+    sensors included."""
     counted = {row["day"]: row for row in around_changes(messages, changes, today)}
     for row in around:
         other = counted.get(row["day"])
         if other is not None and other["before"]["days"] and other["after"]["days"]:
-            row["messages"] = {part: other[part] for part in ("before", "after", "result")}
+            row[name] = {part: other[part] for part in ("before", "after", "result")}
 
 
 class NetworkChangesMixin:

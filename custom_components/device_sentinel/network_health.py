@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: custom_components/device_sentinel/network_health.py, Version: 0.33.8 (2026-12-30)
+# File: custom_components/device_sentinel/network_health.py, Version: 0.33.9 (2026-12-30)
 
 """Network Health on a Zigbee2MQTT network's page: how much of what the
 coordinator sent got no answer, how many messages were lost on the way,
@@ -96,7 +96,15 @@ class NetworkHealthMixin:
             "hardest": self._hardest_to_reach(key, part, today) if part else [],
             "hardest_days": HARDEST_DAYS,
             "updates": updates,
+            "spells": self._spells_safe(key),
         }
+
+    def _spells_safe(self, key: str) -> dict[str, Any] | None:
+        try:
+            return self.network_spells(key)  # type: ignore[attr-defined, no-any-return]
+        except Exception as err:  # noqa: BLE001 - the numbers by day are shown without them
+            LOGGER.debug("The bad spells of %s were not worked out: %s", key, err)
+            return None
 
     def _hardest_to_reach(self, key: str, part: dict[str, Any], today: date) -> list[dict[str, Any]]:
         """The devices with the most messages lost, in either direction, and
