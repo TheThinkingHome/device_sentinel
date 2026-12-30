@@ -1,6 +1,6 @@
 # Device Sentinel Rulebook: Device Identity (DEV)
 
-*Version: rulebook, 30 December 2026, on Device Sentinel 0.33.8. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
+*Version: rulebook, 30 December 2026, on Device Sentinel 0.33.10. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
 
 This section covers what a device is called, what kind of device it is, what powers it and how it connects. It also covers which other devices it is grouped with and what firmware it has run. How the battery itself is read and judged is under [BAT](Rulebook__09_BAT_Battery.md), and where the answers are stored is under [STOR](Rulebook__18_STOR_Storage.md). The Power Not Set, Type Not Set and Model With More Than One Type cards are under [REC](Rulebook__15_REC_Recommendations.md); the rest of the device page is under [DASH](Rulebook__14_DASH_Dashboard.md).
 
@@ -222,7 +222,7 @@ This section covers what a device is called, what kind of device it is, what pow
 ### DEV-22 Why Its Commands Failed
 
 **Since 0.33.7 (James, 29 December 2026), with Network Health ticked, a Zigbee2MQTT device's page says how many of its commands Zigbee2MQTT reported as failed in the last 14 days, and why.** It shows in Simple and in Advanced, and only on a device that had one.
-- **The reasons are Zigbee2MQTT's own,** read from its log ([STACK-26](Rulebook__08_STACK_Stacks.md#stack-26-the-network-health-study)): no answer in time, not acknowledged, no route, delivery failed, air busy, coordinator full, or another. Each has a row with how often, what it means and the latest.
+- **The reasons are Zigbee2MQTT's own,** read from its log ([STACK-26](Rulebook__08_STACK_Stacks.md#stack-26-the-network-health-study)): no answer in time, not acknowledged, no route, delivery failed, air busy, coordinator full, not collected (since 0.33.10), or another. Each has a row with how often, what it means and the latest.
 - **It is not the Response card's count.** Zigbee2MQTT reports a command that got no reply within its own wait, whoever sent it; the Response card goes by whether the device did what Home Assistant asked ([SIG-30](Rulebook__10_SIG_Signal.md)). A device can carry out a command and have its reply lost, so "no answer in time" says so. On James's house all 328 failures of nine days were of that kind.
 - **Where the newest 1,000 events of a network no longer hold a failure,** the number still counts it, and its reason is not shown.
 - **Nothing judges.**
@@ -237,3 +237,12 @@ This section covers what a device is called, what kind of device it is, what pow
 - **In Simple and Advanced.** Nothing judges.
 
 *Proof:* [`test_network_days.py`](../tests/test_network_days.py), [`tools/panel_checks/check_failed_commands.js`](../tools/panel_checks/check_failed_commands.js).
+
+### DEV-24 What Zigbee2MQTT Counted of a Device
+
+**Since 0.33.10 (James, 30 December 2026), with Network Health ticked, a Zigbee2MQTT device's page has what Zigbee2MQTT counted of it in the last seven days, beside the seven before.** Its messages a day; how often it rejoined, went offline, left the network, got a new address or shared one; the messages lost from it, lost to it and not collected; the commands that failed or were not sent; and the other messages it did not answer, such as a reading after a reconnect or the time of day.
+- **Only the rows with something in them,** and no section where there is none.
+- **The week before** shows once it has three days, and says "Not counted yet" for what was not counted then ([STACK-31](Rulebook__08_STACK_Stacks.md#stack-31-what-went-wrong-for-any-coordinator)).
+- **In Simple and Advanced.** Nothing judges.
+
+*Proof:* [`test_network_events.py`](../tests/test_network_events.py), [`tools/panel_checks/check_network_events.js`](../tools/panel_checks/check_network_events.js).

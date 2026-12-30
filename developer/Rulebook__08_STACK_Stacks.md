@@ -1,6 +1,6 @@
 # Device Sentinel Rulebook: Stacks (STACK)
 
-*Version: rulebook, 30 December 2026, on Device Sentinel 0.33.9. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
+*Version: rulebook, 30 December 2026, on Device Sentinel 0.33.10. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
 
 What Device Sentinel knows about each radio stack and hub a house runs, and what it reads from each: Zigbee2MQTT, ZHA, Z-Wave, Matter and Thread, Lutron Caséta hubs, ESPHome, Lightwave and Tado. This section also covers when an integration's private state may be read, Extended Diagnostics and its probe file, and what Device Sentinel never sends to a stack. A stack going down and coming back is under [UP](Rulebook__07_UP_Upstream_Outages.md). Frozen and unavailable in general are under [FRZ](Rulebook__05_FRZ_Freeze.md) and UNAV. Mutes, including a hub's, are under [MUTE](Rulebook__03_MUTE_Muting_and_Exclusion.md).
 
@@ -328,6 +328,13 @@ What Device Sentinel knows about each radio stack and hub a house runs, and what
 - **Counters that only rise** are counted from their last reading. The first reading after a start adds nothing, and one lower than the last began again from zero.
 - **The log is read as the author of the driver that writes it reads it (since 0.33.8; James, 30 December 2026),** in his Zigbee2MQTT Ember Helper (GPL-3.0-or-later). Each failed try of one message writes a line of its own, up to three, so the same error for the same device within 2.5 seconds of the first is one message. The routes that fail in Zigbee2MQTT's first minute are left out. The coordinator's hourly counters are for the hour before their line, so they are put half an hour back, and those written after midnight belong to the day before. On James's log of 18 to 30 December the lost messages were 6,948 this way and 8,779 as lines. His limits are not used: they are from one house, and he calls them arbitrary.
 - **Rejoins and routers that go offline (since 0.33.8; James, 30 December 2026):** a device that announces itself has rejoined, or started again. A router counts as offline when Zigbee2MQTT calls it offline after calling it online. Both are counted by the hour and by the day for each device, and the coordinator's own counter says how many joined through it.
+- **More of the log (since 0.33.10; James, 30 December 2026: "I want to show and detect everything it can"),** each line checked against the source of Zigbee2MQTT 2.14.4 and of the drivers of its coordinators:
+  - what Zigbee2MQTT would not send (no such device, one it does not support, a part or a setting the device does not have), the pairings and device updates that failed, and the times a Tuya device was not there to be given the time;
+  - two devices on one address, a coordinator with no room, and a coordinator's own faults: any error its driver writes, but for a message it could not deliver, which is not the coordinator's fault. One breakdown is several lines, so the errors within a minute of the first are one;
+  - two more counters of a Silicon Labs coordinator: messages it threw away as repeats, and ones it could not decrypt; and Zigbee2MQTT's own memory, from its health report.
+- **Why a command failed, in each coordinator's words (since 0.33.10):** a Texas Instruments coordinator writes `MAC_NO_ACK`, `NWK_NO_ROUTE`, `MAC_CHANNEL_ACCESS_FAILURE`, `MAC_TRANSACTION_EXPIRED`, `BUFFER_FULL`, `TIMEOUT` and others where a Silicon Labs one writes sentences. Until then most of them were "other".
+- **The first minute left out is Zigbee2MQTT's own start (since 0.33.10).** The broker says "online" to each that asks, so before, a restart of Home Assistant left out a minute too. Listening begins with Home Assistant and not at the first minute after it.
+- **What can repeat all day is one event an hour** for each device: a command that is not sent, an address conflict and a coordinator's fault. Each is counted every time.
 - **What is kept:** a count by the hour for each network and by the day for each device, 14 days; the newest 1,000 (300 before 0.33.7) commands that failed, devices that did not answer and devices that left, each with its time and the reason; and each device's present path.
 - **Never kept:** a line of the log, since it can hold anything. A warning or error of a kind not counted keeps the part of Zigbee2MQTT that wrote it, with a count, 40 kinds at most.
 - **Never in the download:** a device's address. Its name is hidden with the others when Share Names in Diagnostics is off ([STOR-21](Rulebook__18_STOR_Storage.md#stor-21-the-diagnostics-download)).
@@ -354,6 +361,7 @@ What Device Sentinel knows about each radio stack and hub a house runs, and what
 ### STACK-28 Network Health on the Page
 
 **Since 0.33.3 (James, 28 December 2026), a Zigbee2MQTT network's page shows what [STACK-26](#stack-26-the-network-health-study) counts, in Simple and Advanced, while Network Health is ticked. Nothing on it is judged: no share is called good or bad.**
+- **Without radio counters and with squares of their own ([STACK-31](#stack-31-what-went-wrong-for-any-coordinator)),** these charts are left out (since 0.33.10): they would only say what the coordinator does not tell.
 - **Since 0.33.9 these charts are The Numbers by Day,** shut until a person opens them, under the bad spells ([STACK-30](#stack-30-bad-spells-and-this-week-against-the-last)), and Network Health comes first on the page, before the Response chart. Where the radio is not counted they stand as before.
 - **A bar a day in each chart:** the share of the coordinator's messages that got no answer; since 0.33.7 how many messages it sent again, for every 100; and how many messages were lost on the way: from a device to the coordinator, from the coordinator to a device, or not collected by a sleeping device. Before 0.33.8 the first two were one bar, "its path was lost", under "Times a Device Could Not Be Reached": 78% of them on James's log were messages from the device. Pointing at a day lights it on each, and a sentence above gives its figures. Updates and the other changes around the network ([SIG-32](Rulebook__10_SIG_Signal.md#sig-32-what-changed-around-a-network)) are lines.
 - **"Got no answer" is the first step only (since 0.33.8):** the coordinator to the router or device it speaks to directly. The page says so, and that what happens further along is not counted there.
@@ -373,8 +381,9 @@ What Device Sentinel knows about each radio stack and hub a house runs, and what
 **Since 0.33.8 (James, 30 December 2026), with Network Health ticked, what tells a network's bad hours is kept by the hour for as long as How Much History to Keep: "we can compare and show trends." What is not recorded cannot be compared later, so it is recorded a release before the page shows it ([STACK-30](#stack-30-bad-spells-and-this-week-against-the-last)). Nothing here judges.**
 - **For each hour:** the messages the coordinator sent that were answered and that were not, the commands that failed, and the messages sent again. They are taken from the study ([STACK-26](#stack-26-the-network-health-study)) at midnight, and again for as long as it holds the hour, since an hour's counters come after it has ended.
 - **What happened in it:** each device that rejoined and each router that went offline, with how many times, written down as it happens.
+- **Since 0.33.10 also,** in a part of its own: the messages from the devices, the lines of the log, and the times the coordinator was lost or failed. The first two say that an hour was listened to when nothing went wrong in it. A release before it leaves that part out and keeps the rest.
 - **A bad spell is worked out from these,** so it is as old as they are, and is not kept apart.
-- **Small:** four numbers an hour. James's 12 days are 24 KB, a year about 700 KB.
+- **Small:** four numbers an hour, and four more since 0.33.10. James's 12 days are 31 KB, a year about 900 KB.
 - **Why Zigbee2MQTT stopped:** when its log says the coordinator was lost in the 90 seconds around its stop, the restart reads "Zigbee2MQTT lost its connection to the coordinator and restarted" ([SIG-32](Rulebook__10_SIG_Signal.md#sig-32-what-changed-around-a-network)), and an outage "which lost its connection to the coordinator" ([UP-11](Rulebook__07_UP_Upstream_Outages.md)). James's did so twice in 12 days, minutes after his router's nightly restart.
 - **Kept** while the box is ticked, and dropped at the next midnight once it is not. In the download each device goes by its name, never its address.
 
@@ -395,3 +404,20 @@ What Device Sentinel knows about each radio stack and hub a house runs, and what
 - **Before and After Each Change** has a third row, the bad hours on each side ([SIG-31](Rulebook__10_SIG_Signal.md#sig-31-a-networks-response)).
 
 *Proof:* [`test_network_spells.py`](../tests/test_network_spells.py), [`tools/panel_checks/check_network_spells.js`](../tools/panel_checks/check_network_spells.js).
+
+### STACK-31 What Went Wrong, for Any Coordinator
+
+**Since 0.33.10 (James, 30 December 2026: "not later. now. I want Z2m built out now. I want to show and detect everything it can."), a Zigbee2MQTT network's page tells what Zigbee2MQTT saw happen, whatever chip its coordinator has.** Only a Silicon Labs coordinator says how many of its messages got no answer, which the bad spells need ([STACK-30](#stack-30-bad-spells-and-this-week-against-the-last)). The rest is Zigbee2MQTT's own word. It shows in Simple and Advanced. Nothing here judges or alerts.
+- **The squares, for a coordinator without those counters:** each hour counts what went wrong in it: failed commands, rejoins, routers that went offline, and faults of the coordinator. A coordinator that fails and is lost in one hour is one fault. Four colors: none, under 3, 3 to 9, and 10 or more; for a day, under 10, 10 to 49, and 50 or more. They are counts, and no hour is called bad. The days, the change marks and the range buttons are those of [STACK-30](#stack-30-bad-spells-and-this-week-against-the-last). An hour with nothing heard has no color.
+- **A Silicon Labs coordinator never has them,** not even before its first counters: its page says that nothing is counted yet.
+- **This Week and Last Week** and **Devices That Rejoined** as for the bad spells, for a coordinator that has none.
+- **Routers That Went Offline:** this week, the week before and when last. Only Zigbee2MQTT's Availability tells it, so with that off the section says where to turn it on.
+- **Why Commands Failed:** each reason, how often, on how many devices and when last, from the newest 1,000 events of 14 days.
+- **Routers and Other Devices:** both side by side, with their messages a day, failed commands and rejoins of the last seven days. On James's log the 11 routers had 1 failed command and no rejoin in a week, and the 65 other devices 174 and 711: the trouble was at the ends of the network and not in its middle.
+- **Busiest Devices:** the ten that sent the most messages in the last seven days, a day, and their share of all.
+- **Latest Events:** the newest 10, and up to 100 on asking. The same thing said of the same device several times over is one row with how many times.
+- **Zigbee2MQTT and Its Coordinator:** its own figures beside the week before, each with what it means, and only those with something in them.
+- **What was not counted yet is said, and is not a zero:** a count that came with a later release has no week before until it has been kept that long.
+- **A rate is by the hours listened to,** and never by fewer than 24, so an hour is not told as a day.
+
+*Proof:* [`test_network_events.py`](../tests/test_network_events.py), [`tools/panel_checks/check_network_events.js`](../tools/panel_checks/check_network_events.js).
