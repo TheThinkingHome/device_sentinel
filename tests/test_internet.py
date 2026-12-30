@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_internet.py, Version: 0.33.2 (2026-12-28)
+# File: tests/test_internet.py, Version: 0.33.8 (2026-12-30)
 
 """Whether the internet is up, and what is said when it is not
 (rule UP-22)."""
@@ -25,9 +25,11 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 from custom_components.device_sentinel.const import (
     CONF_HIGH_PRIORITY_TARGETS,
     CONF_INTERNET_SENSORS,
+    CONF_INTERNET_WHEN,
     CONF_SHARE_NAMES,
     DATA_INTERNET,
     DATA_SYSTEM_EVENTS,
+    INTERNET_WHEN_ANY,
     SYS_INTERNET_DOWN,
     SYS_INTERNET_UP,
 )
@@ -204,6 +206,77 @@ async def test_down_only_when_all_the_chosen_say_so(hass: HomeAssistant, monkeyp
     assert coord.internet_down_at == both
 
 
+ANY = {CONF_INTERNET_SENSORS: [ROUTER, STICK], CONF_INTERNET_WHEN: INTERNET_WHEN_ANY}
+
+
+async def test_any_one_of_the_chosen_can_be_enough(hass: HomeAssistant, monkeypatch, freezer):
+    freezer.move_to(START)
+    _router(hass, "online")
+    _stick(hass, "on")
+    coord, sent = await _house(hass, monkeypatch, ANY)
+    await _pass(hass, freezer, coord, 2)
+    _stick(hass, "off")
+    await hass.async_block_till_done()
+    went = dt_util.utcnow().timestamp()
+    await _pass(hass, freezer, coord)
+    assert coord.internet_down_at is None, "the two minutes stay"
+    await _pass(hass, freezer, coord)
+    assert coord.internet_down_at == went and len(sent) == 1
+    assert coord.internet_page()["any"] is True
+    # The other goes too, and the first comes back: down until none says so.
+    _router(hass, "offline")
+    _stick(hass, "on")
+    await _pass(hass, freezer, coord, 5)
+    assert coord.internet_down_at == went
+    _router(hass, "online")
+    await _pass(hass, freezer, coord, 3)
+    assert coord.internet_down_at is None and len(sent) == 2
+
+
+@pytest.mark.parametrize("state", ["unavailable", "unknown"])
+async def test_any_one_ignores_a_sensor_with_no_reading(hass: HomeAssistant, monkeypatch, freezer, state):
+    freezer.move_to(START)
+    _router(hass, "online")
+    _stick(hass, "on")
+    coord, sent = await _house(hass, monkeypatch, ANY)
+    await _pass(hass, freezer, coord, 2)
+    _stick(hass, state)
+    await _pass(hass, freezer, coord, 10)
+    assert coord.internet_down_at is None and not sent
+    # Neither has a reading, and Home Assistant OS has never said it is down.
+    _router(hass, state)
+    _os(hass, True)
+    await _pass(hass, freezer, coord, 10)
+    assert coord.internet_down_at is None and not sent
+
+
+async def test_any_one_waits_for_the_sensor_that_said_so(hass: HomeAssistant, monkeypatch, freezer):
+    """A router that restarts takes its sensor with it: losing its reading
+    is not the internet coming back. After half an hour it is ignored."""
+    freezer.move_to(START)
+    _router(hass, "online")
+    _stick(hass, "on")
+    coord, sent = await _house(hass, monkeypatch, ANY)
+    await _pass(hass, freezer, coord, 2)
+    _router(hass, "offline")
+    await _pass(hass, freezer, coord, 3)
+    assert coord.internet_down_at is not None
+    _router(hass, "unavailable")
+    await _pass(hass, freezer, coord, 28)
+    assert coord.internet_down_at is not None and len(sent) == 1
+    await _pass(hass, freezer, coord, 5)
+    assert coord.internet_down_at is None and len(sent) == 2
+
+
+async def test_a_word_that_is_not_a_choice_means_all(hass: HomeAssistant, monkeypatch, freezer):
+    freezer.move_to(START)
+    _router(hass, "online")
+    _stick(hass, "off")
+    coord, _sent = await _house(hass, monkeypatch, {**ANY, CONF_INTERNET_WHEN: "sometimes"})
+    await _pass(hass, freezer, coord, 5)
+    assert coord.internet_down_at is None and coord.internet_page()["any"] is False
+
+
 async def test_the_router_going_with_it_does_not_end_the_outage(hass: HomeAssistant, monkeypatch, freezer):
     """The router's sensor goes with the router, and the system's last
     word, from before the outage, still says up."""
@@ -318,9 +391,12 @@ async def test_the_setting_offers_them_and_keeps_what_is_chosen(hass: HomeAssist
     field = next(iter(form["data_schema"].schema.values()))
     assert [row["value"] for row in field.config["options"]] == ["binary_sensor.gone", ROUTER]
     assert field.config["options"][1]["label"] == f"TP-Link Router Internet status ({ROUTER})"
+    [when] = [key for key in form["data_schema"].schema if key == CONF_INTERNET_WHEN]
+    assert when.default() == "all"
     await hass.config_entries.options.async_configure(flow["flow_id"], {
-        CONF_INTERNET_SENSORS: [f" {ROUTER} ", ROUTER, "not an entity"]})
+        CONF_INTERNET_SENSORS: [f" {ROUTER} ", ROUTER, "not an entity"], CONF_INTERNET_WHEN: INTERNET_WHEN_ANY})
     assert coord.entry.options[CONF_INTERNET_SENSORS] == [ROUTER]
+    assert coord.entry.options[CONF_INTERNET_WHEN] == INTERNET_WHEN_ANY
 
 
 # -------------------------------------------- restarts and storage

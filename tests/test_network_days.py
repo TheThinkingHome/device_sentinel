@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_network_days.py, Version: 0.33.7 (2026-12-29)
+# File: tests/test_network_days.py, Version: 0.33.8 (2026-12-30)
 
 """The network's counts kept by the day, the coordinator's messages beside
 the commands of a change, and why a device's commands failed (rules
@@ -16,6 +16,7 @@ from datetime import date, timedelta
 
 import pytest
 from homeassistant.core import HomeAssistant
+from homeassistant.util import dt as dt_util
 
 from custom_components.device_sentinel.const import DATA_NETWORK_DAYS, DATA_NETWORK_STUDY, STACK_Z2M
 from custom_components.device_sentinel.network_changes import around_changes, beside_changes
@@ -71,12 +72,33 @@ async def test_a_day_kept_is_not_added_up_again(hass: HomeAssistant, mqtt_mock, 
     freezer.move_to("2026-12-20T20:00:00+00:00")
     _log(hass, NCP, "info")
     await hass.async_block_till_done()
-    freezer.tick(timedelta(days=1))
-    coord.netstudy_fold()
+    for _night in range(3):
+        freezer.tick(timedelta(days=1))
+        coord.netstudy_fold()
     for row in coord.data[DATA_NETWORK_STUDY][STACK_Z2M]["hours"].values():
         row[ANSWERED] = 1
     coord.netstudy_fold()
     assert coord.network_health(STACK_Z2M)["days"][0]["answered"] == 683
+
+
+async def test_the_last_counters_of_a_day_are_in_it(hass: HomeAssistant, mqtt_mock, freezer):
+    """They come after midnight, when the day has been kept."""
+    await hass.config.async_set_time_zone("UTC")
+    house = await _house(hass, freezer)
+    coord = house.coord
+    freezer.move_to("2026-12-20T23:05:00+00:00")
+    _log(hass, NCP, "info")
+    await hass.async_block_till_done()
+    freezer.move_to("2026-12-21T00:00:10+00:00")
+    coord.netstudy_fold()
+    freezer.move_to("2026-12-21T00:05:00+00:00")
+    _log(hass, NCP, "info")
+    await hass.async_block_till_done()
+    for _night in range(16):
+        assert coord.network_health(STACK_Z2M)["days"][0]["answered"] == 2 * 683
+        freezer.tick(timedelta(days=1))
+        coord.netstudy_fold()
+    assert coord.network_health(STACK_Z2M)["days"][1]["answered"] == 0
 
 
 async def test_without_the_box_the_days_are_dropped(hass: HomeAssistant, mqtt_mock, freezer):
@@ -148,6 +170,22 @@ async def test_why_a_devices_commands_failed(hass: HomeAssistant, mqtt_mock, fre
     json.dumps(found, allow_nan=False)
     coord.device_networks = lambda _device: 1 / 0
     assert coord._device_failures_safe(house.hall.id) is None
+
+
+async def test_a_device_zigbee2mqtt_could_not_set_up_says_so(hass: HomeAssistant, mqtt_mock, freezer):
+    house = await _house(hass, freezer)
+    freezer.move_to("2026-12-20T20:00:00+00:00")
+    page = lambda: house.coord.dashboard_device(house.hall.id)["setup"]  # noqa: E731
+    assert page() is None
+    failed = "z2m: Failed to configure 'Hall Light', attempt 1 (Error: Bind 0x00bb/1 genPowerCfg failed"
+    _log(hass, failed)
+    freezer.tick(timedelta(minutes=5))
+    _log(hass, failed.replace("attempt 1", "attempt 2"))
+    await hass.async_block_till_done()
+    assert page() == {"network_name": "Zigbee2MQTT", "at": dt_util.utcnow().replace(microsecond=0).isoformat()}
+    _log(hass, "z2m: Successfully configured 'Hall Light' (definition v0.0.0)", "info")
+    await hass.async_block_till_done()
+    assert page() is None
 
 
 async def test_a_device_with_no_failed_command_has_no_such_section(hass: HomeAssistant, mqtt_mock, freezer):

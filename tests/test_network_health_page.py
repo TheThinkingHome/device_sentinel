@@ -3,9 +3,9 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_network_health_page.py, Version: 0.33.3 (2026-12-28)
+# File: tests/test_network_health_page.py, Version: 0.33.8 (2026-12-30)
 
-"""Network Health and Hardest to Reach on a network's page (rule STACK-28)."""
+"""Network Health and Most Messages Lost on a network's page (rule STACK-28)."""
 
 from __future__ import annotations
 
@@ -34,19 +34,21 @@ async def test_each_day_has_its_figures_and_a_day_not_heard_says_so(hass: HomeAs
     freezer.move_to("2026-12-22T20:00:00+00:00")
     for _again in range(3):
         _log(hass, ROUTE, "info")
+        freezer.tick(timedelta(seconds=10))
+    _log(hass, ROUTE.replace("MANY_TO_ONE", "SOURCE"), "info")
     _log(hass, FAILED)
     _log(hass, PING.replace("attempt N", "attempt 2"), "warning")
     await hass.async_block_till_done()
     health = house.coord.network_health(STACK_Z2M)
-    assert [(day["heard"], day["answered"], day["unanswered"], day["path_lost"], day["not_collected"]) for day in health["days"]] == [
-        (True, 683, 10, 1, 1), (False, 0, 0, 0, 0), (True, 0, 0, 3, 0)]
+    assert [(day["heard"], day["answered"], day["unanswered"], day["lost_from"], day["lost_to"], day["not_collected"]) for day in health["days"]] == [
+        (True, 683, 10, 1, 0, 1), (False, 0, 0, 0, 0, 0), (True, 0, 0, 3, 1, 0)]
     assert (health["radio"], health["routes"], health["log_level"]) == (True, True, None)
     [row] = health["hardest"]
-    assert row == {"device_id": house.hall.id, "name": "Hall Light", "path_lost": 4, "not_collected": 1, "commands_failed": 1, "no_ping": 1}
+    assert row == {"device_id": house.hall.id, "name": "Hall Light", "lost_from": 4, "lost_to": 1, "not_collected": 1, "commands_failed": 1, "no_ping": 1}
     json.dumps(health, allow_nan=False)
 
 
-async def test_hardest_to_reach_is_the_last_seven_days_and_names_only_devices(hass: HomeAssistant, mqtt_mock, freezer):
+async def test_most_messages_lost_is_the_last_seven_days_and_names_only_devices(hass: HomeAssistant, mqtt_mock, freezer):
     house = await _house(hass, freezer)
     freezer.move_to("2026-12-20T20:00:00+00:00")
     _log(hass, ROUTE, "info")

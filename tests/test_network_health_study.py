@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_network_health_study.py, Version: 0.33.7 (2026-12-29)
+# File: tests/test_network_health_study.py, Version: 0.33.8 (2026-12-30)
 
 """What each Zigbee and Z-Wave network says about itself, counted (rule STACK-26).
 
@@ -128,7 +128,10 @@ def _device(part: dict, name: str) -> dict[str, int]:
     (PING.replace("attempt N", "attempt 2"), {"add": {"pings_failed": 1, "not_answering": 1}, "name": "Hall Light", "event": "did not answer"}),
     ("z2m: Failed to read state of 'Hall Light' after reconnect (ZCL command 0x00bb/1 genOnOff.read",
      {"add": {"reads_after_reconnect_failed": 1}, "name": "Hall Light"}),
-    ("z2m: Failed to configure 'Hall Light', attempt 2 (Error: ZCL command 0x00bb/1", {"add": {"setup_failed": 1}, "name": "Hall Light"}),
+    ("z2m: Failed to configure 'Hall Light', attempt 2 (Error: ZCL command 0x00bb/1",
+     {"add": {"setup_failed": 1}, "name": "Hall Light", "event": "could not be set up"}),
+    ("z2m: Successfully configured 'Hall Light' (definition v0.0.0)", {"add": {"set_up": 1}, "name": "Hall Light", "event": "was set up"}),
+    ("z2m: Adapter disconnected, stopping", {"add": {"coordinator_lost": 1}}),
     ("z2m: Device 'Hall Light' left the network",
      {"add": {"left_the_network": 1}, "name": "Hall Light", "event": "left the network"}),
     (ROUTE, {"add": {"route_failed_many_to_one": 1}, "address": 52853}),
@@ -145,6 +148,8 @@ def test_the_coordinators_counters_are_read_by_their_place():
     counted = read_line(NCP)["add"]
     assert (counted["radio_delivered"], counted["radio_retries"], counted["radio_not_acknowledged"]) == (683, 140, 10)
     assert (counted["messages_delivered"], counted["messages_failed"], counted["children_removed"]) == (443, 5, 2)
+    # The devices that joined through the coordinator itself.
+    assert read_line(NCP.replace("0,54,0,2", "0,54,9,2"))["add"]["joined_at_coordinator"] == 9
     assert read_line(ASH)["add"] == {"link_resent": 3, "link_errors": 3, "link_timeouts": 4}
 
 
@@ -168,6 +173,8 @@ def test_a_line_not_known_keeps_its_writer_and_never_its_words():
 
 async def test_a_day_of_the_log_is_counted_by_hour_and_by_device(hass: HomeAssistant, mqtt_mock, freezer):
     house = await _house(hass, freezer)
+    # Late in the hour, so that the counters belong to it too.
+    freezer.move_to("2026-12-20T20:50:00+00:00")
     _log(hass, "z2m:mqtt: MQTT publish: topic 'zigbee2mqtt/Hall Light', payload '{}'", "info")
     _log(hass, FAILED)
     _log(hass, PING.replace("attempt N", "attempt 1"), "warning")
@@ -200,6 +207,53 @@ async def test_a_day_of_the_log_is_counted_by_hour_and_by_device(hass: HomeAssis
     ]
     assert part["other_lines"] == {"error zhc:tuya": 1}
     assert part["devices"][0]["device_id"] == house.hall.id
+
+
+async def test_each_try_of_one_message_is_one_message(hass: HomeAssistant, mqtt_mock, freezer):
+    """Each failed try writes its own line, up to three for one message."""
+    house = await _house(hass, freezer)
+    freezer.tick(timedelta(minutes=5))
+    other = ROUTE.replace("52853", "7")
+    for line, wait in ((ROUTE, 0), (other, 0.5), (ROUTE, 0.6), (ROUTE, 1.3), (ROUTE, 0.2), (ROUTE.replace("MANY_TO_ONE", "SOURCE"), 0)):
+        freezer.tick(timedelta(seconds=wait))
+        _log(hass, line, "info")
+    await hass.async_block_till_done()
+    hours = _hours(_z2m(house.coord))
+    # Two of the first device 2.6 seconds apart, and one of the other.
+    assert (hours["route_failed_many_to_one"], hours["log_lines"]) == (3, 6)
+
+
+async def test_the_minute_after_zigbee2mqtt_starts_is_left_out(hass: HomeAssistant, mqtt_mock, freezer):
+    house = await _house(hass, freezer)
+    reader = house.coord._bridge_readers[STACK_Z2M]
+    for state in ("online", "offline", "online"):
+        reader._on_state(SimpleNamespace(payload=state))
+    freezer.tick(timedelta(seconds=50))
+    _log(hass, ROUTE, "info")
+    _log(hass, FAILED)
+    await hass.async_block_till_done()
+    hours = _hours(_z2m(house.coord))
+    assert "route_failed_many_to_one" not in hours and hours["commands_failed"] == 1
+    freezer.tick(timedelta(seconds=11))
+    _log(hass, ROUTE, "info")
+    await hass.async_block_till_done()
+    assert _hours(_z2m(house.coord))["route_failed_many_to_one"] == 1
+
+
+async def test_the_coordinators_counters_are_put_in_the_hour_they_count(hass: HomeAssistant, mqtt_mock, freezer):
+    """They are written once an hour, for the hour before."""
+    house = await _house(hass, freezer)
+    freezer.move_to("2026-12-20T20:12:00+00:00")
+    _log(hass, NCP, "info")
+    _log(hass, ASH, "info")
+    _log(hass, FAILED)
+    await hass.async_block_till_done()
+    freezer.move_to("2026-12-20T21:42:00+00:00")
+    _log(hass, NCP, "info")
+    await hass.async_block_till_done()
+    hours = _z2m(house.coord)["hours"]
+    assert {hour[11:16]: (row.get("radio_delivered"), row.get("link_resent"), row.get("commands_failed")) for hour, row in hours.items()} == {
+        "19:00": (683, 3, None), "20:00": (None, None, 1), "21:00": (683, None, None)}
 
 
 async def test_the_download_says_how_much_zigbee2mqtt_writes(hass: HomeAssistant, mqtt_mock, freezer):
@@ -345,8 +399,9 @@ async def test_the_noise_a_zwave_controller_hears(hass: HomeAssistant, mqtt_mock
         client=SimpleNamespace(driver=SimpleNamespace(controller=controller)))
     readings = [
         _noise(1, -105, -100, None, None), _noise(1, -105, -100, None, None), _noise(2, -95, -101.4, None, None),
-        # 127 is the radio's word for no reading, and nothing is a strength.
-        _noise(3, 127, -90, None, None), _noise(4, 127, None, None, None), _noise(5, True, float("nan"), "x", None), None,
+        # 127 is the radio's word for no reading, and nothing is a strength;
+        # neither is 0, for a channel the controller's region does not use.
+        _noise(3, 127, -90, None, None), _noise(4, 127, None, None, 0), _noise(5, True, float("nan"), "x", None), None,
     ]
     for minute, noise in enumerate(readings):
         controller.statistics = SimpleNamespace(messages_tx=1, background_rssi=noise)

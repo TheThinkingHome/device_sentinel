@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_power_source.py, Version: 0.32.9 (2026-12-24)
+# File: tests/test_power_source.py, Version: 0.33.8 (2026-12-30)
 
 """What powers each device (rules DEV-06, DEV-07, DEV-08, DEV-09).
 
@@ -690,3 +690,44 @@ async def test_a_model_battery_notes_no_longer_answers_keeps_the_owners_answer(h
     assert reply["success"], reply
     view = coord.power_view(device.id)
     assert (view["words"], view["source"]) == ("2× AAA", "owner")
+
+
+# ---------------------------------------------------- the answers kept
+
+
+def test_an_answer_is_searched_for_once(monkeypatch):
+    library = BatteryLibrary([{"manufacturer": "Aqara", "model": "Door", "battery_type": "CR1632"}])
+    searches = []
+    search = library._match
+    monkeypatch.setattr(library, "_match", lambda *asked: searches.append(asked) or search(*asked))
+    for _again in range(3):
+        assert library.match("Aqara", "Door").battery_type == "CR1632"
+        assert library.match("Aqara", "Window") is None
+        assert library.match("Aqara", ["not", "text"]) is None
+    assert [asked[1] for asked in searches].count("Door") == 1
+    assert [asked[1] for asked in searches].count("Window") == 1
+    monkeypatch.setattr(power_source, "ANSWERS_KEPT", 2)
+    library.match("Aqara", "Leak")
+    assert len(library._answers) == 1
+
+
+async def test_battery_trends_is_built_away_from_home_assistants_own_work(hass: HomeAssistant, hass_ws_client):
+    import threading
+
+    coord, client, _device = await _setup(hass, hass_ws_client)
+    threads = []
+    build = coord.battery_trends
+    coord.battery_trends = lambda: threads.append(threading.current_thread() is threading.main_thread()) or build()
+    reply = await _ws(client, type="device_sentinel/battery_trends")
+    assert reply["success"] and threads == [False]
+
+    def changed():
+        if threading.current_thread() is not threading.main_thread():
+            raise RuntimeError("dictionary changed size during iteration")
+        return build()
+
+    coord.battery_trends = changed
+    again = await _ws(client, type="device_sentinel/battery_trends")
+    assert again["success"] and again["result"] == reply["result"]
+    status = await _ws(client, type="device_sentinel/status")
+    assert status["result"]["battery_asking"] == len(reply["result"]["questions"])
