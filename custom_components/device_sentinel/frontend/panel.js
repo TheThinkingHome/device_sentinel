@@ -2,7 +2,7 @@
 // Licensed under GPL-3.0-or-later. See the LICENSE file in this repository.
 // Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 //   Repository: https://github.com/TheThinkingHome/device_sentinel
-// File: panel.js, Version: 0.33.10 (2026-12-30)
+// File: panel.js, Version: 0.33.11 (2026-12-30)
 //
 // The Device Sentinel dashboard. One plain custom element: no framework,
 // no build step. Data comes from the integration's WebSocket commands
@@ -3858,7 +3858,10 @@ class DeviceSentinelPanel extends HTMLElement {
       title ? el("h3", {}, title) : null,
       el("p", {}, body),
       el("div", { class: "actrow" },
-        this._link("Open Device Sentinel settings", SETTINGS_PATH),
+        // What is changed in Zigbee2MQTT opens its page here, which has
+        // the link to it.
+        line.network ? this._link("Open Zigbee2MQTT's page", this._networkPath(line.network))
+          : this._link("Open Device Sentinel settings", SETTINGS_PATH),
         this._ackBox(line.acknowledged, { line: line.key })));
   }
 
@@ -4795,8 +4798,8 @@ class DeviceSentinelPanel extends HTMLElement {
   // leaves out the last outage.
   // The Networks tab's radio chart, Advanced only (rule DASH-19): the
   // 2.4 GHz band at the server's last scan, each Wi-Fi network as wide
-  // as its channel and as tall as its signal, and each Zigbee and Thread
-  // channel as a bar. Red where the house's own Wi-Fi, or a neighbour's
+  // as the air it fills and as tall as its signal, its channel marked
+  // under its middle, and each Zigbee and Thread channel as a bar. Red where the house's own Wi-Fi, or a neighbour's
   // heard at 50% or more, covers a Zigbee or Thread channel.
   _airChart(air) {
     if (!air) return null;
@@ -4805,9 +4808,12 @@ class DeviceSentinelPanel extends HTMLElement {
       ...(air.thread || []).map((t) => ({ ...t, label: "Thread", colour: "var(--info-color, #039be5)" }))];
     if (!wifi.length && !bars.length) return null;
     // Drawn at its own size: wider than this, the lettering would grow
-    // with the page and the band would read thin.
+    // with the page and the band would read thin. On a phone it is drawn
+    // as narrow as the page, so the lettering keeps its size there too.
     // The left margin holds the word "Zigbee" over the channel row whole.
-    const W = 900, H = 300, L = 56, R = 16, T = 58, B = 46;
+    const W = this.clientWidth ? Math.max(260, Math.min(900, this.clientWidth - 122)) : 900;
+    const narrow = W < 600;
+    const H = 300, L = narrow ? 46 : 56, R = narrow ? 8 : 16, T = 58, B = 46;
     const lo = 2397, hi = 2486;
     const x = (mhz) => L + ((mhz - lo) / (hi - lo)) * (W - L - R);
     const y = (pct) => T + (1 - pct / 100) * (H - T - B);
@@ -4824,16 +4830,50 @@ class DeviceSentinelPanel extends HTMLElement {
     // Every Zigbee and Thread channel along the top, the ones in use
     // named and in colour, so a free channel can be read off the chart.
     const used = new Map(bars.map((b) => [b.channel, b]));
+    // The numbers there is room for: those that matter most first, then
+    // the odd ones. On a wide page that is all of them.
+    const withRoom = (first, last, at, worth) => {
+      const kept = [];
+      const wide = (c) => String(c).length * 7;
+      const all = Array.from({ length: last - first + 1 }, (_, i) => first + i);
+      for (const c of all.sort((a, b) => worth(b) - worth(a) || (b % 2) - (a % 2) || a - b)) {
+        if (kept.every((k) => Math.abs(at(k) - at(c)) >= (wide(k) + wide(c)) / 2 + 3)) kept.push(c);
+      }
+      return new Set(kept);
+    };
+    const zigbeeNumbers = withRoom(11, 26, (c) => x(2405 + 5 * (c - 11)), (c) => (used.has(c) ? 1 : 0));
     parts.push(svg("text", { class: "axis", x: L - 6, y: T - 10, "text-anchor": "end" }, "Zigbee"));
     for (let c = 11; c <= 26; c += 1) {
       const mhz = 2405 + 5 * (c - 11);
       const bar = used.get(c);
-      parts.push(svg("text", { class: "axis", x: x(mhz), y: T - 10, "text-anchor": "middle",
-        style: bar ? `fill:${bar.colour};font-weight:600` : null }, String(c)));
+      if (zigbeeNumbers.has(c)) {
+        parts.push(svg("text", { class: "axis", x: x(mhz), y: T - 10, "text-anchor": "middle",
+          style: bar ? `fill:${bar.colour};font-weight:600` : null }, String(c)));
+      }
       parts.push(svg("line", { x1: x(mhz), x2: x(mhz), y1: T - 4, y2: T, stroke: "var(--divider-color, #ccc)", "stroke-width": 1 }));
     }
+    // Every Wi-Fi channel along the bottom, with a mark under the middle
+    // of each network heard: a network has one channel, and the width of
+    // its shape is not a range of channels its devices can use.
+    const colourOf = (r) => (r.bad ? bad : r.own ? own : other);
+    const rank = (r) => (r.bad ? 2 : r.own ? 1 : 0);
+    const heard = new Map();
+    for (const r of wifi) {
+      const at = heard.get(r.mhz);
+      if (!at || rank(r) > rank(at)) heard.set(r.mhz, r);
+    }
+    const wifiNumbers = withRoom(1, 13, (c) => x(2407 + 5 * c), (c) => (heard.has(2407 + 5 * c) ? 1 + rank(heard.get(2407 + 5 * c)) : 0));
     for (let c = 1; c <= 13; c += 1) {
-      parts.push(svg("text", { class: "axis", x: x(2407 + 5 * c), y: H - B + 16, "text-anchor": "middle" }, String(c)));
+      const mhz = 2407 + 5 * c;
+      const net = heard.get(mhz);
+      if (wifiNumbers.has(c)) {
+        parts.push(svg("text", { class: "axis wifinum", x: x(mhz), y: H - B + 16, "text-anchor": "middle",
+          style: net ? `fill:${colourOf(net)};font-weight:600` : null }, String(c)));
+      }
+      if (net) {
+        parts.push(svg("line", { class: "wifimark", x1: x(mhz), x2: x(mhz), y1: y(0), y2: y(0) + 5,
+          stroke: colourOf(net), "stroke-width": 2 }));
+      }
     }
     parts.push(svg("text", { class: "axis", x: (L + W - R) / 2, y: H - B + 34, "text-anchor": "middle" }, "Wi-Fi channel"));
     // One shape a network, weakest first so a strong one is drawn over a
@@ -4849,12 +4889,17 @@ class DeviceSentinelPanel extends HTMLElement {
       if (shape) shape.names.push(r.ssid || "(hidden network)");
       else shapes.push({ ...r, names: [r.ssid || "(hidden network)"] });
     }
+    // Level across the width, since Wi-Fi fills its channel evenly, and
+    // rounded at the sides, down to nothing 12 MHz from the middle.
+    const FLAT = 7, FOOT = 12, THIRD = (FOOT - FLAT) / 3;
     for (const r of [...shapes].sort((a, b) => (a.signal || 0) - (b.signal || 0))) {
       const top = y(r.signal || 0), base = y(0);
-      const colour = r.bad ? bad : r.own ? own : other;
+      const at = (off) => x(r.mhz + off);
+      const colour = colourOf(r);
       const name = r.names.join(", ");
       parts.push(svg("path", {
-        d: `M${x(r.mhz - 11)},${base} L${x(r.mhz - 9)},${top} L${x(r.mhz + 9)},${top} L${x(r.mhz + 11)},${base} Z`,
+        d: `M${at(-FOOT)},${base} C${at(-FOOT + THIRD)},${base} ${at(-FLAT - THIRD)},${top} ${at(-FLAT)},${top}`
+          + ` L${at(FLAT)},${top} C${at(FLAT + THIRD)},${top} ${at(FOOT - THIRD)},${base} ${at(FOOT)},${base} Z`,
         fill: colour, "fill-opacity": r.own ? 0.14 : 0.06, stroke: colour, "stroke-width": r.bad ? 1.5 : 1,
         "stroke-linejoin": "round",
       }, svg("title", {}, `${name}, ${r.own ? "yours" : "a neighbor's"}, channel ${r.channel}, ${r.signal ?? "?"}%`)));
@@ -4866,7 +4911,8 @@ class DeviceSentinelPanel extends HTMLElement {
       groups.set(key, group);
     }
     const placed = [];
-    const short = (s) => (s.length > 20 ? `${s.slice(0, 19)}…` : s);
+    const most = narrow ? 14 : 20;
+    const short = (s) => (s.length > most ? `${s.slice(0, most - 1)}…` : s);
     for (const g of [...groups.values()].sort((a, b) => a.top - b.top)) {
       // The shortest name leads, which for a router's main, guest and
       // IoT networks is the main one; the rest are counted once each.
@@ -4879,6 +4925,8 @@ class DeviceSentinelPanel extends HTMLElement {
       let ty = g.top - 6 < T + 12 ? g.top + 16 : g.top - 6;
       // A label that would sit on another moves down a line.
       while (placed.some((p) => Math.abs(p.y - ty) < 13 && Math.abs(p.x - cx) < (p.w + width) / 2 + 4)) ty += 14;
+      // No room left above the floor: its shape and the Wi-Fi page name it.
+      if (ty > y(0) - 3) continue;
       placed.push({ x: cx, y: ty, w: width });
       parts.push(svg("text", { class: "netname", x: cx, y: ty, "text-anchor": "middle",
         style: `fill:${g.bad ? bad : g.own ? own : other}` }, words));
@@ -4920,6 +4968,9 @@ class DeviceSentinelPanel extends HTMLElement {
       el("p", { class: "muted", style: "margin:0;line-height:1.5" },
         "Zigbee, Thread and 2.4 GHz Wi-Fi share one band. A Wi-Fi network over a Zigbee or Thread channel can drown it out."
         + (wifi.length ? " This is what the server hears. A coordinator in another room can hear something else." : "")),
+      wifi.length ? el("p", { class: "muted", style: "margin:0;line-height:1.5" },
+        "The height is how strongly your server hears the network. The width is the air it fills, not the channels "
+        + "your devices can use. The chart can't show how busy a network is.") : null,
       why ? el("p", { class: "muted", style: "margin:0" }, why) : null);
   }
 
@@ -5346,7 +5397,7 @@ class DeviceSentinelPanel extends HTMLElement {
     // STACK-28, STACK-30): first on the page once it can tell a bad hour's
     // share, and otherwise under the commands.
     const health = page.health ? this._networkHealth(page.health, page.response, () => this._paintNetworkPage()) : [];
-    if (page.health && (page.health.spells || (page.health.events && page.health.events.squares))) sections.push(...health.splice(0));
+    if (page.health && (page.health.log_level || page.health.spells || (page.health.events && page.health.events.squares))) sections.push(...health.splice(0));
     // The commands its devices missed or were slow to carry out, and the
     // devices that had the most of them (rule SIG-31).
     if (page.response) {
@@ -9185,8 +9236,14 @@ class DeviceSentinelPanel extends HTMLElement {
     // The squares: an hour each for two weeks, a day each beyond them.
     const daily = s.days.length > 15 && !(typeof this._range === "number" && this._range <= 14);
     const very = learning ? Infinity : Math.max(0.2, 2 * s.limit);
+    // An hour is a usual one up to the house's middle hour, and up to 1%
+    // whatever that is: half of all hours are over the middle, however
+    // quiet the network. Compared as the words round it, so an hour that
+    // reads "1%" is never past "1% or less".
+    const whole = (v) => Math.round(100 * v);
+    const calm = Math.max(0.01, s.middle || 0);
     const colour = (v) => (v === null || v === undefined ? "transparent" : learning ? SPELL_COLOURS[0]
-      : v >= very ? SPELL_COLOURS[3] : v >= s.limit ? SPELL_COLOURS[2] : v > s.middle ? SPELL_COLOURS[1] : SPELL_COLOURS[0]);
+      : v >= very ? SPELL_COLOURS[3] : v >= s.limit ? SPELL_COLOURS[2] : whole(v) > whole(calm) ? SPELL_COLOURS[1] : SPELL_COLOURS[0]);
     const rows = typeof this._range === "number" && this._range < s.hours.length ? s.hours.slice(-this._range) : s.hours;
     const { grid, told, marked } = this._squares({
       daily, updates, days: s.days, rows, colour, of: (d) => d.share, cell: (v) => v, label: "Messages with no answer",
@@ -9196,7 +9253,7 @@ class DeviceSentinelPanel extends HTMLElement {
     });
     const swatch = (style, words) => el("span", {}, el("span", { class: "squarekey", style }), words);
     const legend = el("div", { class: "legend" },
-      ...(learning ? [] : [swatch(`background:${SPELL_COLOURS[0]}`, `${percent(s.middle)} or less, a usual hour`), swatch(`background:${SPELL_COLOURS[1]}`, `up to ${percent(s.limit)}`),
+      ...(learning ? [] : [swatch(`background:${SPELL_COLOURS[0]}`, `${percent(calm)} or less, a usual hour`), swatch(`background:${SPELL_COLOURS[1]}`, `up to ${percent(s.limit)}`),
         swatch(`background:${SPELL_COLOURS[2]}`, `bad, ${percent(s.limit)} to ${percent(very)}`), swatch(`background:${SPELL_COLOURS[3]}`, `very bad, over ${percent(very)}`)]),
       marked ? swatch(`border:2px solid ${UPDATE_COLOUR}`, "a change to this network") : null, swatch("border:1px solid var(--divider-color)", "too few messages to tell"));
     const hour = (n) => (n === 0 || n === 24 ? "midnight" : n === 12 ? "noon" : hourText(n));
@@ -9483,9 +9540,6 @@ class DeviceSentinelPanel extends HTMLElement {
     const line = (words) => el("p", { class: "small", style: "margin:0;line-height:1.5" }, words);
     const swatch = (style, words) => el("span", {}, el("span", { class: "swatch", style }), words);
     const body = [];
-    if (h.log_level) {
-      body.push(line(`Zigbee2MQTT's log level is "${h.log_level}", so it does not say how its radio or its routes are doing. Set it to "info", its default, in Zigbee2MQTT's settings.`));
-    }
     if (!counted.length) {
       body.push(line("Nothing is counted yet. The first numbers show within an hour of ticking Network Health."));
     } else {
@@ -9539,6 +9593,12 @@ class DeviceSentinelPanel extends HTMLElement {
     const draw = paint || (() => this._paintNetworkPage());
     const e = h.events;
     const top = h.spells ? this._badSpells(h.spells, h.updates, draw) : e && e.squares ? [this._wrongSquares(e, h.updates, draw)] : [];
+    // What its log leaves out comes before the numbers that lack it
+    // (rule STACK-28), and not inside the charts by day, which are shut.
+    if (h.log_level) {
+      top.unshift(el("div", { class: "chart lognote" }, el("strong", {}, `Zigbee2MQTT's log level is "${h.log_level}"`),
+        el("p", { style: "margin:0;line-height:1.5" }, `${h.log_words} Set it to "info", its default, in Zigbee2MQTT: Settings, Advanced, Log level.`)));
+    }
     const seen = e ? this._networkEvents(e, Boolean(h.spells), draw) : [];
     // With squares of its own, the card would only say what this
     // coordinator does not tell.
