@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: interventions.py, Version: 0.33.8 (2026-12-30)
+# File: interventions.py, Version: 0.33.10 (2026-12-30)
 
 """Interventions and upstreams: the broker, the bridges and the integrations
 above the devices, their outages and recoveries, a person's hand on a
@@ -438,6 +438,7 @@ class InterventionMixin:
                 continue
             if observer.async_start():
                 self._join_observers[stack] = observer
+        self.netstudy_begin()  # type: ignore[attr-defined]
 
     def bridge_join_state(self, stack: str) -> dict[str, Any] | None:
         """A bridge's join state for the diagnostics, or None for a

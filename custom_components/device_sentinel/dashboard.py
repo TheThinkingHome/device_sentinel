@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: dashboard.py, Version: 0.33.8 (2026-12-30)
+# File: dashboard.py, Version: 0.33.10 (2026-12-30)
 
 """What the dashboard reads from the coordinator.
 
@@ -1948,6 +1948,8 @@ class DeviceViewMixin:
             "failures": self._device_failures_safe(device_id),
             # That Zigbee2MQTT could not set it up (rule DEV-23).
             "setup": self._device_setup_safe(device_id),
+            # What Zigbee2MQTT counted of it (rule DEV-24).
+            "on_network": self._device_on_network_safe(device_id),
             "outages": self.device_outages(domain),
             # Its own updates and those of its coordinator, hub or
             # Zigbee2MQTT, for the lines on its graphs (rule DEV-15).
@@ -2096,6 +2098,13 @@ class DeviceViewMixin:
             return self.device_setup(device_id)  # type: ignore[attr-defined, no-any-return]
         except Exception as err:  # noqa: BLE001 - the page is shown without it
             LOGGER.debug("Whether %s was set up was not read: %s", device_id, err)
+            return None
+
+    def _device_on_network_safe(self, device_id: str) -> dict[str, Any] | None:
+        try:
+            return self.device_on_network(device_id)  # type: ignore[attr-defined, no-any-return]
+        except Exception as err:  # noqa: BLE001 - the page is shown without it
+            LOGGER.debug("What the network counted of %s was not read: %s", device_id, err)
             return None
 
     def _device_failures_safe(self, device_id: str) -> dict[str, Any] | None:

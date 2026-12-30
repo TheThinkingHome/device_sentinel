@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: custom_components/device_sentinel/study_network.py, Version: 0.33.8 (2026-12-30)
+# File: custom_components/device_sentinel/study_network.py, Version: 0.33.10 (2026-12-30)
 
 """The Network Health study: what each Zigbee and Z-Wave network says
 about itself, counted, for the diagnostics download (rule STACK-26).
@@ -128,7 +128,21 @@ FIELDS = (
     # A device Zigbee2MQTT set up after it had failed to, and the times it
     # stopped because it lost its coordinator.
     "set_up", "coordinator_lost",
+    # What Zigbee2MQTT would not send, and the pairings and device updates
+    # that failed.
+    "commands_refused", "interviews_failed", "updates_failed",
+    # A Silicon Labs coordinator: messages thrown away as repeats and ones
+    # it could not read, two devices on one address, the times it had no
+    # room, and its own errors.
+    "repeats_dropped", "messages_unreadable", "address_conflicts", "coordinator_busy", "coordinator_errors",
+    # Zigbee2MQTT's own memory, in megabytes.
+    "memory_mb_max",
+    # A device that was not there to be given the time.
+    "time_not_given",
 )
+# The first of the counts that came later than the rest: what is older than
+# "fuller" has none of them, which is not the same as none happening.
+FULLER_FROM = FIELDS.index("commands_refused")
 # Noise is a strength in dBm, -127 to -1, and a count is never negative,
 # so it is held as how far above this it is. 0 and more are no strength:
 # the radio's word for a reading it does not have, or for a channel its
@@ -152,6 +166,8 @@ _EZSP = {
     "NEIGHBOR_STALE": (15, "neighbours_stale"),
     "JOIN_INDICATION": (16, "joined_at_coordinator"),
     "CHILD_REMOVED": (17, "children_removed"),
+    "NWK_FRAME_COUNTER_FAILURE": (21, "repeats_dropped"),
+    "NWK_DECRYPTION_FAILURE": (25, "messages_unreadable"),
     "ALLOCATE_PACKET_BUFFER_FAILURE": (27, "out_of_buffers"),
     "RELAYED_UNICAST": (28, "relayed"),
     "PHY_TO_MAC_QUEUE_LIMIT_REACHED": (29, "queue_full"),
@@ -192,6 +208,31 @@ _RECONNECT = re.compile(r"Failed to read state of '(.+?)' after reconnect")
 _CONFIGURE = re.compile(r"Failed to configure '(.+?)', attempt ")
 _SET_UP = re.compile(r"Successfully configured '(.+?)'")
 _LOST = "Adapter disconnected, stopping"
+_INTERVIEW = re.compile(r"Failed to interview '(.+?)', device has not")
+_TIME = re.compile(r"Failed to sync time with '(.+?)' \(")
+_UPDATE = re.compile(r"Request '[^']*' failed with error: '(?:OTA update|Update) of '(.+?)' failed \(")
+_CONFLICT = re.compile(r"An ID conflict was detected for network address '(\d+|0x[0-9a-fA-F]+)'")
+# What Zigbee2MQTT would not send, and why.
+_REFUSED = (
+    (re.compile(r"Entity '(.+?)' is unknown"), "no such device"),
+    (re.compile(r"Cannot publish to unsupported device '(.+?)'"), "device not supported"),
+    (re.compile(r"Device '(.+?)' has no endpoint "), "no such part of the device"),
+    (re.compile(r"No converter available for '.*?' on '(.+?)': "), "nothing the device can do"),
+)
+# A coordinator that has no room, and one that failed, by how a line of
+# its driver begins.
+_BUSY = ("NOT READY", "Adapter queue full", "The adapter has run out of buffers")
+_BROKE = ("Received unexpected reset from adapter", "Received ERROR from adapter", "ASH disconnected", "Fatal error, status=")
+# Any other error a coordinator's driver writes, by the part that wrote
+# it. A message it could not deliver is not the coordinator's own fault.
+_DRIVER = re.compile(r"^zh(?::adapter)?:(?:ember|ezsp|zstack|deconz|zboss|zigate|zoh)\b[\w:-]*: (?!Delivery of )")
+# One breakdown is several lines, so another this soon is the same one.
+COORDINATOR_ERROR_SECONDS = 60.0
+# What can be said again and again: one event an hour for each device.
+_ONCE_AN_HOUR = ("commands_refused", "coordinator_errors", "address_conflicts")
+# Who an event is about, where it is no device.
+THE_COORDINATOR = "the coordinator"
+NOT_DEVICES = ("not a device", "not known", THE_COORDINATOR)
 _LEFT = re.compile(r"Device '(.+?)' left the network")
 _ROUTE = re.compile(r"network/route error ROUTE_ERROR_(\w+) for \"?(\d+|0x[0-9a-fA-F]+)\"?")
 _COUNTERS = re.compile(r"\[(NCP|ASH) COUNTERS\] ([\d,]+)")
@@ -201,19 +242,26 @@ _ROUTE_FIELDS = {
     "INDIRECT_TRANSACTION_EXPIRY": "route_held_message_expired",
 }
 # Why a command failed, by what the end of its line says. The words are
-# the adapters' own; anything else is "other".
+# the adapters' own, read with a space for each underscore; anything else
+# is "other". A command's own settings hold the word timeout, so that is
+# read only as an adapter writes it.
 _REASONS = (
     ("timed out", "no answer in time"),
+    ("'timeout' (", "no answer in time"),
+    ("timeout for ", "no answer in time"),
+    ("response timeout", "no answer in time"),
     ("no network route", "no route"),
-    ("no_network_route", "no route"),
-    ("mac no ack", "not acknowledged"),
-    ("mac_no_ack", "not acknowledged"),
+    ("nwk no route", "no route"),
+    ("route discovery failed", "no route"),
+    ("transaction expired", "not collected"),
     ("no ack", "not acknowledged"),
     ("delivery failed", "delivery failed"),
-    ("mac channel access failure", "air busy"),
-    ("mac_channel_access_failure", "air busy"),
+    ("channel access failure", "air busy"),
     ("buffer full", "coordinator full"),
     ("table full", "coordinator full"),
+    ("mem error", "coordinator full"),
+    ("no resources", "coordinator full"),
+    ("transaction overflow", "coordinator full"),
 )
 _HEAD, _TAIL = 400, 400
 _WRITER_LONGEST = 40
@@ -240,7 +288,7 @@ def _digits(value: Any) -> bool:
 
 def failure_reason(message: str) -> str:
     """Why a command failed, in a word or two."""
-    tail = message[-_TAIL:].lower()
+    tail = message[-_TAIL:].lower().replace("_", " ")
     return next((said for sign, said in _REASONS if sign in tail), "other")
 
 
@@ -290,12 +338,30 @@ def read_line(message: str) -> dict[str, Any] | None:
             "name": found.group(1), "event": "did not answer",
         }
     if body.startswith(_LOST):
-        return {"add": {"coordinator_lost": 1}}
+        return {"add": {"coordinator_lost": 1}, "who": THE_COORDINATOR, "event": "was lost"}
+    if body.startswith(_BUSY):
+        return {"add": {"coordinator_busy": 1}, "who": THE_COORDINATOR}
+    if body.startswith(_BROKE):
+        return {"add": {"coordinator_errors": 1}, "who": THE_COORDINATOR, "event": "failed"}
+    if body.startswith("An ID conflict"):
+        found = _CONFLICT.match(body)
+        if found is None:
+            return None
+        return {"add": {"address_conflicts": 1}, "address": int(found.group(1)[:10], 0), "event": "shared an address"}
+    for pattern, why in _REFUSED:
+        found = pattern.match(body)
+        if found is not None:
+            return {"add": {"commands_refused": 1}, "name": found.group(1), "event": why}
+    found = _UPDATE.match(body)
+    if found is not None:
+        return {"add": {"updates_failed": 1}, "name": found.group(1), "event": "could not be updated"}
     for pattern, field, event in (
         (_RECONNECT, "reads_after_reconnect_failed", None),
         (_CONFIGURE, "setup_failed", "could not be set up"),
         (_SET_UP, "set_up", "was set up"),
+        (_TIME, "time_not_given", None),
         (_LEFT, "left_the_network", "left the network"),
+        (_INTERVIEW, "interviews_failed", "could not be paired"),
     ):
         found = pattern.match(body)
         if found is not None:
@@ -350,6 +416,8 @@ def _clean_network(raw: Any) -> dict[str, Any]:
                 clean_days[day] = kept
     return {
         "since": part.get("since") if _moment_ok(part.get("since")) else None,
+        # Since when the counts from FULLER_FROM on are kept.
+        "fuller": part.get("fuller") if _moment_ok(part.get("fuller")) else None,
         "hours": {
             hour: fields for hour, row in hours.items()
             if _digits(hour) and _moment_ok(int(hour)) and (fields := _clean_fields(row))
@@ -390,6 +458,7 @@ class NetworkStudyMixin:
             self._netstudy_run: dict[str, Any] = {
                 "unsubs": {}, "starting": {}, "last": {}, "health": {}, "noise": {},
                 "unsaved": False, "marked": 0.0, "failed": {}, "routes": {}, "lost": {},
+                "errors": {},
             }
         return self._netstudy_run
 
@@ -407,8 +476,9 @@ class NetworkStudyMixin:
         part = record.get(key)
         if part is None:
             part = record[key] = _clean_network(None)
-        if part["since"] is None:
-            part["since"] = round(now)
+        for name in ("since", "fuller"):
+            if part[name] is None:
+                part[name] = round(now)
         return part  # type: ignore[no-any-return]
 
     def _netstudy_add(self, key: str, now: float, added: dict[str, int], device: str | None = None) -> None:
@@ -436,6 +506,16 @@ class NetworkStudyMixin:
         events = self._netstudy_part(key, now)["events"]
         events.append([round(now), what, device, why])
         del events[:-NETWORK_STUDY_EVENTS]
+
+    def _netstudy_said(self, key: str, now: float, what: str, device: str) -> bool:
+        """Whether the events hold the same of this device from within the
+        hour."""
+        for at, said, whom, _why in reversed(self._netstudy_part(key, now)["events"]):
+            if now - at > HOUR:
+                return False
+            if said == what and whom == device:
+                return True
+        return False
 
     def _netstudy_rise(self, key: str, node: str, fields: dict[str, int]) -> dict[str, int]:
         """How far counters that only rise have come since they were last
@@ -552,6 +632,8 @@ class NetworkStudyMixin:
         elif level == "error":
             added["log_errors"] = 1
         found = read_line(message)
+        if found is None and level == "error" and _DRIVER.match(message[:_HEAD]):
+            found = {"add": {"coordinator_errors": 1}, "who": THE_COORDINATOR, "event": "reported an error"}
         self._netstudy_add(key, now, added)
         if found is None:
             if len(added) > 1:
@@ -561,25 +643,33 @@ class NetworkStudyMixin:
                     other[kind] = other.get(kind, 0) + 1
             return
         counted_at = now
-        if "address" in found and self._netstudy_same_message(key, reader, found, now):
+        first = next(iter(found["add"]))
+        if first.startswith("route_") and self._netstudy_same_message(key, reader, found, now):
             return
+        if first == "coordinator_errors":
+            errors = self._netstudy_state()["errors"]
+            if 0 <= now - errors.get(key, -math.inf) < COORDINATOR_ERROR_SECONDS:
+                return
+            errors[key] = now
         if "radio_delivered" in found["add"] or "link_resent" in found["add"]:
             counted_at = now - _COUNTERS_BACK_SECONDS
         if "coordinator_lost" in found["add"]:
             self._netstudy_state()["lost"][key] = now
-        device = None
+        device = found.get("who")
         if "name" in found:
             device = reader.address_named(found["name"]) or "not a device"
         elif "address" in found:
             device = reader.address_at(found["address"]) or "not known"
         self._netstudy_add(key, counted_at, found["add"], device)
-        if "event" in found and device is not None:
+        if "event" in found and device is not None and not (
+            first in _ONCE_AN_HOUR and self._netstudy_said(key, now, first, device)
+        ):
             self._netstudy_event(key, now, next(reversed(found["add"])), device, found["event"])
 
     def _netstudy_same_message(self, key: str, reader: Any, found: dict[str, Any], now: float) -> bool:
         """Whether a route error is another try of a message counted a
         moment ago, or belongs to Zigbee2MQTT's own start."""
-        came = _read(reader, "came_online_at")
+        came = _read(reader, "started_at")
         if isinstance(came, float) and 0 <= now - came < ROUTE_START_SECONDS:
             return True
         counted = self._netstudy_state()["routes"]
@@ -605,6 +695,8 @@ class NetworkStudyMixin:
             return
         now = dt_util.utcnow().timestamp()
         self._netstudy_add(key, now, {field: 1}, address)
+        if field == "went_offline":
+            self._netstudy_event(key, now, field, address, "went offline")
         self.network_hours_seen(key, now, address, field)  # type: ignore[attr-defined]
 
     def _netstudy_heard_health(self, key: str, reader: Any, msg: Any) -> None:
@@ -638,7 +730,11 @@ class NetworkStudyMixin:
             and abs(began - before["began"]) > _SAME_START_SECONDS
         )
         queue = _count((data.get("mqtt") or {}).get("queued")) if isinstance(data.get("mqtt"), dict) else None
-        self._netstudy_add(key, now, {"zigbee2mqtt_starts": 1 if again else 0, "mqtt_waiting_max": queue or 0})
+        memory = process.get("memory_used_mb")
+        self._netstudy_add(key, now, {
+            "zigbee2mqtt_starts": 1 if again else 0, "mqtt_waiting_max": queue or 0,
+            "memory_mb_max": round(memory) if _count(memory) is not None else 0,
+        })
         fresh = again or reader.health_starts_again
         for address, row in counts.items():
             last = {} if fresh else before["devices"].get(address, {})
@@ -780,6 +876,13 @@ class NetworkStudyMixin:
         except Exception as err:  # noqa: BLE001 - the options still apply
             LOGGER.debug("device_sentinel: Network Health did not take the new choice: %s", err)
 
+    @callback
+    def netstudy_begin(self) -> None:
+        """Listen as soon as the readers are there, not at the first
+        minute after a start."""
+        if NETWORK_STUDY_KEY in self.studied:  # type: ignore[attr-defined]
+            self.netstudy_follow_setting(dt_util.utcnow().timestamp())
+
     def netstudy_fold(self) -> None:
         """Fourteen days by the hour, and nothing once the choice is taken
         off."""
@@ -821,7 +924,7 @@ class NetworkStudyMixin:
                 if device_id is None:
                     # An address says nothing without its device, and is
                     # never written to the download.
-                    return {"device_id": None, "name": node if node in ("not a device", "not known") else "a device no longer here"}
+                    return {"device_id": None, "name": node if node in NOT_DEVICES else "a device no longer here"}
                 return {"device_id": device_id, "name": name}
 
             by_device: dict[str, dict[str, Any]] = {}

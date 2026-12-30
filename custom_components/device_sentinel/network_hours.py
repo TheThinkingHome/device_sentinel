@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: custom_components/device_sentinel/network_hours.py, Version: 0.33.8 (2026-12-30)
+# File: custom_components/device_sentinel/network_hours.py, Version: 0.33.10 (2026-12-30)
 
 """What tells a network's bad hours, and what happened in them, kept by
 the hour for as long as How Much History to Keep (rule STACK-29).
@@ -29,12 +29,16 @@ from .const import DATA_NETWORK_HOURS, NETWORK_STUDY_DEVICES
 from .normalise import COUNT_HIGHEST
 from .study_network import FIELDS, HOUR, _count, _digits, _moment_ok
 
-HOURS, SEEN = "hours", "seen"
+HOURS, SEEN, MORE = "hours", "seen", "more"
 # What an hour keeps, in this order, and what a device's row under an
 # hour keeps. Both are lists, which keeps a year small.
 KEPT = ("radio_delivered", "radio_not_acknowledged", "commands_failed", "radio_retries")
 HAPPENED = ("rejoined", "went_offline")
+# What an hour keeps beside those, in a part of its own: a release that
+# does not know it leaves it out and keeps the rest.
+ALSO = ("device_messages", "log_lines", "coordinator_lost", "coordinator_errors")
 _KEPT_NUMBERS = tuple(str(FIELDS.index(name)) for name in KEPT)
+_ALSO_NUMBERS = tuple(str(FIELDS.index(name)) for name in ALSO)
 
 
 def _counts(row: Any, length: int) -> list[int] | None:
@@ -56,8 +60,10 @@ def clean_network_hours(raw: Any) -> dict[str, dict[str, dict[str, Any]]]:
             continue
         hours = part.get(HOURS) if isinstance(part.get(HOURS), dict) else {}
         seen = part.get(SEEN) if isinstance(part.get(SEEN), dict) else {}
+        more = part.get(MORE) if isinstance(part.get(MORE), dict) else {}
         found[key] = {
             HOURS: {hour: row for hour, row in hours.items() if _hour_ok(hour) and _counts(row, len(KEPT))},
+            MORE: {hour: row for hour, row in more.items() if _hour_ok(hour) and _counts(row, len(ALSO))},
             SEEN: {
                 hour: kept for hour, devices in seen.items() if _hour_ok(hour) and isinstance(devices, dict) and (kept := {
                     device: row for device, row in list(devices.items())[:NETWORK_STUDY_DEVICES]
@@ -68,12 +74,12 @@ def clean_network_hours(raw: Any) -> dict[str, dict[str, dict[str, Any]]]:
     return found
 
 
-def shortened(hours: dict[str, dict[str, int]]) -> dict[str, list[int]]:
+def shortened(hours: dict[str, dict[str, int]], numbers: tuple[str, ...] = _KEPT_NUMBERS) -> dict[str, list[int]]:
     """The study's hours as this record keeps them, those with nothing to
     tell left out."""
     found = {}
     for hour, row in hours.items():
-        counts = [row.get(number, 0) for number in _KEPT_NUMBERS]
+        counts = [row.get(number, 0) for number in numbers]
         if any(counts):
             found[hour] = counts
     return found
@@ -93,7 +99,7 @@ class NetworkHoursMixin:
 
     def network_hours_seen(self, key: str, now: float, address: str, field: str) -> None:
         """Count what happened to a device in this hour."""
-        part = self._network_hours_record().setdefault(key, {HOURS: {}, SEEN: {}})
+        part = self._network_hours_record().setdefault(key, {HOURS: {}, SEEN: {}, MORE: {}})
         devices = part[SEEN].setdefault(str(int(now // HOUR) * HOUR), {})
         if address not in devices and len(devices) >= NETWORK_STUDY_DEVICES:
             return
@@ -107,13 +113,14 @@ class NetworkHoursMixin:
         it, since its counters come after it has ended."""
         record = self._network_hours_record()
         for key, part in self._netstudy_record().items():  # type: ignore[attr-defined]
-            if rows := shortened(part["hours"]):
-                record.setdefault(key, {HOURS: {}, SEEN: {}})[HOURS].update(rows)
+            for name, numbers in ((HOURS, _KEPT_NUMBERS), (MORE, _ALSO_NUMBERS)):
+                if rows := shortened(part["hours"], numbers):
+                    record.setdefault(key, {HOURS: {}, SEEN: {}, MORE: {}})[name].update(rows)
         oldest = dt_util.utcnow().timestamp() - self.retention_days * 86400.0  # type: ignore[attr-defined]
         for key, part in list(record.items()):
-            for name in (HOURS, SEEN):
+            for name in (HOURS, SEEN, MORE):
                 part[name] = {hour: row for hour, row in part[name].items() if int(hour) >= oldest}
-            if not part[HOURS] and not part[SEEN]:
+            if not any(part.values()):
                 del record[key]
 
     def network_hour_rows(self, key: str) -> tuple[dict[int, list[int]], dict[int, dict[str, list[int]]]]:
@@ -124,6 +131,13 @@ class NetworkHoursMixin:
         hours = {**kept[HOURS], **shortened(part["hours"] if part else {})}
         return {int(hour): hours[hour] for hour in sorted(hours, key=int)}, {int(hour): row for hour, row in kept[SEEN].items()}
 
+    def network_more_rows(self, key: str) -> dict[int, list[int]]:
+        """What else each hour of a network keeps, this hour's so far
+        included. An hour that has a row was counted, whatever is in it."""
+        part = self._netstudy_record().get(key)  # type: ignore[attr-defined]
+        kept = self._network_hours_record().get(key, {MORE: {}})
+        return {int(hour): row for hour, row in {**kept[MORE], **shortened(part["hours"] if part else {}, _ALSO_NUMBERS)}.items()}
+
     def network_hours_download(self, key: str, shown: Callable[[str], dict[str, Any]]) -> dict[str, Any]:
         """One network's hours for the diagnostics download, each device by
         its name and never by its address."""
@@ -131,6 +145,8 @@ class NetworkHoursMixin:
         return {
             "columns": list(KEPT),
             HOURS: {_when(hour): row for hour, row in hours.items()},
+            "also": list(ALSO),
+            MORE: {_when(hour): row for hour, row in sorted(self.network_more_rows(key).items())},
             SEEN: {
                 _when(hour): [{**shown(node), **dict(zip(HAPPENED, row))} for node, row in devices.items()]
                 for hour, devices in sorted(seen.items())

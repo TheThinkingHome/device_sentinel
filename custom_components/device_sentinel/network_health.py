@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: custom_components/device_sentinel/network_health.py, Version: 0.33.9 (2026-12-30)
+# File: custom_components/device_sentinel/network_health.py, Version: 0.33.10 (2026-12-30)
 
 """Network Health on a Zigbee2MQTT network's page: how much of what the
 coordinator sent got no answer, how many messages were lost on the way,
@@ -97,6 +97,8 @@ class NetworkHealthMixin:
             "hardest_days": HARDEST_DAYS,
             "updates": updates,
             "spells": self._spells_safe(key),
+            # What Zigbee2MQTT saw happen, whatever coordinator it has.
+            "events": self.network_happened(key),  # type: ignore[attr-defined]
         }
 
     def _spells_safe(self, key: str) -> dict[str, Any] | None:

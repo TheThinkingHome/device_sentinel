@@ -11,6 +11,10 @@
   "discussion": "https://github.com/TheThinkingHome/device_sentinel/discussions/63",
   "releases": [
     {
+      "version": "0.33.10",
+      "line": "**What went wrong on your Zigbee network, hour by hour, with any coordinator.** The squares on your Zigbee2MQTT network's page no longer need a Silicon Labs chip. With any other coordinator, each square counts the failed commands, rejoins and routers that went offline in that hour. The page also shows why commands failed, which devices send the most messages, and the latest events, and a device's page shows what Zigbee2MQTT counted for that device. To turn it on, tick **Network Health** under Extended Diagnostics in Settings."
+    },
+    {
       "version": "0.33.9",
       "line": "**When was your Zigbee network in trouble, and what else happened?** On Zigbee2MQTT, with **Network Health** ticked in Extended Diagnostics, your network's page tells you whether it is quiet or in trouble, and shows each hour as a square. **Bad Spells** lists each time it was in trouble, with the devices that went offline or rejoined during it. **This Week and Last Week** shows whether it is getting better, and **Devices That Rejoined** shows which devices keep losing their way to the network. You need a coordinator with a Silicon Labs chip."
     },

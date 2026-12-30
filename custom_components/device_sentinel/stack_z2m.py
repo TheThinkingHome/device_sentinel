@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: stack_z2m.py, Version: 0.33.8 (2026-12-30)
+# File: stack_z2m.py, Version: 0.33.10 (2026-12-30)
 
 """Zigbee2MQTT: everything Device Sentinel knows about this stack.
 
@@ -391,6 +391,7 @@ class Z2MBridgeReader:
         self._online: bool | None = None
         self.went_offline_at: float | None = None
         self.came_online_at: float | None = None
+        self.started_at: float | None = None
         self._permit_join: bool = False
         self._permit_join_end: str | None = None
         self._permit_join_deadline: float | None = None
@@ -477,6 +478,11 @@ class Z2MBridgeReader:
             entry["ieee_address"]: name for name, entry in self._devices_by_name.items()
             if entry.get("type") == "Router"
         }
+
+    @property
+    def device_count(self) -> int:
+        """How many devices Zigbee2MQTT lists, its coordinator left out."""
+        return sum(entry.get("type") != "Coordinator" for entry in self._devices_by_name.values())
 
     @property
     def hardware(self) -> dict[str, Any]:
@@ -857,6 +863,10 @@ class Z2MBridgeReader:
         now = dt_util.utcnow().timestamp()
         if online and self._online is not True:
             self.came_online_at = now
+            # Said as it happened, and not by the broker of a Zigbee2MQTT
+            # that was running all along: a start of its own.
+            if not getattr(msg, "retain", False):
+                self.started_at = now
         elif not online and self._online is True:
             self.went_offline_at = now
             self.came_online_at = None
