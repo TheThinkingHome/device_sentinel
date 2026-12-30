@@ -11,6 +11,10 @@
   "discussion": "https://github.com/TheThinkingHome/device_sentinel/discussions/63",
   "releases": [
     {
+      "version": "0.33.11",
+      "line": "**A Wi-Fi chart you can read, on a phone too.** On the Networks tab, each Wi-Fi network your server hears now has a mark under its channel, and the text explains what the height and the width mean. **Two new recommendations:** one tells you when nothing can detect an internet outage and which sensor to choose, and one tells you when Zigbee2MQTT's log level hides what **Network Health** counts. **Network Health:** an hour stays gray until more than 1% of the messages got no answer. Before, about half of the hours on a quiet network were brown."
+    },
+    {
       "version": "0.33.10",
       "line": "**What went wrong on your Zigbee network, hour by hour, with any coordinator.** The squares on your Zigbee2MQTT network's page no longer need a Silicon Labs chip. With any other coordinator, each square counts the failed commands, rejoins and routers that went offline in that hour. The page also shows why commands failed, which devices send the most messages, and the latest events, and a device's page shows what Zigbee2MQTT counted for that device. To turn it on, tick **Network Health** under Extended Diagnostics in Settings."
     },

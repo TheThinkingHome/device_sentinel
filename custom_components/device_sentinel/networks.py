@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: networks.py, Version: 0.33.6 (2026-12-29)
+# File: networks.py, Version: 0.33.11 (2026-12-30)
 
 """The Networks tab and each network's page (rule DASH-17).
 
@@ -745,10 +745,10 @@ class NetworksMixin:
                 notices.append({
                     "title": "Zigbee2MQTT's Availability is off.",
                     "words": (
-                        "With it on, Device Sentinel shows Zigbee2MQTT's own view beside "
-                        "each freeze verdict. Turn it on in Zigbee2MQTT: Settings, "
-                        "Availability, Enable availability, then Submit. Device Sentinel "
-                        "never changes Zigbee2MQTT's settings."
+                        "Device Sentinel can't see a router or another device go offline, so it "
+                        "finds out only once the device has been quiet for too long. Turn it on in "
+                        "Zigbee2MQTT: Settings, Availability, Enable availability, then Submit. "
+                        "Device Sentinel never changes Zigbee2MQTT's settings."
                     ),
                     "open": "Zigbee2MQTT",
                 })

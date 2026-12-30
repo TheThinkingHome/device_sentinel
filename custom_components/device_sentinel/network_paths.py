@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: custom_components/device_sentinel/network_paths.py, Version: 0.33.3 (2026-12-28)
+# File: custom_components/device_sentinel/network_paths.py, Version: 0.33.11 (2026-12-30)
 
 """The way each device's messages reach the coordinator: through which
 routers, how strong each hop is, and when its router changed (rules
@@ -34,6 +34,7 @@ from uuid import uuid4
 
 from homeassistant.components import mqtt
 from homeassistant.core import callback
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.event import async_call_later
 from homeassistant.util import dt as dt_util
 
@@ -52,6 +53,7 @@ from .const import (
     STACK_ZWAVE,
     Z2M_TOPIC_MAP_REQUEST,
 )
+from .device_fields import device_field
 from .normalise import MOMENT_HIGHEST, MOMENT_LOWEST
 from .stack_z2m import is_instance
 from .study_stacks import _listed, _plain, _read
@@ -559,6 +561,17 @@ class NetworkPathsMixin:
             for node, (device_id, name) in self._netstudy_devices(key).items()  # type: ignore[attr-defined]
         }
 
+    def _paths_homes(self, nodes: dict[str, dict[str, Any]], placed: Any) -> set[str]:
+        """The coordinator's own node, which ZHA and Z-Wave JS list with
+        their devices: the one the others are registered as connected
+        through. It has no route, so it is not one still to be found."""
+        registry = dr.async_get(self.hass)  # type: ignore[attr-defined]
+        through = {
+            device_field(device, "via_device_id") for row in nodes.values()
+            if (device := registry.async_get(row["device_id"])) is not None
+        }
+        return {node for node, row in nodes.items() if row["device_id"] in through and node not in placed}
+
     @staticmethod
     def _paths_unit(key: str) -> str:
         return UNIT_ZWAVE if key.startswith(STACK_ZWAVE) else UNIT_ZIGBEE
@@ -634,7 +647,7 @@ class NetworkPathsMixin:
             "read": self._paths_iso(part.get("read")),
             "unanswered": part.get("unanswered") or 0,
             "placed": len(devices),
-            "devices": len(nodes),
+            "devices": len(nodes) - len(self._paths_homes(nodes, devices)),
             "direct": sum(1 for row in devices.values() if row["hops"][0][0] == HOME),
             "routers": routers,
             "weakest": weakest[:PATH_WEAKEST],

@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: custom_components/device_sentinel/internet.py, Version: 0.33.8 (2026-12-30)
+# File: custom_components/device_sentinel/internet.py, Version: 0.33.11 (2026-12-30)
 
 """Is the internet up? Read from what the house knows (rule UP-22).
 
@@ -68,6 +68,11 @@ OS_NAME = "Home Assistant OS"
 SUPERVISOR_SIGNAL = "supervisor_event"
 # How often the house is searched for internet sensors, in checks.
 SEARCH_EVERY = 10
+# How long a source that is there has, after a start, to say that the
+# internet is up before a recommendation says it has not, and how many
+# sensors to choose from it names.
+ADVICE_WAIT_SECONDS = 3600.0
+ADVICE_NAMES = 3
 # What is kept: each source's changes, and the outages with what became
 # unavailable in them, watched this long after the internet is back.
 LOG_ROWS = 400
@@ -428,6 +433,43 @@ class InternetMixin:
             self._internet_gone = None
             self._internet_up(down, now, told=False)
         self._internet_watch(now)
+
+    def internet_advice(self) -> str | None:
+        """What a person can do where nothing tells Device Sentinel
+        whether the internet is up, or None (rule UP-22).
+
+        Said at once where that is plain from what is set up. A source
+        that is there and has not said the internet is up gets an hour
+        after a start to say so.
+        """
+        if self._in_startup_grace() or self.internet_deciding():  # type: ignore[attr-defined]
+            return None
+        system = has_supervisor(self.hass)  # type: ignore[attr-defined]
+        chosen = self.internet_sensors
+        been_up = self._internet_store()[BEEN_UP]
+        waited = dt_util.utcnow().timestamp() - self._internet_started >= ADVICE_WAIT_SECONDS
+        one = len(chosen) == 1
+        if chosen and not any(self.hass.states.get(eid) for eid in chosen):  # type: ignore[attr-defined]
+            why = f"the sensor{'' if one else 's'} you chose {'is' if one else 'are'} no longer in Home Assistant."
+        elif chosen:
+            if not waited or any(eid in been_up for eid in chosen):
+                # One that has said so and is quiet for now will say so again.
+                return None
+            why = f"the sensor{'' if one else 's'} you chose {'has' if one else 'have'} not said that your internet is up since Device Sentinel began to ask."
+        elif not system:
+            why = "nothing tells Device Sentinel whether your internet is up."
+        elif waited and self._internet_os is False:
+            why = ("Home Assistant OS tests your internet connection, and the test has failed since Device Sentinel "
+                   "began to ask. Your network may block it.")
+        else:
+            return None
+        offered = [self._internet_source_name(eid) for eid in self._internet_found if eid not in chosen]
+        where = "in Device Sentinel's settings, open Internet and choose"
+        if offered:
+            names = offered[0] if len(offered) == 1 else f"{', '.join(offered[:ADVICE_NAMES][:-1])} or {offered[:ADVICE_NAMES][-1]}"
+            return f"{why} {where[0].upper()}{where[1:]} {names} under Internet Sensors."
+        return (f"{why} In Home Assistant, open Settings, Devices & services, and add the Ping integration with 1.1.1.1 "
+                f"as its host. Then, {where} the new sensor under Internet Sensors.")
 
     def internet_known(self) -> bool:
         """Whether this house can tell its internet connection at all."""

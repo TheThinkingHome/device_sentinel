@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: report_brief.py, Version: 0.33.1 (2026-12-27)
+# File: report_brief.py, Version: 0.33.11 (2026-12-30)
 
 """The daily brief: the one report written for a person.
 
@@ -41,6 +41,7 @@ from .const import (
     BRIEF_SHOWS_IN_SHORT,
     INC_VOLTS,
     BRIEF_SEND_NOW_TRIGGER,
+    NETWORK_STUDY_KEY,
     PANEL_URL_PATH,
     TODO_KIND_FLAPPING,
     SHORT_DROP_HELP,
@@ -156,6 +157,7 @@ from .const import (
     SYS_DEVICE_ID,
 )
 from .device_recommendations import line_rank
+from .network_health import log_level_hides
 from .problem_text import reason_tone
 from .outage_detail import FAILED, REMOVED, STALLED, UNWATCHED, parse_detail
 from .response_days import ROW_MAX, ROW_NONE, ROW_SLOW, usual_ms
@@ -1359,6 +1361,9 @@ class BriefMixin:
         the house harder to read (rule REC-02).
         """
         items: list[tuple[str, str]] = []
+        # A line whose answer is in Zigbee2MQTT opens that network's page
+        # instead of Device Sentinel's settings.
+        networks: dict[str, str] = {}
         screen = "the Notifications and Daily Brief settings screen"
         for target in missing_targets(self.hass, self.entry):
             items.append((f"target:{target}",
@@ -1390,18 +1395,36 @@ class BriefMixin:
         items += self._family_muted_entries()
         # Switched-off sensors are on the Recommendations tab, one card
         # per kind (rule REC-05).
-        for reader in list(getattr(self, "_bridge_readers", {}).values()):
+        for key, reader in list(getattr(self, "_bridge_readers", {}).items()):
             # Off, not unknown: a reader that has not heard yet says
             # nothing rather than guessing. Device Sentinel surfaces
             # this setting and never writes it (rule STACK-13).
             if getattr(reader, "availability_enabled", None) is False:
+                networks["z2m_availability"] = key
                 items.append(("z2m_availability",
-                    "Zigbee2MQTT availability is disabled: Device Sentinel "
-                    "uses Z2M availability as a confirmation for outage "
-                    "detection. Turning on Availability in Zigbee2MQTT's "
-                    "settings gives Device Sentinel that second opinion."
+                    "Zigbee2MQTT's Availability Is Off: Device Sentinel "
+                    "can't see a router or another device go offline, so "
+                    "it finds out only once the device has been quiet for "
+                    "too long. Turn it on in Zigbee2MQTT: Settings, "
+                    "Availability, Enable availability, then Submit."
                 ))
                 break
+        # Nothing says whether the internet is up (rule UP-22).
+        advice = self.internet_advice()  # type: ignore[attr-defined]
+        if advice is not None:
+            items.append(("internet_source", f"Internet Outages Can't Be Detected: {advice}"))
+        if NETWORK_STUDY_KEY in self.studied:  # type: ignore[attr-defined]
+            # A log that leaves out what Network Health counts (rule STACK-28).
+            for key, reader in list(getattr(self, "_bridge_readers", {}).items()):
+                hides = log_level_hides(reader)
+                if hides is not None:
+                    name = self.network_name(key)  # type: ignore[attr-defined]
+                    networks[f"z2m_log_level:{key}"] = key
+                    items.append((f"z2m_log_level:{key}",
+                        f"{name}'s Log Level Is Too Low for Network Health: it is "
+                        f"set to \"{hides[0]}\". {hides[1]} Set it to \"info\", its "
+                        f"default, in Zigbee2MQTT: Settings, Advanced, Log level."
+                    ))
         offers = self._exclusion_offer_entries()
         items += [(key, text) for key, text, _extra in offers]
         items += self._router_watched_entries()
@@ -1409,6 +1432,7 @@ class BriefMixin:
         # integration's page and row, not a recommendation (rule UP-18).
         # Every line is in Simple as in Advanced (rule REC-09).
         extras = {key: extra for key, _text, extra in offers}
+        extras |= {line: {"network": key} for line, key in networks.items()}
         entries = [
             {"key": key, "text": text, "simple": True, "rank": line_rank(key), **extras.get(key, {})}
             for key, text in items

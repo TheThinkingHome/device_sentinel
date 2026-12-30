@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: custom_components/device_sentinel/device_recommendations.py, Version: 0.33.3 (2026-12-28)
+# File: custom_components/device_sentinel/device_recommendations.py, Version: 0.33.11 (2026-12-30)
 
 """Recommendations about single devices, for the Recommendations tab.
 
@@ -125,7 +125,7 @@ SEVERITY_ORDER: tuple[str, ...] = (
     "line:target:", "line:no_target", "line:muted:",
     f"card:{KIND_NODE_STATUS_OFF}", f"card:{KIND_LAST_SEEN}", f"card:{KIND_SWITCH_ON_TO_WATCH}",
     f"card:{KIND_BATTERY_OFF}", f"card:{KIND_HUB_LINK_OFF}",
-    "line:z2m_availability",
+    "line:z2m_availability", "line:internet_source", "line:z2m_log_level:",
     f"card:{KIND_RESTART_CACHED}", f"card:{KIND_RESTART_LIVE}",
     f"card:{KIND_SHARED_ADDRESS}", f"card:{KIND_OTHER_POWER}", "line:links",
     f"card:{KIND_FIRMWARE}", "network",

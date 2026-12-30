@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: custom_components/device_sentinel/network_health.py, Version: 0.33.10 (2026-12-30)
+# File: custom_components/device_sentinel/network_health.py, Version: 0.33.11 (2026-12-30)
 
 """Network Health on a Zigbee2MQTT network's page: how much of what the
 coordinator sent got no answer, how many messages were lost on the way,
@@ -48,6 +48,25 @@ _NUMBERS = {
 }
 
 
+def log_level_hides(reader: Any) -> tuple[str, str] | None:
+    """Zigbee2MQTT's log level where it leaves out something Network
+    Health counts, with what that is, or None (rule STACK-28).
+
+    Only a Silicon Labs coordinator writes its counters and lost messages
+    at "info", so with another one nothing much is missed at "warning".
+    Nothing is said before Zigbee2MQTT has said what coordinator it has.
+    """
+    level = _read(reader, "log_level")
+    kind = (_read(reader, "hardware") or {}).get("type")
+    if level not in ("warning", "error") or not isinstance(kind, str) or not kind:
+        return None
+    if kind.lower().startswith(("ember", "ezsp")):
+        return level, "It leaves out the messages that got no answer and those that were lost on the way, so Network Health can't count them."
+    if level == "error":
+        return level, "It leaves out Zigbee2MQTT's warnings, so Network Health can't count all that goes wrong."
+    return None
+
+
 def figures(rows: list[dict[str, int]]) -> dict[str, int]:
     """The figures of some of the study's rows, added up."""
     return {
@@ -66,7 +85,7 @@ class NetworkHealthMixin:
             return None
         part = self._netstudy_record().get(key)  # type: ignore[attr-defined]
         reader = self._netstudy_state()["unsubs"].get(key, (None, None))[0]  # type: ignore[attr-defined]
-        level = _read(reader, "log_level")
+        level = log_level_hides(reader)
         since = part["since"] if part else None
         by_day = {date.fromisoformat(day): [row] for day, row in self.network_day_rows(key).items()}  # type: ignore[attr-defined]
         today = dt_util.now().date()
@@ -87,8 +106,9 @@ class NetworkHealthMixin:
             LOGGER.debug("The updates of %s not read for Network Health: %s", key, err)
         return {
             "since": dt_util.utc_from_timestamp(since).isoformat() if since is not None else None,
-            # Above "info", Zigbee2MQTT writes no routes and no counters.
-            "log_level": level if level in ("warning", "error") else None,
+            # The log level where it hides something this page counts.
+            "log_level": level[0] if level else None,
+            "log_words": level[1] if level else None,
             # Only a Silicon Labs coordinator's log has the radio's counters.
             "radio": any(day["answered"] or day["unanswered"] for day in days),
             "routes": any(day["lost_from"] or day["lost_to"] or day["not_collected"] for day in days),
