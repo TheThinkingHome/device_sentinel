@@ -271,10 +271,12 @@
         "title": "Internet",
         "description": "Device Sentinel puede avisarte cuando se cae tu conexión a Internet y cuando vuelve. En Home Assistant OS funciona sin ajustar nada, pero Home Assistant OS puede tardar varios minutos en notarlo. Tu router suele saberlo antes, así que elige aquí su sensor. [Cortes de Internet en la wiki]({wiki_link})",
         "data": {
-          "internet_sensors": "Sensores de Internet"
+          "internet_sensors": "Sensores de Internet",
+          "internet_when": "Avisar de un corte de Internet cuando"
         },
         "data_description": {
-          "internet_sensors": "Elige el sensor que lo sabe primero, normalmente el de tu router. Con uno basta. Si eliges más de uno, tu conexión se da por caída solo cuando todos lo dicen, lo que conviene a un router con dos conexiones a Internet. Un corte se avisa a los dos minutos, así que un reinicio rápido del router no se avisa. Si lo dejas vacío, decide Home Assistant OS."
+          "internet_sensors": "Elige el sensor que lo sabe primero, normalmente el de tu router. Con uno basta. Un corte se avisa a los dos minutos, así que un reinicio rápido del router no se avisa. Si lo dejas vacío, decide Home Assistant OS.",
+          "internet_when": "Importa cuando eliges más de un sensor. «Todos» conviene a un router con dos conexiones a Internet, porque una puede caerse mientras la otra funciona. «Cualquiera» te avisa antes, porque basta con el primer sensor que lo note. Un sensor no disponible o desconocido se ignora."
         }
       },
       "extended": {
@@ -313,6 +315,12 @@
       "options": {
         "simple": "Simple",
         "advanced": "Avanzado"
+      }
+    },
+    "internet_when": {
+      "options": {
+        "all": "Todos los sensores lo dicen",
+        "any": "Cualquiera de los sensores lo dice"
       }
     }
   },

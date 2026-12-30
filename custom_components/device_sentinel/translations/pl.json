@@ -271,10 +271,12 @@
         "title": "Internet",
         "description": "Device Sentinel może powiadomić Cię, gdy internet przestanie działać i gdy wróci. W Home Assistant OS działa to bez żadnych ustawień, ale Home Assistant OS może zauważyć awarię dopiero po kilku minutach. Router zwykle wie o niej wcześniej, więc wybierz tutaj jego czujnik. [Awarie internetu na wiki]({wiki_link})",
         "data": {
-          "internet_sensors": "Czujniki internetu"
+          "internet_sensors": "Czujniki internetu",
+          "internet_when": "Zgłaszaj awarię internetu, gdy"
         },
         "data_description": {
-          "internet_sensors": "Wybierz czujnik, który wie pierwszy, zwykle czujnik routera. Jeden wystarczy. Jeśli wybierzesz więcej niż jeden, internet jest uznawany za niedziałający dopiero wtedy, gdy mówią to wszystkie, co pasuje do routera z dwoma łączami. Awaria jest zgłaszana po dwóch minutach, więc szybkie ponowne uruchomienie routera nie jest zgłaszane. Jeśli zostawisz to pole puste, decyduje Home Assistant OS."
+          "internet_sensors": "Wybierz czujnik, który wie pierwszy, zwykle czujnik routera. Jeden wystarczy. Awaria jest zgłaszana po dwóch minutach, więc szybkie ponowne uruchomienie routera nie jest zgłaszane. Jeśli zostawisz to pole puste, decyduje Home Assistant OS.",
+          "internet_when": "Ma to znaczenie, gdy wybierzesz więcej niż jeden czujnik. „Wszystkie” pasuje do routera z dwoma łączami, bo jedno może nie działać, gdy drugie działa. „Dowolny” powiadamia wcześniej, bo wystarczy pierwszy czujnik, który to zauważy. Czujnik niedostępny lub nieznany jest pomijany."
         }
       },
       "extended": {
@@ -313,6 +315,12 @@
       "options": {
         "simple": "Prosty",
         "advanced": "Zaawansowany"
+      }
+    },
+    "internet_when": {
+      "options": {
+        "all": "Mówią to wszystkie czujniki",
+        "any": "Mówi to dowolny z czujników"
       }
     }
   },

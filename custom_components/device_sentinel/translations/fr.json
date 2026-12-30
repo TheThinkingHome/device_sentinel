@@ -271,10 +271,12 @@
         "title": "Internet",
         "description": "Device Sentinel peut vous prévenir quand votre connexion Internet tombe et quand elle revient. Sur Home Assistant OS, cela fonctionne sans aucun réglage, mais Home Assistant OS peut mettre plusieurs minutes à s'en apercevoir. Votre routeur le sait en général plus tôt : choisissez son capteur ici. [Les coupures d'Internet sur le wiki]({wiki_link})",
         "data": {
-          "internet_sensors": "Capteurs Internet"
+          "internet_sensors": "Capteurs Internet",
+          "internet_when": "Signaler une coupure d'Internet quand"
         },
         "data_description": {
-          "internet_sensors": "Choisissez le capteur qui le sait en premier, en général celui de votre routeur. Un seul suffit. Si vous en choisissez plusieurs, votre connexion n'est considérée comme coupée que lorsque tous le disent, ce qui convient à un routeur avec deux connexions Internet. Une coupure est signalée après deux minutes, donc un redémarrage rapide du routeur ne l'est pas. Si vous laissez ce champ vide, c'est Home Assistant OS qui décide."
+          "internet_sensors": "Choisissez le capteur qui le sait en premier, en général celui de votre routeur. Un seul suffit. Une coupure est signalée après deux minutes, donc un redémarrage rapide du routeur ne l'est pas. Si vous laissez ce champ vide, c'est Home Assistant OS qui décide.",
+          "internet_when": "Ce choix compte lorsque vous choisissez plusieurs capteurs. « Tous » convient à un routeur avec deux connexions Internet, car l'une peut tomber pendant que l'autre fonctionne. « N'importe lequel » vous prévient plus tôt, car le premier capteur qui s'en aperçoit suffit. Un capteur indisponible ou inconnu est ignoré."
         }
       },
       "extended": {
@@ -313,6 +315,12 @@
       "options": {
         "simple": "Simple",
         "advanced": "Avancé"
+      }
+    },
+    "internet_when": {
+      "options": {
+        "all": "Tous les capteurs le disent",
+        "any": "N'importe lequel des capteurs le dit"
       }
     }
   },
