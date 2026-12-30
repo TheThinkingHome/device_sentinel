@@ -1,4 +1,4 @@
-// File: tools/panel_checks/check_radio_channels.js, Version: 0.33.3 (2026-12-28)
+// File: tools/panel_checks/check_radio_channels.js, Version: 0.33.11 (2026-12-30)
 // Panel checks: radio channels (rules SIG-19, DASH-19, REC-13).
 // The Networks tab's chart sits at the top, Advanced only, red where a
 // network overlaps a Zigbee or Thread channel. A device page's Radio
@@ -54,7 +54,7 @@ const PAGE = (key, extra = {}) => ({
   firmware: { updates: [], changed: [], mixed: [] }, noise: null, own_page: false, radio: null, ...extra,
 });
 
-async function open(path, mode = "advanced", answers = {}) {
+async function open(path, mode = "advanced", answers = {}, width = 0) {
   const virtualConsole = new VirtualConsole();
   virtualConsole.on("jsdomError", (err) => {
     if (!String(err.message).includes("Not implemented")) console.log("jsdom:", err.message);
@@ -66,6 +66,7 @@ async function open(path, mode = "advanced", answers = {}) {
   window.customElements.define("ha-menu-button", class extends window.HTMLElement {});
   window.eval(fs.readFileSync(PANEL, "utf8"));
   const panel = window.document.createElement("device-sentinel-panel");
+  if (width) Object.defineProperty(panel, "clientWidth", { value: width });
   const route = () => ({ prefix: PREFIX, path: window.location.pathname.slice(PREFIX.length) });
   window.addEventListener("location-changed", () => {
     if (window.location.pathname.startsWith(PREFIX)) panel.route = route();
@@ -127,6 +128,32 @@ const chart = (root) => root.querySelector(".pane [data-chart=air]");
   const zrow = c ? [...c.querySelectorAll("text")].filter((t) => /^(1[1-9]|2[0-6])$/.test(t.textContent) && t.getAttribute("y") < 60) : [];
   check("every Zigbee channel from 11 to 26 along the top", zrow.length === 16, zrow.length);
   check("the ones in use in colour", zrow.filter((t) => (t.getAttribute("style") || "").includes("success-color")).map((t) => t.textContent).join() === "11,25");
+  // Rounded and level across the width: flat to 7 MHz from the middle,
+  // nothing left at 12, and no corner between them (rule DASH-19).
+  const PX = (900 - 56 - 16) / (2486 - 2397);
+  const wide = shapes.map((p) => {
+    const d = p.getAttribute("d");
+    const xs = [...d.matchAll(/([\d.]+),[\d.]+/g)].map((m) => Number(m[1]));
+    return { curves: (d.match(/C/g) || []).length, lines: (d.match(/L/g) || []).length,
+      foot: (Math.max(...xs) - Math.min(...xs)) / PX, top: (xs[4] - xs[3]) / PX };
+  });
+  check("each shape has two rounded sides and one level top",
+    wide.every((s) => s.curves === 2 && s.lines === 1), wide);
+  check("24 MHz at the foot and 14 across the top",
+    wide.every((s) => Math.abs(s.foot - 24) < 0.1 && Math.abs(s.top - 14) < 0.1), wide);
+  // Each network's channel is marked under its middle, in its colour.
+  const marks = c ? [...c.querySelectorAll("line.wifimark")] : [];
+  const numbers = c ? [...c.querySelectorAll("text.wifinum")] : [];
+  check("Wi-Fi channels 1 to 13 along the bottom", numbers.map((t) => t.textContent).join() === "1,2,3,4,5,6,7,8,9,10,11,12,13");
+  const heard = [...new Set(AIR.wifi.filter((r) => r.band === "2.4 GHz").map((r) => String(r.channel)))].sort((a, b) => a - b);
+  check("a mark under the middle of each network heard, and no other",
+    numbers.filter((t) => /fill:/.test(t.getAttribute("style") || "")).map((t) => t.textContent).join() === heard.join()
+    && marks.length === heard.length, [heard, marks.length]);
+  check("each mark stands over its own number", marks.every((m) =>
+    numbers.some((t) => /fill:/.test(t.getAttribute("style") || "") && t.getAttribute("x") === m.getAttribute("x1"))));
+  check("the mark of a network over a Zigbee channel is red", marks.filter((m) => m.getAttribute("stroke").includes("error-color")).length === 1);
+  check("the words say what the height and the width are, and what is missing", c && c.textContent.includes(
+    "The height is how strongly your server hears the network. The width is the air it fills, not the channels your devices can use. The chart can't show how busy a network is."));
   check("thin lines", shapes.every((p) => Number(p.getAttribute("stroke-width")) <= 1.5));
   check("the chart keeps its own width", /\.airbox \{ max-width: 940px; \}/.test(root.querySelector("style").textContent));
   check("the 50% line is dashed", c && [...c.querySelectorAll("line")].some((l) => l.getAttribute("stroke-dasharray")));
@@ -145,6 +172,50 @@ const chart = (root) => root.querySelector(".pane [data-chart=air]");
     keys.join() === "Your Wi-Fi,A neighbor's Wi-Fi,Covers a Zigbee or Thread channel,Zigbee", keys);
   check("the help says what the server hears and that another room differs",
     text(root).includes("This is what the server hears. A coordinator in another room can hear something else."), text(root));
+
+  console.log("On a phone");
+  {
+    // Drawn as narrow as the page, so the lettering keeps its size, with
+    // the channels in use always numbered.
+    ({ root } = await open("/networks", "advanced", { networks: async () => ({ ...JSON.parse(JSON.stringify(NETWORKS)),
+      air: { ...AIR, zigbee: [{ ...AIR.zigbee[0], channel: 20, mhz: 2450 }, AIR.zigbee[1]] } }) }, 390));
+    const small = chart(root).querySelector("svg.airchart");
+    const wide = Number(small.getAttribute("viewBox").split(" ")[2]);
+    check("the chart is as wide as the page", wide === 268, wide);
+    const rows = [...small.querySelectorAll("text.axis")].filter((t) => /^\d+$/.test(t.textContent));
+    const top = rows.filter((t) => !t.classList.contains("wifinum"));
+    const low = rows.filter((t) => t.classList.contains("wifinum"));
+    check("the channels in use, and the others where there is room", top.map((t) => t.textContent).join() === "11,13,15,17,20,23,25", top.map((t) => t.textContent));
+    check("Wi-Fi channels the same", ["1", "4", "6", "11"].every((n) => low.some((t) => t.textContent === n)), low.map((t) => t.textContent));
+    // A block of flats: 40 networks, on each channel.
+    ({ root } = await open("/networks", "advanced", { networks: async () => ({ ...JSON.parse(JSON.stringify(NETWORKS)), air: { ...AIR,
+      wifi: Array.from({ length: 40 }, (_, i) => ({ ssid: `Neighbor number ${i}`, mhz: 2412 + 5 * (i % 13), channel: 1 + (i % 13), band: "2.4 GHz",
+        signal: 5 + ((i * 37) % 95), own: i === 9, bad: false })) } }) }, 390));
+    const crowd = chart(root).querySelector("svg.airchart");
+    const crowded = [...crowd.querySelectorAll("text.wifinum")];
+    check("a crowd keeps the house's own channel numbered", crowded.some((t) => t.textContent === "10"), crowded.map((t) => t.textContent));
+    check("and every name above the floor", [...crowd.querySelectorAll("text.netname")].every((t) => Number(t.getAttribute("y")) < 254));
+    for (const row of [top, low, crowded]) {
+      const at = row.map((t) => [Number(t.getAttribute("x")), t.textContent.length * 6.7]);
+      check("no two numbers touch", at.every(([x, w], i) => !i || x - at[i - 1][0] > (w + at[i - 1][1]) / 2), at);
+    }
+    check("nothing runs off the side", [...small.querySelectorAll("text.netname")].every((t) => {
+      const half = t.textContent.length * 3.2;
+      return Number(t.getAttribute("x")) - half >= 0 && Number(t.getAttribute("x")) + half <= wide;
+    }));
+  }
+
+  console.log("Several networks on one channel");
+  // The mark takes the color of the one that matters most, whichever the
+  // scan lists first: red, then the house's own, then a neighbor's.
+  const net = (ssid, channel, signal, own, bad) => ({ ssid, mhz: 2407 + 5 * channel, channel, band: "2.4 GHz", signal, own, bad });
+  const mix = [net("Weak", 1, 20, false, false), net("Loud", 1, 60, false, true), net("Next door", 11, 90, false, false), net("Home", 11, 40, true, false)];
+  for (const wifi of [mix, [...mix].reverse()]) {
+    ({ root } = await open("/networks", "advanced", { networks: async () => ({ ...JSON.parse(JSON.stringify(NETWORKS)), air: { ...AIR, wifi } }) }));
+    const strokes = [...chart(root).querySelectorAll("line.wifimark")].map((m) => m.getAttribute("stroke"));
+    check("one mark a channel, red before the house's own and its own before a neighbor's",
+      strokes.length === 2 && strokes[0].includes("error-color") && strokes[1].includes("primary-color"), strokes);
+  }
 
   console.log("A Thread network beside Zigbee");
   ({ root } = await open("/networks", "advanced", { networks: async () => ({ ...JSON.parse(JSON.stringify(NETWORKS)),
@@ -169,6 +240,8 @@ const chart = (root) => root.querySelector(".pane [data-chart=air]");
   const noWifiKeys = [...root.querySelectorAll(".pane [data-chart=air] .legend > span")].map((s) => s.textContent);
   check("no Wi-Fi colours in the key when no Wi-Fi is heard", noWifiKeys.join() === "Zigbee", noWifiKeys);
   check("and no line about what the server hears", !text(root).includes("This is what the server hears"), text(root));
+  check("nor about a height and a width that are not there", !text(root).includes("The height is"), text(root));
+  check("and no Wi-Fi channel marked", !chart(root).querySelector("line.wifimark"));
 
   check("no red key when nothing is red", !text(root).includes("Covers a Zigbee or Thread channel"));
   ({ root } = await open("/networks", "advanced", { networks: async () => ({ ...JSON.parse(JSON.stringify(NETWORKS)),

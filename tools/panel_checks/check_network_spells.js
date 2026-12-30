@@ -1,4 +1,4 @@
-// File: tools/panel_checks/check_network_spells.js, Version: 0.33.10 (2026-12-30)
+// File: tools/panel_checks/check_network_spells.js, Version: 0.33.11 (2026-12-30)
 // Panel checks: a network's bad spells, week and rejoins on its page
 // (rule STACK-30).
 // Run with: LC_ALL=en_US.UTF-8 node check_network_spells.js [path/to/panel.js]
@@ -138,6 +138,19 @@ const cells = (root, name) => [...root.querySelectorAll(`table.${name} tbody tr`
     const { root } = await page({ limit: 0.05, middle: 0.005 });
     check("a quiet house's limit is not called three times", words(root).includes("An hour is bad when 5% or more of the messages got no answer. That is far above what is usual in this house."));
     check("under one percent is not 0%", words(root).includes("In a usual hour it is under 1%."));
+  }
+  {
+    // Half of all hours are over the middle one: on a quiet network an
+    // hour stays in the usual colour up to 1%, as its words round it.
+    const day = [0, 0.004, 0.0051, 0.009, 0.0149, 0.0151, 0.04, 0.05, 0.25, null];
+    const hours = [{ day: S.hours[0].day, cells: Array.from({ length: 24 }, (_, i) => day[i] ?? null) }];
+    const { root } = await page({ limit: 0.05, middle: 0.005, hours });
+    const shade = [...root.querySelectorAll(".square")].slice(0, 10).map((s) => (s.getAttribute("style").match(/usual|above|192|worst|transparent/) || [""])[0]);
+    check("an hour that reads 1% or under is a usual one", shade.join() === "usual,usual,usual,usual,usual,above,above,192,worst,transparent", shade);
+    check("and the key says so", words(root).includes("1% or less, a usual hour") && !words(root).includes("under 1% or less"));
+    const { root: loud } = await page({ limit: 0.09, middle: 0.03, hours });
+    check("on a busier one, up to its own middle hour", words(loud).includes("3% or less, a usual hour")
+      && [...loud.querySelectorAll(".square")][5].getAttribute("style").includes("usual"));
   }
   {
     const long = range(0, 60, (i) => DAY(59 - i));

@@ -1,4 +1,4 @@
-// File: tools/panel_checks/check_network_health.js, Version: 0.33.8 (2026-12-30)
+// File: tools/panel_checks/check_network_health.js, Version: 0.33.11 (2026-12-30)
 // Panel checks: Network Health and Most Messages Lost on a network's page
 // (rule STACK-28).
 // Run with: LC_ALL=en_US.UTF-8 node check_network_health.js [path/to/panel.js]
@@ -121,8 +121,13 @@ const card = (root) => root.querySelector(".healthcard");
     check("an update of the coordinator or Zigbee2MQTT is marked on both charts", card(root).textContent.includes("its coordinator or Zigbee2MQTT was updated"));
   }
   {
-    const { root } = await page(health({ radio: false, log_level: "warning" }));
-    check("a log level that hides it is named", card(root).textContent.includes('Zigbee2MQTT\'s log level is "warning"') && card(root).textContent.includes('Set it to "info"'));
+    const { root } = await page(health({ radio: false, log_level: "warning", log_words: "It leaves out the messages that got no answer." }));
+    const note = root.querySelector(".lognote");
+    check("a log level that hides it is named, with where to change it", note && note.textContent
+      === 'Zigbee2MQTT\'s log level is "warning"It leaves out the messages that got no answer. Set it to "info", its default, in Zigbee2MQTT: Settings, Advanced, Log level.', note && note.textContent);
+    check("ahead of the numbers and of the commands", note && note.compareDocumentPosition(card(root)) === 4
+      && [...root.querySelectorAll(".pane .chart")][0] === note);
+    check("and not said twice", text(root).split("log level is").length === 2);
     check("and no other reason is given beside it", !card(root).textContent.includes("Silicon Labs"));
   }
   {

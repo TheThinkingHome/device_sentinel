@@ -1,4 +1,4 @@
-// File: tools/panel_checks/check_recommendations.js, Version: 0.31.9 (2026-12-14)
+// File: tools/panel_checks/check_recommendations.js, Version: 0.33.11 (2026-12-30)
 // Panel checks: the Recommendations tab. Its opening line counts the
 // rows and lines not ticked, as the tab and the button do, says they
 // help Device Sentinel run better and that none is required, singles
@@ -288,6 +288,18 @@ async function open({ tweak = () => {}, states = STATES, path = `${PREFIX}/devic
   // Where it was pressed, so the log says so (rule BRIEF-07).
   check("It says it was pressed on the Recommendations tab", !!voltCall && voltCall.source === "recommendations", voltCall);
   check("Its row can be ticked", !!(voltCard && voltCard.querySelector('tbody tr input[type="checkbox"]')));
+
+  console.log("\nA line answered in Zigbee2MQTT");
+  const inZ2m = await open({ path: `${PREFIX}/recommendations`, answers: {
+    recommendations: () => ({ lines: [
+      { key: "z2m_log_level:z2m", text: "Zigbee2MQTT's Log Level Is Too Low for Network Health: it is set to \"warning\".", network: "z2m", acknowledged: false, simple: true, rank: 1 },
+      { key: "internet_source", text: "Internet Outages Can't Be Detected: nothing says so.", acknowledged: false, simple: true, rank: 0 },
+    ], devices: [], closing: "", power: {}, types: { choices: [], other: "Other" } }),
+  } });
+  const [netCard, z2mCard] = [...inZ2m.root.querySelectorAll("article.rec")];
+  check("opens that network's page", z2mCard.querySelector("a").textContent === "Open Zigbee2MQTT's page"
+    && z2mCard.querySelector("a").getAttribute("href").endsWith("/network/z2m?from=recommendations"), z2mCard.innerHTML.slice(0, 400));
+  check("and any other, Device Sentinel's settings", netCard.querySelector("a").textContent === "Open Device Sentinel settings");
 
   console.log("\nA card stays open after an answer");
   ticks = { line: false, [ROWS[0].device_id]: false };
