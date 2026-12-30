@@ -268,6 +268,8 @@ Kept because the wiki, the dashboard, the Home Assistant forum or xeazy.com may 
 | `device-sentinel-footer-dark.png` | The footer banner, dark version. |
 | `device-sentinel-footer-light.png` | The footer banner, light version. |
 | `latest_light_bars.png` | The What's New tab in 0.30.20, light, with its breaking changes and scroll bars. |
+| `network_health_dark.png` | Network Health on a Zigbee2MQTT network's page in 0.33.10, dark: each hour of 18 to 30 December 2026 as a square. |
+| `network_health_full_dark.png` | The same page from Network Health to The Numbers by Day, dark. |
 | `plan_now_1400.png` | The What's New tab in 0.30.19, dark. |
 | `usb_wifi_adapter.png` | A USB Wi-Fi adapter of the kind the Networks tab suggests for a server without one. |
 | `wifi_setup_flowchart.svg` | Setting up Wi-Fi, as a flowchart, for the wiki's WiFi page. It turns dark or light with the reader's browser or system setting. |
