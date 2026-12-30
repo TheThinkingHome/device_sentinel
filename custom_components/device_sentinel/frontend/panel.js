@@ -2,7 +2,7 @@
 // Licensed under GPL-3.0-or-later. See the LICENSE file in this repository.
 // Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 //   Repository: https://github.com/TheThinkingHome/device_sentinel
-// File: panel.js, Version: 0.33.9 (2026-12-30)
+// File: panel.js, Version: 0.33.10 (2026-12-30)
 //
 // The Device Sentinel dashboard. One plain custom element: no framework,
 // no build step. Data comes from the integration's WebSocket commands
@@ -902,10 +902,71 @@ const FAILURE_WORDS = {
   "no route": "The network had no path to the device.",
   "delivery failed": "The message did not reach the device.",
   "air busy": "Something else, such as Wi-Fi, was using the channel.",
+  "not collected": "A sleeping device did not wake in time to collect the message.",
   "coordinator full": "The coordinator had too many messages waiting.",
   other: "Zigbee2MQTT gave another reason. Its log has the details.",
 };
 const FAILURE_SHARE = { "REASON": 1.2, "TIMES": 0.5, "WHAT IT MEANS": 4, "LATEST": 1 };
+// What Zigbee2MQTT saw happen (rule STACK-31), by the kind of each event.
+const HAPPENED_WORDS = {
+  commands_failed: "A command failed",
+  reads_failed: "It could not be read",
+  not_answering: "Did not answer Zigbee2MQTT's check",
+  setup_failed: "Could not be set up",
+  set_up: "Was set up",
+  left_the_network: "Left the network",
+  went_offline: "Went offline",
+  commands_refused: "Zigbee2MQTT did not send a command",
+  interviews_failed: "Could not be paired",
+  updates_failed: "Its update failed",
+  address_conflicts: "Had the same address as another device",
+  coordinator_lost: "Was lost, and Zigbee2MQTT stopped",
+  coordinator_errors: "Reported an error",
+};
+const HAPPENED_WHY = ["commands_failed", "reads_failed", "commands_refused"];
+// A Zigbee2MQTT's and its coordinator's own figures, and what each means.
+const OWN_FIGURES = [
+  ["messages", "Messages from your devices a day", "Everything your devices sent."],
+  ["repeats", "Repeated messages a day", "A device or router sent the same message again, often because it got no answer the first time."],
+  ["searches", "Searches for a route a day", "The coordinator looked for a way to a device."],
+  ["stale", "Neighbors gone quiet a day", "The coordinator stopped hearing a router near it for a while."],
+  ["neighbours", "Neighbors gained or dropped a day", "The coordinator changed its list of the routers near it."],
+  ["joined", "Joins at the coordinator a day", "A device joined through the coordinator and not through a router."],
+  ["link", "Errors on the coordinator's link a day", "This is the cable or the network between Zigbee2MQTT and the coordinator."],
+  ["full", "Times the coordinator was full", "It had no room for more messages."],
+  ["unreadable", "Messages it could not decrypt", "A device used a network key that did not fit."],
+  ["conflicts", "Times two devices had one address", "Zigbee2MQTT makes both join again."],
+  ["errors", "Times the coordinator failed", "Zigbee2MQTT's log has the details."],
+  ["lost", "Times the coordinator was lost", "Zigbee2MQTT stops until it finds the coordinator again."],
+  ["starts", "Times Zigbee2MQTT started", "Restarts and updates are counted too."],
+  ["memory", "Zigbee2MQTT's highest memory", "It should stay about the same from week to week."],
+  ["waiting", "Most messages waiting for the MQTT broker", "Zigbee2MQTT had them ready, and the broker had not taken them."],
+  ["left", "Devices that left the network", "A device was removed or reset."],
+  ["moved", "Times a device got a new address", "This can happen when a device rejoins."],
+  ["unpaired", "Pairings that failed", "Try again with the device close to a router or the coordinator."],
+  ["not_set_up", "Times a device could not be set up", "Wake the device, and press Reconfigure on its page in Zigbee2MQTT."],
+  ["not_updated", "Device updates that failed", "Try again when the device has a good signal."],
+  ["refused", "Commands Zigbee2MQTT did not send", "Something asked for a device, or a setting, that Zigbee2MQTT does not have. Its log says which."],
+];
+// What it counted of one device (rule DEV-24).
+const DEVICE_FIGURES = [
+  ["messages", "Messages from it a day"],
+  ["rejoined", "Times it rejoined"],
+  ["offline", "Times it went offline"],
+  ["lost_from", "Messages lost on the way from it"],
+  ["lost_to", "Messages lost on the way to it"],
+  ["not_collected", "Messages it did not collect"],
+  ["failed", "Commands that failed"],
+  ["reads", "Other messages it did not answer"],
+  ["refused", "Commands that were not sent"],
+  ["left", "Times it left the network"],
+  ["moved", "Times it got a new address"],
+  ["conflicts", "Times it shared an address"],
+];
+const aDay = (week, field, hours) => (week[field] === null || week[field] === undefined || !hours ? "Not counted yet" : countText(Math.round((24 * week[field]) / Math.max(24, hours))));
+const squareDay = (day) => fmtDay(new Date(`${day}T12:00:00`), { local: true });
+const WRONG_WORDS = [["failed command"], ["rejoin"], ["router that went offline", "routers that went offline"], ["fault of the coordinator", "faults of the coordinator"]];
+const HAPPENED_SHARE = { "WHAT": 3, "REASON": 3, "LATEST": 1.2, "WHEN": 1.2, "DEVICE": 1.5, "WHAT HAPPENED": 2.4 };
 const AROUND_SHARE = { "DATE": 0.55, "WHEN": 0.85, "WHAT CHANGED": 2.6, "WHAT HAPPENED": 5, "RESULT": 1.15, "BEFORE": 1, "AFTER": 1 };
 
 function pinTable(table) {
@@ -922,7 +983,8 @@ function pinTable(table) {
       : table.dataset.shares === "devices" ? DEVICES_SHARE
         : table.dataset.shares === "problems" ? PROBLEM_SHARE
           : table.dataset.shares === "around" ? AROUND_SHARE
-            : table.dataset.shares === "failures" ? FAILURE_SHARE : null;
+            : table.dataset.shares === "failures" ? FAILURE_SHARE
+              : table.dataset.shares === "happened" ? HAPPENED_SHARE : null;
   if (own && heads) shares = heads.map((head) => own[head] ?? 1);
   // Figures side by side, none of them a name (rule SIG-30).
   else if (table.dataset.shares === "even") shares = Array(count).fill(1);
@@ -1670,7 +1732,7 @@ const STYLE = `
   .squares .months { display: grid; gap: 2px; white-space: nowrap; }
   .squarekey { display: inline-block; width: 14px; height: 14px; border-radius: 2px; box-sizing: border-box; vertical-align: middle; margin-right: 6px; }
   .spells { display: flex; flex-direction: column; }
-  @media (max-width: 600px) { table.turning th, table.turning td, table.weeks th, table.weeks td, table.rejoins th, table.rejoins td { padding-left: 4px; padding-right: 4px; letter-spacing: 0; } }
+  @media (max-width: 600px) { table.turning th, table.turning td, table.weeks th, table.weeks td, table.rejoins th, table.rejoins td, table.offline th, table.offline td, table.reasons th, table.reasons td, table.roles th, table.roles td, table.latest th, table.latest td, table.ownfigures th, table.ownfigures td { padding-left: 4px; padding-right: 4px; letter-spacing: 0; } }
   .spell { display: flex; flex-wrap: wrap; gap: 4px 20px; padding: 10px 0; border-top: 1px solid var(--divider-color); line-height: 1.5; }
   .spell > div:first-child { flex: 1 1 250px; }
   .spell > div:last-child { flex: 3 1 330px; }
@@ -5284,7 +5346,7 @@ class DeviceSentinelPanel extends HTMLElement {
     // STACK-28, STACK-30): first on the page once it can tell a bad hour's
     // share, and otherwise under the commands.
     const health = page.health ? this._networkHealth(page.health, page.response, () => this._paintNetworkPage()) : [];
-    if (page.health && page.health.spells) sections.push(...health.splice(0));
+    if (page.health && (page.health.spells || (page.health.events && page.health.events.squares))) sections.push(...health.splice(0));
     // The commands its devices missed or were slow to carry out, and the
     // devices that had the most of them (rule SIG-31).
     if (page.response) {
@@ -8408,7 +8470,7 @@ class DeviceSentinelPanel extends HTMLElement {
         ...(batteryChart ? [el("h3", { class: "section" }, "Battery"), batteryChart] : []),
         // The same card as Advanced, without its last two parts (rule SIG-30).
         ...(page.response ? [this._responseCard(page.response, { updates: page.updates || [], changes: page.battery.changes || [], paint: () => this._paintDevicePage() })] : []),
-        ...this._notSetUp(page.setup), ...this._failedCommands(page.failures), ...this._wayHome(page.route)]);
+        ...this._notSetUp(page.setup), ...this._onNetwork(page.on_network), ...this._failedCommands(page.failures), ...this._wayHome(page.route)]);
       this._paintReadings();
       return;
     }
@@ -8416,7 +8478,7 @@ class DeviceSentinelPanel extends HTMLElement {
       el("div", { class: "twocol" }, el("div", {}, el("h3", { class: "section" }, "Identity"), idTable), rhythm),
       // No silences for a device judged by its connection (rule STACK-07).
       ...(status.connection || judged ? [] : [el("h3", { class: "section" }, "Gaps, Last 14 Days"), silences]),
-      ...this._notSetUp(page.setup), ...this._failedCommands(page.failures), ...this._wayHome(page.route), this._graphs(page));
+      ...this._notSetUp(page.setup), ...this._onNetwork(page.on_network), ...this._failedCommands(page.failures), ...this._wayHome(page.route), this._graphs(page));
     this._paintReadings();
   }
 
@@ -9056,6 +9118,51 @@ class DeviceSentinelPanel extends HTMLElement {
     return out;
   }
 
+  // Squares, one for each hour with a row for each day, or one for each
+  // day with a column for each week. Each says its numbers when pointed at
+  // or pressed, and has a border where the network changed.
+  _squares({ daily, updates, days, rows, colour, of, cell, day, hour, label }) {
+    const told = el("p", { class: "small squaretold", style: "margin:0;line-height:1.5;min-height:20px", "aria-live": "polite" }, `Point at ${daily ? "a day" : "an hour"}, or press it, for its numbers.`);
+    const changed = new Map();
+    for (const u of updates || []) {
+      const at = clockParts(new Date(u.at));
+      const key = daily ? u.day : `${u.day} ${Number(at.hour)}`;
+      changed.set(key, [...(changed.get(key) || []), u]);
+    }
+    let marked = false;
+    const square = (key, value, words) => {
+      const change = changed.get(key);
+      if (change) marked = true;
+      const say = `${words}${change ? ` ${change.map(updateTold).join(" ")}` : ""}`;
+      const show = () => { told.textContent = say; };
+      return el("div", { class: `square${value === null || value === undefined ? " none" : ""}${change ? " changed" : ""}`, title: say, style: `background:${colour(value)}`, onmouseenter: show, onclick: show });
+    };
+    if (!daily) {
+      const grid = el("div", { class: "squares", role: "img", "aria-label": `${label} in each hour, a row for each day.` },
+        ...rows.flatMap((d) => [el("div", { class: "squareday" }, squareDay(d.day)), el("div", { class: "hours" }, ...d.cells.map((v, at) =>
+          square(`${d.day} ${at}`, cell(v), `${squareDay(d.day)}, ${hourText(at)}: ${hour(v)}`)))]),
+        el("div", {}), el("div", { class: "hourmarks" }, ...[0, 3, 6, 9, 12, 15, 18, 21].map((h) => el("div", {}, hourText(h).replace(":00", "")))));
+      return { grid, told, marked };
+    }
+    const shown = typeof this._range === "number" ? days.slice(-this._range) : days;
+    const first = new Date(`${shown[0].day}T12:00:00`);
+    const lead = (first.getDay() + 6) % 7;
+    const cells = [...Array.from({ length: lead }, () => el("div")), ...shown.map((d) => square(d.day, of(d), `${squareDay(d.day)}: ${day(d)}`))];
+    const weeks = Math.ceil(cells.length / 7);
+    const months = [];
+    for (let w = 0; w < weeks; w += 1) {
+      const monday = new Date(first.getFullYear(), first.getMonth(), first.getDate() - lead + 7 * w, 12);
+      const name = monday.toLocaleDateString("en-US", { month: "short" });
+      months.push(el("div", {}, w === 0 || monday.getDate() <= 7 ? name : ""));
+    }
+    const wide = `grid-template-columns:repeat(${weeks},minmax(0,1fr))`;
+    const grid = el("div", { class: "squares daily", role: "img", "aria-label": `${label} on each day, a column for each week.`, style: `max-width:${weeks * 30 + 44}px` },
+      el("div", { class: "weekdays" }, ...["Mon", "", "Wed", "", "Fri", "", "Sun"].map((n) => el("div", {}, n))),
+      el("div", { class: "weeks", style: wide }, ...cells),
+      el("div", {}), el("div", { class: "months", style: wide }, ...months));
+    return { grid, told, marked };
+  }
+
   // When the network was in trouble (rule STACK-30): one sentence, each
   // hour or day as a square, what keeps turning up, each bad spell with
   // what else happened in it, and this week against the last.
@@ -9080,49 +9187,13 @@ class DeviceSentinelPanel extends HTMLElement {
     const very = learning ? Infinity : Math.max(0.2, 2 * s.limit);
     const colour = (v) => (v === null || v === undefined ? "transparent" : learning ? SPELL_COLOURS[0]
       : v >= very ? SPELL_COLOURS[3] : v >= s.limit ? SPELL_COLOURS[2] : v > s.middle ? SPELL_COLOURS[1] : SPELL_COLOURS[0]);
-    const told = el("p", { class: "small squaretold", style: "margin:0;line-height:1.5;min-height:20px", "aria-live": "polite" }, `Point at ${daily ? "a day" : "an hour"}, or press it, for its numbers.`);
-    const changed = new Map();
-    for (const u of updates || []) {
-      const at = clockParts(new Date(u.at));
-      const key = daily ? u.day : `${u.day} ${Number(at.hour)}`;
-      changed.set(key, [...(changed.get(key) || []), u]);
-    }
-    let marked = false;
-    const square = (key, value, words) => {
-      const change = changed.get(key);
-      if (change) marked = true;
-      const say = `${words}${change ? ` ${change.map(updateTold).join(" ")}` : ""}`;
-      const show = () => { told.textContent = say; };
-      return el("div", { class: `square${value === null || value === undefined ? " none" : ""}${change ? " changed" : ""}`, title: say, style: `background:${colour(value)}`, onmouseenter: show, onclick: show });
-    };
-    const dayName = (day) => fmtDay(new Date(`${day}T12:00:00`), { local: true });
-    let grid;
-    if (daily) {
-      const shown = typeof this._range === "number" ? s.days.slice(-this._range) : s.days;
-      const lead = (new Date(`${shown[0].day}T12:00:00`).getDay() + 6) % 7;
-      const cells = [...Array.from({ length: lead }, () => el("div")), ...shown.map((d) => square(d.day, d.share,
-        d.share === null ? `${dayName(d.day)}: too few messages to tell.`
-          : `${dayName(d.day)}: ${percent(d.share)} got no answer. ${d.bad ? `${d.bad} of ${count(d.judged, "hour was", "hours were")} bad.` : "No hour was bad."}${d.rejoins ? ` Devices rejoined ${d.rejoins === 1 ? "once" : `${countText(d.rejoins)} times`}.` : ""}`))];
-      const weeks = Math.ceil(cells.length / 7);
-      const first = new Date(`${shown[0].day}T12:00:00`);
-      const months = [];
-      for (let w = 0; w < weeks; w += 1) {
-        const monday = new Date(first.getFullYear(), first.getMonth(), first.getDate() - lead + 7 * w, 12);
-        const name = monday.toLocaleDateString("en-US", { month: "short" });
-        months.push(el("div", {}, w === 0 || monday.getDate() <= 7 ? name : ""));
-      }
-      const label = `max-width:${weeks * 30 + 44}px`;
-      grid = el("div", { class: "squares daily", role: "img", "aria-label": "Messages with no answer on each day, a column for each week.", style: label },
-        el("div", { class: "weekdays" }, ...["Mon", "", "Wed", "", "Fri", "", "Sun"].map((n) => el("div", {}, n))),
-        el("div", { class: "weeks", style: `grid-template-columns:repeat(${weeks},minmax(0,1fr))` }, ...cells),
-        el("div", {}), el("div", { class: "months", style: `grid-template-columns:repeat(${weeks},minmax(0,1fr))` }, ...months));
-    } else {
-      const rows = typeof this._range === "number" && this._range < s.hours.length ? s.hours.slice(-this._range) : s.hours;
-      grid = el("div", { class: "squares", role: "img", "aria-label": "Messages with no answer in each hour, a row for each day." },
-        ...rows.flatMap((d) => [el("div", { class: "squareday" }, dayName(d.day)), el("div", { class: "hours" }, ...d.cells.map((v, hour) =>
-          square(`${d.day} ${hour}`, v, `${dayName(d.day)}, ${hourText(hour)}: ${v === null ? "too few messages to tell." : `${percent(v)} got no answer.`}`)))]),
-        el("div", {}), el("div", { class: "hourmarks" }, ...[0, 3, 6, 9, 12, 15, 18, 21].map((h) => el("div", {}, hourText(h).replace(":00", "")))));
-    }
+    const rows = typeof this._range === "number" && this._range < s.hours.length ? s.hours.slice(-this._range) : s.hours;
+    const { grid, told, marked } = this._squares({
+      daily, updates, days: s.days, rows, colour, of: (d) => d.share, cell: (v) => v, label: "Messages with no answer",
+      day: (d) => (d.share === null ? "too few messages to tell."
+        : `${percent(d.share)} got no answer. ${d.bad ? `${d.bad} of ${count(d.judged, "hour was", "hours were")} bad.` : "No hour was bad."}${d.rejoins ? ` Devices rejoined ${d.rejoins === 1 ? "once" : `${countText(d.rejoins)} times`}.` : ""}`),
+      hour: (v) => (v === null ? "too few messages to tell." : `${percent(v)} got no answer.`),
+    });
     const swatch = (style, words) => el("span", {}, el("span", { class: "squarekey", style }), words);
     const legend = el("div", { class: "legend" },
       ...(learning ? [] : [swatch(`background:${SPELL_COLOURS[0]}`, `${percent(s.middle)} or less, a usual hour`), swatch(`background:${SPELL_COLOURS[1]}`, `up to ${percent(s.limit)}`),
@@ -9133,7 +9204,7 @@ class DeviceSentinelPanel extends HTMLElement {
       el("div", { class: "statusline" }, el("strong", {}, "Network Health"), el("span", { class: "small" }, "what the network says about itself, sensors included")),
       el("p", { class: "spelltitle" }, title), el("p", { style: "margin:0;line-height:1.5" }, under + stale),
       s.days.length > 15 && paint ? this._responseChips(s.days.length - 1, paint) : null,
-      el("h4", { class: "spellhead" }, daily ? "Each Day" : `Each Hour Since ${dayName((typeof this._range === "number" && this._range < s.hours.length ? s.hours.slice(-this._range) : s.hours)[0].day)}`), grid, told, legend,
+      el("h4", { class: "spellhead" }, daily ? "Each Day" : `Each Hour Since ${squareDay(rows[0].day)}`), grid, told, legend,
       (s.busiest || []).length ? el("p", { style: "margin:0;line-height:1.5" }, `Most bad hours are from ${listWords(s.busiest.map(([a, b]) => `${hour(a)} to ${hour(b)}`))}.`) : null)];
 
     if (spells.length) {
@@ -9158,29 +9229,141 @@ class DeviceSentinelPanel extends HTMLElement {
     }
     const [now, before] = s.weeks || [];
     if (now && now.answered + now.unanswered) {
-      const both = now.enough && before.enough;
-      const aDay = (w, field, hours) => (w[field] === null || w[field] === undefined || !hours ? "Not counted yet" : countText(Math.round((24 * w[field]) / Math.max(24, hours))));
       const share = (w) => (w.answered + w.unanswered ? percent(w.unanswered / (w.answered + w.unanswered)) : "Not counted yet");
-      const rows = [["Messages with no answer", share], ...(learning ? [] : [["Bad hours", (w) => (w.judged ? `${percent(w.bad / w.judged)}, ${w.bad} of ${w.judged}` : "Not counted yet")]]),
+      parts.push(...this._weekTable(now, before, [["Messages with no answer", share],
+        ...(learning ? [] : [["Bad hours", (w) => (w.judged ? `${percent(w.bad / w.judged)}, ${w.bad} of ${w.judged}` : "Not counted yet")]]),
         ["Failed commands a day", (w) => aDay(w, "failed", w.counted)],
-        ...(now.rejoined === null ? [] : [["Rejoins a day", (w) => aDay(w, "rejoined", w.rejoin_hours)]])];
-      parts.push(el("h3", { class: "section" }, "This Week and Last Week"),
-        both ? null : small("The week before is shown once three days of it have been counted."),
-        el("div", { class: "scroll" }, el("table", { class: "weeks", "data-shares": "even" },
-          el("thead", {}, el("tr", {}, ...["", "LAST 7 DAYS", ...(both ? ["7 DAYS BEFORE"] : [])].map((h) => el("th", {}, h)))),
-          el("tbody", {}, ...rows.map(([name, of]) => el("tr", {}, el("td", {}, name), el("td", {}, of(now)), both ? el("td", {}, of(before)) : null))))));
+        ...(now.rejoined === null ? [] : [["Rejoins a day", (w) => aDay(w, "rejoined", w.rejoin_hours)]])]));
     }
-    if ((s.rejoins || []).length) {
-      const compared = s.rejoins.some((one) => one.before !== null);
-      const words = { new: "New", more: "More often", fewer: "Less often" };
-      const rate = (v) => (v > 0 && v < 1 ? "under 1" : String(Math.round(v)));
-      parts.push(el("h3", { class: "section" }, "Devices That Rejoined"),
-        small("A device that rejoins many times a day keeps losing its way to the network. One that has just begun to is the one to look at first. A device also rejoins when you change its battery or its power comes back."),
-        el("div", { class: "scroll" }, el("table", { class: "rejoins", "data-shares": "even" },
-          el("thead", {}, el("tr", {}, ...["DEVICE", "TIMES A DAY", ...(compared ? ["THE WEEK BEFORE", "CHANGE"] : [])].map((h) => el("th", {}, h)))),
-          el("tbody", {}, ...s.rejoins.map((one) => el("tr", {}, el("td", {}, one.device_id ? this._nameLink(one.name, one.device_id) : one.name), el("td", {}, rate(one.a_day)),
-            compared ? el("td", {}, one.before === null ? "" : rate(one.before)) : null,
-            compared ? el("td", { style: one.change === "fewer" ? "color:var(--success-color, #43a047)" : one.change ? `color:${MISSED_COLOUR}` : "" }, words[one.change] || "About the same") : null))))));
+    parts.push(...this._rejoined(s.rejoins));
+    return parts.filter(Boolean);
+  }
+
+  _weekTable(now, before, rows) {
+    const both = now.enough && before.enough;
+    return [el("h3", { class: "section" }, "This Week and Last Week"),
+      both ? null : el("p", { class: "small", style: "margin:0;line-height:1.5" }, "The week before is shown once three days of it have been counted."),
+      el("div", { class: "scroll" }, el("table", { class: "weeks", "data-shares": "even" },
+        el("thead", {}, el("tr", {}, ...["", "LAST 7 DAYS", ...(both ? ["7 DAYS BEFORE"] : [])].map((h) => el("th", {}, h)))),
+        el("tbody", {}, ...rows.map(([name, of]) => el("tr", {}, el("td", {}, name), el("td", {}, of(now)), both ? el("td", {}, of(before)) : null)))))].filter(Boolean);
+  }
+
+  // A device's link, or what stands in its place in words of its own.
+  _whoLink(one) {
+    return one.device_id ? this._nameLink(one.name, one.device_id) : one.name[0].toUpperCase() + one.name.slice(1);
+  }
+
+  _rejoined(list) {
+    if (!(list || []).length) return [];
+    const compared = list.some((one) => one.before !== null);
+    const words = { new: "New", more: "More often", fewer: "Less often" };
+    const rate = (v) => (v > 0 && v < 1 ? "under 1" : String(Math.round(v)));
+    return [el("h3", { class: "section" }, "Devices That Rejoined"),
+      el("p", { class: "small", style: "margin:0;line-height:1.5" }, "A device that rejoins many times a day keeps losing its way to the network. One that has just begun to is the one to look at first. A device also rejoins when you change its battery or its power comes back."),
+      el("div", { class: "scroll" }, el("table", { class: "rejoins", "data-shares": "even" },
+        el("thead", {}, el("tr", {}, ...["DEVICE", "TIMES A DAY", ...(compared ? ["THE WEEK BEFORE", "CHANGE"] : [])].map((h) => el("th", {}, h)))),
+        el("tbody", {}, ...list.map((one) => el("tr", {}, el("td", {}, this._whoLink(one)), el("td", {}, rate(one.a_day)),
+          compared ? el("td", {}, one.before === null ? "" : rate(one.before)) : null,
+          compared ? el("td", { style: one.change === "fewer" ? "color:var(--success-color, #43a047)" : one.change ? `color:${MISSED_COLOUR}` : "" }, words[one.change] || "About the same") : null)))))];
+  }
+
+  // What went wrong in each hour, for a coordinator that does not say how
+  // many of its messages got no answer (rule STACK-31).
+  _wrongSquares(e, updates, paint) {
+    const count = (n, one, many = `${one}s`) => `${countText(n)} ${n === 1 ? one : many}`;
+    const all = (cell) => (cell ? cell.reduce((sum, n) => sum + n, 0) : null);
+    const list = (cell) => WRONG_WORDS.map(([one, many], at) => (cell[at] ? count(cell[at], one, many) : null)).filter(Boolean);
+    const say = (cell) => (!cell ? "nothing was counted." : all(cell) ? `${listWords(list(cell))}.` : "nothing went wrong.");
+    const daily = e.days.length > 15 && !(typeof this._range === "number" && this._range <= 14);
+    const steps = daily ? [1, 10, 50] : [1, 3, 10];
+    const colour = (v) => (v === null || v === undefined ? "transparent" : SPELL_COLOURS[steps.filter((n) => v >= n).length]);
+    const rows = typeof this._range === "number" && this._range < e.squares.length ? e.squares.slice(-this._range) : e.squares;
+    const { grid, told, marked } = this._squares({
+      daily, updates, rows, days: e.days, colour, of: (d) => all(d.wrong), cell: all, day: (d) => say(d.wrong), hour: (v) => say(v), label: "What went wrong",
+    });
+    const swatch = (style, words) => el("span", {}, el("span", { class: "squarekey", style }), words);
+    const [now] = e.weeks;
+    const week = [now.failed, now.rejoined, now.offline, now.coordinator];
+    return el("div", { class: "chart spellcard" },
+      el("div", { class: "statusline" }, el("strong", {}, "Network Health"), el("span", { class: "small" }, "what the network says about itself, sensors included")),
+      el("p", { class: "spelltitle" }, all(week) ? `${listWords(list(week))} in the last 7 days` : "Nothing went wrong in the last 7 days"),
+      el("p", { style: "margin:0;line-height:1.5" }, "This coordinator doesn't say how many of its messages got no answer. Each square counts what Zigbee2MQTT saw go wrong: failed commands, rejoins, routers that went offline, and faults of the coordinator."),
+      e.days.length > 15 && paint ? this._responseChips(e.days.length - 1, paint) : null,
+      el("h4", { class: "spellhead" }, daily ? "Each Day" : `Each Hour Since ${squareDay(rows[0].day)}`), grid, told,
+      el("div", { class: "legend" }, swatch(`background:${SPELL_COLOURS[0]}`, "nothing went wrong"), swatch(`background:${SPELL_COLOURS[1]}`, `under ${steps[1]}`),
+        swatch(`background:${SPELL_COLOURS[2]}`, `${steps[1]} to ${steps[2] - 1}`), swatch(`background:${SPELL_COLOURS[3]}`, `${steps[2]} or more`),
+        marked ? swatch(`border:2px solid ${UPDATE_COLOUR}`, "a change to this network") : null, swatch("border:1px solid var(--divider-color)", "nothing was counted")));
+  }
+
+  // What Zigbee2MQTT saw happen, whatever coordinator it has (rule
+  // STACK-31). `spells` is whether the bad spells above have told the week
+  // and the rejoins.
+  _networkEvents(e, spells, paint) {
+    const small = (...words) => el("p", { class: "small", style: "margin:0;line-height:1.5" }, ...words);
+    const who = (one) => this._whoLink(one);
+    const table = (kind, shares, heads, rows) => el("div", { class: "scroll" }, el("table", { class: kind, "data-shares": shares },
+      el("thead", {}, el("tr", {}, ...heads.map((h) => el("th", {}, h)))),
+      el("tbody", {}, ...rows.map((cells) => el("tr", {}, ...cells.map((cell) => el("td", {}, cell)))))));
+    const value = (v) => (v === null ? "Not counted yet" : countText(v));
+    const meant = (name, means) => el("span", {}, name, el("span", { class: "small", style: "display:block;line-height:1.4" }, means));
+    const parts = [];
+    const [now, before] = e.weeks;
+    if (!spells) {
+      if (now.counted) {
+        parts.push(...this._weekTable(now, before, [["Failed commands a day", (w) => aDay(w, "failed", w.counted)], ["Rejoins a day", (w) => aDay(w, "rejoined", w.rejoin_hours)],
+          ["Times a router went offline", (w) => value(w.offline)], ["Faults of the coordinator", (w) => value(w.coordinator)]]));
+      }
+      parts.push(...this._rejoined(e.rejoins));
+    }
+    if (e.availability === false || e.offline.length) {
+      parts.push(el("h3", { class: "section" }, "Routers That Went Offline"), e.availability === false
+        ? small("Zigbee2MQTT says when a router goes offline only while its Availability is on. Turn it on in Zigbee2MQTT, Settings, Availability.")
+        : small("A router passes on the messages of other devices. When you unplug one, or switch off its power at the wall, those devices have to find another way."));
+      if (e.offline.length) {
+        parts.push(table("offline", "even", ["ROUTER", "LAST 7 DAYS", ...(before.enough ? ["7 DAYS BEFORE"] : []), "LAST TIME"],
+          e.offline.map((one) => [who(one), countText(one.times), ...(before.enough ? [countText(one.before)] : []), moment(one.last)])));
+      }
+    }
+    if (e.reasons.length) {
+      parts.push(el("h3", { class: "section" }, "Why Commands Failed"), small("In the last 14 days, by the reason Zigbee2MQTT gave."),
+        table("reasons", "happened", ["REASON", "TIMES", "DEVICES", "LATEST"], e.reasons.map((one) => [
+          meant(one.why[0].toUpperCase() + one.why.slice(1), FAILURE_WORDS[one.why] || FAILURE_WORDS.other), countText(one.times), countText(one.devices), moment(one.last)])));
+    }
+    if (e.roles.length) {
+      parts.push(el("h3", { class: "section" }, "Routers and Other Devices"),
+        small("The last 7 days. Trouble at the routers reaches the devices that connect through them. Trouble at the other devices is often their own signal or battery."),
+        table("roles", "even", ["", "DEVICES", "MESSAGES A DAY", "FAILED COMMANDS", "REJOINS"], e.roles.map((one) => [
+          one.role === "routers" ? "Routers" : "Other devices", ...[one.devices, one.a_day, one.failed, one.rejoined].map(countText)])));
+    }
+    if (e.talkers.length) {
+      const share = (v) => (v < 0.01 ? "under 1%" : `${Math.round(100 * v)}%`);
+      parts.push(el("h3", { class: "section" }, "Busiest Devices"),
+        small("The devices that sent the most messages in the last 7 days. One that sends far more than the rest can slow the others down, and uses up its battery if it has one."),
+        table("talkers", "even", ["DEVICE", "MESSAGES A DAY", "SHARE OF ALL"], e.talkers.map((one) => [who(one), countText(one.a_day), share(one.share)])));
+    }
+    if (e.latest.length) {
+      // The same thing said of the same device several times over is a row.
+      const rows = [];
+      for (const one of e.latest) {
+        const held = rows[rows.length - 1];
+        if (held && held.name === one.name && held.what === one.what && held.why === one.why) held.times += 1;
+        else rows.push({ ...one, times: 1 });
+      }
+      const all = this._eventsAll === true;
+      const words = (one) => `${HAPPENED_WORDS[one.what] || one.why}${HAPPENED_WHY.includes(one.what) ? `: ${one.why}` : ""}${one.times > 1 ? `, ${countText(one.times)} times` : ""}`;
+      parts.push(el("h3", { class: "section" }, "Latest Events"),
+        table("latest", "happened", ["WHEN", "DEVICE", "WHAT HAPPENED"], (all ? rows : rows.slice(0, 10)).map((one) => [moment(one.at), who(one), words(one)])),
+        rows.length > 10 ? el("button", { class: "chip", type: "button", style: "align-self:flex-start", onclick: () => { this._eventsAll = !all; paint(); } }, all ? "Show the Newest 10" : `Show All ${rows.length}`) : null);
+    }
+    const own = OWN_FIGURES.filter(([key]) => (e.figures.rows[key] || []).some(Boolean));
+    if (own.length) {
+      const both = e.figures.enough;
+      const figure = (key, v) => (v !== null && key === "memory" ? `${countText(v)} MB` : value(v));
+      parts.push(el("h3", { class: "section" }, "Zigbee2MQTT and Its Coordinator"),
+        table("ownfigures", "happened", ["WHAT", "LAST 7 DAYS", ...(both ? ["7 DAYS BEFORE"] : [])], own.map(([key, name, means]) => {
+          const [new7, old7] = e.figures.rows[key];
+          return [meant(name, means), figure(key, new7), ...(both ? [figure(key, old7)] : [])];
+        })));
     }
     return parts.filter(Boolean);
   }
@@ -9353,12 +9536,21 @@ class DeviceSentinelPanel extends HTMLElement {
       if (this._numbersOpen === true) card.setAttribute("open", "");
       card.addEventListener("toggle", () => { this._numbersOpen = card.open; });
     }
-    const top = h.spells ? this._badSpells(h.spells, h.updates, paint || (() => this._paintNetworkPage())) : [];
-    const rows = h.hardest || [];
-    if (!rows.length) return [...top, card];
+    const draw = paint || (() => this._paintNetworkPage());
+    const e = h.events;
+    const top = h.spells ? this._badSpells(h.spells, h.updates, draw) : e && e.squares ? [this._wrongSquares(e, h.updates, draw)] : [];
+    const seen = e ? this._networkEvents(e, Boolean(h.spells), draw) : [];
+    // With squares of its own, the card would only say what this
+    // coordinator does not tell.
+    const cards = e && e.squares && !h.spells && !h.routes && !h.log_level ? [] : [card];
+    if (h.spells) top.push(...seen, ...cards);
+    else top.push(...cards, ...seen);
+    // A router that did not answer is told above where that is all there is.
+    const rows = e && !h.routes ? [] : h.hardest || [];
+    if (!rows.length) return top;
     const heads = [["DEVICE", null], ["LOST FROM IT", "lost_from"], ["LOST TO IT", "lost_to"], ["NOT COLLECTED", "not_collected"], ["DID NOT ANSWER", "no_ping"], ["COMMANDS FAILED", "commands_failed"]]
       .filter(([, field]) => !field || rows.some((r) => r[field]));
-    return [...top, card, el("h3", { class: "section" }, `Most Messages Lost (${rows.length})`),
+    return [...top, el("h3", { class: "section" }, `Most Messages Lost (${rows.length})`),
       el("p", { class: "small", style: "margin:0;line-height:1.5" }, `The devices with the most messages lost in the last ${h.hardest_days} days: those they sent, those sent to them, and those they did not collect. Weak signal, a router that was unplugged, or a sleeping device that wakes too seldom can each be the reason.`),
       el("div", { class: "scroll" }, el("table", { class: "hardest", "data-shares": "even" },
         el("thead", {}, el("tr", {}, ...heads.map(([h4]) => el("th", {}, h4)))),
@@ -9475,6 +9667,18 @@ class DeviceSentinelPanel extends HTMLElement {
       el("p", { class: "notsetup", style: "margin:0;line-height:1.5" },
         `${s.network_name} last tried ${moment(s.at)}. Until it can, the device may not report everything it should, such as its battery. `
         + `Wake the device, by pressing its button or moving it, and press Reconfigure on its page in ${s.network_name}.`)];
+  }
+
+  // What Zigbee2MQTT counted of the device (rule DEV-24).
+  _onNetwork(n) {
+    if (!n) return [];
+    const rows = DEVICE_FIGURES.map(([key, name]) => [name, key === "messages" ? n.a_day : n.rows[key]]).filter(([, both]) => both && both.some(Boolean));
+    if (!rows.length) return [];
+    const value = (v) => (v === null ? "Not counted yet" : countText(v));
+    return [el("h3", { class: "section" }, `What ${n.network_name} Counted`),
+      el("div", { class: "scroll" }, el("table", { class: "onnetwork", "data-shares": "even" },
+        el("thead", {}, el("tr", {}, ...["", "LAST 7 DAYS", ...(n.enough ? ["7 DAYS BEFORE"] : [])].map((h) => el("th", {}, h)))),
+        el("tbody", {}, ...rows.map(([name, [now, before]]) => el("tr", {}, el("td", {}, name), el("td", {}, value(now)), n.enough ? el("td", {}, value(before)) : null)))))];
   }
 
   // Why its commands failed, in Zigbee2MQTT's own reasons (rule DEV-22).
