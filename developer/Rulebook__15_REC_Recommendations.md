@@ -1,6 +1,6 @@
 # Device Sentinel Rulebook: Recommendations (REC)
 
-*Version: rulebook, 28 December 2026, on Device Sentinel 0.33.3.*
+*Version: rulebook, 30 December 2026, on Device Sentinel 0.33.11.*
 
 This section covers what Device Sentinel suggests a person change about their own setup: the Recommendations tab and its cards, the ticks and counts, and the lines the emailed Daily Brief carries for them. The rest of the brief is under [BRIEF](Rulebook__13_BRIEF_Daily_Brief.md). The dashboard around the tab, and Simple and Advanced in general, are under [DASH](Rulebook__14_DASH_Dashboard.md). What each card's answer does to a device (power, type, a battery replacement) is under [DEV](Rulebook__04_DEV_Device_Identity.md) and BAT.
 
@@ -20,7 +20,8 @@ This section covers what Device Sentinel suggests a person change about their ow
 
 **A written recommendation is about the house's setup rather than one device.** It stands until its condition is gone.
 - **How a line reads:** it opens with its condition, a colon, then what it costs and where to change it.
-- **The lines, worst first:** all lines show. A notification target that no longer exists, no target set at all, a Links in Reports address Home Assistant no longer holds, a detection family muted or excluded for all the devices it judges, Zigbee2MQTT availability switched off, a router integration watched again with no card of its own, and a polling integration worth excluding.
+- **The lines, worst first:** all lines show. A notification target that no longer exists, no target set at all, a Links in Reports address Home Assistant no longer holds, a detection family muted or excluded for all the devices it judges, Zigbee2MQTT availability switched off, nothing that says whether the internet is up (since 0.33.11, [UP-22](Rulebook__07_UP_Upstream_Outages.md#up-22-whether-the-internet-is-up)), a Zigbee2MQTT log level that hides what Network Health counts (since 0.33.11, [STACK-28](Rulebook__08_STACK_Stacks.md#stack-28-network-health-on-the-page)), a router integration watched again with no card of its own, and a polling integration worth excluding.
+- **Zigbee2MQTT's Availability (reworded in 0.33.11; James, 30 December 2026):** the line says what is lost without it: a router or another device that goes offline is found out only once it has been quiet for too long. The notice on the network's page says the same. Its card and the log level's have "Open Zigbee2MQTT's page" in place of "Open Device Sentinel settings", since neither is changed there.
 - **Integrations to exclude:** each integration Device Sentinel recommends excluding has a card of its own instead ([REC-03](#rec-03-integrations-worth-excluding)).
 - **The Wi-Fi adapter (0.29.0 to 0.32.4):** a line asked for a network where the server had a wireless adapter and none was chosen. Since 0.32.5 the Networks tab asks, for every case ([DASH-23](Rulebook__14_DASH_Dashboard.md#dash-23-the-wi-fi-adapter-card)).
 - **Dismissing a line:** each line can be ticked Acknowledged ([REC-07](#rec-07-acknowledged)). Nothing else dismisses it.
