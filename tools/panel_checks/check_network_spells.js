@@ -1,4 +1,4 @@
-// File: tools/panel_checks/check_network_spells.js, Version: 0.33.9 (2026-12-30)
+// File: tools/panel_checks/check_network_spells.js, Version: 0.33.10 (2026-12-30)
 // Panel checks: a network's bad spells, week and rejoins on its page
 // (rule STACK-30).
 // Run with: LC_ALL=en_US.UTF-8 node check_network_spells.js [path/to/panel.js]
@@ -110,7 +110,7 @@ const cells = (root, name) => [...root.querySelectorAll(`table.${name} tbody tr`
     check("all of them on asking", root.querySelectorAll(".spell").length === 9 && words(root).includes("Show the Newest 6"));
     check("what keeps turning up", cells(root, "turning").join("/") === "Hall Light rejoined|26|19|9/Plug was unavailable|10|8|3", cells(root, "turning"));
     check("this week beside the last, and what was not counted", cells(root, "weeks").join("/") === "Messages with no answer|8%|10%/Bad hours|25%, 36 of 144|31%, 43 of 140/Failed commands a day|10|0/Rejoins a day|240|Not counted yet", cells(root, "weeks"));
-    check("the devices that rejoined, and the change", cells(root, "rejoins").join("/") === "Hall Light|80|10|More often/a device no longer here|under 1|9|Less often/Plug|6|0|New/Lamp|1|1|About the same", cells(root, "rejoins"));
+    check("the devices that rejoined, and the change", cells(root, "rejoins").join("/") === "Hall Light|80|10|More often/A device no longer here|under 1|9|Less often/Plug|6|0|New/Lamp|1|1|About the same", cells(root, "rejoins"));
     const numbers = root.querySelector("details.numbers");
     check("the numbers by day are shut until opened", numbers && !numbers.open && numbers.querySelectorAll("svg[role=img]").length === 2);
     check("no range buttons for ten days", !card.querySelector(".chips"));
