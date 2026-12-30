@@ -2,7 +2,7 @@
 // Licensed under GPL-3.0-or-later. See the LICENSE file in this repository.
 // Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 //   Repository: https://github.com/TheThinkingHome/device_sentinel
-// File: panel.js, Version: 0.33.7 (2026-12-29)
+// File: panel.js, Version: 0.33.8 (2026-12-30)
 //
 // The Device Sentinel dashboard. One plain custom element: no framework,
 // no build step. Data comes from the integration's WebSocket commands
@@ -745,6 +745,8 @@ const rateWords = (row) => {
 };
 const MISSED_COLOUR = "var(--error-color, #db4437)";
 const SLOW_COLOUR = "#e8a33d";
+// Messages lost on the way to a device, beside those lost from one.
+const LOST_TO_COLOUR = "#f2a199";
 const RESPONSE_NOTE_DEVICE = "commands from Home Assistant this device missed or was slow to carry out";
 const speedText = (ms) => (ms === null || ms === undefined ? "\u2013" : ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(1)} s`);
 function responseNoteParts(note, whole) {
@@ -2396,6 +2398,7 @@ class DeviceSentinelPanel extends HTMLElement {
     this._areaChoices = null;
     try {
       const askedDay = this._briefDay;
+      const heavy = this._heavyTab();
       const [status, classification, problems, recommendations, integrations, networks, devices, brief, battery, signal, stored] = await Promise.all([
         this._call({ type: "device_sentinel/status" }),
         this._call({ type: "device_sentinel/classification" }),
@@ -2407,8 +2410,10 @@ class DeviceSentinelPanel extends HTMLElement {
         this._call({ type: "device_sentinel/networks" }).catch(() => ({ rows: [], failed: true })),
         this._call({ type: "device_sentinel/devices" }),
         this._call({ type: "device_sentinel/brief", ...(askedDay ? { day: askedDay } : {}) }),
-        this._call({ type: "device_sentinel/battery_trends" }),
-        this._call({ type: "device_sentinel/signal_trends" }),
+        // The two that take the most work are read only while their tab
+        // is open, and otherwise when it is opened (rule DASH-02).
+        heavy === "battery" ? this._call({ type: "device_sentinel/battery_trends" }) : null,
+        heavy === "signal" ? this._call({ type: "device_sentinel/signal_trends" }) : null,
         // The viewer's time and date choices as Home Assistant stores
         // them; none saved, or none readable, leaves Home Assistant's own.
         this._call({ type: "frontend/get_user_data", key: "language" }).catch(() => null),
@@ -2434,6 +2439,33 @@ class DeviceSentinelPanel extends HTMLElement {
       this._refreshButton.classList.remove("reading");
       this._paintRefresh();
     }
+  }
+
+  // The open tab, where it is one of the two read when opened.
+  _heavyTab() {
+    return this._view ? null : { "Battery Trends": "battery", "Signal Trends": "signal" }[this._tab] || null;
+  }
+
+  // Read one of them, for a tab just opened, and draw it once it is here
+  // if the tab is still open. A refresh in between brings its own.
+  async _loadHeavy(slot) {
+    const snapshot = this._snapshot;
+    this._pane.replaceChildren(el("p", { class: "muted" }, "Loading."));
+    if (this._loading === snapshot && this._loadingSlot === slot) return;
+    this._loading = snapshot;
+    this._loadingSlot = slot;
+    let page = null;
+    let failed = null;
+    try {
+      page = await this._call({ type: `device_sentinel/${slot}_trends` });
+    } catch (err) {
+      failed = err;
+    }
+    if (this._loading === snapshot && this._loadingSlot === slot) this._loading = null;
+    if (page) snapshot[slot] = page;
+    if (this._snapshot !== snapshot || this._heavyTab() !== slot) return;
+    if (failed) this._pane.replaceChildren(el("p", { class: "error" }, `Device Sentinel did not answer: ${failed.message || failed.code || failed}`));
+    else this._paintPane();
   }
 
   // The button says what pressing it does; open, with the minutes left,
@@ -2704,11 +2736,18 @@ class DeviceSentinelPanel extends HTMLElement {
         // The batteries Device Sentinel is asking about (rule BAT-06).
         : name === "Networks" && this._adapterCardAsking() ? "Networks (1)"
         // The Wi-Fi adapter question (rule DASH-23).
-        : name === "Battery Trends" && this._batteryQuestions().length
-          ? `Battery Trends (${this._batteryQuestions().length})`
+        : name === "Battery Trends" && this._batteryAsking()
+          ? `Battery Trends (${this._batteryAsking()})`
         : name === "What's New" && this._runningVersion()
           ? [name, " ", el("span", { class: "wnbadge" }, this._runningVersion())] : name)));
     this._showOpenTab();
+  }
+
+  // How many batteries it is asking about: from the page once it is read,
+  // and before that from the status.
+  _batteryAsking() {
+    const status = this._snapshot && this._snapshot.status;
+    return this._snapshot && this._snapshot.battery ? this._batteryQuestions().length : (status && status.battery_asking) || 0;
   }
 
   // The rises Device Sentinel is asking about, from the battery snapshot.
@@ -5021,7 +5060,7 @@ class DeviceSentinelPanel extends HTMLElement {
       this._navigate(`${this._base}/settings`);
     } }, words);
     const says = deciding.length && deciding[0].entity_id
-      ? `${listWords(deciding.map((r) => r.name))} ${deciding.length === 1 ? "decides" : "decide together"}. `
+      ? `${listWords(deciding.map((r) => r.name))} ${deciding.length === 1 ? "decides" : net.any ? "decide, and any one of them is enough" : "decide together"}. `
       : deciding.length ? `${net.chosen ? "None of the sensors you chose has a reading, so Home Assistant OS decides."
         : "Home Assistant OS decides, because you have not chosen a sensor."} It can take several minutes to notice. `
         : net.chosen ? "None of the sensors you chose has a reading. " : "Nothing tells Device Sentinel whether your internet is up. ";
@@ -5892,6 +5931,10 @@ class DeviceSentinelPanel extends HTMLElement {
 
   _paintBatteryTrends() {
     const page = this._snapshot.battery;
+    if (!page) {
+      this._loadHeavy("battery");
+      return;
+    }
     // Simple reads the type and asks for nothing (rule DASH-04).
     const simpleView = this._isSimple();
     // Points a week and points over four weeks, from weekly averages
@@ -6255,6 +6298,10 @@ class DeviceSentinelPanel extends HTMLElement {
 
   _paintSignalTrends() {
     const page = this._snapshot.signal;
+    if (!page) {
+      this._loadHeavy("signal");
+      return;
+    }
     this._signalSort = this._signalSort || { key: null, dir: 1 };
     this._signalFilter = this._signalFilter || "all";
     const again = () => this._paintSignalTrends();
@@ -8332,7 +8379,7 @@ class DeviceSentinelPanel extends HTMLElement {
         ...(batteryChart ? [el("h3", { class: "section" }, "Battery"), batteryChart] : []),
         // The same card as Advanced, without its last two parts (rule SIG-30).
         ...(page.response ? [this._responseCard(page.response, { updates: page.updates || [], changes: page.battery.changes || [], paint: () => this._paintDevicePage() })] : []),
-        ...this._failedCommands(page.failures), ...this._wayHome(page.route)]);
+        ...this._notSetUp(page.setup), ...this._failedCommands(page.failures), ...this._wayHome(page.route)]);
       this._paintReadings();
       return;
     }
@@ -8340,7 +8387,7 @@ class DeviceSentinelPanel extends HTMLElement {
       el("div", { class: "twocol" }, el("div", {}, el("h3", { class: "section" }, "Identity"), idTable), rhythm),
       // No silences for a device judged by its connection (rule STACK-07).
       ...(status.connection || judged ? [] : [el("h3", { class: "section" }, "Gaps, Last 14 Days"), silences]),
-      ...this._failedCommands(page.failures), ...this._wayHome(page.route), this._graphs(page));
+      ...this._notSetUp(page.setup), ...this._failedCommands(page.failures), ...this._wayHome(page.route), this._graphs(page));
     this._paintReadings();
   }
 
@@ -8953,8 +9000,8 @@ class DeviceSentinelPanel extends HTMLElement {
   // ------------------------------------------------- Network Health
 
   // What a Zigbee2MQTT network says about itself (rule STACK-28): the
-  // share of the coordinator's messages that got no answer, how often a
-  // device could not be reached, and the devices hardest to reach.
+  // share of the coordinator's messages that got no answer, the messages
+  // lost on the way, and the devices that lost the most.
   // `response` is the page's Response card: these charts show the same
   // days, so that a day stands under the same day above it.
   _networkHealth(h, response = null, paint = null) {
@@ -8994,7 +9041,8 @@ class DeviceSentinelPanel extends HTMLElement {
           if (d.sent_again) parts.push(`It sent a message again ${times(d.sent_again)}, ${plain(again(d))} for every 100.`);
           if (d.air_busy) parts.push(`The air was busy ${times(d.air_busy)}.`);
         }
-        parts.push(d.path_lost ? `A device's path was lost ${times(d.path_lost)}.` : "No device's path was lost.");
+        const lost = [[d.lost_from, "from a device"], [d.lost_to, "to a device"]].filter(([n]) => n);
+        parts.push(lost.length ? `${lost.map(([n, way], at) => `${countText(n)}${at ? "" : n === 1 ? " message" : " messages"} ${way}`).join(" and ")} ${d.lost_from + d.lost_to === 1 ? "was" : "were"} lost on the way.` : "No message was lost on the way.");
         if (d.not_collected) parts.push(`${countText(d.not_collected)} ${d.not_collected === 1 ? "message was" : "messages were"} never collected.`);
       }
       info.textContent = `${when}: ${parts.join(" ")}`;
@@ -9076,7 +9124,7 @@ class DeviceSentinelPanel extends HTMLElement {
       body.push(info);
       if (h.radio) {
         body.push(head("Messages the Coordinator Sent That Got No Answer"),
-          line("The device that receives a message confirms it. No answer means that the message or its confirmation was lost."),
+          line("The router or device that the coordinator speaks to confirms each message. No answer means that the message or its confirmation was lost on this first step. What happens further along the way is not counted here."),
           chart("The share of the coordinator's messages that got no answer, by day", [[share, MISSED_COLOUR, "unansweredbar"]], "%", (v) => percent(v)));
         if (counted.some((d) => d.sent_again)) {
           body.push(head("Messages Sent Again, for Every 100"),
@@ -9093,11 +9141,12 @@ class DeviceSentinelPanel extends HTMLElement {
         body.push(line("The coordinator has not said how many of its messages got no answer. A Silicon Labs coordinator says it once an hour, and others do not."));
       }
       if (h.routes) {
-        body.push(head("Times a Device Could Not Be Reached"),
-          line("Zigbee2MQTT passes on a line of its log only once when it repeats, so the real number can be higher."),
-          chart("How often a device could not be reached, by day", [[(d) => d.path_lost, MISSED_COLOUR, "pathbar"], [(d) => d.not_collected, SLOW_COLOUR, "heldbar"]], "", countText),
+        body.push(head("Messages Lost on the Way"),
+          line("These were lost between a device and the coordinator, in either direction. Zigbee2MQTT passes on a line of its log only once when it repeats, so the real number can be higher."),
+          chart("How many messages were lost on the way, by day", [[(d) => d.lost_from, MISSED_COLOUR, "frombar"], [(d) => d.lost_to, LOST_TO_COLOUR, "tobar"], [(d) => d.not_collected, SLOW_COLOUR, "heldbar"]], "", countText),
           el("div", { class: "legend" },
-            swatch(`width:11px;height:11px;border:none;background:${MISSED_COLOUR}`, "its path was lost"),
+            swatch(`width:11px;height:11px;border:none;background:${MISSED_COLOUR}`, "from a device to the coordinator"),
+            swatch(`width:11px;height:11px;border:none;background:${LOST_TO_COLOUR}`, "from the coordinator to a device"),
             swatch(`width:11px;height:11px;border:none;background:${SLOW_COLOUR}`, "a sleeping device did not collect its message")));
       }
       if (drawn.size) {
@@ -9114,10 +9163,10 @@ class DeviceSentinelPanel extends HTMLElement {
       el("div", { class: "statusline" }, el("strong", {}, "Network Health"), el("span", { class: "small" }, "what the network says about itself, sensors included")), ...body);
     const rows = h.hardest || [];
     if (!rows.length) return [card];
-    const heads = [["DEVICE", null], ["PATH LOST", "path_lost"], ["MESSAGES NOT COLLECTED", "not_collected"], ["DID NOT ANSWER", "no_ping"], ["COMMANDS FAILED", "commands_failed"]]
+    const heads = [["DEVICE", null], ["LOST FROM IT", "lost_from"], ["LOST TO IT", "lost_to"], ["NOT COLLECTED", "not_collected"], ["DID NOT ANSWER", "no_ping"], ["COMMANDS FAILED", "commands_failed"]]
       .filter(([, field]) => !field || rows.some((r) => r[field]));
-    return [card, el("h3", { class: "section" }, `Hardest to Reach (${rows.length})`),
-      el("p", { class: "small", style: "margin:0;line-height:1.5" }, `The devices the network lost most often in the last ${h.hardest_days} days. Weak signal, a router that was unplugged, or a sleeping device that wakes too seldom can each be the reason.`),
+    return [card, el("h3", { class: "section" }, `Most Messages Lost (${rows.length})`),
+      el("p", { class: "small", style: "margin:0;line-height:1.5" }, `The devices with the most messages lost in the last ${h.hardest_days} days: those they sent, those sent to them, and those they did not collect. Weak signal, a router that was unplugged, or a sleeping device that wakes too seldom can each be the reason.`),
       el("div", { class: "scroll" }, el("table", { class: "hardest", "data-shares": "even" },
         el("thead", {}, el("tr", {}, ...heads.map(([h4]) => el("th", {}, h4)))),
         el("tbody", {}, ...rows.map((r) => el("tr", {}, ...heads.map(([, field]) => el("td", {}, field ? countText(r[field]) : this._nameLink(r.name, r.device_id))))))))];
@@ -9211,6 +9260,28 @@ class DeviceSentinelPanel extends HTMLElement {
           one.path.length ? this._routeWords(null, one.path, r.unit).slice(1) : "Not known"])));
     }
     return sections.filter(Boolean);
+  }
+
+  // Whose signal a Zigbee link quality is: that of the last step into the
+  // coordinator, which is a router's where a device connects through one
+  // (rule SIG-34).
+  _lastHopWords(route) {
+    const path = (route && route.path) || [];
+    const home = path.length && path[path.length - 1].home;
+    if (home && path.length === 1) return ["This device connects straight to the coordinator, so this is its own signal."];
+    const last = home ? path[path.length - 2] : null;
+    const about = "Link quality is the signal of the last step into the coordinator. ";
+    if (!last) return [about, "Where a device connects through a router, that is the router's signal and not its own."];
+    return [about, "This device connects through a router, so it is the signal of ", last.device_id ? this._nameLink(last.name, last.device_id) : last.name, " and not its own."];
+  }
+
+  // That Zigbee2MQTT could not set the device up (rule DEV-23).
+  _notSetUp(s) {
+    if (!s) return [];
+    return [el("h3", { class: "section" }, `${s.network_name} Could Not Set It Up`),
+      el("p", { class: "notsetup", style: "margin:0;line-height:1.5" },
+        `${s.network_name} last tried ${moment(s.at)}. Until it can, the device may not report everything it should, such as its battery. `
+        + `Wake the device, by pressing its button or moving it, and press Reconfigure on its page in ${s.network_name}.`)];
   }
 
   // Why its commands failed, in Zigbee2MQTT's own reasons (rule DEV-22).
@@ -9879,7 +9950,8 @@ class DeviceSentinelPanel extends HTMLElement {
         : "No bad day in this range: its low end stayed above its bad-day threshold.";
       const scaleWords = { lqi: "link quality", rssi: "RSSI" };
       signalCard = card("Signal", scaleWords[page.signal.scale] || "signal", figures,
-        el("p", { class: "small", style: "margin:0;line-height:1.5" }, words + restartWords), signalChart,
+        el("p", { class: "small", style: "margin:0;line-height:1.5" }, words + restartWords),
+        page.signal.scale === "lqi" ? el("p", { class: "small lasthop", style: "margin:0;line-height:1.5" }, ...this._lastHopWords(page.route)) : null, signalChart,
         el("div", { class: "legend" },
           key("var(--primary-color)", "Daily median"), key("var(--primary-color)", "low end of each day", true),
           key("var(--secondary-text-color)", "normal low"), key("var(--error-color, #db4437)", "bad-day threshold", true),
