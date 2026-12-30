@@ -1,4 +1,4 @@
-// File: tools/panel_checks/check_network_routes.js, Version: 0.33.3 (2026-12-28)
+// File: tools/panel_checks/check_network_routes.js, Version: 0.33.8 (2026-12-30)
 // Panel checks: the route from each device to its coordinator: the
 // button that reads Zigbee2MQTT's map, routers that changed, the weakest
 // routes, the routers (rule STACK-27), and Its Way Home (rule DEV-21).
@@ -157,6 +157,11 @@ payloads.network_map = ROUTES;
     check("no line on its charts where its router never changed", !root.querySelector("line.moveline") && !text(root).includes("its router changed"));
     check("Its Way Home, the device first", text(root).includes("Its Way Home") && text(root).includes("This device \u2192 Plug Hall (weak, 31) \u2192 the coordinator (strong, 220)"));
     check("in Simple as well as Advanced", text(root).includes("Its Way Home"));
+    const advanced = await device({}, "advanced");
+    const hop = (one) => (one.root.querySelector(".lasthop") || { textContent: "" }).textContent;
+    check("whose signal its link quality is, through a router", hop(advanced).endsWith("it is the signal of Plug Hall and not its own."), hop(advanced));
+    check("straight to the coordinator, its own", hop(await device({ path: [HOME(220, "strong")] }, "advanced")).endsWith("so this is its own signal."));
+    check("where its way is not known, both", hop(await device(null, "advanced")).endsWith("that is the router's signal and not its own."));
     check("and a link to the page that reads a new map", root.querySelector("a[href*='/network/z2m']") !== null);
   }
   {

@@ -1,5 +1,5 @@
-// File: tools/panel_checks/check_network_health.js, Version: 0.33.7 (2026-12-29)
-// Panel checks: Network Health and Hardest to Reach on a network's page
+// File: tools/panel_checks/check_network_health.js, Version: 0.33.8 (2026-12-30)
+// Panel checks: Network Health and Most Messages Lost on a network's page
 // (rule STACK-28).
 // Run with: LC_ALL=en_US.UTF-8 node check_network_health.js [path/to/panel.js]
 const fs = require("fs");
@@ -69,14 +69,14 @@ const at = (n, hour = 12) => { const d = new Date(); d.setHours(hour, 0, 0, 0); 
 // Ten days, the sixth with nothing heard, and today.
 const DAYS = Array.from({ length: 10 }, (_, i) => ({
   day: dayAgo(9 - i), heard: i !== 5, answered: i === 5 ? 0 : 900 + i, unanswered: i === 5 ? 0 : i * 10,
-  path_lost: i === 5 ? 0 : i, not_collected: i === 5 ? 0 : 3 * i, commands_failed: i === 8 ? 2 : 0, no_ping: 0, sent_again: 0, air_busy: 0,
+  lost_from: i === 5 ? 0 : i, lost_to: i === 8 ? 2 : 0, not_collected: i === 5 ? 0 : 3 * i, commands_failed: i === 8 ? 2 : 0, no_ping: 0, sent_again: 0, air_busy: 0,
 }));
 // The same days with the coordinator's messages sent again, and the air
 // busy a few times a day.
 const RADIO = DAYS.map((d, i) => ({ ...d, sent_again: d.heard ? 200 + i * 20 : 0, air_busy: d.heard ? 4 : 0 }));
 const health = (more = {}) => ({ days: DAYS, hardest: [
-  { device_id: DEVICE, name: "Leak Sensor", path_lost: 1240, not_collected: 7, no_ping: 0, commands_failed: 0 },
-  { device_id: "gone", name: "Plug", path_lost: 3, not_collected: 0, no_ping: 0, commands_failed: 0 }],
+  { device_id: DEVICE, name: "Leak Sensor", lost_from: 1240, lost_to: 12, not_collected: 7, no_ping: 0, commands_failed: 0 },
+  { device_id: "gone", name: "Plug", lost_from: 3, lost_to: 0, not_collected: 0, no_ping: 0, commands_failed: 0 }],
   hardest_days: 7, updates: [], log_level: null, radio: true, routes: true, since: at(9), ...more });
 const withHealth = (value) => ({ network: (page) => ({ ...page, key: "z2m", health: value, routes: null }) });
 const page = (value) => open(`${PREFIX}/network/z2m`, withHealth(value));
@@ -85,31 +85,33 @@ const card = (root) => root.querySelector(".healthcard");
 (async () => {
   {
     const { root } = await page(null);
-    check("nothing shows where Network Health is not ticked", !card(root) && !text(root).includes("Hardest to Reach"));
+    check("nothing shows where Network Health is not ticked", !card(root) && !text(root).includes("Most Messages Lost"));
   }
   {
     const { root, window } = await page(health());
     const box = card(root);
     check("the card shows", Boolean(box) && box.textContent.includes("Network Health"));
     
-    check("today in a sentence", /Today so far: 9% of the coordinator's messages got no answer\. A device's path was lost 9 times\. 27 messages were never collected\./.test(box.textContent), box.querySelector(".healthday").textContent);
+    check("today in a sentence", /Today so far: 9% of the coordinator's messages got no answer\. 9 messages from a device were lost on the way\. 27 messages were never collected\./.test(box.textContent), box.querySelector(".healthday").textContent);
     const charts = [...box.querySelectorAll("svg[role=img]")];
     check("two charts", charts.length === 2, charts.length);
     check("a bar for each day with a share, none for a day at 0 or not heard", charts[0].querySelectorAll(".unansweredbar").length === 8, charts[0].querySelectorAll(".unansweredbar").length);
     check("the scale in percent", [...charts[0].querySelectorAll("text.axis")].some((t) => /^\d+%$/.test(t.textContent)));
-    check("paths lost and messages not collected stacked", charts[1].querySelectorAll(".pathbar").length === 8 && charts[1].querySelectorAll(".heldbar").length === 8);
+    check("messages lost each way and messages not collected stacked", charts[1].querySelectorAll(".frombar").length === 8 && charts[1].querySelectorAll(".tobar").length === 1 && charts[1].querySelectorAll(".heldbar").length === 8);
     const pick = (i) => charts[1].querySelectorAll(".daycolumn")[i].dispatchEvent(new window.Event("mouseenter"));
     pick(5);
     check("a day with nothing heard says so", box.querySelector(".healthday").textContent.endsWith("nothing was heard from Zigbee2MQTT."), box.querySelector(".healthday").textContent);
     pick(1);
-    check("one of each in the singular", /A device's path was lost once\. 3 messages were never collected\./.test(box.querySelector(".healthday").textContent), box.querySelector(".healthday").textContent);
+    check("one of each in the singular", /1 message from a device was lost on the way\. 3 messages were never collected\./.test(box.querySelector(".healthday").textContent), box.querySelector(".healthday").textContent);
+    pick(8);
+    check("both ways in one sentence", box.querySelector(".healthday").textContent.includes("8 messages from a device and 2 to a device were lost on the way."), box.querySelector(".healthday").textContent);
     pick(0);
-    check("a day with no path lost says so", /0% of the coordinator's messages got no answer\. No device's path was lost\.$/.test(box.querySelector(".healthday").textContent), box.querySelector(".healthday").textContent);
+    check("a day with no message lost says so", /0% of the coordinator's messages got no answer\. No message was lost on the way\.$/.test(box.querySelector(".healthday").textContent), box.querySelector(".healthday").textContent);
     check("both charts light the day pointed at", new Set(charts.map((c) => c.querySelector(".dayband").getAttribute("x"))).size === 1 && charts.every((c) => c.querySelector(".dayband").getAttribute("opacity") === "1"));
     check("when counting began, while it is under two weeks", box.textContent.includes("Counted since"));
     const table = root.querySelector("table.hardest");
-    check("Hardest to Reach, its two devices", text(root).includes("Hardest to Reach (2)") && table.querySelectorAll("tbody tr").length === 2);
-    check("only the columns with a number", [...table.querySelectorAll("th")].map((c) => c.textContent).join("|") === "DEVICE|PATH LOST|MESSAGES NOT COLLECTED", [...table.querySelectorAll("th")].map((c) => c.textContent));
+    check("Most Messages Lost, its two devices", text(root).includes("Most Messages Lost (2)") && table.querySelectorAll("tbody tr").length === 2);
+    check("only the columns with a number", [...table.querySelectorAll("th")].map((c) => c.textContent).join("|") === "DEVICE|LOST FROM IT|LOST TO IT|NOT COLLECTED", [...table.querySelectorAll("th")].map((c) => c.textContent));
     check("thousands with a comma", table.textContent.includes("1,240"));
     check("a device's name opens its page", table.querySelector("a[href*='/device/']") !== null);
     check("no stray words", !/undefined|NaN|null/.test(text(root)));
@@ -130,7 +132,7 @@ const card = (root) => root.querySelector(".healthcard");
   }
   {
     const { root } = await page(health({ days: [], hardest: [], radio: false, routes: false }));
-    check("before the first count, when the numbers come", card(root).textContent.includes("within an hour of ticking Network Health") && !text(root).includes("Hardest to Reach"));
+    check("before the first count, when the numbers come", card(root).textContent.includes("within an hour of ticking Network Health") && !text(root).includes("Most Messages Lost"));
   }
   {
     const { root } = await page(health({ days: DAYS.slice(-1) }));

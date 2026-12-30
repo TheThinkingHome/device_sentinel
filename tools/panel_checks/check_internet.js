@@ -1,4 +1,4 @@
-// File: tools/panel_checks/check_internet.js, Version: 0.33.2 (2026-12-28)
+// File: tools/panel_checks/check_internet.js, Version: 0.33.8 (2026-12-30)
 // Panel checks: the Internet row on the Networks tab and its page (rule
 // UP-22): what tells Device Sentinel, its outages, and what became
 // unavailable in the last one, in Simple as in Advanced.
@@ -130,6 +130,8 @@ const noStrays = (root) => !/\b(null|undefined|NaN)\b|\[object/.test(text(root))
   check("the system, while the chosen sensor has no reading", words.includes("None of the sensors you chose has a reading, so Home Assistant OS decides."), words);
   words = await said({ chosen: 2, sources: [{ ...ROUTER, chosen: true, decides: true }, SOURCE({ name: "Second line", chosen: true, decides: true })] });
   check("two chosen sensors", words.includes("Router Internet status and Second line decide together."), words);
+  words = await said({ chosen: 2, any: true, sources: [{ ...ROUTER, chosen: true, decides: true }, SOURCE({ name: "Second line", chosen: true, decides: true })] });
+  check("two chosen sensors, any one of them enough", words.includes("Router Internet status and Second line decide, and any one of them is enough."), words);
   words = await said({ chosen: 0, sources: [ROUTER], last: null }, { status: { state: "unknown", words: "No sensor chosen", since: null }, outages: [], up: {} });
   check("nothing decides", words.includes("Nothing tells Device Sentinel whether your internet is up. Your house has a sensor that may know sooner."), words);
   check("and no outage yet", words.includes("None in the last 30 days.") && !words.includes("Last Outage"), words);

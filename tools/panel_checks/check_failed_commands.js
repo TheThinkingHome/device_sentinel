@@ -1,4 +1,4 @@
-// File: tools/panel_checks/check_failed_commands.js, Version: 0.33.7 (2026-12-29)
+// File: tools/panel_checks/check_failed_commands.js, Version: 0.33.8 (2026-12-30)
 // Panel checks: why a device's commands failed, on its page (rule
 // DEV-22).
 // Run with: LC_ALL=en_US.UTF-8 node check_failed_commands.js [path/to/panel.js]
@@ -86,6 +86,12 @@ const heading = (root) => [...root.querySelectorAll("h3")].some((h) => h.textCon
   for (const none of [null, undefined]) {
     const { root } = await page(none);
     check(`none failed (${none}): no section`, !heading(root) && root.querySelector("h3") !== null);
+  }
+  for (const mode of ["simple", "advanced"]) {
+    const { root } = await open(`${PREFIX}/device/${DEVICE}`, { status: (one) => ({ ...one, dashboard: mode }),
+      device: (one) => ({ ...one, setup: { network_name: "Zigbee2MQTT", at: ago(1) } }) });
+    check(`a device that could not be set up says so, ${mode}`, root.querySelector(".notsetup").textContent.includes("press Reconfigure on its page in Zigbee2MQTT")
+      && [...root.querySelectorAll("h3")].some((h) => h.textContent === "Zigbee2MQTT Could Not Set It Up"));
   }
   console.log(`\n${passed} passed, ${failed} failed`);
   process.exit(failed ? 1 : 0);
