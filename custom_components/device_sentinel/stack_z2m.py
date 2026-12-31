@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: stack_z2m.py, Version: 0.33.10 (2026-12-30)
+# File: stack_z2m.py, Version: 0.33.13 (2026-12-31)
 
 """Zigbee2MQTT: everything Device Sentinel knows about this stack.
 
@@ -555,6 +555,17 @@ class Z2MBridgeReader:
                 return said if isinstance(said, str) else None
         return None
 
+    def called_mains(self, key: str | None) -> str | None:
+        """The power source of an end device that Zigbee2MQTT asks for an
+        answer every few minutes, as it does one on mains power, or None
+        (rule REC-17). A router is asked whatever powers it."""
+        for entry in self._devices_by_name.values() if key else ():
+            if entry.get("ieee_address") == key:
+                said = entry.get("power_source")
+                known = isinstance(said, str) and said.strip() and said.strip().casefold() not in ("battery", "unknown")
+                return str(said) if known and entry.get("type") == "EndDevice" else None
+        return None
+
     def reachability(self, key: str | None) -> dict[str, Any] | None:
         """Return what Zigbee2MQTT says about one device, or None.
 
@@ -613,6 +624,11 @@ class Z2MBridgeReader:
     def base_topic(self) -> str | None:
         """Return the configured Z2M base topic."""
         return self._base
+
+    @property
+    def device_addresses(self) -> dict[str, str]:
+        """Each device's address by the name Zigbee2MQTT gives it."""
+        return {name: entry["ieee_address"] for name, entry in self._devices_by_name.items()}
 
     def address_named(self, name: str) -> str | None:
         """The address of the device Zigbee2MQTT calls this, or None for a

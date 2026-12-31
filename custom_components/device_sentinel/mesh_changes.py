@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: custom_components/device_sentinel/mesh_changes.py, Version: 0.33.12 (2026-12-30)
+# File: custom_components/device_sentinel/mesh_changes.py, Version: 0.33.13 (2026-12-31)
 
 """What changes around a mesh, seen as it happens (rules SIG-32, SIG-33).
 
@@ -54,6 +54,7 @@ LEARN_HOURS = NEIGHBOR_HOURS + MOVE_HOURS
 NEIGHBOR_ON = 50
 NEIGHBOR_OFF = 40
 NEIGHBORS_MOST = 60
+PENDING_MOST = 60
 # A re-pair takes a router off the network's list for a moment.
 ROUTER_HOLD_SECONDS = 600.0
 # A neighbor whose network has no name.
@@ -83,6 +84,28 @@ class WifiTally:
         self.last: dict[Key, float] = {}
         # Hours in a row that say otherwise than what is known.
         self.runs: dict[Key, int] = {}
+
+    def pending(self, known: dict[str | None, list[int]], now: float) -> list[list[Any]]:
+        """What a restart would lose: since when each channel not yet known
+        is heard, and when a known one was heard last, where that is not
+        now (rule SIG-33)."""
+        rows = [
+            [group, channel, round(self.since.get((group, channel), last)), round(last)]
+            for (group, channel), last in self.last.items()
+            if channel not in known.get(group, []) or last < now
+        ]
+        # The house's own first, then the newest.
+        rows.sort(key=lambda row: (row[0] is not None, -row[3], row[1]))
+        return rows[:PENDING_MOST]
+
+    def resume(self, rows: Any) -> None:
+        """Take up what the last run had heard."""
+        for row in rows if isinstance(rows, list) else ():
+            if not isinstance(row, list) or len(row) != 4 or not (row[0] is None or isinstance(row[0], str)):
+                continue
+            if not _channels([row[1]]) or not all(isinstance(at, int) and not isinstance(at, bool) and at > 0 for at in row[2:]):
+                continue
+            self.since[(row[0], row[1])], self.last[(row[0], row[1])] = float(row[2]), float(row[3])
 
     def add(self, now: float, levels: dict[Key, int]) -> None:
         """One scan: the strongest level of each group on each channel."""
@@ -194,12 +217,33 @@ class MeshChangesMixin:
             if entry.get("hours") != LEARN_HOURS:
                 # A restart in the first hours begins them again.
                 entry["hours"] = 0
+            # A restart comes between the change and the hours it must
+            # hold: when it was first heard is kept.
+            self._wifi_tally.resume(entry.get("pending"))
         tally = self._wifi_tally
         hour = int(now // HOUR_SECONDS)
         if tally.hour is not None and hour != tally.hour:
             self._close_wifi_hour(tally, tally.hour * HOUR_SECONDS)
         tally.hour = hour
         tally.add(now, self._wifi_levels())
+        self._keep_wifi_pending(tally, now)
+
+    def _keep_wifi_pending(self, tally: WifiTally, now: float) -> None:
+        """Keep what a restart would lose. It is saved at once when another
+        channel is heard or left, and otherwise with whatever is saved
+        next."""
+        entry = self._network_known(WIFI_KEY)
+        others = entry.get("neighbors")
+        known: dict[str | None, list[int]] = {None: _channels(entry.get("own"))}
+        known.update({name: _channels(value) for name, value in others.items()} if isinstance(others, dict) else {})
+        rows = tally.pending(known, now)
+        held = entry.get("pending")
+        before = [row[1] for row in held if isinstance(row, list) and len(row) == 4 and row[0] is None] if isinstance(held, list) else []
+        entry.pop("pending", None)
+        if rows:
+            entry["pending"] = rows
+        if before != [row[1] for row in rows if row[0] is None]:
+            self._mark_cold_dirty()  # type: ignore[attr-defined]
 
     def _close_wifi_hour(self, tally: WifiTally, started: float) -> None:
         entry = self._network_known(WIFI_KEY)

@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: custom_components/device_sentinel/device_recommendations.py, Version: 0.33.11 (2026-12-30)
+# File: custom_components/device_sentinel/device_recommendations.py, Version: 0.33.13 (2026-12-31)
 
 """Recommendations about single devices, for the Recommendations tab.
 
@@ -56,6 +56,7 @@ from .const import (
 )
 from .device_fields import area_name_of
 from .naming import devices_sharing_a_name
+from .stack_z2m import is_instance
 from .stacks import judged_by_clock
 
 KIND_POWER = "power"
@@ -114,6 +115,13 @@ KIND_RESTART_CACHED = "restart_cached"
 # before Other asked battery or wired (rule DEV-08).
 KIND_OTHER_POWER = "other_power"
 
+# A battery device that Zigbee2MQTT takes for mains-powered and calls
+# offline while it sleeps (rule REC-17), and how many short drop-outs in
+# seven days say that it does harm.
+KIND_CALLED_MAINS = "called_mains"
+CALLED_MAINS_DROPS = 5
+CALLED_MAINS_TITLE = "Battery Devices Zigbee2MQTT Treats as Mains-Powered"
+
 # The whole tab in the order of what ignoring each costs, most first
 # (rule REC-01): an alarm that cannot reach you or cannot fire; a
 # working device that looks dead or a reading that is wrong; hardware
@@ -127,7 +135,7 @@ SEVERITY_ORDER: tuple[str, ...] = (
     f"card:{KIND_BATTERY_OFF}", f"card:{KIND_HUB_LINK_OFF}",
     "line:z2m_availability", "line:internet_source", "line:z2m_log_level:",
     f"card:{KIND_RESTART_CACHED}", f"card:{KIND_RESTART_LIVE}",
-    f"card:{KIND_SHARED_ADDRESS}", f"card:{KIND_OTHER_POWER}", "line:links",
+    f"card:{KIND_SHARED_ADDRESS}", f"card:{KIND_OTHER_POWER}", f"card:{KIND_CALLED_MAINS}", "line:links",
     f"card:{KIND_FIRMWARE}", "network",
     f"card:{KIND_NEVER_REPORTED}", f"card:{KIND_SLOW}", "line:offer:", "line:router:", f"card:{KIND_NAMES}", f"card:{KIND_AREA}",
     f"card:{KIND_SIGNAL_OFF}", f"card:{KIND_VOLTAGE_OFF}",
@@ -227,6 +235,23 @@ class DeviceRecommendationsMixin:
             and (self.power_of(d) or {}).get("kind", "battery") == "battery"  # type: ignore[attr-defined]
         }
 
+    def battery_called_mains(self, watched: list[str]) -> dict[str, tuple[str, int]]:
+        """The battery devices Zigbee2MQTT takes for mains-powered that keep
+        dropping out, each with the power it says and how many short
+        drop-outs it had in seven days (rule REC-17)."""
+        keys: dict[str, tuple[str, str]] = getattr(self, "_stack_keys", {}) or {}
+        found: dict[str, str] = {}
+        for device_id in watched:
+            stack, key = keys.get(device_id, (None, None))
+            if stack is None or not is_instance(stack) or (self.power_of(device_id) or {}).get("kind") != "battery":  # type: ignore[attr-defined]
+                continue
+            asked = getattr(self._reader_for_device(device_id), "called_mains", None)  # type: ignore[attr-defined]
+            words = asked(key) if callable(asked) else None
+            if words:
+                found[device_id] = words
+        drops = self.short_drops_by_device(list(found)) if found else {}  # type: ignore[attr-defined]
+        return {d: (words, drops[d]) for d, words in found.items() if drops.get(d, 0) >= CALLED_MAINS_DROPS}
+
     def device_recommendations(self) -> list[dict[str, Any]]:
         """Each kind that applies, with its devices in name order."""
         hass = self.hass  # type: ignore[attr-defined]
@@ -304,6 +329,39 @@ class DeviceRecommendationsMixin:
                     ),
                 })
         builders.append((KIND_OTHER_POWER, "Check Power Typed Under Other", build_other_power))
+
+        def build_called_mains() -> None:
+            # Zigbee2MQTT asks a mains-powered device for an answer every few
+            # minutes, and calls it offline when none comes. A battery device
+            # it takes for mains-powered is asleep, so it drops out all day
+            # though nothing is wrong with it (rule REC-17). One that never
+            # drops out does no harm and is left off.
+            said = self.battery_called_mains(watched)  # type: ignore[attr-defined]
+            if said:
+                listed = rows(list(said))
+                for row in listed:
+                    words, drops = said[row["device_id"]]
+                    row["detail"] = f'{drops} short drop-outs in 7 days. Zigbee2MQTT says its power is "{words}".'
+                cards.append({
+                    "kind": KIND_CALLED_MAINS,
+                    "title": CALLED_MAINS_TITLE,
+                    "body": (
+                        "Zigbee2MQTT checks a mains-powered device every few minutes and calls it offline when it "
+                        "doesn't answer. A battery device sleeps most of the time, so it can't answer, and it seems "
+                        "to drop out all day. Wake the device, open it in Zigbee2MQTT and press Reconfigure. If its "
+                        "power doesn't change to Battery, open the device's Settings there and set its Availability "
+                        "timeout to 1500 minutes."
+                    ),
+                    "devices": listed,
+                    "brief_words": lambda n: (
+                        "Zigbee2MQTT treats a battery device as mains-powered and "
+                        "calls it offline while it sleeps. The Recommendations tab says how to fix it."
+                        if n == 1 else
+                        f"Zigbee2MQTT treats {n} battery devices as mains-powered and calls them offline while "
+                        "they sleep. The Recommendations tab says how to fix it."
+                    ),
+                })
+        builders.append((KIND_CALLED_MAINS, CALLED_MAINS_TITLE, build_called_mains))
 
         def build_power() -> None:
             power = [d for d in watched if self.power_of(d) is None]  # type: ignore[attr-defined]

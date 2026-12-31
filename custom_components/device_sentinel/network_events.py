@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: custom_components/device_sentinel/network_events.py, Version: 0.33.10 (2026-12-30)
+# File: custom_components/device_sentinel/network_events.py, Version: 0.33.13 (2026-12-31)
 
 """What Zigbee2MQTT saw happen on its network, whatever coordinator it
 has (rule STACK-31).
@@ -164,8 +164,9 @@ class NetworkEventsMixin:
             "offline": _offline(seen, today, who, {row[2]: row[0] for row in part["events"] if row[1] == "went_offline"}),
             "talkers": self._talkers(key, part, today, who),
             "latest": [
-                {"at": dt_util.utc_from_timestamp(at).isoformat(), "what": what, **who(node), "why": why}
-                for at, what, node, why in reversed(part["events"][-EVENTS_SHOWN:])
+                {"at": dt_util.utc_from_timestamp(row["at"]).isoformat(), "since": dt_util.utc_from_timestamp(row["since"]).isoformat(),
+                 "times": row["times"], "what": what, **who(node), "why": why}
+                for (what, node, why), row in _together(part["events"])[:EVENTS_SHOWN]
             ],
             "events": len(part["events"]),
             "reasons": _reasons(part["events"]),
@@ -373,6 +374,17 @@ def _offline(seen: dict[int, dict[str, list[int]]], today: date, who: Any, told:
     ]
     rows.sort(key=lambda row: (-row["times"], -row["before"], str(row["name"])))
     return rows[:OFFLINE_SHOWN]
+
+
+def _together(events: list[list[Any]]) -> list[tuple[tuple[str, str, str], dict[str, int]]]:
+    """The events with one row for each device and each reason, the newest
+    first: when last, since when, and how many times. A device that does
+    the same all day would otherwise fill the list."""
+    rows: dict[tuple[str, str, str], dict[str, int]] = {}
+    for place, (at, what, node, why) in enumerate(events):
+        row = rows.setdefault((what, node, why), {"since": at, "times": 0})
+        row["at"], row["place"], row["times"] = at, place, row["times"] + 1
+    return sorted(rows.items(), key=lambda one: -one[1]["place"])
 
 
 def _reasons(events: list[list[Any]]) -> list[dict[str, Any]]:

@@ -11,6 +11,10 @@
   "discussion": "https://github.com/TheThinkingHome/device_sentinel/discussions/63",
   "releases": [
     {
+      "version": "0.33.13",
+      "line": "**See when a Z-Wave device goes dead.** With **Network Health** on, your Z-Wave network's page lists each device that went dead, how often and for how long, and when your controller had trouble. A device that goes dead for a second and comes back often has a weak connection. **A battery device that seems to drop out all day.** A new recommendation finds battery devices that Zigbee2MQTT treats as mains-powered, and tells you how to fix them. **Fixes:** Latest Events has one row for each device and problem, a new Wi-Fi channel has the right date after a nightly restart, and the numbers above the Response chart fit your phone. With **Network Health** on, your diagnostics download has an example of each Zigbee2MQTT error that Device Sentinel doesn't recognize, without passwords or addresses."
+    },
+    {
       "version": "0.33.12",
       "line": "**ZHA routes go all the way to the coordinator.** With **Network Health** on, your ZHA network's page and each device's page now show the whole route. Before, a route stopped at the first router, and the page could say that no device connected straight to the coordinator when some did. **A battery that was only cold.** An outdoor sensor's battery falls in the cold and recovers when it warms up. Device Sentinel no longer asks if you changed it. **More battery types filled in for you.** The Battery Notes list has five new devices, and a device that doesn't give its hardware version gets its battery type when each version of its model takes the same battery."
     },

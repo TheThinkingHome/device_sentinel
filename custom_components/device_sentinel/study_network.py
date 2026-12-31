@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: custom_components/device_sentinel/study_network.py, Version: 0.33.10 (2026-12-30)
+# File: custom_components/device_sentinel/study_network.py, Version: 0.33.13 (2026-12-31)
 
 """The Network Health study: what each Zigbee and Z-Wave network says
 about itself, counted, for the diagnostics download (rule STACK-26).
@@ -15,16 +15,19 @@ about itself, counted, for the diagnostics download (rule STACK-26).
 - **ZHA** holds the coordinator's counters and each device's path in
   memory.
 - **Z-Wave JS** holds each device's and the controller's counters, and
-  the route last used.
+  the route last used, and says at once when a device goes dead or comes
+  back (network_zwave.py).
 
 Listening and reading memory only. Nothing is sent to a network, no log
 level is changed, and nothing here judges a device.
 
 Each network keeps a count by the hour, and one by day for each device.
 A few events are kept whole: a command that failed, a device that did
-not answer, a device that left. A line of the log is never kept, since
-it can hold anything: a warning or error of a kind not counted here
-keeps the part of Zigbee2MQTT that wrote it, with a count.
+not answer, a device that left. A line of the log is never kept as it
+came, since it can hold anything: a warning or error of a kind not
+counted here keeps the part of Zigbee2MQTT that wrote it, with a count,
+and one example of its words with what can be private taken out
+(network_unknown.py).
 
 Zigbee2MQTT sends a line of its log once when the same line comes twice
 in a row, so its log file can hold more than are counted here.
@@ -55,10 +58,12 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.util import dt as dt_util
 
 from .const import (
+    CONF_SHARE_NAMES,
     DATA_NETWORK_DAYS,
     DATA_NETWORK_HOURS,
     DATA_NETWORK_PATHS,
     DATA_NETWORK_STUDY,
+    DEFAULT_SHARE_NAMES,
     LOGGER,
     NETWORK_STUDY_DAYS,
     NETWORK_STUDY_DEVICES,
@@ -74,6 +79,8 @@ from .const import (
 )
 from .device_fields import identifier_values
 from .network_paths import read_node_dead
+from .network_unknown import clean_lines, devices_in, keep_line, line_said, without_secrets
+from .network_zwave import clean_zwave_part
 from .normalise import COUNT_HIGHEST, MOMENT_HIGHEST, MOMENT_LOWEST
 from .stack_z2m import is_instance
 from .study_stacks import _listed, _plain, _read, entry_tags, live_entries, node_devices, tagged
@@ -139,6 +146,11 @@ FIELDS = (
     "memory_mb_max",
     # A device that was not there to be given the time.
     "time_not_given",
+    # Z-Wave JS: a device it called dead and one that came back, its
+    # controller silent or unable to send, a message that failed between
+    # two devices on its way, and what was done to the network.
+    "went_dead", "came_back", "controller_unresponsive", "controller_jammed", "route_failed",
+    "device_added", "device_removed", "routes_rebuilt",
 )
 # The first of the counts that came later than the rest: what is older than
 # "fuller" has none of them, which is not the same as none happening.
@@ -232,7 +244,8 @@ COORDINATOR_ERROR_SECONDS = 60.0
 _ONCE_AN_HOUR = ("commands_refused", "coordinator_errors", "address_conflicts")
 # Who an event is about, where it is no device.
 THE_COORDINATOR = "the coordinator"
-NOT_DEVICES = ("not a device", "not known", THE_COORDINATOR)
+THE_CONTROLLER = "the controller"
+NOT_DEVICES = ("not a device", "not known", THE_COORDINATOR, THE_CONTROLLER)
 _LEFT = re.compile(r"Device '(.+?)' left the network")
 _ROUTE = re.compile(r"network/route error ROUTE_ERROR_(\w+) for \"?(\d+|0x[0-9a-fA-F]+)\"?")
 _COUNTERS = re.compile(r"\[(NCP|ASH) COUNTERS\] ([\d,]+)")
@@ -432,6 +445,9 @@ def _clean_network(raw: Any) -> dict[str, Any]:
             kind: count for kind, count in list(other.items())[:NETWORK_STUDY_KINDS]
             if isinstance(kind, str) and isinstance(count, int) and _count(count)
         },
+        # The words of the kinds not known (network_unknown.py).
+        "unknown": clean_lines(part.get("unknown"), NETWORK_STUDY_KINDS, _moment_ok),
+        **clean_zwave_part(part, _moment_ok),
         "paths": {
             device: [row[0], [str(hop) for hop in row[1]][:16]]
             for device, row in list(paths.items())[:NETWORK_STUDY_DEVICES]
@@ -458,7 +474,7 @@ class NetworkStudyMixin:
             self._netstudy_run: dict[str, Any] = {
                 "unsubs": {}, "starting": {}, "last": {}, "health": {}, "noise": {},
                 "unsaved": False, "marked": 0.0, "failed": {}, "routes": {}, "lost": {},
-                "errors": {},
+                "errors": {}, "zwave": {}, "speeds": {}, "failures": {}, "names": {},
             }
         return self._netstudy_run
 
@@ -635,6 +651,9 @@ class NetworkStudyMixin:
         if found is None and level == "error" and _DRIVER.match(message[:_HEAD]):
             found = {"add": {"coordinator_errors": 1}, "who": THE_COORDINATOR, "event": "reported an error"}
         self._netstudy_add(key, now, added)
+        if len(added) > 1 and (found is None or found.get("event") == "reported an error"):
+            line = without_secrets(message, reader.device_addresses)
+            keep_line(self._netstudy_part(key, now)["unknown"], level, line_writer(message), line, now, NETWORK_STUDY_KINDS)
         if found is None:
             if len(added) > 1:
                 other = self._netstudy_part(key, now)["other"]
@@ -794,11 +813,13 @@ class NetworkStudyMixin:
     def _netstudy_read_zwave(self, now: float) -> None:
         """Each device's and the controller's counters, and the route last
         used, from what Z-Wave JS sends Home Assistant."""
+        heard: set[Any] = set()
         for entry, tag in entry_tags(live_entries(self.hass, STACK_ZWAVE)):  # type: ignore[attr-defined]
             key = tagged(tag, STACK_ZWAVE)
             controller = _read(_read(_read(_read(entry, "runtime_data"), "client"), "driver"), "controller")
             if controller is None:
                 continue
+            heard |= self._zwave_follow(key, controller, now)  # type: ignore[attr-defined]
             stats = _read(controller, "statistics")
             self._netstudy_add(key, now, self._netstudy_rise(key, "controller", _whole_fields(stats, _ZWAVE_CONTROLLER)))
             self._netstudy_noise(key, now, _read(stats, "background_rssi"))
@@ -818,6 +839,9 @@ class NetworkStudyMixin:
                 if isinstance(hops, (list, tuple)):
                     self._netstudy_path(key, now, name, [str(_plain(hop)) for hop in hops])
                     self._paths_read_zwave(key, name, read_node_dead(node), route, now)  # type: ignore[attr-defined]
+                    self._zwave_route(key, name, route, fields.get("commands_sent"), now)  # type: ignore[attr-defined]
+        # A network that went, or whose library made new objects.
+        self._zwave_unhear(heard)  # type: ignore[attr-defined]
 
     def _netstudy_noise(self, key: str, now: float, noise: Any) -> None:
         """One reading of the noise on each channel, counted once: Z-Wave
@@ -859,6 +883,7 @@ class NetworkStudyMixin:
         state["starting"].clear()
         for key in list(state["unsubs"]):
             self._netstudy_unlisten(key)
+        self._zwave_unhear(set())  # type: ignore[attr-defined]
         state["last"].clear()
         state["health"].clear()
         self._paths_clear()  # type: ignore[attr-defined]
@@ -905,6 +930,7 @@ class NetworkStudyMixin:
                 if datetime.strptime(day, "%Y-%m-%d").date().toordinal() >= first
             }
             part["events"] = [row for row in part["events"] if row[0] >= oldest]
+            part["unknown"] = [row for row in part["unknown"] if row[6] >= oldest]
         self._mark_cold_dirty()  # type: ignore[attr-defined]
 
     # ---------------------------------------------------- the download
@@ -914,6 +940,7 @@ class NetworkStudyMixin:
         state = self._netstudy_state()
         found: dict[str, Any] = {}
         record = self._netstudy_record()
+        names = bool((self.entry.options or {}).get(CONF_SHARE_NAMES, DEFAULT_SHARE_NAMES))  # type: ignore[attr-defined]
         # A network can have paths before it has a count.
         for key in sorted({*record, *self._paths_record()}):  # type: ignore[attr-defined]
             part = record.get(key) or _clean_network(None)
@@ -953,6 +980,13 @@ class NetworkStudyMixin:
                 "days": {day: _named(row) for day, row in sorted(self._network_days_record().get(key, {}).items())},  # type: ignore[attr-defined]
                 "kept_hours": self.network_hours_download(key, shown),  # type: ignore[attr-defined]
                 "other_lines": dict(part["other"]),
+                "unknown_lines": [
+                    {"level": level, "from": writer, "said": line_said(line, lambda node: str(shown(node)["name"]), names),
+                     "devices": [shown(node) for node in devices_in(line)], "times": times,
+                     "first": dt_util.utc_from_timestamp(first).isoformat(), "last": dt_util.utc_from_timestamp(last).isoformat()}
+                    for level, writer, _kind, line, times, first, last in part["unknown"]
+                ],
+                **self._zwave_download(key, part, shown),  # type: ignore[attr-defined]
                 "paths": self.paths_download(key, shown),  # type: ignore[attr-defined]
             }
         return {"networks": found, **({"unreadable": dict(state["failed"])} if state["failed"] else {})}
