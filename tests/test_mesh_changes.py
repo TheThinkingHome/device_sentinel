@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_mesh_changes.py, Version: 0.33.7 (2026-12-29)
+# File: tests/test_mesh_changes.py, Version: 0.33.12 (2026-12-30)
 
 """Wi-Fi channels, routers, restarts and transmit power, noted as they
 change around a mesh (rules SIG-32, SIG-33)."""
@@ -275,13 +275,19 @@ async def test_a_router_that_joins_or_leaves(house: House):
     assert len(coord.data[DATA_NETWORK_CHANGES]) == 2
 
 
+def _zigpy(ieee: str, nwk: int, router: bool | None) -> SimpleNamespace:
+    """A device as ZHA's radio library holds it: its node descriptor says
+    whether it is a router, and one just joined may have none yet."""
+    return SimpleNamespace(ieee=ieee, nwk=nwk, node_desc=None if router is None else SimpleNamespace(is_router=router))
+
+
 @pytest.mark.parametrize("network", ["z2m", "zha"])
 async def test_the_first_router_and_the_last(hass: HomeAssistant, house: House, network):
     """A network read and found to have no router: the first one to join
     is told, and so is the last one to leave."""
     coord, reader = house.coord, _reader()
     reader.routers = {}
-    devices = {"c": SimpleNamespace(ieee="c", nwk=0, is_router=True), "e": SimpleNamespace(ieee="e", nwk=6, is_router=False)}
+    devices = {"c": _zigpy("c", 0, False), "e": _zigpy("e", 6, False)}
     if network == "zha":
         hass.data["zha"] = SimpleNamespace(gateway_proxy=SimpleNamespace(gateway=SimpleNamespace(application_controller=SimpleNamespace(devices=devices))))
         coord._netstudy_devices = lambda _key: {"r": ("id", "Plug Den")}
@@ -298,7 +304,7 @@ async def test_the_first_router_and_the_last(hass: HomeAssistant, house: House, 
     ticks()
     assert coord.data[DATA_NETWORK_KNOWN][network]["routers"] == {} and house.rows == []
     reader.routers = {"r": "Plug Den"}
-    devices["r"] = SimpleNamespace(ieee="r", nwk=5, is_router=True)
+    devices["r"] = _zigpy("r", 5, True)
     ticks()
     reader.routers = {}
     del devices["r"]
@@ -331,13 +337,36 @@ async def test_transmit_power_and_restarts(house: House):
 
 
 async def test_zhas_routers(hass: HomeAssistant, house: House):
-    def device(ieee, nwk, router):
-        return SimpleNamespace(ieee=ieee, nwk=nwk, is_router=router)
-
-    devices = {"c": device("c", 0, True), "r": device("r", 5, True), "e": device("e", 6, False), "u": device("u", 7, None)}
+    devices = {"c": _zigpy("c", 0, False), "r": _zigpy("r", 5, True), "e": _zigpy("e", 6, False), "u": _zigpy("u", 7, None)}
     hass.data["zha"] = SimpleNamespace(gateway_proxy=SimpleNamespace(gateway=SimpleNamespace(application_controller=SimpleNamespace(devices=devices))))
     house.coord._netstudy_devices = lambda _key: {"r": ("id", "Plug Den")}
     assert house.coord._zigbee_routers() == {"zha": {"r": "Plug Den"}}
+
+
+async def test_the_routers_an_older_release_did_not_recognize_did_not_join_now(hass: HomeAssistant, house: House):
+    """An older record holds an empty list for ZHA. The list is read for the
+    first time, and no line says that ten routers joined."""
+    coord = house.coord
+    devices = {"c": _zigpy("c", 0, False), **{f"r{n}": _zigpy(f"r{n}", n, True) for n in range(1, 11)}}
+    hass.data["zha"] = SimpleNamespace(gateway_proxy=SimpleNamespace(gateway=SimpleNamespace(application_controller=SimpleNamespace(devices=devices))))
+    coord._netstudy_devices = lambda _key: {}
+    coord.data[DATA_NETWORK_KNOWN] = {"zha": {"routers": {}}}
+    now = START
+
+    def ticks():
+        nonlocal now
+        for _ in range(int(ROUTER_HOLD_SECONDS // TALLY_SECONDS) + 3):
+            now += TALLY_SECONDS
+            coord.around_tick(now)
+
+    ticks()
+    assert len(coord.data[DATA_NETWORK_KNOWN]["zha"]["routers"]) == 10 and house.rows == []
+    # From then on, one that leaves or joins is told.
+    del devices["r3"]
+    devices["r11"] = _zigpy("r11", 11, True)
+    ticks()
+    assert sorted((row[0], row[1]) for row in [(r["kind"], r["name"]) for r in coord.data[DATA_NETWORK_CHANGES]]) == sorted(
+        [(NC_ROUTER_REMOVED, "r3"), (NC_ROUTER_ADDED, "r11")])
 
 
 async def test_a_router_away_for_hours(hass: HomeAssistant, house: House):

@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_power_source.py, Version: 0.33.8 (2026-12-30)
+# File: tests/test_power_source.py, Version: 0.33.12 (2026-12-30)
 
 """What powers each device (rules DEV-06, DEV-07, DEV-08, DEV-09).
 
@@ -92,6 +92,19 @@ LIB = BatteryLibrary([
     {"manufacturer": "Acme", "model": "Variants", "battery_type": "MANUAL"},
     {"manufacturer": "Zed", "model": "Plug", "model_id": "Z1", "battery_type": "CR2"},
     {"manufacturer": "Zed", "model": "Plug", "battery_type": "CR2450"},
+    {"manufacturer": "Zooz", "model": "ZSE70 800LR", "hw_version": "1.20.1", "battery_type": "CR123A", "battery_quantity": 2},
+    {"manufacturer": "Vee", "model": "Two", "hw_version": "1", "battery_type": "AA"},
+    {"manufacturer": "Vee", "model": "Two", "hw_version": "2", "battery_type": "AAA"},
+    {"manufacturer": "Vee", "model": "Count", "hw_version": "1", "battery_type": "AA", "battery_quantity": 2},
+    {"manufacturer": "Vee", "model": "Count", "hw_version": "2", "battery_type": "AA", "battery_quantity": 3},
+    {"manufacturer": "Vee", "model": "Agree", "hw_version": "1", "battery_type": "AA"},
+    {"manufacturer": "Vee", "model": "Agree", "hw_version": "2", "battery_type": "AA", "battery_quantity": 1},
+    {"manufacturer": "Vee", "model": "Hand", "hw_version": "1", "battery_type": "MANUAL"},
+    {"manufacturer": "Vee", "model": "Kinds", "model_id": "K1", "hw_version": "1", "battery_type": "CR2"},
+    {"manufacturer": "Vee", "model": "Kinds", "model_id": "K2", "hw_version": "1", "battery_type": "CR3"},
+    {"manufacturer": "Vee", "model": "One", "model_id": "O1", "hw_version": "1", "battery_type": "CR2"},
+    {"manufacturer": "Vee", "model": "Mixed", "hw_version": "1", "battery_type": "CR2"},
+    {"manufacturer": "Vee", "model": "Mixed", "model_id": "M2", "hw_version": "1", "battery_type": "CR3"},
 ])
 
 
@@ -108,6 +121,57 @@ def test_the_matcher_follows_battery_notes_rules():
     assert LIB.match("Zed", "Plug", "Z1").words == "CR2"
     assert LIB.match("Zed", "Plug").words == "CR2450"
     assert LIB.match(None, "Plug") is None and LIB.match("Nobody", "Plug") is None
+
+
+def test_a_device_that_gives_no_hardware_version():
+    """The list names some models only with a hardware version. A device
+    that gives none gets the battery where each version takes the same,
+    and nothing where they differ (rule DEV-06)."""
+    ask = LIB.match_unversioned
+    assert LIB.match("Zooz", "ZSE70 800LR") is None, "Battery Notes' own search has no answer"
+    assert ask("Zooz", "ZSE70 800LR").words == "2× CR123A"
+    assert ask("zooz", "zse70 800lr", "", "").words == "2× CR123A"
+    assert ask("Zooz", "ZSE70 800LR", None, "9") is None, "a version the list does not name"
+    assert ask("Zooz", "ZSE70") is None and ask("Zooz", "ZSE70 800LR Plus") is None, "another model"
+    assert ask("Vee", "Two") is None, "the versions take different batteries"
+    assert ask("Vee", "Count") is None, "or a different number of them"
+    assert ask("Vee", "Agree").words == "AA", "one named and one left out are the same"
+    assert ask("Vee", "Hand") is None
+    assert ask("Vee", "Kinds", "K2").words == "CR3", "the device names which it is"
+    assert ask("Vee", "Kinds", "K9") is None and ask("Vee", "Kinds") is None
+    assert ask("Vee", "One", "O1").words == "CR2"
+    assert ask("Vee", "One") is None, "the entry is for one model ID, and the device gives none"
+    assert ask("Vee", "Mixed", "M2").words == "CR3"
+    assert ask("Vee", "Mixed", "M9").words == "CR2", "the entry for any other ID"
+    assert ask("Vee", "Mixed") is None, "it could be either"
+    assert ask("Acme", "Same").words == "3× AAA", "and one it would answer anyway is the same"
+    for odd in ((None, "Two"), ("Vee", None), ("Vee", 5), (5, "Two"), ("Vee", "Agree", 5), ("", ""), ("Vee", ["Two"])):
+        assert ask(*odd) is None
+
+
+def test_the_shipped_library_never_contradicts_itself_without_a_version():
+    """Each model of the shipped list, asked for with no hardware version
+    where Battery Notes' own search has no answer: the answer is the one
+    each of its versions names."""
+    library = load_library()
+    data = json.loads(power_source.LIBRARY_PATH.read_text(encoding="utf-8"))["devices"]
+    answered = 0
+    for entry in data:
+        if entry.get("model_match_method"):
+            continue
+        asked = (entry["manufacturer"], entry["model"], entry.get("model_id"))
+        if library.match(*asked) is not None:
+            continue
+        found = library.match_unversioned(*asked)
+        named = {
+            (each["battery_type"], int(each.get("battery_quantity") or 1)) for each in data
+            if each["manufacturer"].casefold() == asked[0].casefold() and each["model"].casefold() == asked[1].casefold()
+            and (each.get("model_id") or "").casefold() == (asked[2] or "").casefold()
+        }
+        if found is not None:
+            assert named == {(found.battery_type, found.quantity or 1)}, asked
+            answered += 1
+    assert answered > 200
 
 
 def test_the_shipped_library_loads_and_a_damaged_one_does_not_stop(tmp_path, caplog):
@@ -183,6 +247,25 @@ async def test_the_library_answers_then_the_owner_then_not_known(hass: HomeAssis
     other, _ = register_device(hass, "pw9", "Mystery")
     assert coord.power_view(other.id)["words"] == "Not known"
     assert coord.power_view(other.id)["source"] is None
+
+
+async def test_a_missing_hardware_version_fills_the_power_row(hass: HomeAssistant, hass_ws_client, monkeypatch):
+    """An outdoor motion sensor: the list has its model for version 1.20.1, and
+    Z-Wave gives Home Assistant no version."""
+    coord, client, device = await _setup(hass, hass_ws_client, "Zooz", "ZSE70 800LR", None, None)
+    view = coord.power_view(device.id)
+    assert (view["words"], view["source"], view["library"]) == ("2× CR123A", "library", "2× CR123A")
+    assert coord.battery_cell(device.id) == ("2× CR123A", "CR123A"), "and it is judged as a lithium cell"
+    # The owner's own answer stands, and removing it brings the list's back.
+    assert (await _ws(client, type="device_sentinel/device_power", device_id=device.id, choice="AA", quantity=2))["success"]
+    assert coord.power_view(device.id)["words"] == "2× AA"
+    assert (await _ws(client, type="device_sentinel/device_power", device_id=device.id, choice=None))["success"]
+    assert coord.power_view(device.id)["words"] == "2× CR123A"
+    # What the device or its coordinator says comes before it.
+    monkeypatch.setattr(coord, "stack_mains", lambda _id: "ZHA")
+    assert coord.power_of(device.id)["type"] == "Mains Powered"
+    monkeypatch.setattr(coord, "matter_battery", lambda _id: ("CR2", 1))
+    assert coord.power_of(device.id)["words"] == "CR2"
 
 
 async def test_mains_and_usb_take_no_quantity_and_no_report(hass: HomeAssistant, hass_ws_client):

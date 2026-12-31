@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_battery_replacement_rule.py, Version: 0.33.0 (2026-12-27)
+# File: tests/test_battery_replacement_rule.py, Version: 0.33.12 (2026-12-30)
 
 """A new or charged battery, told from a dip, a sag, a swing or a flip
 (rule BAT-06).
@@ -295,6 +295,46 @@ async def test_a_cell_that_collapsed_then_was_changed_is_asked_about(hass: HomeA
     ])
     assert record[DEV_BATTERY_REPLACED_AT] is None
     assert _stage(record) == "ask" and record[DEV_BATTERY_RISE]["days"] == 2
+
+
+@pytest.mark.parametrize(("warm", "cold", "back", "asked"), [
+    (90.0, 80.0, 90.0, False),   # ten points down in the cold, and back
+    (97.0, 90.0, 97.0, False),   # a coin cell between two steps
+    (90.0, 80.0, 89.0, False),
+    (90.0, 66.0, 90.0, False),   # 24 points
+    (90.0, 65.0, 90.0, True),    # 25 points is a battery that collapsed
+    (98.0, 40.0, 97.0, True),    # and a new one may read less than the old
+    (87.0, 74.0, 88.0, True),    # a small fall, then higher than the week: a charge
+    (90.0, 80.0, 100.0, True),
+])
+async def test_a_cold_spell_is_not_a_new_battery(hass: HomeAssistant, warm, cold, back, asked):
+    """An outdoor sensor falls for two cold days and comes back to a level
+    it had that week when the weather warms (rule BAT-06)."""
+    _coord, record = await _run(hass, warm, [*_week(warm, 5), _held(cold), _held(cold), _held(back)])
+    assert (_stage(record) == "ask") is asked
+    assert record[DEV_BATTERY_REPLACED_AT] is None
+
+
+async def test_a_collapse_on_the_last_day_is_asked_about(hass: HomeAssistant):
+    """Ten points down one day and 25 more the next: the fall is measured to
+    the day before the rise, not to the better of the two days."""
+    _coord, record = await _run(hass, 100.0, [*_week(100.0, 5), _held(90.0), _held(65.0), _held(100.0)])
+    assert _stage(record) == "ask" and record[DEV_BATTERY_RISE]["days"] == 2
+
+
+async def test_the_decks_own_days(hass: HomeAssistant):
+    """The kept lows and highs of an outdoor motion sensor over 33 winter
+    days, none of them a battery change."""
+    days = [
+        (87, 92), (92, 92), (92, 92), (92, 92), (92, 92), (92, 92), (92, 92), (85, 92), (92, 92), (92, 92), (89, 92),
+        (89, 93), (93, 93), (85, 93), (90, 93), (90, 93), (86, 90), (85, 90), (82, 85), (82, 82), (82, 90), (81, 87),
+        (81, 90), (90, 90), (90, 90), (90, 90), (87, 87), (84, 84), (80, 80), (80, 80), (90, 90), (90, 90), (90, 90),
+    ]
+    coord, record = await _run(hass, 92.0, [])
+    for number in range(len(days)):
+        low, high = days[number]
+        _days(coord, record, [_held(float(high), 3) + _held(float(low), 3)], first=FIRST + timedelta(days=number))
+        assert _stage(record) != "ask", number
 
 
 async def test_a_three_level_cell_changed_after_two_days_at_10(hass: HomeAssistant):

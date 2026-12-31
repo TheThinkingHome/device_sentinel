@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_network_paths.py, Version: 0.33.11 (2026-12-30)
+# File: tests/test_network_paths.py, Version: 0.33.12 (2026-12-30)
 
 """Each device's path to the coordinator, how strong each hop is, and
 when its router changed (rules STACK-13, STACK-27, DEV-21)."""
@@ -302,10 +302,14 @@ def _enum(name: str) -> SimpleNamespace:
     return SimpleNamespace(name=name)
 
 
-def _zha() -> SimpleNamespace:
-    """What zigpy holds, in its own names."""
+def _zha(heard: float | None = None) -> SimpleNamespace:
+    """What zigpy holds, in its own names: whether a device is a router is
+    in its node descriptor, and the device itself has no such field
+    (test_library_fields.py holds zigpy to these names)."""
+    heard = dt_util.utcnow().timestamp() if heard is None else heard
+
     def device(ieee, nwk, router):
-        return SimpleNamespace(ieee=ieee, nwk=nwk, is_router=router, relays=None)
+        return SimpleNamespace(ieee=ieee, nwk=nwk, node_desc=SimpleNamespace(is_router=router), relays=None, last_seen=heard)
 
     def hears(ieee, lqi, relation="Sibling", kind="Router"):
         return SimpleNamespace(ieee=ieee, nwk=SHORT[ieee], lqi=lqi, relationship=_enum(relation), device_type=_enum(kind))
@@ -323,7 +327,47 @@ def _zha() -> SimpleNamespace:
 
 
 def test_zhas_tables_read_by_the_same_rule():
-    assert read_zha(_zha())[0].paths() == _paths(LINKS)
+    assert read_zha(_zha(), dt_util.utcnow().timestamp())[0].paths() == _paths(LINKS)
+
+
+@pytest.mark.parametrize("silent", [None, 86_401, 40 * 86_400])
+def test_a_router_unplugged_for_a_day_has_no_route_and_no_devices(silent):
+    """ZHA keeps the last table of a router that stopped answering, across
+    restarts too. An unplugged plug that once heard the door sensor well
+    is not its router."""
+    now = dt_util.utcnow().timestamp()
+    app = _zha(now)
+    dead = "00:00:00:00:00:00:00:99"
+    app.devices[dead] = SimpleNamespace(
+        ieee=dead, nwk=99, node_desc=SimpleNamespace(is_router=True), relays=None, last_seen=None if silent is None else now - silent)
+    app.topology.neighbors[dead] = [
+        SimpleNamespace(ieee=DOOR, nwk=13, lqi=255, relationship=_enum("Child"), device_type=_enum("EndDevice")),
+        SimpleNamespace(ieee=COORD, nwk=0, lqi=255, relationship=_enum("Parent"), device_type=_enum("Coordinator")),
+    ]
+    app.topology.routes[dead] = [SimpleNamespace(DstNWK=0, NextHop=0, RouteStatus=_enum("Active"))]
+    assert read_zha(app, now)[0].paths() == _paths(LINKS)
+    # Heard an hour ago, it is a router like another.
+    app.devices[dead].last_seen = now - 3600
+    paths = read_zha(app, now)[0].paths()
+    assert paths[dead] == [[HOME, 255]] and paths[DOOR][0] == [dead, 255]
+
+
+def test_a_gone_router_listed_as_a_child_has_no_route():
+    """A live router's table can list the unplugged plug as its child."""
+    now = dt_util.utcnow().timestamp()
+    app = _zha(now)
+    dead = "00:00:00:00:00:00:00:99"
+    app.devices[dead] = SimpleNamespace(
+        ieee=dead, nwk=99, node_desc=SimpleNamespace(is_router=True), relays=None, last_seen=now - 60 * 86_400)
+    app.topology.neighbors[HALL].append(
+        SimpleNamespace(ieee=dead, nwk=99, lqi=200, relationship=_enum("Child"), device_type=_enum("EndDevice")))
+    assert read_zha(app, now)[0].paths() == _paths(LINKS)
+
+
+def test_a_device_with_no_descriptor_yet_is_no_router():
+    app = _zha()
+    app.devices[HALL].node_desc = None
+    assert HALL not in read_zha(app, dt_util.utcnow().timestamp())[0].routers
 
 
 async def test_zha_is_read_once_for_each_scan_and_not_again_after_a_restart(hass: HomeAssistant, mqtt_mock, freezer):
@@ -341,6 +385,69 @@ async def test_zha_is_read_once_for_each_scan_and_not_again_after_a_restart(hass
     house.coord._paths_clear()
     house.coord._paths_read_zha(_zha(), start + 20000)
     assert record["read"] == round(start + 14400)
+
+
+async def test_a_router_unplugged_for_a_day_leaves_the_page(hass: HomeAssistant, mqtt_mock, freezer):
+    """The hall plug is unplugged. For a day its last route stays, as ZHA
+    may only have missed it; then it goes, and with it the route of each
+    device that has found no other. The door sensor has a new router, and
+    that change is told."""
+    house = await _mapped(hass, freezer)
+    start = dt_util.utcnow().timestamp()
+    app = _zha(start)
+    house.coord._paths_read_zha(app, start)
+    held = house.coord.data[DATA_NETWORK_PATHS][STACK_ZHA]["devices"]
+    assert set(held) == {HALL, FAR, DOOR} and held[DOOR]["hops"][-1][0] == HOME
+
+    def scan(now):
+        app.topology.neighbors[COORD] = list(app.topology.neighbors[COORD])
+        app.devices[DOOR].last_seen = now
+        house.coord._paths_read_zha(app, now)
+
+    scan(start + 20 * 3600)
+    assert set(held) == {HALL, FAR, DOOR}
+    app.topology.neighbors[COORD] = [SimpleNamespace(
+        ieee=DOOR, nwk=13, lqi=150, relationship=_enum("Child"), device_type=_enum("EndDevice"))]
+    scan(start + 25 * 3600)
+    assert set(held) == {DOOR} and held[DOOR]["hops"] == [[HOME, 150]]
+    assert [change[2:] for change in held[DOOR]["changes"]] == [[FAR, HOME]]
+    # Plugged in again and heard, it is back at the next reading.
+    app.devices[HALL].last_seen = app.devices[FAR].last_seen = start + 26 * 3600
+    app.topology.neighbors[COORD] = _zha(start).topology.neighbors[COORD]
+    scan(start + 26 * 3600)
+    assert {HALL, FAR} <= set(held)
+
+
+async def test_wrong_routes_an_older_release_kept_are_let_go(hass: HomeAssistant, mqtt_mock, freezer):
+    """A route kept through a plug that was unplugged weeks ago goes once
+    ZHA has scanned, also where the device has no other route now."""
+    house = await _mapped(hass, freezer)
+    now = dt_util.utcnow().timestamp()
+    app = _zha(now)
+    dead = "00:00:00:00:00:00:00:99"
+    app.devices[dead] = SimpleNamespace(
+        ieee=dead, nwk=99, node_desc=SimpleNamespace(is_router=True), relays=None, last_seen=now - 60 * 86_400)
+    house.coord.data.setdefault(DATA_NETWORK_PATHS, {})[STACK_ZHA] = {"read": round(now) - 60, "unanswered": 0, "devices": {
+        "00:00:00:00:00:00:00:88": {"at": round(now) - 60, "hops": [[dead, 255]], "changes": []},
+    }}
+    house.coord._paths_read_zha(app, now)
+    app.topology.neighbors[FAR] = list(app.topology.neighbors[FAR])
+    house.coord._paths_read_zha(app, now + 4 * 3600)
+    assert set(house.coord.data[DATA_NETWORK_PATHS][STACK_ZHA]["devices"]) == {HALL, FAR, DOOR}
+
+
+async def test_two_days_without_power_lose_no_route(hass: HomeAssistant, mqtt_mock, freezer):
+    """Home Assistant and the house were off for two days. At the start no
+    router has been heard since, and the routes and their changes stay."""
+    house = await _mapped(hass, freezer)
+    off = dt_util.utcnow().timestamp()
+    house.coord._paths_read_zha(_zha(off), off)
+    held = house.coord.data[DATA_NETWORK_PATHS][STACK_ZHA]["devices"]
+    held[DOOR]["changes"].append([round(off), round(off) - 60, HALL, FAR])
+    before = json.dumps(held)
+    house.coord._paths_clear()
+    house.coord._paths_read_zha(_zha(off), off + 2 * 86_400)
+    assert json.dumps(house.coord.data[DATA_NETWORK_PATHS][STACK_ZHA]["devices"]) == before
 
 
 async def test_the_coordinators_own_device_is_not_one_with_a_route_to_find(hass: HomeAssistant, mqtt_mock, freezer, monkeypatch):
