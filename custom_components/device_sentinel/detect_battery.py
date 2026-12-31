@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: detect_battery.py, Version: 0.33.8 (2026-12-30)
+# File: detect_battery.py, Version: 0.33.12 (2026-12-30)
 
 """Battery: the level threshold and what is tracked.
 
@@ -54,6 +54,7 @@ from .report_battery import battery_latched
 from .const import (
     LOGNORMAL_RESTART_BATTERY,
     BATTERY_DAY_LEVELS_KEPT,
+    BATTERY_RISE_COLLAPSED,
     BATTERY_RISE_FLOOR,
     BATTERY_RISE_GUARD_BELOW,
     BATTERY_RISE_GUARD_DAYS,
@@ -897,6 +898,12 @@ class BatteryMixin:
             # (rule BAT-06).
             recent = week_before(record, day, first, BATTERY_RISE_RECENT_DAYS, BATTERY_RISE_RECENT_DAYS)
             if recent is None:
+                return None
+            last = week_before(record, day, first, 1, 1)
+            fell = old_high - last[0] if last is not None else 0.0
+            if fell < BATTERY_RISE_COLLAPSED and high <= old_high:
+                # A small fall, and back to a level of the week: the same
+                # battery, warm again.
                 return None
             old_high, old_low, _volts = recent
             need = rise_need(old_high, rechargeable)

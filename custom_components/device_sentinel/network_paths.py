@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: custom_components/device_sentinel/network_paths.py, Version: 0.33.11 (2026-12-30)
+# File: custom_components/device_sentinel/network_paths.py, Version: 0.33.12 (2026-12-30)
 
 """The way each device's messages reach the coordinator: through which
 routers, how strong each hop is, and when its router changed (rules
@@ -56,7 +56,7 @@ from .const import (
 from .device_fields import device_field
 from .normalise import MOMENT_HIGHEST, MOMENT_LOWEST
 from .stack_z2m import is_instance
-from .study_stacks import _listed, _plain, _read
+from .study_stacks import _listed, _plain, _read, zha_is_router
 
 # The coordinator, in a kept path: it is the end of each, and its address
 # is of no use to anybody.
@@ -69,6 +69,9 @@ _NOBODY = frozenset({"0x0000000000000000", "0xffffffffffffffff"})
 # Z-Wave's words for no reading: not available, saturated, no signal.
 _NO_RSSI = frozenset({125, 126, 127})
 _ZWAVE_DEAD = 3
+# A router of ZHA's not heard for this long is unplugged. ZHA asks each
+# router for its table every four hours, and an answer is hearing it.
+ZHA_ROUTER_GONE_SECONDS = 86_400
 UNIT_ZIGBEE, UNIT_ZWAVE = "link quality", "dBm"
 
 
@@ -117,6 +120,8 @@ class ZigbeeTables:
         self.next: dict[str, str] = {}
         self.routers: set[str] = set()
         self.end_devices: set[str] = set()
+        # Routers the network lists and has not heard for a day.
+        self.gone: set[str] = set()
         # Whether the routes were asked for: without them a router's next
         # hop is not known, and is not guessed at.
         self.routed = True
@@ -232,9 +237,15 @@ def read_map(value: Any, routed: bool) -> tuple[ZigbeeTables, int] | None:
     return tables, unanswered
 
 
-def read_zha(app: Any) -> tuple[ZigbeeTables, tuple[Any, ...]] | None:
+def read_zha(app: Any, now: float) -> tuple[ZigbeeTables, tuple[Any, ...]] | None:
     """ZHA's tables, as its last scan left them, and which lists they are:
-    a router that was scanned again has a new one."""
+    a router that was scanned again has a new one.
+
+    ZHA keeps the last table of a router that stopped answering for as
+    long as it knows the router, and across restarts. So a router not
+    heard for a day is left out, with who it heard and its route: it is
+    unplugged, and its devices have gone to another.
+    """
     topology = _read(app, "topology")
     neighbors, routes = _read(topology, "neighbors"), _read(topology, "routes")
     if not hasattr(neighbors, "items") or not hasattr(routes, "items"):
@@ -251,13 +262,21 @@ def read_zha(app: Any) -> tuple[ZigbeeTables, tuple[Any, ...]] | None:
     if coordinator is None:
         return None
     tables = ZigbeeTables(coordinator)
+    gone = tables.gone
+    for address, device in devices.items():
+        if address != coordinator and zha_is_router(device):
+            heard = _read(device, "last_seen")
+            alive = isinstance(heard, (int, float)) and now - heard < ZHA_ROUTER_GONE_SECONDS
+            (tables.routers if alive else gone).add(address)
     mark: list[Any] = []
     # Walked, never asked for by address: zigpy makes a table that is.
     for router, rows in list(neighbors.items()):
         mark.append(("heard", str(router), id(rows), len(rows)))
+        if str(router) in gone:
+            continue
         for row in rows:
             node = str(_read(row, "ieee"))
-            if node not in devices:
+            if node not in devices or node in gone:
                 continue
             kind = _name(_read(row, "device_type"))
             tables.heard.setdefault(str(router), {})[node] = (
@@ -267,6 +286,8 @@ def read_zha(app: Any) -> tuple[ZigbeeTables, tuple[Any, ...]] | None:
             )
     for router, rows in list(routes.items()):
         mark.append(("routes", str(router), id(rows), len(rows)))
+        if str(router) in gone:
+            continue
         for row in rows:
             if (
                 _whole(_number(_read(row, "DstNWK")), 0, 0xFFFF) == _COORDINATOR_SHORT
@@ -276,9 +297,6 @@ def read_zha(app: Any) -> tuple[ZigbeeTables, tuple[Any, ...]] | None:
                 step = by_short.get(short) if short is not None else None
                 if step is not None:
                     tables.next[str(router)] = step
-    for address, device in devices.items():
-        if address != coordinator and _read(device, "is_router") is True:
-            tables.routers.add(address)
     return tables, tuple(mark)
 
 
@@ -409,6 +427,18 @@ class NetworkPathsMixin:
             held["at"], held["hops"] = at, hops
         self._mark_cold_dirty()  # type: ignore[attr-defined]
 
+    def _paths_drop(self, key: str, gone: set[str]) -> None:
+        """Let go of the last known path of a router that is gone, and of
+        each path that goes through one: a device keeps its last path
+        while its router did not answer, not once the router is unplugged.
+        """
+        devices = (self._paths_record().get(key) or {}).get("devices") or {}
+        lost = [node for node, row in devices.items() if node in gone or any(hop in gone for hop, _strength in row["hops"])]
+        for node in lost:
+            del devices[node]
+        if lost:
+            self._mark_cold_dirty()  # type: ignore[attr-defined]
+
     # ------------------------------------------------ Zigbee2MQTT's map
 
     async def network_map_ask(self, key: str) -> None:
@@ -509,7 +539,7 @@ class NetworkPathsMixin:
 
     def _paths_read_zha(self, app: Any, now: float) -> None:
         """ZHA's tables, once for each scan it makes."""
-        read = read_zha(app)
+        read = read_zha(app, now)
         if read is None:
             return
         tables, mark = read
@@ -519,14 +549,16 @@ class NetworkPathsMixin:
         first = state["zha"] is None
         state["zha"] = mark
         paths = tables.paths()
-        if not paths:
-            return
         held = (self._paths_record().get(STACK_ZHA) or {}).get("devices", {})
         # The first reading of a run holds the tables from before the
         # restart: nothing new where the paths are the same.
-        if first and all(node in held and held[node]["hops"] == hops for node, hops in paths.items()):
-            return
-        self._paths_keep(STACK_ZHA, now, paths)
+        same = first and all(node in held and held[node]["hops"] == hops for node, hops in paths.items())
+        if paths and not same:
+            self._paths_keep(STACK_ZHA, now, paths)
+        # Not at a start: after two days without power no router has been
+        # heard for a day, and each is there.
+        if not first:
+            self._paths_drop(STACK_ZHA, tables.gone)
 
     def _paths_read_zwave(self, key: str, node: str, dead: bool, route: Any, now: float) -> None:
         """One device's last route, kept when it is another than before."""

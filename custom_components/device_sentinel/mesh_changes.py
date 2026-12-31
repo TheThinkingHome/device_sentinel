@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: custom_components/device_sentinel/mesh_changes.py, Version: 0.33.8 (2026-12-30)
+# File: custom_components/device_sentinel/mesh_changes.py, Version: 0.33.12 (2026-12-30)
 
 """What changes around a mesh, seen as it happens (rules SIG-32, SIG-33).
 
@@ -36,7 +36,7 @@ from .const import (
     STACK_ZHA,
     WIFI_KEY,
 )
-from .study_stacks import _read
+from .study_stacks import _read, zha_is_router
 
 # One scan in five minutes is enough to tell an hour by.
 TALLY_SECONDS = 300.0
@@ -253,9 +253,7 @@ class MeshChangesMixin:
             routers = {}
             for device in list(devices.values()):
                 address = str(_read(device, "ieee"))
-                # The coordinator is a router to zigpy, and has the short
-                # address 0.
-                if _read(device, "is_router") is True and _read(device, "nwk") != 0:
+                if zha_is_router(device) and _read(device, "nwk") != 0:
                     routers[address] = names.get(address) or address
             found[STACK_ZHA] = routers
         return found
@@ -265,8 +263,13 @@ class MeshChangesMixin:
         for key, routers in self._zigbee_routers().items():
             entry = self._network_known(key)
             known = entry.get("routers")
-            if not isinstance(known, dict):
+            # An older record can hold an empty list for ZHA, kept while no
+            # router of ZHA's was recognized. It was never read: the routers
+            # found now did not join now.
+            unread = key == STACK_ZHA and not known and not entry.get("routers_read")
+            if not isinstance(known, dict) or unread:
                 entry["routers"] = routers
+                entry["routers_read"] = True
                 self._mark_cold_dirty()  # type: ignore[attr-defined]
                 continue
             moved = known.keys() ^ routers.keys()

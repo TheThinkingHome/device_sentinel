@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: study_stacks.py, Version: 0.31.8 (2026-12-13)
+# File: study_stacks.py, Version: 0.33.12 (2026-12-30)
 
 """What six stacks say about their devices, gathered so their support
 can be built: Z-Wave and Matter in depth, and Hue, SmartThings, Tuya
@@ -90,6 +90,13 @@ def _read(holder: Any, name: str, default: Any = None) -> Any:
         )
         return default
     return value
+
+
+def zha_is_router(device: Any) -> bool:
+    """Whether a device of ZHA's radio library is a router. The library
+    keeps that in the device's node descriptor: the device itself has no
+    such field, and the coordinator is not one."""
+    return _read(_read(device, "node_desc"), "is_router") is True
 
 
 def _plain(value: Any) -> Any:

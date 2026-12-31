@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: custom_components/device_sentinel/power_source.py, Version: 0.33.8 (2026-12-30)
+# File: custom_components/device_sentinel/power_source.py, Version: 0.33.12 (2026-12-30)
 
 """What powers each device (rule DEV-06).
 
@@ -24,6 +24,11 @@ compared without regard to case; model exact unless the entry names a
 match method; model ID and hardware version handled as Battery Notes
 handles them; several answers that disagree give none; an entry marked
 MANUAL gives none, as Battery Notes skips it.
+
+One answer is Device Sentinel's own: a device that gives
+no hardware version, of a model the list names only with one, gets the
+battery each of those entries names, where they agree. It is asked for
+last, after what the device and its coordinator say.
 """
 
 from __future__ import annotations
@@ -454,6 +459,40 @@ class BatteryLibrary:
         return LibraryAnswer(kind, quantity)
 
 
+    def match_unversioned(
+        self, manufacturer: str | None, model: str | None, model_id: str | None = None, hw_version: str | None = None,
+    ) -> LibraryAnswer | None:
+        """The battery for a device that gives no hardware version, where
+        Battery Notes lists its model only with one.
+
+        The maker and the model must be the same, and the model ID where
+        the entry names one. Each entry of the model must name the same
+        battery, whichever version it is for: where two differ, nothing
+        says which the device has.
+        """
+        if hw_version or not all(isinstance(value, str) and value for value in (manufacturer, model)):
+            return None
+        if model_id is not None and not isinstance(model_id, str):
+            return None
+        wanted = _fold(model_id)
+        rows = [e for e in self._by_maker.get(str(manufacturer).casefold(), ()) if self._model_matches(e, model)]
+        unnamed = [e for e in rows if not e.get("model_id")]
+        if wanted:
+            # The entry that names the device's own model ID says more
+            # than one that names none, as in Battery Notes' own search.
+            rows = [e for e in rows if _fold(e.get("model_id")) == wanted] or unnamed
+        elif not unnamed:
+            # Each entry is for one model ID, and the device gives none:
+            # nothing says it is that one.
+            return None
+        if len({(e["battery_type"], _quantity(e.get("battery_quantity")) or 1) for e in rows}) != 1:
+            return None
+        entry = rows[0]
+        if entry["battery_type"].strip().upper() == "MANUAL":
+            return None
+        return LibraryAnswer(entry["battery_type"], _quantity(entry.get("battery_quantity")))
+
+
 def _library_entry_usable(entry: Any) -> bool:
     """Whether a library entry can be shown as it stands.
 
@@ -719,6 +758,13 @@ class PowerMixin:
             return None
         return self._power_library.match(*self._power_device_fields(device_id))
 
+    def power_unversioned_answer(self, device_id: str) -> LibraryAnswer | None:
+        """The list's battery where the device gives no hardware version
+        and the list names one battery for its model (rule DEV-06)."""
+        if self._power_library is None:
+            return None
+        return self._power_library.match_unversioned(*self._power_device_fields(device_id))
+
     def power_of(self, device_id: str, covers: bool = False) -> dict[str, Any] | None:
         """What powers the device, and where that came from, or None.
 
@@ -777,6 +823,18 @@ class PowerMixin:
                 "type": POWER_MAINS,
                 "quantity": None,
                 "reported_by": reported,
+            }
+        # At the very end, the list's battery for a device that gives no
+        # hardware version, where the list names the model only with one:
+        # what the device or its coordinator says comes before it.
+        answer = self.power_unversioned_answer(device_id)
+        if answer is not None:
+            return {
+                "words": answer.words,
+                "source": SOURCE_LIBRARY,
+                "kind": KIND_BATTERY,
+                "type": answer.battery_type,
+                "quantity": answer.quantity,
             }
         return None
 
@@ -944,7 +1002,7 @@ class PowerMixin:
         maker, model, model_id, _hw = self._power_device_fields(device_id)
         if not maker or not model:
             return None
-        answer = self.power_library_answer(device_id)
+        answer = self.power_library_answer(device_id) or self.power_unversioned_answer(device_id)
         if answer is not None and answer.battery_type == entry["type"] and (
             (answer.quantity or 1) == (entry["quantity"] or 1)
         ):
@@ -960,7 +1018,7 @@ class PowerMixin:
         """What the device page's Power row needs."""
         known = self.power_of(device_id, covers=True)
         entry, _key = self._power_entry(device_id)
-        answer = self.power_library_answer(device_id)
+        answer = self.power_library_answer(device_id) or self.power_unversioned_answer(device_id)
         set_on = known.get("set_on") if known else None
         return {
             "words": known["words"] if known else NOT_KNOWN,

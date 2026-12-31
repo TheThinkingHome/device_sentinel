@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: const.py, Version: 0.33.8 (2026-12-30)
+# File: const.py, Version: 0.33.12 (2026-12-30)
 
 """Constants for the Device Sentinel integration."""
 
@@ -1418,9 +1418,14 @@ BATTERY_RISE_WEEK = 7
 BATTERY_RISE_MIN_DAYS = 3
 # A battery that collapsed in its last days and was then changed rises
 # less over the week than over these last days: such a rise is asked
-# about, since a long cold spell can look the same. On 6,114
-# battery-days it was never seen without a change (rule BAT-06).
+# about, since a long cold spell can look the same (rule BAT-06).
 BATTERY_RISE_RECENT_DAYS = 2
+# How far under the week's highest high the last day's must lie for the
+# battery to have collapsed. After a smaller fall, a rise is measured
+# against them only where it passes the week's highest high: a battery
+# in the cold falls 10 points, and a warm day brings it back to a level
+# it had days before (rule BAT-06).
+BATTERY_RISE_COLLAPSED = 25.0
 # A rise counts on its own from an old level under this line. At or
 # above it a lock recovering after its motor runs already climbs a
 # third of the room, so Device Sentinel asks, unless there is proof
