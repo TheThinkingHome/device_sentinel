@@ -1,6 +1,6 @@
 # Device Sentinel Rulebook: Signal (SIG)
 
-*Version: rulebook, 30 December 2026, on Device Sentinel 0.33.9. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
+*Version: rulebook, 30 December 2026, on Device Sentinel 0.33.12. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
 
 How Device Sentinel reads a device's radio signal, what it keeps each day, how it judges a bad signal day and a stuck reading, and what the Signal Trends tab shows. Signal muting is under [MUTE](Rulebook__03_MUTE_Muting_and_Exclusion.md). How a railed signal reads on the Problem List is in [LIST](Rulebook__11_LIST_Problem_List.md); how it reaches a phone is in [NOTE](Rulebook__12_NOTE_Notifications.md). A device that keeps dropping out is under [UNAV](Rulebook__06_UNAV_Unavailable.md).
 
@@ -341,7 +341,7 @@ How Device Sentinel reads a device's radio signal, what it keeps each day, how i
 - **What is kept:** the moment, the network, what changed, and from what to what. Updates are not kept here: they are read from the firmware histories ([DEV-15](Rulebook__04_DEV_Device_Identity.md)).
 - **Zigbee channel (since 0.33.5):** the network of Zigbee2MQTT or ZHA moved to another channel. A channel read for the first time is no change, nor is one that could not be read for a moment.
 - **The coordinator's transmit power (since 0.33.6),** as Zigbee2MQTT's settings give it, in dBm, or "the default" where they give none.
-- **Routers (since 0.33.6):** a Zigbee router that joined the network or left it, from the list of Zigbee2MQTT or ZHA. It counts once it has held ten minutes, since a re-pair takes a router off the list for a moment, and is dated from when it was first seen. A list that cannot be read is no change, and a new name is none. Since 0.33.7 a network read and found to have no router is known as such, so its first router is told, and the last one to leave.
+- **Routers (since 0.33.6):** a Zigbee router that joined the network or left it, from the list of Zigbee2MQTT or ZHA. It counts once it has held ten minutes, since a re-pair takes a router off the list for a moment, and is dated from when it was first seen. A list that cannot be read is no change, and a new name is none. Since 0.33.7 a network read and found to have no router is known as such, so its first router is told, and the last one to leave. Until 0.33.12 no ZHA device was recognized as a router ([STACK-27](Rulebook__08_STACK_Stacks.md#stack-27-each-devices-route)), so ZHA's list was empty: the first list read after the update is taken as it is, and none of its routers is told as joining.
 - **Wi-Fi channels (since 0.33.6):** the house's own and the neighbors' ([SIG-33](#sig-33-when-a-wi-fi-channel-has-changed)).
 - **Zigbee2MQTT restarted (since 0.33.6):** it went offline and came back while Device Sentinel was listening. Since 0.33.8 it says when Zigbee2MQTT had lost its coordinator ([STACK-29](Rulebook__08_STACK_Stacks.md#stack-29-a-networks-hours-kept)). One within five minutes of a recorded outage is that outage.
 - **Where it shows:** a dashed purple line on the Response chart of the network's page and on every chart of its devices' pages, and a row in Before and After Each Change ([SIG-31](#sig-31-a-networks-response)).

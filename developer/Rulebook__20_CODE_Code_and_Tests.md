@@ -1,6 +1,6 @@
 # Device Sentinel Rulebook: Code and Tests (CODE)
 
-*Version: rulebook, 28 December 2026, on Device Sentinel 0.33.2. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
+*Version: rulebook, 30 December 2026, on Device Sentinel 0.33.12. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
 
 This section covers how Device Sentinel's code is written and checked: the code standard, comments and the rule IDs they cite, the header on each file, the linters and the type checker, and how tests are written, pinned and fed. How a release is proven and shipped is under [REL](Rulebook__19_REL_Releases.md); how stored files are checked is under [STOR](Rulebook__18_STOR_Storage.md).
 
@@ -153,5 +153,6 @@ This section covers how Device Sentinel's code is written and checked: the code 
 - **Connections:** Home Assistant takes each connection apart as a pair when a device is registered, so it can only store pairs. Connections may be read as pairs.
 - **Home Assistant's own interfaces:** what Home Assistant offers integrations is used, never an internal slot in its data. An internal slot can change in any release: the Supervisor connection Device Sentinel once read there was left empty after each restart from Home Assistant 2026.12 ([UP-12](Rulebook__07_UP_Upstream_Outages.md#up-12-seeing-a-wi-fi-outage)).
 - **Since 0.30.22:** the three ZHA readings that took identifiers apart as pairs read them through `identifier_values`; the Recommendations tab builds each card on its own, and the diagnostics download builds each device's section on its own.
+- **Names held to the real libraries (since 0.33.12):** a field that is not there reads as nothing, so a wrong name fails in silence, and a made-up object in a test can have the same wrong name. Each field read from ZHA's, Z-Wave JS's and Matter's objects is checked against the library's own class where it is installed, and ZHA's tables are read from the library's own objects.
 
-*Proof:* [`test_odd_identifiers.py`](../tests/test_odd_identifiers.py), [`test_one_bad_device.py`](../tests/test_one_bad_device.py), [`test_supervisor_client.py`](../tests/test_supervisor_client.py).
+*Proof:* [`test_odd_identifiers.py`](../tests/test_odd_identifiers.py), [`test_one_bad_device.py`](../tests/test_one_bad_device.py), [`test_library_fields.py`](../tests/test_library_fields.py), [`test_supervisor_client.py`](../tests/test_supervisor_client.py).

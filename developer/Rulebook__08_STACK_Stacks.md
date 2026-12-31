@@ -1,6 +1,6 @@
 # Device Sentinel Rulebook: Stacks (STACK)
 
-*Version: rulebook, 30 December 2026, on Device Sentinel 0.33.11. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
+*Version: rulebook, 30 December 2026, on Device Sentinel 0.33.12. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
 
 What Device Sentinel knows about each radio stack and hub a house runs, and what it reads from each: Zigbee2MQTT, ZHA, Z-Wave, Matter and Thread, Lutron Caséta hubs, ESPHome, Lightwave and Tado. This section also covers when an integration's private state may be read, Extended Diagnostics and its probe file, and what Device Sentinel never sends to a stack. A stack going down and coming back is under [UP](Rulebook__07_UP_Upstream_Outages.md). Frozen and unavailable in general are under [FRZ](Rulebook__05_FRZ_Freeze.md) and UNAV. Mutes, including a hub's, are under [MUTE](Rulebook__03_MUTE_Muting_and_Exclusion.md).
 
@@ -348,7 +348,8 @@ What Device Sentinel knows about each radio stack and hub a house runs, and what
 **Since 0.33.3 (James, 28 December 2026), with Network Health ticked, Device Sentinel keeps each Zigbee and Z-Wave device's route to its coordinator, how strong each hop is, and when its router changed. The Routes section of the network's page shows it. It is there to see a router that changed and a route that is weak; nothing judges or alerts.**
 - **Zigbee2MQTT:** the route is only in its network map, asked for when a person presses Read the Network Map ([STACK-13](#stack-13-what-device-sentinel-never-sends-to-a-stack)). A router's next hop is its active route to the coordinator, and an end device's is the router that lists it as its child. The strength of a hop is the link quality the receiving router measured. The answer can take several minutes; the page asks for itself again every 10 seconds meanwhile. A request with no answer says so after 10 to 60 minutes, by how many devices the network has, and the last routes stay.
 - **A router that did not answer** is counted beside the reading, and the devices that connect through it keep their last known route.
-- **ZHA:** read from what ZHA holds in memory, with nothing asked. ZHA reads its routers' tables itself, every few hours.
+- **ZHA:** read from what ZHA holds in memory, with nothing asked. ZHA reads its routers' tables itself, every few hours. Which devices are routers is read from each one's node descriptor (since 0.33.12): before, Device Sentinel asked the device itself, which has no such field, so no ZHA device was a router, each route stopped at its first router, and the page said that none connect straight to the coordinator.
+- **A ZHA router that is gone (since 0.33.12):** ZHA keeps the last table of a router that stopped answering, for as long as it knows the router and across restarts. A router not heard for 24 hours is left out, with the devices it once listed, so an unplugged plug has no route and is no device's router. A route kept from an earlier reading goes with it, its own and each one that goes through it, once ZHA has read its routers again since Home Assistant started: after two days without power no router has been heard for a day, and each is there.
 - **Z-Wave:** the route last used, from Z-Wave JS, each hop in dBm. A controller that gives no route gives none here.
 - **Strength:** link quality above 200 is strong, 101 to 200 medium, 100 or less weak. Z-Wave above -73 dBm is strong, below -83 dBm weak.
 - **A change:** the first router on a device's way is another than at the reading before. The newest 20 of each device are kept, each with when it was seen and when it was last read before. On Zigbee2MQTT a change is seen only between two maps.
@@ -356,7 +357,7 @@ What Device Sentinel knows about each radio stack and hub a house runs, and what
 - **A route that circles,** or is longer than 16 hops, is cut where it repeats.
 - **Kept** while the box is ticked, and dropped at the next midnight once it is not. A device that has left Home Assistant is not shown. In the download routers are named as devices are, and never by address.
 
-*Proof:* [`test_network_paths.py`](../tests/test_network_paths.py), [`tools/panel_checks/check_network_routes.js`](../tools/panel_checks/check_network_routes.js).
+*Proof:* [`test_network_paths.py`](../tests/test_network_paths.py), [`test_library_fields.py`](../tests/test_library_fields.py), [`tools/panel_checks/check_network_routes.js`](../tools/panel_checks/check_network_routes.js).
 
 ### STACK-28 Network Health on the Page
 
