@@ -48,7 +48,7 @@ There are no watch lists to maintain and no arbitrary timeouts to assign. A chat
 
 Device Sentinel applies the same logic to your batteries and radio links. A radio link is judged against the baseline *that specific device* normally holds. A battery is judged three ways: against the low threshold you choose for its type, by how fast it is draining, and, for a 3 V lithium cell, by its voltage, which falls before its percentage does. 
 
-If a battery is projected to reach empty inside your chosen horizon, say thirty days, Device Sentinel reports it before it reaches your low threshold.
+If a battery is projected to reach empty inside your chosen horizon, say thirty days, Device Sentinel reports it before it reaches your low threshold. If a device with a low battery goes quiet, the reason reads "Possible dead battery" and tells you which battery to buy, such as "3× AA".
 
 ### What It Catches
 
@@ -60,7 +60,7 @@ If a battery is projected to reach empty inside your chosen horizon, say thirty 
 | **Never reported** | Devices that have never sent a reading, including ones that died before you installed Device Sentinel. |
 | **Low or falling battery** | Warned while you can still act, before it reaches your low threshold. |
 | **Weak or stuck signal** | Links degrade before they fail. |
-| **Slow to respond** | A light that takes five seconds to come on is a device in trouble or a weak mesh, often before it stops reporting. |
+| **Slow or missed commands** | A light that takes five seconds to come on, or needs a second press, is a device in trouble or a weak mesh, often before it stops reporting. |
 
 ![A door sensor's battery over 132 days: falling about 1.5 points a week, now under its 15% threshold, with about 5 to 7 weeks left](https://raw.githubusercontent.com/TheThinkingHome/device_sentinel/main/docs/images/Battery%20Chart%20-%20Below%20Threshold.png)
 
@@ -79,11 +79,23 @@ When a coordinator, broker, hub or Wi-Fi network goes down, every device that de
 
 ![The Networks tab: the Wi-Fi networks the server hears beside the Zigbee channels, and each network with its devices and last outage](https://raw.githubusercontent.com/TheThinkingHome/device_sentinel/main/docs/images/Device%20Detail%20-%20Network%20Tab.png)
 
+**When Your Internet Goes Down**
+The internet drops at 2 AM, cloud devices stop working, and by breakfast everything looks fine. Device Sentinel tells you when it went down, when it came back, and how long it was gone. The Networks tab shows which integrations became unavailable during the outage. Choose your router's sensor in settings and you will hear about it sooner. If you have two internet connections, Device Sentinel can wait until both are down.
+
 **A Dashboard in Your Sidebar**
 The daily brief, the problem list, battery and signal trends, and each device's own page, one click apart. Every device has a type, such as Leak Sensor, Plug or Camera, so you can look at all your door sensors at once, and a recommendations tab lists what you can set right there. After each update, a What's New tab shows what changed, breaking changes first, and lets you report a problem or share your house's data without leaving Home Assistant. Administrators only.
 
-**How Fast Your Devices Answer**
-Device Sentinel times how long each device takes to carry out a command from Home Assistant, on Zigbee2MQTT, ZHA, Z-Wave, Matter, ESPHome, Lutron Caséta, Motion Blinds, Tasmota and Shelly, learns its normal, and tells you when one is slow: on its page, on Signal Trends, in the Daily Brief and on the Networks tab. Each command also sends an event your automations can use.
+**How Fast Your Devices Answer, and How Often They Don't**
+Device Sentinel times how long each device takes to carry out a command from Home Assistant, on Zigbee2MQTT, ZHA, Z-Wave, Matter, ESPHome, Lutron Caséta, Motion Blinds, Tasmota and Shelly, learns its normal, and tells you when one is slow: on its page, on Signal Trends, in the Daily Brief and on the Networks tab. It also counts the commands a device missed, including the ones you had to send again. Each network's page lists the devices with the most trouble. After you update your coordinator or change its Zigbee channel, the page shows whether commands fail more or less often than before. Each command also sends an event your automations can use.
+
+**Is It the Light or the Network?**
+A light misses a command, and an hour later it works. By the time you look, there is nothing to see. Turn on Network Health, and Device Sentinel remembers each hour of your Zigbee2MQTT network: when it was in trouble, which devices went offline or rejoined at the time, and whether this week is better than last week.
+
+![Network Health on a Zigbee2MQTT network's page: each hour from December 18 to 30 as a square, brighter when more messages were lost](https://raw.githubusercontent.com/TheThinkingHome/device_sentinel/main/docs/images/network_health_dark.png)
+
+A sensor at the far end of the house reaches your coordinator through a plug or a light. On Zigbee2MQTT, ZHA and Z-Wave, Device Sentinel shows the route each device uses, which link in it is weak, and when it changed. You know where to add a router, and which devices are affected before you unplug one.
+
+Network Health is off by default. It only listens, so it adds no traffic to your network, except when you press the button that reads Zigbee2MQTT's network map.
 
 **Alerts That Respect Your Evening**
 Live push notifications are sent for real faults, and quiet hours keep your phone silent overnight. A daily brief, delivered by email or push on your schedule, summarizes what happened and highlights devices that keep failing for no clear reason.
@@ -134,8 +146,9 @@ Device Sentinel's settings are designed to be set once and forgotten. The ones y
 | **[Signal Strength](https://github.com/TheThinkingHome/device_sentinel/wiki/Signal-Strength)** | Define what constitutes a "bad signal day" by adjusting how far a signal must drop below its own normal baseline. |
 | **[Freeze and Unavailable Detection](https://github.com/TheThinkingHome/device_sentinel/wiki/Freeze-Detection)** | Set how much grace a device gets beyond its own rhythm before Device Sentinel reports it frozen, and which devices are muted for freeze or for unavailable. |
 | **[Wi-Fi](https://github.com/TheThinkingHome/device_sentinel/wiki/WiFi)** | Configure the integration to watch your server's wireless adapter to detect home-wide Wi-Fi outages. |
+| **[Internet](https://github.com/TheThinkingHome/device_sentinel/wiki/Internet-Outages)** | Choose the sensors that say whether your internet is up, and whether one or all of them must say it is down. |
 | **[Advanced](https://github.com/TheThinkingHome/device_sentinel/wiki/Advanced)** | Storage, history and maintenance-window settings, whether the dashboard opens in Simple or Advanced, whether What's New appears after an update, Measure Response Times, Keep Settings After Removal, and the Data Trim tool. |
-| **[Extended Diagnostics](https://github.com/TheThinkingHome/device_sentinel/wiki/Extended-Diagnostics)** | Enable Extended Diagnostics, which turns it all on or off, whether names are shared in your diagnostics download, and the hardware, response times and logged errors you volunteer to record, to help build support for new hubs, routers and networks. |
+| **[Extended Diagnostics](https://github.com/TheThinkingHome/device_sentinel/wiki/Extended-Diagnostics)** | Enable Extended Diagnostics, which turns it all on or off, whether names are shared in your diagnostics download, [Network Health](https://github.com/TheThinkingHome/device_sentinel/wiki/Zigbee-Network-Health), and the hardware, response times and logged errors you volunteer to record, to help build support for new hubs, routers and networks. |
 
 ## AI Disclosure
 
