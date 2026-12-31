@@ -7,7 +7,7 @@ the favicon in the same repository. Both are used under the licence below.
 Device Sentinel as a whole is licensed under GPL-3.0-or-later; see the 
 LICENSE file in the repository.
 
-Copied for Device Sentinel 0.32.8 on 23 December 2026: 2,426 devices. From Battery Notes commit cf08bde.
+Copied for Device Sentinel 0.33.12 on 30 December 2026: 2,431 devices. From Battery Notes commit 8476acb.
 
 ```
 MIT License
