@@ -2,7 +2,7 @@
 // Licensed under GPL-3.0-or-later. See the LICENSE file in this repository.
 // Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 //   Repository: https://github.com/TheThinkingHome/device_sentinel
-// File: panel.js, Version: 0.33.11 (2026-12-30)
+// File: panel.js, Version: 0.33.13 (2026-12-31)
 //
 // The Device Sentinel dashboard. One plain custom element: no framework,
 // no build step. Data comes from the integration's WebSocket commands
@@ -923,6 +923,19 @@ const HAPPENED_WORDS = {
   coordinator_lost: "Was lost, and Zigbee2MQTT stopped",
   coordinator_errors: "Reported an error",
 };
+// What Z-Wave JS said happened (rule STACK-32), and what lasts a while.
+const ZWAVE_WORDS = {
+  went_dead: "Went dead",
+  controller_unresponsive: "Stopped responding",
+  controller_jammed: "Could not send",
+  device_added: "Was added to the network",
+  device_removed: "Was removed from the network",
+  interviews_failed: "Could not be set up",
+  routes_rebuilt: "Rebuilt the network's routes",
+};
+const ZWAVE_LASTED = ["went_dead", "controller_unresponsive", "controller_jammed"];
+// How often a row's event came, and since when: nothing for a single one.
+const timesSince = (one) => (one.times > 1 ? `, ${countText(one.times)} times since ${moment(one.since)}` : "");
 const HAPPENED_WHY = ["commands_failed", "reads_failed", "commands_refused"];
 // A Zigbee2MQTT's and its coordinator's own figures, and what each means.
 const OWN_FIGURES = [
@@ -3940,6 +3953,8 @@ class DeviceSentinelPanel extends HTMLElement {
           el("span", { class: "actrow" }, answer(false), el("span", { class: "small muted" }, OTHER_BATTERY_WORDS)),
           el("span", { class: "actrow" }, answer(true), el("span", { class: "small muted" }, OTHER_WIRED_WORDS)));
       }
+      // A battery device Zigbee2MQTT takes for mains-powered (rule REC-17).
+      if (card.kind === "called_mains") action = el("span", { class: "small" }, row.detail);
       // The address two devices hold at once (rule UP-19).
       if (card.kind === "shared_address") action = el("span", { class: "small" }, `Address ${row.detail}`);
       // The switched-off cards (rule REC-05): one device, one kind.
@@ -5409,6 +5424,7 @@ class DeviceSentinelPanel extends HTMLElement {
     }
     // Each device's way to the coordinator (rule STACK-27).
     sections.push(...health);
+    if (page.zwave) sections.push(...this._zwaveHappened(page.zwave, () => this._paintNetworkPage()));
     if (page.routes) sections.push(...this._networkRoutes(page.key, page.name, page.routes));
     if (!simple && page.makeup) {
       const m = page.makeup;
@@ -8793,9 +8809,13 @@ class DeviceSentinelPanel extends HTMLElement {
         : [...(others ? [[`OTHER ${others.network.toUpperCase()} DEVICES`, rate(others.window)]] : []),
           ["USUAL SPEED", r.learning ? `Learning: ${r.learned} of ${r.learn_needed} commands` : speedText(r.usual_ms)]]),
     ];
-    const figures = el("div", { class: "scroll" }, el("table", { class: "figures", "data-shares": "even" },
+    const shown = ([, words, bad]) => el("td", { style: bad ? `color:${MISSED_COLOUR}` : "" }, words);
+    // Side by side, and one under another on a phone (rule DASH-04).
+    const figures = [el("div", { class: "scroll figwide" }, el("table", { class: "figures", "data-shares": "even" },
       el("thead", {}, el("tr", {}, ...cells.map(([h]) => el("th", {}, h)))),
-      el("tbody", {}, el("tr", {}, ...cells.map(([, words, bad]) => el("td", { style: bad ? `color:${MISSED_COLOUR}` : "" }, words))))));
+      el("tbody", {}, el("tr", {}, ...cells.map(shown))))),
+    el("div", { class: "scroll fignarrow" }, el("table", { class: "figures figrows" },
+      el("tbody", {}, ...cells.map((cell) => el("tr", {}, el("th", {}, cell[0]), shown(cell))))))];
     const failed = failedOf(week);
     const said = [];
     const share = rateWords(week);
@@ -9035,7 +9055,7 @@ class DeviceSentinelPanel extends HTMLElement {
       el("div", { class: "statusline" }, el("strong", {}, "Response"), el("span", { class: "small" },
         network ? "commands from Home Assistant its devices missed or were slow to carry out" : RESPONSE_NOTE_DEVICE)),
       network ? this._responseHelp(network) : null,
-      figures, el("p", { style: "margin:0;line-height:1.5" }, said.join(" ")),
+      ...figures, el("p", { style: "margin:0;line-height:1.5" }, said.join(" ")),
       chart && !layout && paint ? this._responseChips(recorded, paint) : null, chart ? info : null, chart, legend, meaning,
       parts.length ? el("div", { class: "whichtwo" }, ...parts) : null, network ? this._aroundChanges(r) : null, network ? this._aroundEvents(r, network) : null);
   }
@@ -9399,18 +9419,9 @@ class DeviceSentinelPanel extends HTMLElement {
         table("talkers", "even", ["DEVICE", "MESSAGES A DAY", "SHARE OF ALL"], e.talkers.map((one) => [who(one), countText(one.a_day), share(one.share)])));
     }
     if (e.latest.length) {
-      // The same thing said of the same device several times over is a row.
-      const rows = [];
-      for (const one of e.latest) {
-        const held = rows[rows.length - 1];
-        if (held && held.name === one.name && held.what === one.what && held.why === one.why) held.times += 1;
-        else rows.push({ ...one, times: 1 });
-      }
-      const all = this._eventsAll === true;
-      const words = (one) => `${HAPPENED_WORDS[one.what] || one.why}${HAPPENED_WHY.includes(one.what) ? `: ${one.why}` : ""}${one.times > 1 ? `, ${countText(one.times)} times` : ""}`;
-      parts.push(el("h3", { class: "section" }, "Latest Events"),
-        table("latest", "happened", ["WHEN", "DEVICE", "WHAT HAPPENED"], (all ? rows : rows.slice(0, 10)).map((one) => [moment(one.at), who(one), words(one)])),
-        rows.length > 10 ? el("button", { class: "chip", type: "button", style: "align-self:flex-start", onclick: () => { this._eventsAll = !all; paint(); } }, all ? "Show the Newest 10" : `Show All ${rows.length}`) : null);
+      // A row for each device and each reason, however often it came.
+      const words = (one) => `${HAPPENED_WORDS[one.what] || one.why}${HAPPENED_WHY.includes(one.what) ? `: ${one.why}` : ""}${timesSince(one)}`;
+      parts.push(...this._latestEvents(e.latest, words, paint));
     }
     const own = OWN_FIGURES.filter(([key]) => (e.figures.rows[key] || []).some(Boolean));
     if (own.length) {
@@ -9423,6 +9434,35 @@ class DeviceSentinelPanel extends HTMLElement {
         })));
     }
     return parts.filter(Boolean);
+  }
+
+  // The events of a network, a row for each device and each reason, the
+  // newest first (rules STACK-31, STACK-32).
+  _latestEvents(rows, words, paint) {
+    const all = this._eventsAll === true;
+    return [el("h3", { class: "section" }, "Latest Events"),
+      el("div", { class: "scroll" }, el("table", { class: "latest", "data-shares": "happened" },
+        el("thead", {}, el("tr", {}, ...["LATEST", "DEVICE", "WHAT HAPPENED"].map((h) => el("th", {}, h)))),
+        el("tbody", {}, ...(all ? rows : rows.slice(0, 10)).map((one) => el("tr", {}, el("td", {}, moment(one.at)), el("td", {}, this._whoLink(one)), el("td", {}, words(one))))))),
+      rows.length > 10 ? el("button", { class: "chip", type: "button", style: "align-self:flex-start", onclick: () => { this._eventsAll = !all; paint(); } }, all ? "Show the Newest 10" : `Show All ${rows.length}`) : null].filter(Boolean);
+  }
+
+  // What happened on a Z-Wave network, as Z-Wave JS said it (rule
+  // STACK-32): listened to from when Network Health was ticked.
+  _zwaveHappened(z, paint) {
+    const words = (one) => {
+      if (one.what === "route_failed") return el("span", {}, "A message did not get through between ", ...one.between.flatMap((each, at) => [at ? " and " : "", each.device_id ? this._nameLink(each.name, each.device_id) : each.name]), timesSince(one));
+      const said = `${ZWAVE_WORDS[one.what] || one.what}${timesSince(one)}`;
+      if (!ZWAVE_LASTED.includes(one.what)) return said;
+      const [least, most] = one.lasted.map((seconds) => (seconds < 1 ? "under a second" : span(seconds)));
+      const lasted = one.lasted.length ? ` ${one.what === "went_dead" ? "It was dead for" : "It lasted"} ${least === most ? least : `${least} to ${most}`}.` : "";
+      return `${said}.${lasted}${one.now ? one.what === "went_dead" ? " It is dead now." : " It is not over." : ""}`;
+    };
+    return [el("div", { class: "chart zwavehealth" },
+      el("div", { class: "statusline" }, el("strong", {}, "Network Health"), el("span", { class: "small" }, "what the network says about itself, sensors included")),
+      el("p", { style: "margin:0;line-height:1.5" }, z.latest.length ? `Recorded since ${moment(z.since)}.` : `Nothing has happened since ${moment(z.since)}, when Device Sentinel began to record.`),
+      el("p", { class: "small", style: "margin:0;line-height:1.5" }, "Z-Wave calls a device dead when it doesn't confirm a command. One that goes dead and comes back within seconds often has a weak connection.")),
+    ...(z.latest.length ? this._latestEvents(z.latest, words, paint) : [])];
   }
 
   // What a Zigbee2MQTT network says about itself (rule STACK-28): the
