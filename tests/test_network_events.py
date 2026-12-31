@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_network_events.py, Version: 0.33.10 (2026-12-30)
+# File: tests/test_network_events.py, Version: 0.33.13 (2026-12-31)
 
 """What Zigbee2MQTT saw happen, whatever coordinator it has (rule
 STACK-31), and what it counted of one device (rule DEV-24)."""
@@ -16,6 +16,7 @@ from types import SimpleNamespace
 
 import pytest
 from homeassistant.core import HomeAssistant
+from homeassistant.util import dt as dt_util
 
 from custom_components.device_sentinel.const import DATA_NETWORK_HOURS, DATA_NETWORK_STUDY, STACK_Z2M
 from custom_components.device_sentinel.network_hours import clean_network_hours
@@ -76,10 +77,11 @@ async def test_each_hour_has_what_went_wrong_in_it(hass: HomeAssistant, mqtt_moc
     [router] = found["offline"]
     assert router == {"device_id": house.hall.id, "name": "Hall Light", "times": 1, "before": 0, "last": "2026-12-20T20:10:00+00:00"}
     assert [(row["name"], row["times"]) for row in found["rejoins"]] == [("Hall Light", 1)]
-    assert [(row["what"], row["name"], row["why"]) for row in found["latest"]] == [
-        ("coordinator_lost", "the coordinator", "was lost"), ("coordinator_errors", "the coordinator", "reported an error"),
-        ("went_offline", "Hall Light", "went offline"),
-        ("commands_failed", "Hall Light", "not acknowledged"), ("commands_failed", "Hall Light", "not acknowledged")]
+    # A row for each device and each reason, and how often it came.
+    assert [(row["what"], row["name"], row["why"], row["times"]) for row in found["latest"]] == [
+        ("coordinator_lost", "the coordinator", "was lost", 1), ("coordinator_errors", "the coordinator", "reported an error", 1),
+        ("went_offline", "Hall Light", "went offline", 1),
+        ("commands_failed", "Hall Light", "not acknowledged", 2)]
     assert (found["events"], found["availability"], found["coordinator"], found["roles"]) == (5, True, "ZStack3x0", [])
     assert found["days"] == [{"day": day["day"], "wrong": [2, 1, 1, 1]}]
 
@@ -259,3 +261,19 @@ async def test_the_hour_that_comes_twice_is_both_of_them(hass: HomeAssistant, mq
     assert (day["cells"][1], day["cells"][2]) == ([2, 0, 0, 0], [1, 0, 0, 0])
 
 
+
+
+async def test_latest_events_have_a_row_for_each_device_and_reason(hass: HomeAssistant, mqtt_mock, freezer):
+    """However the events of two devices come mixed, and beyond the newest
+    hundred: when last, since when and how many times."""
+    house = await _texas(hass, freezer)
+    began = dt_util.utcnow()
+    for turn in range(130):
+        _log(hass, TEXAS if turn % 2 else "z2m: Device 'Hall Light' left the network", "error" if turn % 2 else "warning")
+        freezer.tick(60)
+    await hass.async_block_till_done()
+    found = _happened(house)
+    assert [(row["what"], row["times"]) for row in found["latest"]] == [("commands_failed", 65), ("left_the_network", 65)]
+    assert found["latest"][1]["since"] == began.isoformat()
+    assert found["latest"][1]["at"] == (began + timedelta(minutes=128)).isoformat()
+    assert found["events"] == 130

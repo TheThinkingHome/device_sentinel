@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_network_hours.py, Version: 0.33.10 (2026-12-30)
+# File: tests/test_network_hours.py, Version: 0.33.13 (2026-12-31)
 
 """A network's hours, the devices that rejoined and the routers that went
 offline, kept for as long as the history (rule STACK-29)."""
@@ -175,7 +175,7 @@ async def test_an_outage_says_when_the_coordinator_was_lost(hass: HomeAssistant,
                        "1797994800": [True, -1, 0, 0]}, "seen": {"1797998400": {"0x1": [2**70, 1], "0x2": "x", "0x3": [0, 0]}}}},
 ])
 async def test_a_damaged_record_is_read_with_care(hass: HomeAssistant, mqtt_mock, freezer, damaged):
-    assert all(part == {"hours": {}, "seen": {}, "more": {}} for part in clean_network_hours(damaged).values())
+    assert all(part == {"hours": {}, "seen": {}, "more": {}, "zwave": {}} for part in clean_network_hours(damaged).values())
     house = await _house(hass, freezer)
     house.coord.data[DATA_NETWORK_HOURS] = damaged
     _event(house, "device_announce")

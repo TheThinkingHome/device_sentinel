@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_mesh_changes.py, Version: 0.33.12 (2026-12-30)
+# File: tests/test_mesh_changes.py, Version: 0.33.13 (2026-12-31)
 
 """Wi-Fi channels, routers, restarts and transmit power, noted as they
 change around a mesh (rules SIG-32, SIG-33)."""
@@ -162,6 +162,52 @@ async def test_a_restart_goes_on_from_what_was_known(house: House):
     house.coord._wifi_tally = None
     house.run(6, [("Home", 1, 88), FAR])
     assert house.rows == [(NC_WIFI_OWN, None, "5", "1")]
+
+
+async def test_a_restart_does_not_move_the_date_of_a_change(house: House):
+    """The router moves at 03:01 and Home Assistant restarts at 03:41, each
+    night: the change is dated from when the new channel was first heard
+    (rule SIG-33)."""
+    await _settled(house)
+    moved = house.now
+    house.run(40 / 60, [("Home", 4, 88), FAR])
+    # Only what was saved is there after a restart.
+    house.coord.data[DATA_NETWORK_KNOWN] = json.loads(json.dumps(house.coord.data[DATA_NETWORK_KNOWN]))
+    house.coord._wifi_tally, house.now = None, house.now + 90
+    house.run(6, [("Home", 4, 88), FAR])
+    [row] = house.coord.data[DATA_NETWORK_CHANGES]
+    assert (row["was"], row["now"], row["when"]) == ("5", "4", pytest.approx(moved))
+    assert "pending" not in house.coord.data[DATA_NETWORK_KNOWN][WIFI_KEY], "nothing is waiting any more"
+
+
+async def test_a_long_stop_begins_the_date_again(house: House):
+    """Nobody listened for hours, so when it was first heard is not known."""
+    await _settled(house)
+    house.run(0.5, [("Home", 4, 88), FAR])
+    house.coord._wifi_tally, house.now = None, house.now + 4 * 3600
+    back = house.now
+    house.run(6, [("Home", 4, 88), FAR])
+    [row] = house.coord.data[DATA_NETWORK_CHANGES]
+    assert row["when"] == pytest.approx(back)
+
+
+async def test_an_access_point_that_went_is_dated_from_when_last_heard(house: House):
+    house.run(LEARN_HOURS + 1.1, [HOME, ("Home", 11, 70)])
+    last = house.now - TALLY_SECONDS
+    house.run(0.5, [HOME])
+    house.coord._wifi_tally = None
+    house.run(6, [HOME])
+    [row] = house.coord.data[DATA_NETWORK_CHANGES]
+    assert (row["was"], row["now"], row["when"]) == ("5, 11", "5", pytest.approx(last))
+
+
+@pytest.mark.parametrize("pending", ["x", [1], [["Home"]], [[None, 4, "x", 5]], [[None, 99, 5, 5]], [[5, 4, 5, 5]], [[None, 4, True, 5]], [[None, [], 5, 5]], {"a": 1}])
+async def test_a_damaged_wait_is_left_out(house: House, pending):
+    await _settled(house)
+    house.coord.data[DATA_NETWORK_KNOWN][WIFI_KEY]["pending"] = pending
+    house.coord._wifi_tally = None
+    house.run(6, [("Home", 4, 88), FAR])
+    assert house.rows == [(NC_WIFI_OWN, None, "5", "4")]
 
 
 async def test_a_restart_in_the_first_hours_begins_them_again(house: House):
