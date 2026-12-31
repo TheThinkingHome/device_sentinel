@@ -30,9 +30,11 @@ Home Assistant can't tell a quiet device from a dead one: a door sensor with a d
 | **Never reported** | A device that has never sent a reading. |
 | **Low or falling battery** | A battery under the threshold for its type, a 3 V lithium cell whose voltage is falling, or a battery draining fast enough to reach its threshold soon. |
 | **Weak or stuck signal** | A radio link weaker than normal, or a reading stuck at one value. |
-| **Slow to respond** | A device that takes longer than its normal to carry out a command from Home Assistant. |
+| **Slow or missed commands** | A device that takes longer than its normal to carry out a command from Home Assistant, and how often it misses one. |
 
-When a Zigbee coordinator, the MQTT broker, your Wi-Fi network, or a Tado or Lightwave hub goes down, Device Sentinel reports that one failure, not each of its devices individually. When three or more devices of one integration become unavailable together, you get one alert for all of them.
+When a Zigbee coordinator, the MQTT broker, your Wi-Fi network, or a Tado or Lightwave hub goes down, Device Sentinel reports that one failure, not each of its devices individually. When three or more devices of one integration become unavailable together, you get one alert for all of them. It also tells you when your internet went down, when it came back, and how long it was gone.
+
+When a light misses a command, Device Sentinel helps you find out if it was the light or the network. If you turn on Network Health, your Zigbee2MQTT network's page shows each hour your network was in trouble, and which devices went offline or rejoined at the time. Your Zigbee and Z-Wave devices also show the route they take to the coordinator, and where it is weak.
 
 The story behind Device Sentinel, with more pictures, is in the [overview](docs/OVERVIEW.md).
 
@@ -60,7 +62,7 @@ To reinstall later without setting Device Sentinel up again, see [Remove Device 
 
 Device Sentinel works with its defaults at the start. It begins learning your house during the first two weeks.
 
-1. **Day one.** Open **Settings** in the ⋮ menu at the top right of the Device Sentinel dashboard, or the integration settings, and set up **Notifications and Daily Brief**. Leave High-Priority targets empty for now, set Quiet Hours, and choose where to send the Daily Brief. Then open the **Recommendations** tab on the Device Sentinel dashboard and turn on any Last Seen, Battery or Z-Wave status sensors it lists as switched off. With Last Seen on, a frozen device is caught in minutes rather than hours.
+1. **Day one.** Open **Settings** in the ⋮ menu at the top right of the Device Sentinel dashboard, or the integration settings, and set up **Notifications and Daily Brief**. Leave High-Priority targets empty for now, set Quiet Hours, and choose where to send the Daily Brief. If your router has a sensor in Home Assistant that says the internet is up, choose it under **Internet**, so you hear about an outage sooner. Then open the **Recommendations** tab on the Device Sentinel dashboard and turn on any Last Seen, Battery or Z-Wave status sensors it lists as switched off. With Last Seen on, a frozen device is caught in minutes rather than hours.
 2. **Week one: clear out the noise.** While Device Sentinel learns, you may see things that aren't hardware, such as ping trackers, phone apps or a wall tablet. On the **Exclusions and Muting** screen in settings, or the dashboard's Integrations or Devices tab, exclude what isn't hardware, and mute what you don't mind going quiet. 
 3. **Week two: frozen devices are reported.** From day 7, a device that stays quiet longer than its own usual is reported frozen. Expect a few false alarms. Mute devices that come and go by nature, such as a car sensor that leaves the driveway, or a device that becomes unavailable when switched off, like most TVs. By day 14, you can trust a frozen report.
 4. **After that.** Signal baselines settle after three weeks, and a battery is judged falling after four weeks of readings.
@@ -75,6 +77,9 @@ The [wiki](https://github.com/TheThinkingHome/device_sentinel/wiki) explains eac
 - [The Dashboard](https://github.com/TheThinkingHome/device_sentinel/wiki/The-Dashboard)
 - [The Daily Brief](https://github.com/TheThinkingHome/device_sentinel/wiki/The-Daily-Brief)
 - [Response Times](https://github.com/TheThinkingHome/device_sentinel/wiki/Response-Times)
+- [Internet Outages](https://github.com/TheThinkingHome/device_sentinel/wiki/Internet-Outages)
+- [Zigbee Network Health](https://github.com/TheThinkingHome/device_sentinel/wiki/Zigbee-Network-Health)
+- [Weak Routes and Router Changes](https://github.com/TheThinkingHome/device_sentinel/wiki/Weak-Routes-and-Router-Changes)
 - [FAQ and Troubleshooting](https://github.com/TheThinkingHome/device_sentinel/wiki/FAQ-and-Troubleshooting)
 - [Screenshots](https://github.com/TheThinkingHome/device_sentinel/wiki/Screenshots)
 
@@ -101,14 +106,16 @@ The hardware that has already run on real houses is listed in [TESTED_HARDWARE.m
 |---|---|---|
 | **Dashboard** | Working | Simple shows what is broken and what to do about it; Advanced adds the trends, charts and setup. Administrators only. |
 | **Freeze Detection** | Stable | Frozen and unavailable devices, and short drop-outs, each judged against its own rhythm. |
-| **Battery** | Stable | A threshold for each battery type, and batteries falling or speeding up, predicting their time left. |
+| **Battery** | Stable | A threshold for each battery type, and batteries falling or speeding up, predicting their time left. A device that goes quiet with a low battery reads "Possible dead battery". |
 | **Signal** | Experimental | Weak links shown on the dashboard; railed readings alert. |
-| **Response Times** | Working | How long each device takes to carry out a command, on Zigbee2MQTT, ZHA, Z-Wave, Matter, ESPHome, Lutron Caséta, Motion Blinds, Tasmota and Shelly, with a slow device shown on its page, on Signal Trends and in the Daily Brief. |
+| **Response Times** | Working | How long each device takes to carry out a command, and how often it misses one, on Zigbee2MQTT, ZHA, Z-Wave, Matter, ESPHome, Lutron Caséta, Motion Blinds, Tasmota and Shelly, with a slow device shown on its page, on Signal Trends and in the Daily Brief. Each network's page lists its worst offenders. |
+| **Network Health** | Experimental | The hours your Zigbee2MQTT network was in trouble, and why. Routes on Zigbee2MQTT, ZHA and Z-Wave. Off by default, under Extended Diagnostics. |
+| **Internet** | Working | An internet outage is one alert when it begins and one when it ends. Works on Home Assistant OS without setup; on Home Assistant Container, choose a sensor. |
 | **Storage** | Hardened | Survives power cuts and restores itself from a backup. |
 | **Zigbee2MQTT** | Working | A bridge outage is one alert, and your re-pairs are never mistaken for faults. Each bridge is watched on its own, whatever its base topic. |
 | **MQTT** | Working | A broker outage is one alert, not one per device. |
 | **ZHA** | Working | A coordinator outage is one alert, and your re-pairs are recognized. |
-| **Wi-Fi** | Working | A Wi-Fi outage is one alert. Needs a wireless adapter on your server or a supported router. |
+| **Wi-Fi** | Working | A Wi-Fi outage is one alert. Needs a wireless adapter on your server or a supported router. With an adapter, the Networks tab shows which Wi-Fi networks share your Zigbee channel. |
 | **Z-Wave** | Working | A node Z-Wave JS reports dead makes its device unavailable. |
 | **Matter** | Working | A device paired straight to Home Assistant is judged by checking in, so a quiet button or sensor is not reported frozen. Thread roles are shown on the Networks tab. |
 | **Tado and Lightwave** | Working | A hub that goes down is one alert, and its devices get 30 minutes to reconnect when it comes back. |
