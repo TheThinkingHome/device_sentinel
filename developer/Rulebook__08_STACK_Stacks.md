@@ -1,6 +1,6 @@
 # Device Sentinel Rulebook: Stacks (STACK)
 
-*Version: rulebook, 30 December 2026, on Device Sentinel 0.33.12. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
+*Version: rulebook, 31 December 2026, on Device Sentinel 0.33.13. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
 
 What Device Sentinel knows about each radio stack and hub a house runs, and what it reads from each: Zigbee2MQTT, ZHA, Z-Wave, Matter and Thread, Lutron Caséta hubs, ESPHome, Lightwave and Tado. This section also covers when an integration's private state may be read, Extended Diagnostics and its probe file, and what Device Sentinel never sends to a stack. A stack going down and coming back is under [UP](Rulebook__07_UP_Upstream_Outages.md). Frozen and unavailable in general are under [FRZ](Rulebook__05_FRZ_Freeze.md) and UNAV. Mutes, including a hub's, are under [MUTE](Rulebook__03_MUTE_Muting_and_Exclusion.md).
 
@@ -336,7 +336,11 @@ What Device Sentinel knows about each radio stack and hub a house runs, and what
 - **The first minute left out is Zigbee2MQTT's own start (since 0.33.10).** The broker says "online" to each that asks, so before, a restart of Home Assistant left out a minute too. Listening begins with Home Assistant and not at the first minute after it.
 - **What can repeat all day is one event an hour** for each device: a command that is not sent, an address conflict and a coordinator's fault. Each is counted every time.
 - **What is kept:** a count by the hour for each network and by the day for each device, 14 days; the newest 1,000 (300 before 0.33.7) commands that failed, devices that did not answer and devices that left, each with its time and the reason; and each device's present path.
-- **Never kept:** a line of the log, since it can hold anything. A warning or error of a kind not counted keeps the part of Zigbee2MQTT that wrote it, with a count, 40 kinds at most.
+- **Never kept:** a line of the log as it came, since it can hold anything. A warning or error of a kind not counted keeps the part of Zigbee2MQTT that wrote it, with a count, 40 kinds at most.
+- **The words of a kind not known (since 0.33.13; James, 31 December 2026),** for the download alone: the newest example of each, its level, how often it came, first and last, 40 kinds at most and 14 days. With a count alone nobody can tell what an error is: a tester's 59 errors read "error z2m". It is kept only while Enable Extended Diagnostics is on and Network Health is ticked, as all of this is.
+  - *Told apart* with the numbers and the devices left out, so an error with another number is the same kind. With 40 kinds the one longest unseen goes.
+  - *Taken out before it is stored:* what stands between braces, which is a message or its settings; what a word such as password, token, user, PIN or network key is given; web addresses, network addresses, host names and e-mail addresses; long numbers, lists of numbers and keys. Only the first line is read, and 240 characters are kept.
+  - *A device* is stored as its address and told by its name. With Share Names in Diagnostics off it reads "[device]", and nothing in quotes is told but a number, since it can be the name of a group or of a device removed since.
 - **Never in the download:** a device's address. Its name is hidden with the others when Share Names in Diagnostics is off ([STOR-21](Rulebook__18_STOR_Storage.md#stor-21-the-diagnostics-download)).
 - **A repeated line is counted once:** Zigbee2MQTT does not publish a line identical to the one just before it, so its log file can hold more: on James's house on 29 December, 268 expired messages of one sleeping sensor in three hours of the log were 95 here, and each of the 22 other kinds was the same. At a log level above "info" it writes no counters and no routes, so the download gives the level.
 - **Stopping:** taking the tick off stops the listening at once, and the counts are dropped at the next midnight, and the kept days ([STACK-28](#stack-28-network-health-on-the-page)) with them.
@@ -374,7 +378,7 @@ What Device Sentinel knows about each radio stack and hub a house runs, and what
 - **The log level comes first (since 0.33.11; James, 30 December 2026):** where it hides something counted here, the page opens with it, what is left out and where to change it, and a written recommendation says the same while Network Health is ticked ([REC-02](Rulebook__15_REC_Recommendations.md#rec-02-the-written-recommendations)). With a Silicon Labs coordinator that is "warning" and "error", since its counters and lost messages are written at "info". With another it is "error" alone. Before Zigbee2MQTT has named its coordinator, nothing is said.
 - **A number that can't be had gives its reason:** a log level that hides it; or a coordinator that does not count its radio, since only Silicon Labs coordinators do.
 - **Most Messages Lost:** the ten devices with the most messages lost from them, lost to them and not collected in the last seven days, with only the columns that have a number. Before 0.33.8 it was called Hardest to Reach.
-- **ZHA and Z-Wave** have their Routes section and no charts yet: their counts wait for a tester's house.
+- **ZHA and Z-Wave** have their Routes section and no charts yet: their counts wait for a tester's house. Z-Wave has its events ([STACK-32](#stack-32-what-happens-on-a-z-wave-network)).
 
 *Proof:* [`test_network_health_page.py`](../tests/test_network_health_page.py), [`test_network_days.py`](../tests/test_network_days.py), [`tools/panel_checks/check_network_health.js`](../tools/panel_checks/check_network_health.js).
 
@@ -387,6 +391,7 @@ What Device Sentinel knows about each radio stack and hub a house runs, and what
 - **A bad spell is worked out from these,** so it is as old as they are, and is not kept apart.
 - **Small:** four numbers an hour, and four more since 0.33.10. James's 12 days are 31 KB, a year about 900 KB.
 - **Why Zigbee2MQTT stopped:** when its log says the coordinator was lost in the 90 seconds around its stop, the restart reads "Zigbee2MQTT lost its connection to the coordinator and restarted" ([SIG-32](Rulebook__10_SIG_Signal.md#sig-32-what-changed-around-a-network)), and an outage "which lost its connection to the coordinator" ([UP-11](Rulebook__07_UP_Upstream_Outages.md)). James's did so twice in 12 days, minutes after his router's nightly restart.
+- **Z-Wave (since 0.33.13; James, 31 December 2026),** in a part of its own: the commands sent, received, dropped and not answered in time, the messages that failed on a route, and the controller's troubles; and beside them the devices that went dead and came back. The page does not show them yet: they are kept so that a later one has something to compare.
 - **Kept** while the box is ticked, and dropped at the next midnight once it is not. In the download each device goes by its name, never its address.
 
 *Proof:* [`test_network_hours.py`](../tests/test_network_hours.py), [`test_network_days.py`](../tests/test_network_days.py).
@@ -417,9 +422,24 @@ What Device Sentinel knows about each radio stack and hub a house runs, and what
 - **Why Commands Failed:** each reason, how often, on how many devices and when last, from the newest 1,000 events of 14 days.
 - **Routers and Other Devices:** both side by side, with their messages a day, failed commands and rejoins of the last seven days. On James's log the 11 routers had 1 failed command and no rejoin in a week, and the 65 other devices 174 and 711: the trouble was at the ends of the network and not in its middle.
 - **Busiest Devices:** the ten that sent the most messages in the last seven days, a day, and their share of all.
-- **Latest Events:** the newest 10, and up to 100 on asking. The same thing said of the same device several times over is one row with how many times.
+- **Latest Events:** the newest 10, and up to 100 on asking, one row for each device and each reason, with when last, how many times and since when (since 0.33.13; James, 31 December 2026). Before, only events that came one after the other were joined, so one device that failed all day filled the list: a tester's 64 events are 1 row, and James's 27 are 11.
 - **Zigbee2MQTT and Its Coordinator:** its own figures beside the week before, each with what it means, and only those with something in them.
 - **What was not counted yet is said, and is not a zero:** a count that came with a later release has no week before until it has been kept that long.
 - **A rate is by the hours listened to,** and never by fewer than 24, so an hour is not told as a day.
 
 *Proof:* [`test_network_events.py`](../tests/test_network_events.py), [`tools/panel_checks/check_network_events.js`](../tools/panel_checks/check_network_events.js).
+
+### STACK-32 What Happens on a Z-Wave Network
+
+**Since 0.33.13 (James, 31 December 2026: "we build in basic detection and recording in this build"), with Network Health ticked, Device Sentinel writes down what Z-Wave JS says happened on a Z-Wave network, as it says it.** The network's page shows it as Latest Events, in Simple and Advanced. Nothing here judges or alerts, and nothing is sent to the network.
+- **Why the counters are not enough:** Z-Wave JS calls a device dead when it does not confirm a command, and does not count that among its dropped commands. Shown with the real Z-Wave JS on a pretend controller: a switch command to an unplugged device failed, the device was called dead, and the count stayed at 0. A device can be dead for about a second, which a look once a minute misses, and Z-Wave JS's own guide gives devices that go dead and come right back as a sign of a bad connection.
+- **A device dead, and back:** each time, with how long. One dead before Device Sentinel began to listen is no event, nor is one that Z-Wave JS calls dead again after a restart. What was missed while nobody listened is put right at the next minute, from then.
+- **A sleeping battery device is never dead** to Z-Wave JS: its messages wait. Its rhythm goes on judging it.
+- **The controller** that stops responding, or cannot send, and for how long.
+- **What was done to the network:** a device added, removed or not set up after the last try, and the routes rebuilt. A device removed is told by the name it had.
+- **Where a message failed on its way:** the two devices Z-Wave JS names, read with the route once a minute, counted once for each message, and an event once an hour. The download also has the speed of each device's last route.
+- **On the page:** since when it is recorded, and one row for each device and each thing that happened to it: how many times and since when, how long it lasted, from the shortest to the longest, and whether it is so now.
+- **Kept:** the newest 1,000 events for 14 days, 100 of one device at most, so one that goes dead all day does not push the others out; and the hours ([STACK-29](#stack-29-a-networks-hours-kept)).
+- **A dead device is reported** by its status sensor as before ([STACK-05](#stack-05-z-wave)).
+
+*Proof:* [`test_network_zwave_events.py`](../tests/test_network_zwave_events.py), [`tools/panel_checks/check_network_events.js`](../tools/panel_checks/check_network_events.js).
