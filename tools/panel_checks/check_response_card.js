@@ -1,4 +1,4 @@
-// File: tools/panel_checks/check_response_card.js, Version: 0.33.7 (2026-12-29)
+// File: tools/panel_checks/check_response_card.js, Version: 0.33.13 (2026-12-31)
 // Panel checks: the Response card, a device's and a network's, and a
 // network's Worst Offenders (rules SIG-30, SIG-31).
 // Run with: LC_ALL=en_US.UTF-8 node check_response_card.js [path/to/panel.js]
@@ -90,7 +90,7 @@ const page = (response, dashboard = "advanced", over = {}) => ({
     rhythm: { ...p.rhythm, daily: Array(40).fill(3600), windows: Array(40).fill(7200), trimmed: Array(40).fill(7200), lognormal: [], rule: [], deciding: [], aside: [] }, ...over }),
 });
 const card = (root) => root.querySelector(".responsecard");
-const cells = (root) => [...card(root).querySelectorAll("table.figures th")].map((th, i) => [th.textContent, card(root).querySelectorAll("table.figures td")[i].textContent]);
+const cells = (root) => [...card(root).querySelectorAll(".figwide table.figures th")].map((th, i) => [th.textContent, card(root).querySelectorAll(".figwide table.figures td")[i].textContent]);
 const columns = (root) => [...card(root).querySelectorAll("rect.daycolumn")];
 // The days with a record: on a device's page in Advanced the chart has the
 // other charts' days, and these are its last ones.
@@ -208,6 +208,9 @@ const STRAY = /undefined|NaN|null|\[object|Infinity/;
     const figures = Object.fromEntries(cells(root));
     check("missed, slow, how often, the days before and how many are measured", figures["MISSED, LAST 7 DAYS"] === "59 of 1,318" && figures["THIS NETWORK FAILS"] === "1 command in 14"
       && figures["7 DAYS BEFORE"] === "1 command in 16" && figures["DEVICES MEASURED"] === "13", figures);
+    // On a phone each figure has a row, so none runs off the edge.
+    const stacked = [...card(root).querySelectorAll(".fignarrow table.figrows tr")].map((row) => [...row.cells].map((cell) => cell.textContent).join("|"));
+    check("the same figures one under another on a phone", stacked.length === Object.keys(figures).length && stacked.every((row) => { const [name, words] = row.split("|"); return figures[name] === words; }) && stacked.includes("DEVICES MEASURED|13"), stacked);
     check("a few devices had most of them", text(root).includes("1 of its 13 measured devices had 81 of the 92."), card(root).textContent.slice(0, 300));
     point(root, 3);
     check("a day gives the share that failed", day(root).endsWith("65 commands sent, 9 missed, 1 slow. 15% failed."), day(root));

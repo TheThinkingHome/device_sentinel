@@ -1,4 +1,4 @@
-// File: tools/panel_checks/check_recommendations.js, Version: 0.33.11 (2026-12-30)
+// File: tools/panel_checks/check_recommendations.js, Version: 0.33.13 (2026-12-31)
 // Panel checks: the Recommendations tab. Its opening line counts the
 // rows and lines not ticked, as the tab and the button do, says they
 // help Device Sentinel run better and that none is required, singles
@@ -487,6 +487,14 @@ async function open({ tweak = () => {}, states = STATES, path = `${PREFIX}/devic
   const yes = clash.calls.filter((c) => c.type === "device_sentinel/device_area").pop();
   check("Save anyway sends the same move with a yes",
     yes && yes.area_id === "porch" && yes.confirm === true && yes.source === "recommendations", yes);
+
+  console.log("\nA battery device Zigbee2MQTT treats as mains-powered (rule REC-17)");
+  const mains = await open({ path: `${PREFIX}/recommendations?open=called_mains`, answers: { recommendations: () => ({ ...threeRecs(), devices: [{
+    kind: "called_mains", title: "Battery Devices Zigbee2MQTT Treats as Mains-Powered", body: "Press Reconfigure.", simple: true, rank: 1, active: 1, card_acknowledged: false,
+    devices: [{ device_id: "tilt", name: "Tilt Shed", area: "Shed", own_name: "Tilt Shed", acknowledged: false, detail: "12 short drop-outs in 7 days." }] }] }) } });
+  const mainsCard = [...mains.root.querySelectorAll("article.rec")].find((a) => a.dataset.kind === "called_mains");
+  check("Its row says how often it dropped out, with a tick and nothing to press", mainsCard && mainsCard.textContent.includes("12 short drop-outs in 7 days.")
+    && mainsCard.querySelectorAll("tbody button.chip").length === 0 && mainsCard.querySelectorAll(".ack input").length >= 1, mainsCard && mainsCard.textContent);
 
   console.log(`\n${passed} passed, ${failed} failed`);
   process.exit(failed ? 1 : 0);

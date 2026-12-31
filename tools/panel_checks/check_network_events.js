@@ -1,4 +1,4 @@
-// File: tools/panel_checks/check_network_events.js, Version: 0.33.10 (2026-12-30)
+// File: tools/panel_checks/check_network_events.js, Version: 0.33.13 (2026-12-31)
 // Panel checks: what Zigbee2MQTT saw happen on a network, on its page
 // (rule STACK-31), and what it counted of one device (rule DEV-24).
 // Run with: LC_ALL=en_US.UTF-8 node check_network_events.js [path/to/panel.js]
@@ -76,7 +76,7 @@ const E = (more = {}) => ({
   rejoins: [{ ...HALL, times: 14, a_day: 2, before: 0.4, change: null }],
   offline: [{ ...HALL, name: "Plug", times: 2, before: 1, last: at(1) }],
   talkers: [{ ...HALL, a_day: 1200, share: 0.4 }, { ...HALL, name: "Door", a_day: 3, share: 0.004 }],
-  latest: [{ at: at(0, 3), what: "commands_failed", ...HALL, why: "not acknowledged" }, { at: at(0, 3), what: "commands_failed", ...HALL, why: "not acknowledged" },
+  latest: [{ at: at(0, 3), since: at(2, 3), times: 64, what: "commands_failed", ...HALL, why: "not acknowledged" },
     { at: at(1, 5), what: "coordinator_lost", device_id: null, name: "the coordinator", why: "was lost" },
     { at: at(1, 4), what: "commands_refused", device_id: null, name: "not a device", why: "no such device" },
     { at: at(1, 3), what: "something_new", ...HALL, why: "did a new thing" }, ...range(9, (i) => ({ at: at(2, i), what: "went_offline", ...HALL, name: `Plug ${i}`, why: "went offline" }))],
@@ -108,7 +108,7 @@ const cells = (root, kind) => [...root.querySelectorAll(`table.${kind} tbody tr`
   check("routers beside other devices", cells(root, "roles").join("; ") === "Routers|4|900|2|0; Other devices|10|2,100|26|14", cells(root, "roles"));
   check("the busiest devices", cells(root, "talkers").join("; ") === "Hall Light|1,200|40%; Door|3|under 1%", cells(root, "talkers"));
   const latest = cells(root, "latest").map((row) => row.split("|").slice(1).join("|"));
-  check("ten events, the same thing twice told once", latest.length === 10 && latest[0] === "Hall Light|A command failed: not acknowledged, 2 times" && latest[1] === "The coordinator|Was lost, and Zigbee2MQTT stopped"
+  check("ten rows, one for each device and reason, with how often and since when", latest.length === 10 && /^Hall Light\|A command failed: not acknowledged, 64 times since .*3:00/.test(latest[0]) && latest[1] === "The coordinator|Was lost, and Zigbee2MQTT stopped"
     && latest[2] === "Not a device|Zigbee2MQTT did not send a command: no such device" && latest[3] === "Hall Light|did a new thing", latest);
   const more = [...root.querySelectorAll("button.chip")].find((b) => b.textContent === "Show All 13");
   check("and the rest when asked for", Boolean(more));
@@ -122,6 +122,24 @@ const cells = (root, kind) => [...root.querySelectorAll(`table.${kind} tbody tr`
   check("with Availability off it says why no router is told", root.querySelector(".pane").textContent.includes("only while its Availability is on"));
   check("a week with nothing wrong", root.querySelector(".spelltitle").textContent === "Nothing went wrong in the last 7 days", root.querySelector(".spelltitle").textContent);
   check("and one that rejoins were not counted in", cells(root, "weeks")[1] === "Rejoins a day|Not counted yet", cells(root, "weeks"));
+
+  // A Z-Wave network's own events (rule STACK-32), and no other card of
+  // Network Health.
+  const zwave = async (latest) => open("/device-sentinel/network/zwave_js", { network: (reply) => ({ ...reply, key: "zwave_js", name: "Z-Wave", kind: "zwave_js", health: null, zwave: { since: at(5), latest } }) });
+  const Z = (what, more = {}) => ({ what, at: at(0, 3), since: at(0, 3), times: 1, lasted: [], now: false, between: [], ...HALL, ...more });
+  const CONTROLLER = { device_id: null, name: "the controller" };
+  ({ root } = await zwave([]));
+  check("nothing happened yet", text(root).includes("Nothing has happened since ") && !root.querySelector("table.latest") && heads(root)[0] === "Network Health", heads(root));
+  ({ root } = await zwave([Z("went_dead", { times: 3, since: at(1, 3), lasted: [0.4, 240] }), Z("went_dead", { now: true }), Z("went_dead", { times: 0, lasted: [45, 45] }),
+    Z("controller_jammed", { ...CONTROLLER, lasted: [8, 8] }), Z("controller_unresponsive", { ...CONTROLLER, now: true }),
+    Z("route_failed", { times: 2, between: [CONTROLLER, { ...HALL, name: "Plug" }] }), Z("device_removed", { device_id: null, name: "Old Plug" }), Z("something_new")]));
+  const z = cells(root, "latest").map((row) => row.split("|").slice(1).join("|"));
+  check("a device that went dead, how often and for how long", /^Hall Light\|Went dead, 3 times since .*3:00.*\. It was dead for under a second to 4m\.$/.test(z[0]), z[0]);
+  check("one dead now, and one that came back", z[1] === "Hall Light|Went dead. It is dead now." && z[2] === "Hall Light|Went dead. It was dead for 45s.", z.slice(1, 3));
+  check("the controller", z[3] === "The controller|Could not send. It lasted 8s." && z[4] === "The controller|Stopped responding. It is not over.", z.slice(3, 5));
+  check("where a message failed", /^Hall Light\|A message did not get through between the controller and Plug, 2 times since /.test(z[5]), z[5]);
+  check("a device removed goes by its name, and a word not known is shown", z[6] === "Old Plug|Was removed from the network" && z[7] === "Hall Light|something_new", z.slice(6));
+  check("each device's name opens its page", root.querySelectorAll("table.latest a").length >= 5);
 
   ({ root } = await page(HEALTH(E({ squares: null }))));
   check("a Silicon Labs coordinator that has said nothing yet keeps its card", heads(root)[0] === "Network Health" && !root.querySelector(".squares") && text(root).includes("Nothing is counted yet"), heads(root));
