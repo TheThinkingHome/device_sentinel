@@ -267,7 +267,7 @@ Kept because the wiki, the dashboard, the Home Assistant forum or xeazy.com may 
 | `Z2M Availability Settings.png` | Zigbee2MQTT's Availability settings. |
 | `device-sentinel-footer-dark.png` | The footer banner, dark version. |
 | `device-sentinel-footer-light.png` | The footer banner, light version. |
-| `Its-Way-Home.png` | Its Way Home on a device's page in 0.33.14, light: the route from a leak sensor to its coordinator. The devices are made up. |
+| `Its-Way-Home.png` | Its Way Home on a device's page in 0.33.17, light: the route from a leak sensor to its coordinator. The devices are made up. |
 | `Its-Way-Home-Phone.png` | The same route on a phone, where it runs down the page. |
 | `latest_light_bars.png` | The What's New tab in 0.30.20, light, with its breaking changes and scroll bars. |
 | `network_health_dark.png` | Network Health on a Zigbee2MQTT network's page in 0.33.10, dark: each hour of 18 to 30 December 2026 as a square. |
