@@ -11,6 +11,10 @@
   "discussion": "https://github.com/TheThinkingHome/device_sentinel/discussions/63",
   "releases": [
     {
+      "version": "0.33.17",
+      "line": "**Find the device your Zigbee coordinator gives up on.** A Zigbee coordinator tries each message several times and then gives up, and it never says which device the message was for. Your Zigbee2MQTT network's page now shows how many messages it gave up on. When they go with one device, it tells you which one, and how to check. It needs a coordinator with a Silicon Labs chip and about three days of counting. **See how a device reaches your coordinator.** On a device's page, Its Way Home now joins each device to the next with an arrow."
+    },
+    {
       "version": "0.33.16",
       "line": "**Find the Z-Wave device that gives you trouble.** Your Z-Wave network's page lists each device's last 7 days: how often it went dead, how many commands it missed, and how slow its slowest reply was. The ones with the most trouble come first. **See if your network is getting better or worse.** This week stands beside last week once Device Sentinel has counted both. **Radio Noise by Day** shows how much interference your Z-Wave controller hears, so you can see the day something new near it began to cause trouble."
     },
@@ -24,11 +28,11 @@
     },
     {
       "version": "0.33.13",
-      "line": "**See when a Z-Wave device goes dead.** With **Network Health** on, your Z-Wave network's page lists each device that went dead, how often and for how long, and when your controller had trouble. A device that goes dead for a second and comes back often has a weak connection. **A battery device that seems to drop out all day.** A new recommendation finds battery devices that Zigbee2MQTT treats as mains-powered, and tells you how to fix them. **Fixes:** Latest Events has one row for each device and problem, a new Wi-Fi channel has the right date after a nightly restart, and the numbers above the Response chart fit your phone. With **Network Health** on, your diagnostics download has an example of each Zigbee2MQTT error that Device Sentinel doesn't recognize, without passwords or addresses."
+      "line": "**See when a Z-Wave device goes dead.** Your Z-Wave network's page lists each device that went dead, how often and for how long, and when your controller had trouble. A device that goes dead for a second and comes back often has a weak connection. **A battery device that seems to drop out all day.** A new recommendation finds battery devices that Zigbee2MQTT treats as mains-powered, and tells you how to fix them. **Fixes:** Latest Events has one row for each device and problem, a new Wi-Fi channel has the right date after a nightly restart, and the numbers above the Response chart fit your phone. Your diagnostics download has an example of each Zigbee2MQTT error that Device Sentinel doesn't recognize, without passwords or addresses."
     },
     {
       "version": "0.33.12",
-      "line": "**ZHA routes go all the way to the coordinator.** With **Network Health** on, your ZHA network's page and each device's page now show the whole route. Before, a route stopped at the first router, and the page could say that no device connected straight to the coordinator when some did. **A battery that was only cold.** An outdoor sensor's battery falls in the cold and recovers when it warms up. Device Sentinel no longer asks if you changed it. **More battery types filled in for you.** The Battery Notes list has five new devices, and a device that doesn't give its hardware version gets its battery type when each version of its model takes the same battery."
+      "line": "**ZHA routes go all the way to the coordinator.** Your ZHA network's page and each device's page now show the whole route. Before, a route stopped at the first router, and the page could say that no device connected straight to the coordinator when some did. **A battery that was only cold.** An outdoor sensor's battery falls in the cold and recovers when it warms up. Device Sentinel no longer asks if you changed it. **More battery types filled in for you.** The Battery Notes list has five new devices, and a device that doesn't give its hardware version gets its battery type when each version of its model takes the same battery."
     },
     {
       "version": "0.33.11",
@@ -36,19 +40,19 @@
     },
     {
       "version": "0.33.10",
-      "line": "**What went wrong on your Zigbee network, hour by hour, with any coordinator.** The squares on your Zigbee2MQTT network's page no longer need a Silicon Labs chip. With any other coordinator, each square counts the failed commands, rejoins and routers that went offline in that hour. The page also shows why commands failed, which devices send the most messages, and the latest events, and a device's page shows what Zigbee2MQTT counted for that device. To turn it on, tick **Network Health** under Extended Diagnostics in Settings."
+      "line": "**What went wrong on your Zigbee network, hour by hour, with any coordinator.** The squares on your Zigbee2MQTT network's page no longer need a Silicon Labs chip. With any other coordinator, each square counts the failed commands, rejoins and routers that went offline in that hour. The page also shows why commands failed, which devices send the most messages, and the latest events, and a device's page shows what Zigbee2MQTT counted for that device."
     },
     {
       "version": "0.33.9",
-      "line": "**When was your Zigbee network in trouble, and what else happened?** On Zigbee2MQTT, with **Network Health** ticked in Extended Diagnostics, your network's page tells you whether it is quiet or in trouble, and shows each hour as a square. **Bad Spells** lists each time it was in trouble, with the devices that went offline or rejoined during it. **This Week and Last Week** shows whether it is getting better, and **Devices That Rejoined** shows which devices keep losing their way to the network. You need a coordinator with a Silicon Labs chip."
+      "line": "**When was your Zigbee network in trouble, and what else happened?** On Zigbee2MQTT, your network's page tells you whether it is quiet or in trouble, and shows each hour as a square. **Bad Spells** lists each time it was in trouble, with the devices that went offline or rejoined during it. **This Week and Last Week** shows whether it is getting better, and **Devices That Rejoined** shows which devices keep losing their way to the network. You need a coordinator with a Silicon Labs chip."
     },
     {
       "version": "0.33.8",
-      "line": "**Any one sensor can report an internet outage.** If you chose more than one sensor under Settings, Internet, \"Report the Internet Down When\" lets the first one to notice be enough. **For Zigbee2MQTT, with Network Health ticked:** your network's page now tells you whether lost messages were coming from a device or going to it, and a device's page tells you when Zigbee2MQTT couldn't set it up. Device Sentinel also begins to record which devices rejoin your network, so that a later release can show you when your network had trouble and what else was happening."
+      "line": "**Any one sensor can report an internet outage.** If you chose more than one sensor under Settings, Internet, \"Report the Internet Down When\" lets the first one to notice be enough. **For Zigbee2MQTT:** your network's page now tells you whether lost messages were coming from a device or going to it, and a device's page tells you when Zigbee2MQTT couldn't set it up. Device Sentinel also begins to record which devices rejoin your network, so that a later release can show you when your network had trouble and what else was happening."
     },
     {
       "version": "0.33.7",
-      "line": "**Is your Zigbee network having trouble, or only a device?** On Zigbee2MQTT, with **Network Health** ticked in Extended Diagnostics, your network's page now shows how often the coordinator had to send a message again, under the same days as the Response chart. \"Before and After Each Change\" also compares the messages that got no answer, sensors included. The days are kept for as long as **How Much History to Keep**. A device's page now has \"Why Its Commands Failed\", with the reasons from Zigbee2MQTT."
+      "line": "**Is your Zigbee network having trouble, or only a device?** On Zigbee2MQTT, your network's page now shows how often the coordinator had to send a message again, under the same days as the Response chart. \"Before and After Each Change\" also compares the messages that got no answer, sensors included. The days are kept for as long as **How Much History to Keep**. A device's page now has \"Why Its Commands Failed\", with the reasons from Zigbee2MQTT."
     },
     {
       "version": "0.33.6",
@@ -64,11 +68,11 @@
     },
     {
       "version": "0.33.3",
-      "line": "**Weak routes and router changes.** Most Zigbee and Z-Wave devices reach the coordinator through a plug or a light. Your network's page now lists the weakest routes and shows which devices changed their router, and \"Its Way Home\" on a device's page shows each router on the way. To turn it on, tick **Network Health** under Extended Diagnostics in Settings. On Zigbee2MQTT, open your network's page and press \"Read the Network Map\". It keeps your Zigbee network busy for a few minutes, so Device Sentinel reads it only when you ask."
+      "line": "**Weak routes and router changes.** Most Zigbee and Z-Wave devices reach the coordinator through a plug or a light. Your network's page now lists the weakest routes and shows which devices changed their router, and \"Its Way Home\" on a device's page shows each router on the way. On Zigbee2MQTT, open your network's page and press \"Read the Network Map\". It keeps your Zigbee network busy for a few minutes, so Device Sentinel reads it only when you ask."
     },
     {
       "version": "0.33.2",
-      "line": "**Missed and slow commands.** The Response card on a device's page now shows how many commands the device missed or was slow to carry out each day, beside the average of your other devices on the same network. On the Networks tab, each network's page has the same chart and a Worst Offenders table, so you can tell a bad device from a bad network. Point at any line on a device's graphs, or tap it on a phone, to see what it is. **Network Health** is a new box in Extended Diagnostics. Tick it, and the messages your Zigbee2MQTT, ZHA or Z-Wave network lost or had to send again are counted in your diagnostics download."
+      "line": "**Missed and slow commands.** The Response card on a device's page now shows how many commands the device missed or was slow to carry out each day, beside the average of your other devices on the same network. On the Networks tab, each network's page has the same chart and a Worst Offenders table, so you can tell a bad device from a bad network. Point at any line on a device's graphs, or tap it on a phone, to see what it is."
     },
     {
       "version": "0.33.1",

@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: network_extras.py, Version: 0.33.1 (2026-12-27)
+# File: network_extras.py, Version: 0.33.17 (2027-01-01)
 
 """More on each network's page (rules DASH-17, DASH-18).
 
@@ -864,7 +864,7 @@ class NetworkExtrasMixin:
             value = float(state.state)
         except (TypeError, ValueError):
             return None
-        return value if -200.0 <= value <= 50.0 else None
+        return value if -200.0 <= value < 0.0 else None
 
     async def async_network_noise(self) -> dict[str, Any] | None:
         """A Z-Wave controller's radio noise per channel: now, Z-Wave JS's
@@ -890,6 +890,10 @@ class NetworkExtrasMixin:
                 continue
             now_value = self._reading(ids.get("current"))
             average = self._reading(ids.get("average"))
+            # The sensors of a channel not in use can be there and say
+            # nothing, or an average of 0 dBm, which nothing is as loud as.
+            if now_value is None and average is None and not daily.get(ids["current"]):
+                continue
             days = daily.get(ids.get("current", ""), [])
             typical = float(median(days[:-NOISE_RECENT_DAYS])) if len(days) >= NOISE_MIN_DAYS else None
             recent = days[-NOISE_RECENT_DAYS:] if len(days) >= NOISE_MIN_DAYS else []
@@ -934,7 +938,7 @@ class NetworkExtrasMixin:
             means = []
             for row in rows or []:
                 value = _number(row.get("mean")) if isinstance(row, dict) else None
-                if value is not None and -200.0 <= value <= 50.0:
+                if value is not None and -200.0 <= value < 0.0:
                     means.append(value)
             out[entity_id] = means
         return out

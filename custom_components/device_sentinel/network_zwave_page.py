@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: custom_components/device_sentinel/network_zwave_page.py, Version: 0.33.16 (2027-01-01)
+# File: custom_components/device_sentinel/network_zwave_page.py, Version: 0.33.17 (2027-01-01)
 
 """What a Z-Wave network's page shows of its counts: each device's week,
 this week beside the last, and the radio noise by day (rule STACK-34).
@@ -164,7 +164,7 @@ class NetworkZwavePageMixin:
         return {
             "first": first.isoformat(),
             "channels": [
-                {"channel": channel + 1, "days": [
+                {"channel": channel, "days": [
                     found[day][channel] if day in found else None
                     for day in (first + timedelta(days=at) for at in range((last - first).days + 1))
                 ]} for channel in used
