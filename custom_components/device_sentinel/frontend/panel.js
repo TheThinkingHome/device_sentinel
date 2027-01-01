@@ -2,7 +2,7 @@
 // Licensed under GPL-3.0-or-later. See the LICENSE file in this repository.
 // Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 //   Repository: https://github.com/TheThinkingHome/device_sentinel
-// File: panel.js, Version: 0.33.16 (2027-01-01)
+// File: panel.js, Version: 0.33.17 (2027-01-01)
 //
 // The Device Sentinel dashboard. One plain custom element: no framework,
 // no build step. Data comes from the integration's WebSocket commands
@@ -1804,6 +1804,7 @@ const STYLE = `
   @media (max-width: 600px) { .squares .hourmarks div:nth-child(even) { visibility: hidden; } }
   .squares .square { height: 22px; border-radius: 2px; box-sizing: border-box; }
   .squares .square.none { border: 1px solid var(--divider-color); }
+  .squares .square.later { background: none; }
   .squares .square.changed { border: 2px solid var(--purple-color, #926bc7); }
   .squares .weeks { display: grid; grid-auto-flow: column; grid-template-rows: repeat(7, 20px); gap: 2px; }
   .squares .weeks .square { height: 20px; }
@@ -1858,34 +1859,49 @@ const STYLE = `
   .way .step .line { position: absolute; left: 0; top: 0; bottom: 6px; border-left: 3px solid var(--way); }
   .way .step.weak .line { border-left-style: dashed; }
   .way .step .line::after { content: ""; position: absolute; left: -8px; bottom: -8px; border: 7px solid transparent; border-top: 9px solid var(--way); border-bottom: 0; }
-  @container (min-width: 340px) { ol.way.w2 { display: flex; align-items: flex-start; }
-    .way.w2 .stop { flex: 1 1 0; min-width: 0; flex-direction: column; text-align: center; gap: 6px; }
-    .way.w2 .step { flex: none; width: 104px; margin: 0; padding: 0; min-height: 0; height: 44px; justify-content: center; align-items: flex-start; font-size: 13px; white-space: nowrap; }
-    .way.w2 .step .word { margin-top: -3px; }
-    .way.w2 .step .line { left: 0; right: 12px; top: 20px; bottom: auto; border-left: 0; border-top: 3px solid var(--way); }
-    .way.w2 .step.weak .line { border-top-style: dashed; }
-    .way.w2 .step .line::after { left: auto; right: -10px; top: -8px; bottom: auto; border: 6px solid transparent; border-left: 10px solid var(--way); border-right: 0; } }
-  @container (min-width: 560px) { ol.way.w3 { display: flex; align-items: flex-start; }
-    .way.w3 .stop { flex: 1 1 0; min-width: 0; flex-direction: column; text-align: center; gap: 6px; }
-    .way.w3 .step { flex: none; width: 104px; margin: 0; padding: 0; min-height: 0; height: 44px; justify-content: center; align-items: flex-start; font-size: 13px; white-space: nowrap; }
-    .way.w3 .step .word { margin-top: -3px; }
-    .way.w3 .step .line { left: 0; right: 12px; top: 20px; bottom: auto; border-left: 0; border-top: 3px solid var(--way); }
-    .way.w3 .step.weak .line { border-top-style: dashed; }
-    .way.w3 .step .line::after { left: auto; right: -10px; top: -8px; bottom: auto; border: 6px solid transparent; border-left: 10px solid var(--way); border-right: 0; } }
-  @container (min-width: 780px) { ol.way.w4 { display: flex; align-items: flex-start; }
-    .way.w4 .stop { flex: 1 1 0; min-width: 0; flex-direction: column; text-align: center; gap: 6px; }
-    .way.w4 .step { flex: none; width: 104px; margin: 0; padding: 0; min-height: 0; height: 44px; justify-content: center; align-items: flex-start; font-size: 13px; white-space: nowrap; }
-    .way.w4 .step .word { margin-top: -3px; }
-    .way.w4 .step .line { left: 0; right: 12px; top: 20px; bottom: auto; border-left: 0; border-top: 3px solid var(--way); }
-    .way.w4 .step.weak .line { border-top-style: dashed; }
-    .way.w4 .step .line::after { left: auto; right: -10px; top: -8px; bottom: auto; border: 6px solid transparent; border-left: 10px solid var(--way); border-right: 0; } }
-  @container (min-width: 980px) { ol.way.w5 { display: flex; align-items: flex-start; }
-    .way.w5 .stop { flex: 1 1 0; min-width: 0; flex-direction: column; text-align: center; gap: 6px; }
-    .way.w5 .step { flex: none; width: 104px; margin: 0; padding: 0; min-height: 0; height: 44px; justify-content: center; align-items: flex-start; font-size: 13px; white-space: nowrap; }
-    .way.w5 .step .word { margin-top: -3px; }
-    .way.w5 .step .line { left: 0; right: 12px; top: 20px; bottom: auto; border-left: 0; border-top: 3px solid var(--way); }
-    .way.w5 .step.weak .line { border-top-style: dashed; }
-    .way.w5 .step .line::after { left: auto; right: -10px; top: -8px; bottom: auto; border: 6px solid transparent; border-left: 10px solid var(--way); border-right: 0; } }
+  /* Where the whole route fits, a line joins each two stops, and from
+     three stops on they go down and up by turns, so the names have room. */
+  .way .step svg { display: none; }
+  @container (min-width: 300px) { ol.way.w2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: 44px auto; row-gap: 6px; }
+    ol.way.w2 .stop { display: contents; }
+    ol.way.w2 .pic { justify-self: center; grid-column: var(--col); grid-row: 1; z-index: 1; background: var(--card-background-color, var(--primary-background-color)); }
+    ol.way.w2 .said { grid-column: var(--col); grid-row: 2; align-self: start; text-align: center; padding: 0 4px; }
+    ol.way.w2 .stop.mid .said { margin: 0 -28%; }
+    ol.way.w2 .step { grid-column: 1 / -1; grid-row: 1; margin: 0; padding: 0; min-height: 0; display: block; }
+    ol.way.w2 .step .line { display: none; }
+    ol.way.w2 .step svg { display: block; position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+    ol.way.w2 .step .word { position: absolute; left: var(--at); top: 50%; transform: translate(-50%, -50%); z-index: 1; padding: 1px 8px; border-radius: 10px; font-size: 13px; white-space: nowrap; background: var(--card-background-color, var(--primary-background-color)); } }
+  @container (min-width: 420px) { ol.way.w3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: auto 44px 62px 44px auto; row-gap: 0; }
+    ol.way.w3 .stop { display: contents; }
+    ol.way.w3 .pic { justify-self: center; grid-column: var(--col); grid-row: var(--picrow); z-index: 1; background: var(--card-background-color, var(--primary-background-color)); }
+    ol.way.w3 .said { grid-column: var(--col); grid-row: var(--sayrow); align-self: var(--sayat); text-align: center; padding: 6px 4px; }
+    ol.way.w3 .stop.mid .said { margin: 0 -28%; }
+    ol.way.w3 .step { grid-column: 1 / -1; grid-row: 2 / 5; margin: 0; padding: 0; min-height: 0; display: block; }
+    ol.way.w3 .step .line { display: none; }
+    ol.way.w3 .step svg { display: block; position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+    ol.way.w3 .step .word { position: absolute; left: var(--at); top: 50%; transform: translate(-50%, -50%); z-index: 1; padding: 1px 8px; border-radius: 10px; font-size: 13px; white-space: nowrap; background: var(--card-background-color, var(--primary-background-color)); } }
+  @container (min-width: 480px) { ol.way.w4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-template-rows: auto 44px 62px 44px auto; row-gap: 0; }
+    ol.way.w4 .stop { display: contents; }
+    ol.way.w4 .pic { justify-self: center; grid-column: var(--col); grid-row: var(--picrow); z-index: 1; background: var(--card-background-color, var(--primary-background-color)); }
+    ol.way.w4 .said { grid-column: var(--col); grid-row: var(--sayrow); align-self: var(--sayat); text-align: center; padding: 6px 4px; }
+    ol.way.w4 .stop.mid .said { margin: 0 -28%; }
+    ol.way.w4 .step { grid-column: 1 / -1; grid-row: 2 / 5; margin: 0; padding: 0; min-height: 0; display: block; }
+    ol.way.w4 .step .line { display: none; }
+    ol.way.w4 .step svg { display: block; position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+    ol.way.w4 .step .word { position: absolute; left: var(--at); top: 50%; transform: translate(-50%, -50%); z-index: 1; padding: 1px 8px; border-radius: 10px; font-size: 13px; white-space: nowrap; background: var(--card-background-color, var(--primary-background-color)); } }
+  @container (min-width: 580px) { ol.way.w5 { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); grid-template-rows: auto 44px 62px 44px auto; row-gap: 0; }
+    ol.way.w5 .stop { display: contents; }
+    ol.way.w5 .pic { justify-self: center; grid-column: var(--col); grid-row: var(--picrow); z-index: 1; background: var(--card-background-color, var(--primary-background-color)); }
+    ol.way.w5 .said { grid-column: var(--col); grid-row: var(--sayrow); align-self: var(--sayat); text-align: center; padding: 6px 4px; }
+    ol.way.w5 .stop.mid .said { margin: 0 -28%; }
+    ol.way.w5 .step { grid-column: 1 / -1; grid-row: 2 / 5; margin: 0; padding: 0; min-height: 0; display: block; }
+    ol.way.w5 .step .line { display: none; }
+    ol.way.w5 .step svg { display: block; position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+    ol.way.w5 .step .word { position: absolute; left: var(--at); top: 50%; transform: translate(-50%, -50%); z-index: 1; padding: 1px 8px; border-radius: 10px; font-size: 13px; white-space: nowrap; background: var(--card-background-color, var(--primary-background-color)); } }
+  .way .step path.head { fill: var(--way); }
+  .way .step line { stroke: var(--way); stroke-width: 3; }
+  .way .step.weak line { stroke-dasharray: 7 5; }
+  .sidecol { display: flex; flex-direction: column; gap: 12px; }
   /* The Networks tab and a network's page (rule DASH-17). */
   .netstate { display: inline-flex; align-items: center; gap: 8px; }
   .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 8px; }
@@ -4873,7 +4889,7 @@ class DeviceSentinelPanel extends HTMLElement {
       ...gaps.intro.map((text) => el("p", { class: "small", style: "margin:0 0 8px;line-height:1.6" }, text)),
       el("div", { class: "twocol" }, ...gaps.charts.map(gapChart)),
       el("p", { class: "small muted", style: "margin:0 0 8px" },
-        `Blue: the longest regular gap. Grey: other gaps. Dashed line: regular from here.${gaps.floor_words ? ` Outlined: ${gaps.floor_words}.` : ""}`),
+        `Blue: the longest regular gap. Gray: other gaps. Dashed line: regular from here.${gaps.floor_words ? ` Outlined: ${gaps.floor_words}.` : ""}`),
       el("div", { class: "gapresult" }, ...gaps.lines.map((line) => el("p", { style: "margin:0;line-height:1.6" }, line))),
     ] : [];
     this._pane.replaceChildren(back, head, ...(exclusion ? [exclusion] : []), stats,
@@ -5493,7 +5509,7 @@ class DeviceSentinelPanel extends HTMLElement {
         `${page.watched} ${page.key === "mqtt" ? "reach Home Assistant through it" : "watched"}`
         + `${page.with_problem ? `, ${page.with_problem} with a problem` : ""}. Press a number to see those devices. `,
         el("button", { class: "linkbtn", type: "button", onclick: () => this._devicesOnNetwork(page.key, "") },
-          `See all ${page.watched}`)),
+          page.watched === 1 ? "See it" : `See all ${page.watched}`)),
       el("div", { class: "tiles" }, ...tiles));
     } else if ((page.waiting_for || []).length) {
       const names = page.waiting_for.join(" and ");
@@ -8532,7 +8548,7 @@ class DeviceSentinelPanel extends HTMLElement {
         page.rhythm.gaps || [], page.rhythm.set_aside || [], "aside", rhythmBox.trimmed, daysAgo((page.rhythm.gaps || []).length),
         page.rhythm.gap_days, page.rhythm.gaps_removed, "trimmed"),
       rhythmBox.lognormal_days ? ruleChart(`${rhythmBox.lognormal_days}-Day Log-Normal Percentile`, rhythmBox.in_use === "lognormal",
-        "Each bar is one day's longest gap. Grey days sit too far from the device's usual to count; the red line is the gap it stays under on nine days out of ten.",
+        "Each bar is one day's longest gap. Gray days sit too far from the device's usual to count; the red line is the gap it stays under on nine days out of ten.",
         rhythmBox.lognormal_gaps || [], rhythmBox.lognormal_set_aside || [], "grey", rhythmBox.lognormal, daysAgo(rhythmBox.lognormal_days),
         rhythmBox.lognormal_dates, rhythmBox.lognormal_removed, "lognormal") : null,
     ].filter(Boolean);
@@ -8638,6 +8654,9 @@ class DeviceSentinelPanel extends HTMLElement {
       this._paintReadings();
       return;
     }
+    // Its Way Home stands beside Identity, under the rhythm (rule DEV-21).
+    const wayHome = this._wayHome(page.route);
+    const beside = (...first) => el("div", { class: "sidecol" }, ...first, ...wayHome);
     if (simple) {
       // Simple's page (rule DASH-04): the rhythm and its silences only
       // for a device frozen or never reported, and the battery as one
@@ -8658,22 +8677,23 @@ class DeviceSentinelPanel extends HTMLElement {
         : null;
       this._pane.replaceChildren(...[back, head, statusBox,
         rhythmShown
-          ? el("div", { class: "twocol" }, el("div", {}, el("h3", { class: "section" }, "Identity"), idTable), rhythm)
-          : el("div", {}, el("h3", { class: "section" }, "Identity"), idTable),
+          ? el("div", { class: "twocol" }, el("div", {}, el("h3", { class: "section" }, "Identity"), idTable), beside(rhythm))
+          : wayHome.length ? el("div", { class: "twocol" }, el("div", {}, el("h3", { class: "section" }, "Identity"), idTable), beside())
+            : el("div", {}, el("h3", { class: "section" }, "Identity"), idTable),
         // No gaps for a device never judged for freezing, as Advanced.
         ...(rhythmShown && !judged ? [el("h3", { class: "section" }, "Gaps, Last 14 Days"), silences] : []),
         ...(batteryChart ? [el("h3", { class: "section" }, "Battery"), batteryChart] : []),
         // The same card as Advanced, without its last two parts (rule SIG-30).
         ...(page.response ? [this._responseCard(page.response, { updates: page.updates || [], changes: page.battery.changes || [], paint: () => this._paintDevicePage() })] : []),
-        ...this._notSetUp(page.setup), ...this._onNetwork(page.on_network), ...this._failedCommands(page.failures), ...this._wayHome(page.route)]);
+        ...this._notSetUp(page.setup), ...this._onNetwork(page.on_network), ...this._failedCommands(page.failures)]);
       this._paintReadings();
       return;
     }
     this._pane.replaceChildren(back, head, statusBox,
-      el("div", { class: "twocol" }, el("div", {}, el("h3", { class: "section" }, "Identity"), idTable), rhythm),
+      el("div", { class: "twocol" }, el("div", {}, el("h3", { class: "section" }, "Identity"), idTable), beside(rhythm)),
       // No silences for a device judged by its connection (rule STACK-07).
       ...(status.connection || judged ? [] : [el("h3", { class: "section" }, "Gaps, Last 14 Days"), silences]),
-      ...this._notSetUp(page.setup), ...this._onNetwork(page.on_network), ...this._failedCommands(page.failures), ...this._wayHome(page.route), this._graphs(page));
+      ...this._notSetUp(page.setup), ...this._onNetwork(page.on_network), ...this._failedCommands(page.failures), this._graphs(page));
     this._paintReadings();
   }
 
@@ -9331,7 +9351,12 @@ class DeviceSentinelPanel extends HTMLElement {
   // Squares, one for each hour with a row for each day, or one for each
   // day with a column for each week. Each says its numbers when pointed at
   // or pressed, and has a border where the network changed.
-  _squares({ daily, updates, days, rows, colour, of, cell, day, hour, label }) {
+  // An hour without a count is told for what it is: still to come, not
+  // counted yet, or before the counting began.
+  _squares({ daily, updates, days, rows, colour, of, cell, day, hour, label, from, latest }) {
+    const hourKey = (date) => { const at = clockParts(new Date(date), "2-digit"); return `${at.year}-${at.month}-${at.day.padStart(2, "0")} ${at.hour.padStart(2, "0")}`; };
+    const [present, began, counted] = [hourKey(Date.now()), from ? hourKey(from) : "", latest ? hourKey(latest) : "~"];
+    const unfilled = (key) => (key > present ? "not yet." : key >= counted ? "not counted yet." : key < began ? "before Device Sentinel began to count." : null);
     const told = el("p", { class: "small squaretold", style: "margin:0;line-height:1.5;min-height:20px", "aria-live": "polite" }, `Point at ${daily ? "a day" : "an hour"}, or press it, for its numbers.`);
     const changed = new Map();
     for (const u of updates || []) {
@@ -9340,17 +9365,21 @@ class DeviceSentinelPanel extends HTMLElement {
       changed.set(key, [...(changed.get(key) || []), u]);
     }
     let marked = false;
-    const square = (key, value, words) => {
+    const square = (key, value, words, later = false) => {
       const change = changed.get(key);
       if (change) marked = true;
       const say = `${words}${change ? ` ${change.map(updateTold).join(" ")}` : ""}`;
       const show = () => { told.textContent = say; };
-      return el("div", { class: `square${value === null || value === undefined ? " none" : ""}${change ? " changed" : ""}`, title: say, style: `background:${colour(value)}`, onmouseenter: show, onclick: show });
+      return el("div", { class: `square${later ? " later" : value === null || value === undefined ? " none" : ""}${change ? " changed" : ""}`, title: say, style: `background:${colour(value)}`, onmouseenter: show, onclick: show });
     };
     if (!daily) {
       const grid = el("div", { class: "squares", role: "img", "aria-label": `${label} in each hour, a row for each day.` },
         ...rows.flatMap((d) => [el("div", { class: "squareday" }, squareDay(d.day)), el("div", { class: "hours" }, ...d.cells.map((v, at) =>
-          square(`${d.day} ${at}`, cell(v), `${squareDay(d.day)}, ${hourText(at)}: ${hour(v)}`)))]),
+        {
+          const value = cell(v), key = `${d.day} ${String(at).padStart(2, "0")}`;
+          const none = value === null || value === undefined ? unfilled(key) : null;
+          return square(`${d.day} ${at}`, value, `${squareDay(d.day)}, ${hourText(at)}: ${none || hour(v)}`, none === "not yet.");
+        }))]),
         el("div", {}), el("div", { class: "hourmarks" }, ...[0, 3, 6, 9, 12, 15, 18, 21].map((h) => el("div", {}, hourText(h).replace(":00", "")))));
       return { grid, told, marked };
     }
@@ -9405,7 +9434,7 @@ class DeviceSentinelPanel extends HTMLElement {
       : v >= very ? SPELL_COLOURS[3] : v >= s.limit ? SPELL_COLOURS[2] : whole(v) > whole(calm) ? SPELL_COLOURS[1] : SPELL_COLOURS[0]);
     const rows = typeof this._range === "number" && this._range < s.hours.length ? s.hours.slice(-this._range) : s.hours;
     const { grid, told, marked } = this._squares({
-      daily, updates, days: s.days, rows, colour, of: (d) => d.share, cell: (v) => v, label: "Messages with no answer",
+      daily, updates, days: s.days, rows, colour, of: (d) => d.share, cell: (v) => v, label: "Messages with no answer", from: s.from, latest: s.latest,
       day: (d) => (d.share === null ? "too few messages to tell."
         : `${percent(d.share)} got no answer. ${d.bad ? `${d.bad} of ${count(d.judged, "hour was", "hours were")} bad.` : "No hour was bad."}${d.rejoins ? ` Devices rejoined ${d.rejoins === 1 ? "once" : `${countText(d.rejoins)} times`}.` : ""}`),
       hour: (v) => (v === null ? "too few messages to tell." : `${percent(v)} got no answer.`),
@@ -9613,7 +9642,7 @@ class DeviceSentinelPanel extends HTMLElement {
     };
     const parts = [el("div", { class: "chart zhahealth" },
       el("div", { class: "statusline" }, el("strong", {}, "Network Health"), el("span", { class: "small" }, "what happened on the network, sensors included")),
-      el("p", { style: "margin:0;line-height:1.5" }, z.latest.length ? `Recorded since ${moment(z.since)}.` : `Nothing has happened since ${moment(z.since)}, when Device Sentinel began to record.`))];
+      el("p", { style: "margin:0;line-height:1.5" }, z.latest.length ? `Recorded since ${moment(z.since)}.` : `No device has rejoined and no router has gone offline since ${moment(z.since)}, when Device Sentinel began to record.`))];
     if (z.rejoins.length) {
       parts.push(el("h3", { class: "section" }, "Devices That Rejoined"),
         small("A device that rejoins again and again keeps losing its way to the network. ZHA says so only when the device comes back under a new network address, so there can be more rejoins than are shown here."),
@@ -9681,7 +9710,7 @@ class DeviceSentinelPanel extends HTMLElement {
     };
     return [el("div", { class: "chart zwavehealth" },
       el("div", { class: "statusline" }, el("strong", {}, "Network Health"), el("span", { class: "small" }, "what the network says about itself, sensors included")),
-      el("p", { style: "margin:0;line-height:1.5" }, z.latest.length ? `Recorded since ${moment(z.since)}.` : `Nothing has happened since ${moment(z.since)}, when Device Sentinel began to record.`),
+      el("p", { style: "margin:0;line-height:1.5" }, z.latest.length ? `Recorded since ${moment(z.since)}.` : `No device has gone dead and the controller has had no trouble since ${moment(z.since)}, when Device Sentinel began to record.`),
       el("p", { class: "small", style: "margin:0;line-height:1.5" }, "Z-Wave calls a device dead when it doesn't confirm a command. One that goes dead and comes back within seconds often has a weak connection.")),
     ...this._zwaveWeek(z.devices, paint), ...this._zwaveWeeks(z.weeks),
     ...(z.latest.length ? this._latestEvents(z.latest, words, paint) : []), ...this._noiseByDay(z.noise)];
@@ -9740,10 +9769,17 @@ class DeviceSentinelPanel extends HTMLElement {
     const day = (i) => fmtDay(new Date(first.getFullYear(), first.getMonth(), first.getDate() + skipped + i), { local: true });
     const lines = noise.channels.map((one, at) => ({ ...one, days: range(one.days), colour: CHANNEL_COLOURS[at] }));
     const { g, x, y } = this._dayLines(length, lines.flatMap((one) => one.days.filter(Boolean).map((d) => d[0])), day, "The radio noise on each channel by day");
-    for (const one of lines) {
+    // Two channels with the same noise: the one on top is dashed, so the one
+    // it covers shows between.
+    const covers = (one, under) => {
+      const both = one.days.flatMap((d, i) => (d && under.days[i] ? [Math.abs(y(d[0]) - y(under.days[i][0]))] : []));
+      return both.length > 1 && both.filter((gap) => gap < 2.5).length * 2 >= both.length;
+    };
+    for (const [at, one] of lines.entries()) {
+      const dash = lines.slice(0, at).some((under) => covers(one, under)) ? "9 9" : null;
       let run = [];
       const draw = () => {
-        if (run.length > 1) g.append(svg("path", { class: "noiseline", fill: "none", stroke: one.colour, "stroke-width": 2, "stroke-linejoin": "round", d: `M${run.map((i) => `${x(i).toFixed(1)},${y(one.days[i][0]).toFixed(1)}`).join(" L")}` }));
+        if (run.length > 1) g.append(svg("path", { class: "noiseline", "stroke-dasharray": dash, fill: "none", stroke: one.colour, "stroke-width": 2, "stroke-linejoin": "round", d: `M${run.map((i) => `${x(i).toFixed(1)},${y(one.days[i][0]).toFixed(1)}`).join(" L")}` }));
         else if (run.length) g.append(svg("circle", { cx: x(run[0]), cy: y(one.days[run[0]][0]), r: 3, fill: one.colour }));
         run = [];
       };
@@ -9974,6 +10010,7 @@ class DeviceSentinelPanel extends HTMLElement {
     if (h.spells) top.push(...seen, ...cards);
     else top.push(...cards, ...seen);
     // A router that did not answer is told above where that is all there is.
+    top.push(...this._gaveUp(h.failed));
     const rows = e && !h.routes ? [] : h.hardest || [];
     if (!rows.length) return top;
     const heads = [["DEVICE", null], ["LOST FROM IT", "lost_from"], ["LOST TO IT", "lost_to"], ["NOT COLLECTED", "not_collected"], ["DID NOT ANSWER", "no_ping"], ["COMMANDS FAILED", "commands_failed"]]
@@ -9983,6 +10020,26 @@ class DeviceSentinelPanel extends HTMLElement {
       el("div", { class: "scroll" }, el("table", { class: "hardest", "data-shares": "even" },
         el("thead", {}, el("tr", {}, ...heads.map(([h4]) => el("th", {}, h4)))),
         el("tbody", {}, ...rows.map((r) => el("tr", {}, ...heads.map(([, field]) => el("td", {}, field ? countText(r[field]) : this._nameLink(r.name, r.device_id))))))))];
+  }
+
+  // The messages the coordinator gave up on, and the device they go with
+  // (rule STACK-35).
+  _gaveUp(f) {
+    if (!f) return [];
+    const line = (...words) => el("p", { style: "margin:0;line-height:1.5" }, ...words);
+    const small = (...words) => el("p", { class: "small", style: "margin:0;line-height:1.5" }, ...words);
+    const [now, before] = f.a_day;
+    const parts = [el("h3", { class: "section" }, "Messages It Gave Up On"),
+      small("Your coordinator tries a message several times, then gives up. It counts these and doesn't say which device they were for. So Device Sentinel compares them, hour by hour, with the messages each device sent."),
+      line(now ? `About ${countText(now)} a day in the last 7 days${before === null ? "" : `, and ${before ? `about ${countText(before)}` : "none"} a day in the 7 before`}.` : `None in the last 7 days${before ? `, and about ${countText(before)} a day in the 7 before` : ""}.`)];
+    if (now && f.latest.length) parts.push(line(`The last hours: ${f.latest.map(([at, count]) => `${countText(count)} at ${hourText(Number(clockParts(new Date(at)).hour))}`).join(", ")}.`));
+    if (f.device) {
+      parts.push(line("They go with one device: ", this._whoLink(f.device), `. In the hours it sent the most, ${countText(f.device.busy)} an hour failed. In the hours it sent the least, ${f.device.quiet ? countText(f.device.quiet) : "none"}.`),
+        small("This doesn't prove that it is the cause. To find out, take its battery out, or unplug it, for two hours and see if the last hours drop. If they do, pair the device again, or move it closer to a router."));
+    } else if (now && f.hours < f.hours_needed) {
+      parts.push(small(`To see if they go with one device, Device Sentinel needs ${f.hours_needed} hours of both. It has ${f.hours}.`));
+    } else if (now && f.enough) parts.push(small("They don't go with any one device."));
+    return parts;
   }
 
   // A route in words, the device first: each router, and how strong the
@@ -10160,8 +10217,22 @@ class DeviceSentinelPanel extends HTMLElement {
       else parts.push(stop("Not in Home Assistant", null, TYPE_PICTURES.none, []));
     }
     if (!route.path[route.path.length - 1].home) parts.push(step({}), stop("Not known", null, TYPE_PICTURES.none, []));
-    const stops = parts.filter((part) => part.classList.contains("stop")).length;
-    return el("div", { class: "waybox" }, el("ol", { class: `way w${stops}` }, ...parts));
+    // Each stop takes a column. The first is up, the next down, and so on;
+    // two stops stay level. A line goes from one picture to the next.
+    const stops = parts.filter((part) => part.classList.contains("stop")), level = stops.length < 3;
+    const middle = (i) => (100 * (i + 0.5)) / stops.length, row = (i) => (level ? 22 : i % 2 ? 128 : 22);
+    stops.forEach((one, i) => {
+      if (i && i < stops.length - 1) one.classList.add("mid");
+      one.setAttribute("style", `--col:${i + 1};--picrow:${i % 2 ? 4 : 2};--sayrow:${i % 2 ? 5 : 1};--sayat:${i % 2 ? "start" : "end"}`);
+    });
+    parts.filter((part) => part.classList.contains("step")).forEach((one, i) => {
+      const id = `wayhead${i}`;
+      one.setAttribute("style", `--at:${(middle(i) + middle(i + 1)) / 2}%`);
+      one.prepend(svg("svg", { "aria-hidden": "true" },
+        svg("defs", {}, svg("marker", { id, markerWidth: 12, markerHeight: 12, refX: level ? 34 : 37, refY: 6, orient: "auto", markerUnits: "userSpaceOnUse" }, svg("path", { class: "head", d: "M0,0 L12,6 L0,12 Z" }))),
+        svg("line", { x1: `${middle(i)}%`, y1: row(i), x2: `${middle(i + 1)}%`, y2: row(i + 1), "marker-end": `url(#${id})` })));
+    });
+    return el("div", { class: "waybox" }, el("ol", { class: `way w${stops.length}` }, ...parts));
   }
 
   // Its Way Home, on a device's page (rule DEV-21).
