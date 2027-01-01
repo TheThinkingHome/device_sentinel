@@ -89,13 +89,15 @@ The daily brief, the problem list, battery and signal trends, and each device's 
 Device Sentinel times how long each device takes to carry out a command from Home Assistant, on Zigbee2MQTT, ZHA, Z-Wave, Matter, ESPHome, Lutron Caséta, Motion Blinds, Tasmota and Shelly, learns its normal, and tells you when one is slow: on its page, on Signal Trends, in the Daily Brief and on the Networks tab. It also counts the commands a device missed, including the ones you had to send again. Each network's page lists the devices with the most trouble. After you update your coordinator or change its Zigbee channel, the page shows whether commands fail more or less often than before. Each command also sends an event your automations can use.
 
 **Is It the Light or the Network?**
-A light misses a command, and an hour later it works. By the time you look, there is nothing to see. Turn on Network Health, and Device Sentinel remembers each hour of your Zigbee2MQTT network: when it was in trouble, which devices went offline or rejoined at the time, and whether this week is better than last week.
+A light misses a command, and an hour later it works. By the time you look, there is nothing to see. Device Sentinel remembers each hour of your Zigbee2MQTT network: when it was in trouble, which devices went offline or rejoined at the time, and whether this week is better than last week.
 
 ![Network Health on a Zigbee2MQTT network's page: each hour from December 18 to 30 as a square, brighter when more messages were lost](https://raw.githubusercontent.com/TheThinkingHome/device_sentinel/main/docs/images/network_health_dark.png)
 
-A sensor at the far end of the house reaches your coordinator through a plug or a light. On Zigbee2MQTT, ZHA and Z-Wave, Device Sentinel shows the route each device uses, which link in it is weak, and when it changed. You know where to add a router, and which devices are affected before you unplug one.
+A sensor at the far end of the house reaches your coordinator through a plug or a light. On Zigbee2MQTT, ZHA and Z-Wave, Device Sentinel draws the route each device uses, which link in it is weak, and which device on the way keeps dropping out. You know where to add a router, and which devices are affected before you unplug one.
 
-Network Health is off by default. It only listens, so it adds no traffic to your network, except when you press the button that reads Zigbee2MQTT's network map.
+![Its Way Home on a device's page: a leak sensor connects through a switch and a plug to the coordinator, with a weak link between the switch and the plug](https://raw.githubusercontent.com/TheThinkingHome/device_sentinel/main/docs/images/Its-Way-Home.png)
+
+Network Health is on by default, and you can turn it off in the Advanced settings. It only listens, so it adds no traffic to your network, except when you press the button that reads Zigbee2MQTT's network map.
 
 **Alerts That Respect Your Evening**
 Live push notifications are sent for real faults, and quiet hours keep your phone silent overnight. A daily brief, delivered by email or push on your schedule, summarizes what happened and highlights devices that keep failing for no clear reason.
@@ -147,8 +149,8 @@ Device Sentinel's settings are designed to be set once and forgotten. The ones y
 | **[Freeze and Unavailable Detection](https://github.com/TheThinkingHome/device_sentinel/wiki/Freeze-Detection)** | Set how much grace a device gets beyond its own rhythm before Device Sentinel reports it frozen, and which devices are muted for freeze or for unavailable. |
 | **[Wi-Fi](https://github.com/TheThinkingHome/device_sentinel/wiki/WiFi)** | Configure the integration to watch your server's wireless adapter to detect home-wide Wi-Fi outages. |
 | **[Internet](https://github.com/TheThinkingHome/device_sentinel/wiki/Internet-Outages)** | Choose the sensors that say whether your internet is up, and whether one or all of them must say it is down. |
-| **[Advanced](https://github.com/TheThinkingHome/device_sentinel/wiki/Advanced)** | Storage, history and maintenance-window settings, whether the dashboard opens in Simple or Advanced, whether What's New appears after an update, Measure Response Times, Keep Settings After Removal, and the Data Trim tool. |
-| **[Extended Diagnostics](https://github.com/TheThinkingHome/device_sentinel/wiki/Extended-Diagnostics)** | Enable Extended Diagnostics, which turns it all on or off, whether names are shared in your diagnostics download, [Network Health](https://github.com/TheThinkingHome/device_sentinel/wiki/Zigbee-Network-Health), and the hardware, response times and logged errors you volunteer to record, to help build support for new hubs, routers and networks. |
+| **[Advanced](https://github.com/TheThinkingHome/device_sentinel/wiki/Advanced)** | Storage, history and maintenance-window settings, whether the dashboard opens in Simple or Advanced, whether What's New appears after an update, Measure Response Times, Measure Network Health, Keep Settings After Removal, and the Data Trim tool. |
+| **[Extended Diagnostics](https://github.com/TheThinkingHome/device_sentinel/wiki/Extended-Diagnostics)** | Enable Extended Diagnostics, which turns it all on or off, whether names are shared in your diagnostics download, and the hardware, response times and logged errors you volunteer to record, to help build support for new hubs, routers and networks. |
 
 ## AI Disclosure
 
