@@ -1,6 +1,6 @@
 # Device Sentinel Rulebook: Notifications (NOTE)
 
-*Version: rulebook, 27 December 2026, on Device Sentinel 0.33.1. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
+*Version: rulebook, 31 December 2026, on Device Sentinel 0.33.14. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
 
 This section covers how Device Sentinel tells people and automations about the Problem List: phone pushes, the two priority tiers, quiet hours, the persistent card, the bus events, and the words they share with the Daily Brief. What reaches the Problem List, and when a change counts as new or as a recovery, is under [LIST](Rulebook__11_LIST_Problem_List.md). The Daily Brief itself, its targets and its email are under [BRIEF](Rulebook__13_BRIEF_Daily_Brief.md). The push for an upstream outage is under [UP](Rulebook__07_UP_Upstream_Outages.md). Repairs cards are under [REP](Rulebook__16_REP_Repairs.md).
 
@@ -154,6 +154,7 @@ This section covers how Device Sentinel tells people and automations about the P
 - **Why:** an integration can lose its cloud or its hub while Home Assistant keeps it loaded, so no outage is seen ([UP-03](Rulebook__07_UP_Upstream_Outages.md#up-03-how-a-bridge-or-integration-is-seen-to-fail)) and each device is a problem of its own. In four of six houses 3 to 20 devices went this way, each with an alert.
 - **The words:** "At 9:14 PM, 7 of 11 TP-Link devices became unavailable together: A, B, C and 4 more. Look for one cause, such as a hub, a router or a cloud service.", or "all 5 TP-Link devices". The time is when the first of them went.
 - **When:** as the first of their alerts comes due ([NOTE-06](#note-06-a-fault-waits-its-devices-share)), and it counts the devices on the Problem List, so each device it counts is told back when it recovers. The alerts of the others are not sent. Fewer than three are told one by one, as before. No device is told twice: where one or more were told a moment before, the alert counts the others, "4 more TP-Link devices became unavailable: A, B, C and 1 more." One left over is told by itself.
+- **Most of the integration's devices (since 0.33.14):** three or more that are at least 80% of those that were up are an outage of the integration, one problem and one alert, under [UP-23](Rulebook__07_UP_Upstream_Outages.md#up-23-an-integration-that-loses-its-devices-while-loaded). This rule is for the rest: a few of many.
 - **Which integration:** as the dashboard names it, so Zigbee2MQTT's devices are apart from MQTT's other devices.
 - **Not counted:** a device muted for unavailable or for everything, one whose item is ticked, and one a broker, bridge, network, integration or hub outage claims, which is told as that outage.
 - **Only the phone:** the Problem List, the Daily Brief and the bus events keep each device, so automations are not affected.

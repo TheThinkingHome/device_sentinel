@@ -1,6 +1,6 @@
 # Device Sentinel Rulebook
 
-*Version: rulebook, 31 December 2026, on Device Sentinel 0.33.13*
+*Version: rulebook, 31 December 2026, on Device Sentinel 0.33.14*
 
 **What this is.** Each rule Device Sentinel follows, in plain words, grouped by subject into twenty sections, one file each. A rule says what holds today. Under it, a Proof line names the tests that check it. The rulebook is the contract the code is written to: code comments and docstrings give the reason in plain words, then cite the rule by its ID, written "(rule [BAT-13](Rulebook__09_BAT_Battery.md#bat-13-how-long-a-battery-has-left))".
 
@@ -15,7 +15,7 @@
 
 ## Sections
 
-371 rules in all.
+373 rules in all.
 
 | Code | Section | Rules | File |
 |---|---|---|---|
@@ -25,13 +25,13 @@
 | DEV | Device Identity | 24 | [`Rulebook__04_DEV_Device_Identity.md`](Rulebook__04_DEV_Device_Identity.md) |
 | FRZ | Freeze | 26 | [`Rulebook__05_FRZ_Freeze.md`](Rulebook__05_FRZ_Freeze.md) |
 | UNAV | Unavailable | 8 | [`Rulebook__06_UNAV_Unavailable.md`](Rulebook__06_UNAV_Unavailable.md) |
-| UP | Upstream Outages | 22 | [`Rulebook__07_UP_Upstream_Outages.md`](Rulebook__07_UP_Upstream_Outages.md) |
+| UP | Upstream Outages | 23 | [`Rulebook__07_UP_Upstream_Outages.md`](Rulebook__07_UP_Upstream_Outages.md) |
 | STACK | Stacks | 32 | [`Rulebook__08_STACK_Stacks.md`](Rulebook__08_STACK_Stacks.md) |
 | BAT | Battery | 20 | [`Rulebook__09_BAT_Battery.md`](Rulebook__09_BAT_Battery.md) |
 | SIG | Signal | 34 | [`Rulebook__10_SIG_Signal.md`](Rulebook__10_SIG_Signal.md) |
 | LIST | Problem List | 15 | [`Rulebook__11_LIST_Problem_List.md`](Rulebook__11_LIST_Problem_List.md) |
 | NOTE | Notifications | 15 | [`Rulebook__12_NOTE_Notifications.md`](Rulebook__12_NOTE_Notifications.md) |
-| BRIEF | Daily Brief | 19 | [`Rulebook__13_BRIEF_Daily_Brief.md`](Rulebook__13_BRIEF_Daily_Brief.md) |
+| BRIEF | Daily Brief | 20 | [`Rulebook__13_BRIEF_Daily_Brief.md`](Rulebook__13_BRIEF_Daily_Brief.md) |
 | DASH | Dashboard | 24 | [`Rulebook__14_DASH_Dashboard.md`](Rulebook__14_DASH_Dashboard.md) |
 | REC | Recommendations | 17 | [`Rulebook__15_REC_Recommendations.md`](Rulebook__15_REC_Recommendations.md) |
 | REP | Repairs | 8 | [`Rulebook__16_REP_Repairs.md`](Rulebook__16_REP_Repairs.md) |

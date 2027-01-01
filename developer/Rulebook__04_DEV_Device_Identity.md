@@ -1,6 +1,6 @@
 # Device Sentinel Rulebook: Device Identity (DEV)
 
-*Version: rulebook, 30 December 2026, on Device Sentinel 0.33.12. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
+*Version: rulebook, 31 December 2026, on Device Sentinel 0.33.14. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
 
 This section covers what a device is called, what kind of device it is, what powers it and how it connects. It also covers which other devices it is grouped with and what firmware it has run. How the battery itself is read and judged is under [BAT](Rulebook__09_BAT_Battery.md), and where the answers are stored is under [STOR](Rulebook__18_STOR_Storage.md). The Power Not Set, Type Not Set and Model With More Than One Type cards are under [REC](Rulebook__15_REC_Recommendations.md); the rest of the device page is under [DASH](Rulebook__14_DASH_Dashboard.md).
 
@@ -211,18 +211,24 @@ This section covers what a device is called, what kind of device it is, what pow
 
 ### DEV-21 Its Way Home
 
-**Since 0.33.3 (James, 28 December 2026), with Network Health ticked, a Zigbee or Z-Wave device's page shows its route to the coordinator: each router on the way, and how strong each hop is.** It shows in Simple and in Advanced, so a person can see a changed router or a weak hop.
-- **The route:** "This device → Plug Hall (weak, 31) → the coordinator (strong, 220)", each router a link to its own page, with when it was read. Strengths are worded as in [STACK-27](Rulebook__08_STACK_Stacks.md#stack-27-each-devices-route). A route that stops short of the coordinator ends in "not known".
+**Since 0.33.3 (James, 28 December 2026), while Network Health is on ([STACK-26](Rulebook__08_STACK_Stacks.md#stack-26-the-network-health-study)), a Zigbee or Z-Wave device's page shows its route to the coordinator: each router on the way, and how strong each hop is.** It shows in Simple and in Advanced, so a person can see a changed router or a weak hop.
+- **The route is drawn (since 0.33.14; James, 31 December 2026: "it should also name the type for someone like me analyzing someone elses data"):** a picture for each device on the way, the device itself first and outlined, with its type, its name as a link to its page, and what went wrong with it. Before it was a line of words, which a tester could not read: it did not show which two devices a signal was between.
+- **Between each two devices:** an arrow with the signal of that link, "Weak, 68", or in dBm for Z-Wave. Strengths are worded as in [STACK-27](Rulebook__08_STACK_Stacks.md#stack-27-each-devices-route): strong is green, medium blue, and weak red and dashed, so the color is never the only sign. A link nobody measured says "No reading".
+- **The end:** the coordinator or the controller, with its network's name as a link. A route that stops short of it ends in "Not known", and a router Home Assistant has no device for says so.
+- **What went wrong, over seven days:** its drop-outs ([SIG-16](Rulebook__10_SIG_Signal.md#sig-16-short-drops-recorded), long ones too), how often it stopped reporting with nothing to explain it, as Repeat Offenders counts it ([BRIEF-09](Rulebook__13_BRIEF_Daily_Brief.md#brief-09-repeat-offenders)), and how often it rejoined, on Zigbee2MQTT; and what is wrong now: unavailable, frozen or never reported. "No drop-outs" where there were none. Rejoins are red from 10.
+- **The pictures:** one for each type on the list ([DEV-11](#dev-11-the-type-list)), from Material Design Icons, the set Home Assistant draws with. A type in the owner's own words has a plain box, and "Type not set" a question mark.
+- **Across or down:** across the page where the whole route fits, and down it on a phone or with more than five devices.
+- **When it was read** is under it, with the scale and a link to the network's page.
 - **Its router's changes:** the first router on the way is the one compared. The newest six are listed under the route, with their times, and each is a teal dotted line on the device's charts, which says from which router to which, when it was seen, and when it was last read before that ([DASH-24](Rulebook__14_DASH_Dashboard.md#dash-24-what-a-line-on-a-chart-is)).
 - **A router's page** also lists the devices that connect through it, each with the strength of its hop.
 - **Not read yet:** a Zigbee2MQTT device says its route is known only from the network map, with a link to the network's page. A ZHA or Z-Wave device with nothing known has no section.
 - **Nothing judges:** a weak hop or a changed router is shown, never alerted.
 
-*Proof:* [`test_network_paths.py`](../tests/test_network_paths.py), [`tools/panel_checks/check_network_routes.js`](../tools/panel_checks/check_network_routes.js).
+*Proof:* [`test_network_paths.py`](../tests/test_network_paths.py), [`test_way_home_and_rejoins.py`](../tests/test_way_home_and_rejoins.py), [`tools/panel_checks/check_way_home_picture.js`](../tools/panel_checks/check_way_home_picture.js), [`tools/panel_checks/check_network_routes.js`](../tools/panel_checks/check_network_routes.js).
 
 ### DEV-22 Why Its Commands Failed
 
-**Since 0.33.7 (James, 29 December 2026), with Network Health ticked, a Zigbee2MQTT device's page says how many of its commands Zigbee2MQTT reported as failed in the last 14 days, and why.** It shows in Simple and in Advanced, and only on a device that had one.
+**Since 0.33.7 (James, 29 December 2026), while Network Health is on ([STACK-26](Rulebook__08_STACK_Stacks.md#stack-26-the-network-health-study)), a Zigbee2MQTT device's page says how many of its commands Zigbee2MQTT reported as failed in the last 14 days, and why.** It shows in Simple and in Advanced, and only on a device that had one.
 - **The reasons are Zigbee2MQTT's own,** read from its log ([STACK-26](Rulebook__08_STACK_Stacks.md#stack-26-the-network-health-study)): no answer in time, not acknowledged, no route, delivery failed, air busy, coordinator full, not collected (since 0.33.10), or another. Each has a row with how often, what it means and the latest.
 - **It is not the Response card's count.** Zigbee2MQTT reports a command that got no reply within its own wait, whoever sent it; the Response card goes by whether the device did what Home Assistant asked ([SIG-30](Rulebook__10_SIG_Signal.md)). A device can carry out a command and have its reply lost, so "no answer in time" says so. On James's house all 328 failures of nine days were of that kind.
 - **Where the newest 1,000 events of a network no longer hold a failure,** the number still counts it, and its reason is not shown.
@@ -232,7 +238,7 @@ This section covers what a device is called, what kind of device it is, what pow
 
 ### DEV-23 A Device Zigbee2MQTT Could Not Set Up
 
-**Since 0.33.8 (James, 30 December 2026), with Network Health ticked, a device's page says when Zigbee2MQTT last failed to set it up, and what to do.** Zigbee2MQTT tells a device what to report when it joins and at each start. One that sleeps through it may never report its battery.
+**Since 0.33.8 (James, 30 December 2026), while Network Health is on ([STACK-26](Rulebook__08_STACK_Stacks.md#stack-26-the-network-health-study)), a device's page says when Zigbee2MQTT last failed to set it up, and what to do.** Zigbee2MQTT tells a device what to report when it joins and at each start. One that sleeps through it may never report its battery.
 - **From its log:** "Failed to configure", three tries at each start. It goes when Zigbee2MQTT says it has set the device up, or after 14 days with no new failure.
 - **What to do:** wake the device and press Reconfigure on its page in Zigbee2MQTT.
 - **In Simple and Advanced.** Nothing judges.
@@ -241,7 +247,7 @@ This section covers what a device is called, what kind of device it is, what pow
 
 ### DEV-24 What Zigbee2MQTT Counted of a Device
 
-**Since 0.33.10 (James, 30 December 2026), with Network Health ticked, a Zigbee2MQTT device's page has what Zigbee2MQTT counted of it in the last seven days, beside the seven before.** Its messages a day; how often it rejoined, went offline, left the network, got a new address or shared one; the messages lost from it, lost to it and not collected; the commands that failed or were not sent; and the other messages it did not answer, such as a reading after a reconnect or the time of day.
+**Since 0.33.10 (James, 30 December 2026), while Network Health is on ([STACK-26](Rulebook__08_STACK_Stacks.md#stack-26-the-network-health-study)), a Zigbee2MQTT device's page has what Zigbee2MQTT counted of it in the last seven days, beside the seven before.** Its messages a day; how often it rejoined, went offline, left the network, got a new address or shared one; the messages lost from it, lost to it and not collected; the commands that failed or were not sent; and the other messages it did not answer, such as a reading after a reconnect or the time of day.
 - **Only the rows with something in them,** and no section where there is none.
 - **The week before** shows once it has three days, and says "Not counted yet" for what was not counted then ([STACK-31](Rulebook__08_STACK_Stacks.md#stack-31-what-went-wrong-for-any-coordinator)).
 - **In Simple and Advanced.** Nothing judges.

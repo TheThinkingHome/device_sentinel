@@ -1,6 +1,6 @@
 # Device Sentinel Rulebook: Upstream Outages (UP)
 
-*Version: rulebook, 30 December 2026, on Device Sentinel 0.33.11. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
+*Version: rulebook, 31 December 2026, on Device Sentinel 0.33.14. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
 
 What happens when something between a device and Home Assistant stops: the MQTT broker, a bridge or coordinator, an integration, a Wi-Fi network, or the internet. This section covers how each one is seen to fail and recover, which devices an outage claims, the row, the pushes, the bus events, and the storms a whole integration can throw. How each stack is read is under [STACK](Rulebook__08_STACK_Stacks.md). A device's own frozen and unavailable verdicts are under [FRZ](Rulebook__05_FRZ_Freeze.md) and UNAV. Mutes are under [MUTE](Rulebook__03_MUTE_Muting_and_Exclusion.md), and how the Daily Brief tells an outage is under [BRIEF](Rulebook__13_BRIEF_Daily_Brief.md).
 
@@ -288,3 +288,16 @@ What happens when something between a device and Home Assistant stops: the MQTT 
 - **Across a restart:** an open outage is kept and ends once. One that nothing in the house can end any more, its sensor no longer chosen on a house without Home Assistant OS, is closed with no alert.
 
 *Proof:* [`test_internet.py`](../tests/test_internet.py), [`check_internet.js`](../tools/panel_checks/check_internet.js).
+
+### UP-23 An Integration That Loses Its Devices While Loaded
+
+**When an integration's devices go unavailable together while Home Assistant keeps it loaded, that is one outage of the integration (since 0.33.14; James, 31 December 2026).** Home Assistant leaves an integration loaded when its updates fail, so its entry says nothing ([UP-03](#up-03-how-a-bridge-or-integration-is-seen-to-fail)), and a stopped poller waits at least ten minutes ([UP-17](#up-17-storms-and-pollers)). A tester's TP-Link Omada controller restarted, and its nine devices were listed one by one, with one alert that named no cause ([NOTE-15](Rulebook__12_NOTE_Notifications.md#note-15-one-alert-for-several-devices-of-one-integration)).
+- **Together:** at least three of the entry's watched devices, and at least 80% of those that were up, went unavailable inside five minutes. Devices away for longer are left out of the count: two plugs unplugged for weeks and one that fails today are three problems. Devices muted, or muted for unavailable, are not weighed either: three televisions on a socket that is off each night, all muted, are no outage.
+- **When it is told:** at the first check a minute after the first device went, before any of them has been unavailable long enough to be listed. It is dated from the first.
+- **When the phone is told:** no sooner than the first of its devices would have been ([NOTE-06](Rulebook__12_NOTE_Notifications.md#note-06-the-notification-delay)): each waits a share of its own learned rhythm, so devices that are often away for hours together do not alert each night. A device with nothing learned waits only for the outage to settle.
+- **What it is then:** an integration outage as any other: one row, "tplink_omada down: 9 of 10 total devices unavailable", its push, its bus events, its brief sentence, and its devices claimed, not listed ([UP-05](#up-05-devices-of-a-down-upstream)).
+- **When it is over:** when fewer than half of the devices it took are down. They then have the three minutes of [UP-08](#up-08-the-rejoin-window), and one still away after that is listed on its own.
+- **Not this:** in the startup grace; devices the broker or the Wi-Fi has taken, which is that outage; a loss first seen more than 15 minutes old; a hub or a stack that speaks for its own devices; an entry of one or two devices; and an integration whose entry is one device, as Home Assistant marks it in the integration's own file (ESPHome, Shelly, TP-Link Smart Home, a NAS), where the parts that went are that device and the alert names them ([NOTE-15](Rulebook__12_NOTE_Notifications.md#note-15-one-alert-for-several-devices-of-one-integration)). A child device counts with its parent: a power strip and its six sockets are one device.
+- **If the integration then fails:** the same outage, from the same start, now said as failed. A restart in the middle keeps it open.
+
+*Proof:* [`test_integration_devices_gone_together.py`](../tests/test_integration_devices_gone_together.py), [`test_several_devices_one_alert.py`](../tests/test_several_devices_one_alert.py).
