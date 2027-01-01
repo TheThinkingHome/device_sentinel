@@ -2,7 +2,7 @@
 // Licensed under GPL-3.0-or-later. See the LICENSE file in this repository.
 // Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 //   Repository: https://github.com/TheThinkingHome/device_sentinel
-// File: panel.js, Version: 0.33.15 (2027-01-01)
+// File: panel.js, Version: 0.33.16 (2027-01-01)
 //
 // The Device Sentinel dashboard. One plain custom element: no framework,
 // no build step. Data comes from the integration's WebSocket commands
@@ -977,6 +977,18 @@ const HAPPENED_WORDS = {
   coordinator_errors: "Reported an error",
 };
 // What Z-Wave JS said happened (rule STACK-32), and what lasts a while.
+// A Z-Wave network's week, by what was counted, and what each means.
+const ZWAVE_WEEK = [
+  ["dead", "Times a device went dead", "Z-Wave calls a device dead when it doesn't confirm a command."],
+  ["controller", "Times the controller was in trouble", "It stopped responding, or its radio was blocked and it could not send."],
+  ["routes", "Messages that failed on the way", "A message did not get through between two devices on its route."],
+  ["no_reply", "Commands with no reply", "The device took the command and did not send the answer."],
+  ["dropped", "Commands that could not be sent", "The controller gave up before the device took the command."],
+  ["unread", "Messages that could not be read", "A message from a device arrived damaged."],
+  ["received", "Messages from your devices a day", "Everything your devices sent."],
+  ["sent", "Messages to your devices a day", "Commands and checks that Home Assistant sent."],
+];
+const CHANNEL_COLOURS = ["#3987e5", "#d95926", "#199e70", "#c98500"];
 const ZHA_WORDS = { rejoined: "Rejoined the network", went_offline: "Went offline", device_added: "Was paired", device_removed: "Was removed" };
 const ZWAVE_WORDS = {
   went_dead: "Went dead",
@@ -9625,19 +9637,10 @@ class DeviceSentinelPanel extends HTMLElement {
     const day = (i) => fmtDay(new Date(first.getFullYear(), first.getMonth(), first.getDate() + skipped + i), { local: true });
     const there = shown.filter(Boolean);
     if (there.length < 2) return [];
-    const wide = this._chartWide();
-    const right = wide - 74;
-    const step = (right - 62) / Math.max(1, shown.length - 1);
-    const x = (i) => 62 + i * step;
-    const least = Math.floor(Math.min(...there.map((d) => d[1])) / 10) * 10;
-    const most = Math.max(least + 20, Math.ceil(Math.max(...there.map((d) => d[2])) / 10) * 10);
-    const y = (v) => 190 - ((v - least) / (most - least)) * 164;
     const at = (value) => `${Math.round(value)} dBm`;
     const last = shown.length - 1;
-    const g = svg("svg", { viewBox: `0 0 ${wide} 220`, role: "img", class: "signaldays", "aria-label": `The network's middle signal each day for ${shown.length} days` });
-    for (let v = least; v <= most; v += 10) {
-      g.append(svg("line", { x1: 62, y1: y(v), x2: right, y2: y(v), stroke: "var(--divider-color)" }), svg("text", { x: 56, y: y(v) + 4, class: "axis", "text-anchor": "end" }, at(v)));
-    }
+    const { g, x, y } = this._dayLines(shown.length, there.flatMap((d) => [d[1], d[2]]), day, "The network's middle signal each day");
+    g.classList.add("signaldays");
     // A day without enough devices is a gap, never a line drawn across it.
     let run = [];
     const draw = () => {
@@ -9651,19 +9654,12 @@ class DeviceSentinelPanel extends HTMLElement {
     shown.forEach((d, i) => { if (d) run.push(i); else draw(); });
     draw();
     if (shown[last]) g.append(svg("circle", { cx: x(last), cy: y(shown[last][0]), r: 4.5, fill: NEEDLESS_COLOUR }), svg("text", { x: x(last) + 9, y: y(shown[last][0]) + 4, class: "axis" }, at(shown[last][0])));
-    const every = Math.max(1, Math.ceil(80 / step));
-    for (let i = last; i >= 0; i -= every) g.append(svg("text", { x: Math.max(80, Math.min(right, x(i))), y: 210, class: "axis", "text-anchor": "middle" }, day(i)));
     const info = el("p", { class: "signalday", style: "margin:0;line-height:1.5", "aria-live": "polite" });
-    const lit = svg("line", { y1: 20, y2: 190, x1: x(last), x2: x(last), stroke: "var(--primary-text-color)", "stroke-opacity": 0.4, opacity: 0 });
-    g.append(lit);
     const tell = (i) => {
       const d = shown[i];
       info.textContent = d ? `${day(i)}: the middle device was at ${at(d[0])}, and half of the ${d[3]} devices were between ${at(d[1])} and ${at(d[2])}.` : `${day(i)}: too few devices were heard.`;
     };
-    shown.forEach((_d, i) => {
-      const pick = () => { lit.setAttribute("x1", x(i)); lit.setAttribute("x2", x(i)); lit.setAttribute("opacity", 1); tell(i); };
-      g.append(svg("rect", { class: "daycolumn", x: x(i) - step / 2, y: 16, width: Math.max(1, step), height: 178, fill: "transparent", onmouseenter: pick, onclick: pick }));
-    });
+    this._dayColumns(g, x, shown.length, tell);
     tell(last);
     return [el("div", { class: "chart signalbyday" },
       el("div", { class: "statusline" }, el("strong", {}, "Signal by Day"), el("span", { class: "small" }, `of its ${s.devices} devices with a signal sensor`)),
@@ -9687,7 +9683,114 @@ class DeviceSentinelPanel extends HTMLElement {
       el("div", { class: "statusline" }, el("strong", {}, "Network Health"), el("span", { class: "small" }, "what the network says about itself, sensors included")),
       el("p", { style: "margin:0;line-height:1.5" }, z.latest.length ? `Recorded since ${moment(z.since)}.` : `Nothing has happened since ${moment(z.since)}, when Device Sentinel began to record.`),
       el("p", { class: "small", style: "margin:0;line-height:1.5" }, "Z-Wave calls a device dead when it doesn't confirm a command. One that goes dead and comes back within seconds often has a weak connection.")),
-    ...(z.latest.length ? this._latestEvents(z.latest, words, paint) : [])];
+    ...this._zwaveWeek(z.devices, paint), ...this._zwaveWeeks(z.weeks),
+    ...(z.latest.length ? this._latestEvents(z.latest, words, paint) : []), ...this._noiseByDay(z.noise)];
+  }
+
+  // Each Z-Wave device's last seven days, the ones with the most trouble
+  // first (rule STACK-34).
+  _zwaveWeek(list, paint) {
+    if (!(list || []).length) return [];
+    const trouble = (one) => one.dead + (one.missed || 0) + one.no_reply + one.dropped + one.unread;
+    const some = list.filter((one) => trouble(one) || one.now);
+    const all = this._zwaveAll === true;
+    const shown = all ? list : some;
+    const red = (n) => el("td", { style: n ? `color:${MISSED_COLOUR}` : "" }, n ? countText(n) : "0");
+    const parts = [el("h3", { class: "section" }, "Your Devices, Last 7 Days"),
+      el("p", { class: "small", style: "margin:0;line-height:1.5" }, "Look first at a device that went dead or missed commands. Z-Wave doesn't count a command as lost when the device wasn't there, so a device can go dead with a 0 under No Reply.")];
+    if (!shown.length) parts.push(el("p", { style: "margin:0;line-height:1.5" }, `No trouble with any of your ${list.length} devices.`));
+    else {
+      parts.push(el("div", { class: "scroll" }, el("table", { class: "zwaveweek", "data-shares": "even" },
+        el("thead", {}, el("tr", {}, ...["DEVICE", "WENT DEAD", "MISSED COMMANDS", "NO REPLY", "NOT READABLE", "SLOWEST REPLY"].map((h) => el("th", {}, h)))),
+        el("tbody", {}, ...shown.map((one) => el("tr", {}, el("td", {}, this._whoLink(one), one.now ? el("span", { class: "small" }, " dead now") : null), red(one.dead),
+          one.missed === null ? el("td", { class: "muted" }, "Not timed") : red(one.missed), red(one.no_reply + one.dropped), red(one.unread),
+          el("td", {}, one.slowest_ms ? speedText(one.slowest_ms) : "\u2013")))))),
+      el("p", { class: "small", style: "margin:0;line-height:1.5" }, "No reply: the device took the command and didn't send the answer, or the command could not be sent. Not readable: a message from the device arrived damaged. Both point to a weak connection."));
+    }
+    if (list.length > some.length) {
+      parts.push(el("button", { class: "chip", type: "button", style: "align-self:flex-start", onclick: () => { this._zwaveAll = !all; paint(); } },
+        all ? "Show Only Those With Trouble" : `Show All ${list.length}`));
+    }
+    return parts;
+  }
+
+  // The network's week beside the one before (rule STACK-34).
+  _zwaveWeeks(weeks) {
+    if (!weeks) return [];
+    const rows = ZWAVE_WEEK.filter(([name]) => weeks[name] && (weeks[name][0] || weeks[name][1] || ["dead", "received"].includes(name)));
+    if (!rows.length) return [];
+    const compared = rows.some(([name]) => weeks[name][1] !== null);
+    const meant = (name, means) => el("span", {}, name, el("span", { class: "small", style: "display:block;line-height:1.4" }, means));
+    return [el("h3", { class: "section" }, compared ? "This Week and Last Week" : "This Week"),
+      compared ? null : el("p", { class: "small", style: "margin:0;line-height:1.5" }, "The week before is added once Device Sentinel has counted two whole weeks."),
+      el("div", { class: "scroll" }, el("table", { class: "zwaveweeks", "data-shares": "even" },
+        el("thead", {}, el("tr", {}, ...["", "LAST 7 DAYS", ...(compared ? ["7 DAYS BEFORE"] : [])].map((h) => el("th", {}, h)))),
+        el("tbody", {}, ...rows.map(([name, words, help]) => el("tr", {}, el("td", {}, meant(words, help)), el("td", {}, countText(weeks[name][0])),
+          compared ? el("td", {}, weeks[name][1] === null ? "Not counted yet" : countText(weeks[name][1])) : null)))))].filter(Boolean);
+  }
+
+  // The radio noise the controller hears, a line for each channel (rule
+  // STACK-34).
+  _noiseByDay(noise) {
+    if (!noise || !noise.channels.some((one) => one.days.filter(Boolean).length > 1)) return [];
+    const range = (days) => (typeof this._range === "number" && this._range < days.length ? days.slice(-this._range) : days);
+    const length = range(noise.channels[0].days).length;
+    const skipped = noise.channels[0].days.length - length;
+    const first = new Date(`${noise.first}T12:00:00`);
+    const day = (i) => fmtDay(new Date(first.getFullYear(), first.getMonth(), first.getDate() + skipped + i), { local: true });
+    const lines = noise.channels.map((one, at) => ({ ...one, days: range(one.days), colour: CHANNEL_COLOURS[at] }));
+    const { g, x, y } = this._dayLines(length, lines.flatMap((one) => one.days.filter(Boolean).map((d) => d[0])), day, "The radio noise on each channel by day");
+    for (const one of lines) {
+      let run = [];
+      const draw = () => {
+        if (run.length > 1) g.append(svg("path", { class: "noiseline", fill: "none", stroke: one.colour, "stroke-width": 2, "stroke-linejoin": "round", d: `M${run.map((i) => `${x(i).toFixed(1)},${y(one.days[i][0]).toFixed(1)}`).join(" L")}` }));
+        else if (run.length) g.append(svg("circle", { cx: x(run[0]), cy: y(one.days[run[0]][0]), r: 3, fill: one.colour }));
+        run = [];
+      };
+      one.days.forEach((d, i) => { if (d) run.push(i); else draw(); });
+      draw();
+    }
+    const info = el("p", { class: "noiseday", style: "margin:0;line-height:1.5", "aria-live": "polite" });
+    const tell = (i) => {
+      const said = lines.filter((one) => one.days[i]).map((one) => `channel ${one.channel} ${Math.round(one.days[i][0])} dBm (loudest ${Math.round(one.days[i][1])})`);
+      info.textContent = said.length ? `${day(i)}: ${said.join(", ")}.` : `${day(i)}: not measured.`;
+    };
+    this._dayColumns(g, x, length, tell);
+    tell(length - 1);
+    return [el("div", { class: "chart noisebyday" },
+      el("div", { class: "statusline" }, el("strong", {}, "Radio Noise by Day"), el("span", { class: "small" }, "what your controller hears when nobody is talking")),
+      el("p", { style: "margin:0;line-height:1.5" }, "Lower is quieter, and quieter is better. About -90 dBm is quiet for a 500 series stick, -100 dBm for a 700 and -110 dBm for an 800. If a line goes up and stays up, something new near the controller is the likely cause, such as a USB 3 drive or a power supply."),
+      info, g, lines.length > 1 ? el("div", { class: "legend" }, ...lines.map((one) => el("span", {}, el("span", { class: "swatch", style: `border-top:3px solid ${one.colour}` }), `channel ${one.channel}`))) : null)];
+  }
+
+  // The frame of a line chart in dBm with a day at each step: its lines
+  // across, its dates and where each value goes.
+  _dayLines(length, values, day, label) {
+    const wide = this._chartWide();
+    const right = wide - 74;
+    const step = (right - 62) / Math.max(1, length - 1);
+    const x = (i) => 62 + i * step;
+    const least = Math.floor(Math.min(...values) / 10) * 10;
+    const most = Math.max(least + 20, Math.ceil(Math.max(...values) / 10) * 10);
+    const y = (v) => 190 - ((v - least) / (most - least)) * 164;
+    const g = svg("svg", { viewBox: `0 0 ${wide} 220`, role: "img", class: "daylines", "aria-label": `${label}, ${length} days` });
+    for (let v = least; v <= most; v += 10) {
+      g.append(svg("line", { x1: 62, y1: y(v), x2: right, y2: y(v), stroke: "var(--divider-color)" }), svg("text", { x: 56, y: y(v) + 4, class: "axis", "text-anchor": "end" }, `${v} dBm`));
+    }
+    const every = Math.max(1, Math.ceil(80 / step));
+    for (let i = length - 1; i >= 0; i -= every) g.append(svg("text", { x: Math.max(80, Math.min(right, x(i))), y: 210, class: "axis", "text-anchor": "middle" }, day(i)));
+    return { g, x, y };
+  }
+
+  // A column for each day of such a chart, which tells the day pointed at.
+  _dayColumns(g, x, length, tell) {
+    const step = length > 1 ? x(1) - x(0) : 40;
+    const lit = svg("line", { y1: 20, y2: 190, x1: 0, x2: 0, stroke: "var(--primary-text-color)", "stroke-opacity": 0.4, opacity: 0 });
+    g.append(lit);
+    for (let i = 0; i < length; i += 1) {
+      const pick = () => { lit.setAttribute("x1", x(i)); lit.setAttribute("x2", x(i)); lit.setAttribute("opacity", 1); tell(i); };
+      g.append(svg("rect", { class: "daycolumn", x: x(i) - step / 2, y: 16, width: Math.max(1, step), height: 178, fill: "transparent", onmouseenter: pick, onclick: pick }));
+    }
   }
 
   // What a Zigbee2MQTT network says about itself (rule STACK-28): the
