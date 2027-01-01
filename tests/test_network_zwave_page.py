@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_network_zwave_page.py, Version: 0.33.16 (2027-01-01)
+# File: tests/test_network_zwave_page.py, Version: 0.33.17 (2027-01-01)
 
 """What a Z-Wave network's page shows of its counts (rule STACK-34)."""
 
@@ -106,7 +106,7 @@ async def test_the_noise_by_day(hass: HomeAssistant, mqtt_mock, freezer):
              # A channel not in use, as an older file can hold it.
              noise_channel_3=2 * loud(0), noise_channel_3_max=loud(0))
     noise = house.coord.network_zwave(KEY)["noise"]
-    assert noise == {"first": _day(3), "channels": [{"channel": 1, "days": [[-84.0, -80], None, [-90.0, -86]]}]}
+    assert noise == {"first": _day(3), "channels": [{"channel": 0, "days": [[-84.0, -80], None, [-90.0, -86]]}]}
 
 
 async def test_a_controller_that_gives_no_noise_has_no_chart(hass: HomeAssistant, mqtt_mock, freezer):

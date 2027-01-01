@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_network_page_extras.py, Version: 0.32.12 (2026-12-26)
+# File: tests/test_network_page_extras.py, Version: 0.33.17 (2027-01-01)
 
 """More on a network's page (rules DASH-17, DASH-18).
 
@@ -301,6 +301,32 @@ async def test_a_channel_with_no_current_reading_is_left_out(hass: HomeAssistant
     monkeypatch.setattr(coordinator, "_noise_daily", daily)
     noise = await coordinator.async_network_noise()
     assert [c["channel"] for c in noise["channels"]] == [0]
+
+
+@pytest.mark.usefixtures("_afternoon")
+async def test_a_channel_whose_average_is_zero_is_left_out(hass: HomeAssistant, monkeypatch):
+    """Both sensors of a channel not in use can be switched on: one says
+    nothing and the other 0 dBm, which is no reading (rule DASH-18)."""
+    controller, entry = _device(hass, "zwave_js", "3967834211-1", "Controller")
+    now0 = _noise(hass, entry, controller, 0, "current")
+    now3 = _noise(hass, entry, controller, 3, "current")
+    avg3 = _noise(hass, entry, controller, 3, "average")
+    hass.states.async_set(now0.entity_id, "-104")
+    hass.states.async_set(now3.entity_id, "unknown")
+    hass.states.async_set(avg3.entity_id, "0")
+    coordinator = await setup_coordinator(hass)
+    found: dict[str, list[float]] = {}
+
+    async def daily(ids):
+        return found
+
+    monkeypatch.setattr(coordinator, "_noise_daily", daily)
+    noise = await coordinator.async_network_noise()
+    assert [c["channel"] for c in noise["channels"]] == [0]
+    # A channel that has been heard keeps its row while its sensor is away.
+    found[now3.entity_id] = [-100.0] * 20
+    noise = await coordinator.async_network_noise()
+    assert [(c["channel"], c["average"]) for c in noise["channels"]] == [(0, None), (3, None)]
 
 
 @pytest.mark.usefixtures("_afternoon")
