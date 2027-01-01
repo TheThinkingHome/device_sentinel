@@ -2,7 +2,7 @@
 // Licensed under GPL-3.0-or-later. See the LICENSE file in this repository.
 // Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 //   Repository: https://github.com/TheThinkingHome/device_sentinel
-// File: panel.js, Version: 0.33.13 (2026-12-31)
+// File: panel.js, Version: 0.33.14 (2026-12-31)
 //
 // The Device Sentinel dashboard. One plain custom element: no framework,
 // no build step. Data comes from the integration's WebSocket commands
@@ -360,6 +360,56 @@ const moveSeen = (m) => `Seen ${moment(m.at)}. At the reading before, ${moment(m
 const moveMark = (move, at) => ({ x: at, words: { title: moveTold(move), text: moveSeen(move) },
   node: svg("line", { class: "moveline", x1: at, y1: 18, x2: at, y2: 190, stroke: MOVE_COLOUR, "stroke-width": 2.5, "stroke-dasharray": "2 4", "stroke-linecap": "round" }) });
 // A hop's strength: its number and its word, red where it is weak.
+// A picture for each type of device (rule DEV-21). The shapes are from
+// Material Design Icons, the set Home Assistant draws with: copyright
+// Pictogrammers, Apache License 2.0, https://pictogrammers.com/docs/general/license/
+const TYPE_PICTURES = {
+  "Camera": "M6.03 12.03L8.03 15.5L5.5 18.68L2 12.62L6.03 12.03M17 18V15.29C17.88 14.9 18.5 14.03 18.5 13C18.5 12.43 18.3 11.9 17.97 11.5L19.94 10.35C20.95 9.76 21.3 8.47 20.71 7.46L19.33 5.06C18.74 4.05 17.45 3.7 16.44 4.28L8.31 9C7.36 9.53 7.03 10.75 7.58 11.71L9.08 14.31C9.63 15.26 10.86 15.59 11.81 15.04L13.69 13.96C13.94 14.55 14.41 15.03 15 15.29V18C15 19.1 15.9 20 17 20H22V18H17Z",
+  "Voice Assistant": "M8,7A2,2 0 0,1 10,9V14A2,2 0 0,1 8,16A2,2 0 0,1 6,14V9A2,2 0 0,1 8,7M14,14C14,16.97 11.84,19.44 9,19.92V22H7V19.92C4.16,19.44 2,16.97 2,14H4A4,4 0 0,0 8,18A4,4 0 0,0 12,14H14M21.41,9.41L17.17,13.66L18.18,10H14A2,2 0 0,1 12,8V4A2,2 0 0,1 14,2H20A2,2 0 0,1 22,4V8C22,8.55 21.78,9.05 21.41,9.41Z",
+  "Cover": "M3 4H21V8H19V20H17V8H7V20H5V8H3V4M8 9H16V11H8V9M8 12H16V14H8V12M8 15H16V17H8V15M8 18H16V20H8V18Z",
+  "Leak Sensor": "M10 3.25C10 3.25 16 10 16 14C16 17.31 13.31 20 10 20S4 17.31 4 14C4 10 10 3.25 10 3.25M20 7V13H18V7H20M18 17H20V15H18V17Z",
+  "Door/Window Sensor": "M12,3C10.89,3 10,3.89 10,5H3V19H2V21H22V19H21V5C21,3.89 20.11,3 19,3H12M12,5H19V19H12V5M5,11H7V13H5V11Z",
+  "Vibration Sensor": "M16,19H8V5H16M16.5,3H7.5A1.5,1.5 0 0,0 6,4.5V19.5A1.5,1.5 0 0,0 7.5,21H16.5A1.5,1.5 0 0,0 18,19.5V4.5A1.5,1.5 0 0,0 16.5,3M19,17H21V7H19M22,9V15H24V9M3,17H5V7H3M0,15H2V9H0V15Z",
+  "Motion Sensor": "M10,0.2C9,0.2 8.2,1 8.2,2C8.2,3 9,3.8 10,3.8C11,3.8 11.8,3 11.8,2C11.8,1 11,0.2 10,0.2M15.67,1A7.33,7.33 0 0,0 23,8.33V7A6,6 0 0,1 17,1H15.67M18.33,1C18.33,3.58 20.42,5.67 23,5.67V4.33C21.16,4.33 19.67,2.84 19.67,1H18.33M21,1A2,2 0 0,0 23,3V1H21M7.92,4.03C7.75,4.03 7.58,4.06 7.42,4.11L2,5.8V11H3.8V7.33L5.91,6.67L2,22H3.8L6.67,13.89L9,17V22H10.8V15.59L8.31,11.05L9.04,8.18L10.12,10H15V8.2H11.38L9.38,4.87C9.08,4.37 8.54,4.03 7.92,4.03Z",
+  "Presence Sensor": "M21,9H15V22H13V16H11V22H9V9H3V7H21M12,2A2,2 0 0,1 14,4A2,2 0 0,1 12,6C10.89,6 10,5.1 10,4C10,2.89 10.89,2 12,2Z",
+  "Smoke Alarm": "M12,18A6,6 0 0,0 18,12C18,8.68 15.31,6 12,6C8.68,6 6,8.68 6,12A6,6 0 0,0 12,18M19,3A2,2 0 0,1 21,5V19A2,2 0 0,1 19,21H5C3.89,21 3,20.1 3,19V5C3,3.89 3.89,3 5,3H19M8,12A4,4 0 0,1 12,8A4,4 0 0,1 16,12A4,4 0 0,1 12,16A4,4 0 0,1 8,12Z",
+  "CO Alarm": "M8 7C6.9 7 6 7.9 6 9V15C6 16.11 6.9 17 8 17H11V15H8V9H11V7H8M14 7C12.9 7 12 7.9 12 9V15C12 16.11 12.9 17 14 17H16C17.11 17 18 16.11 18 15V9C18 7.9 17.11 7 16 7H14M14 9H16V15H14V9",
+  "Switch": "M8 6V18H16V6H8M14 10H10V8H14V10M19.4 1.6C19 1.2 18.5 1 18 1H6C5.5 1 5 1.2 4.6 1.6C4.2 2 4 2.5 4 3V21C4 21.5 4.2 22 4.6 22.4C5 22.8 5.5 23 6 23H18C18.5 23 19 22.8 19.4 22.4C19.8 22 20 21.5 20 21V3C20 2.5 19.8 2 19.4 1.6M18 21H6V3H18V21Z",
+  "Plug": "M8,7H10V12H8V7M4.22,2H19.78C21,2 22,3 22,4.22V19.78A2.22,2.22 0 0,1 19.78,22H4.22C3,22 2,21 2,19.78V4.22A2.22,2.22 0 0,1 4.22,2M12,4A8,8 0 0,0 4,12A8,8 0 0,0 12,20A8,8 0 0,0 20,12A8,8 0 0,0 12,4M14,7.5H16V11.5H14V7.5M10.5,16.25A1.5,1.5 0 0,1 12,14.75A1.5,1.5 0 0,1 13.5,16.25V17H10.5V16.25Z",
+  "Soil Sensor": "M2,22V20C2,20 7,18 12,18C17,18 22,20 22,20V22H2M11.3,9.1C10.1,5.2 4,6.1 4,6.1C4,6.1 4.2,13.9 9.9,12.7C9.5,9.8 8,9 8,9C10.8,9 11,12.4 11,12.4V17C11.3,17 11.7,17 12,17C12.3,17 12.7,17 13,17V12.8C13,12.8 13,8.9 16,7.9C16,7.9 14,10.9 14,12.9C21,13.6 21,4 21,4C21,4 12.1,3 11.3,9.1Z",
+  "Temperature Sensor": "M15 13V5A3 3 0 0 0 9 5V13A5 5 0 1 0 15 13M12 4A1 1 0 0 1 13 5V8H11V5A1 1 0 0 1 12 4Z",
+  "Button": "M13 5C15.21 5 17 6.79 17 9C17 10.5 16.2 11.77 15 12.46V11.24C15.61 10.69 16 9.89 16 9C16 7.34 14.66 6 13 6S10 7.34 10 9C10 9.89 10.39 10.69 11 11.24V12.46C9.8 11.77 9 10.5 9 9C9 6.79 10.79 5 13 5M20 20.5C19.97 21.32 19.32 21.97 18.5 22H13C12.62 22 12.26 21.85 12 21.57L8 17.37L8.74 16.6C8.93 16.39 9.2 16.28 9.5 16.28H9.7L12 18V9C12 8.45 12.45 8 13 8S14 8.45 14 9V13.47L15.21 13.6L19.15 15.79C19.68 16.03 20 16.56 20 17.14V20.5M20 2H4C2.9 2 2 2.9 2 4V12C2 13.11 2.9 14 4 14H8V12L4 12L4 4H20L20 12H18V14H20V13.96L20.04 14C21.13 14 22 13.09 22 12V4C22 2.9 21.11 2 20 2Z",
+  "Printer": "M18,3H6V7H18M19,12A1,1 0 0,1 18,11A1,1 0 0,1 19,10A1,1 0 0,1 20,11A1,1 0 0,1 19,12M16,19H8V14H16M19,8H5A3,3 0 0,0 2,11V17H6V21H18V17H22V11A3,3 0 0,0 19,8Z",
+  "Dashboard": "M19,18H5V6H19M21,4H3C1.89,4 1,4.89 1,6V18A2,2 0 0,0 3,20H21A2,2 0 0,0 23,18V6C23,4.89 22.1,4 21,4M7,8H13V13H7V8M14,8H17V10H14V8M17,11V16H14V11H17M7,14H13V16H7V14Z",
+  "Plant Waterer": "M18.5 7.47C17.76 8.2 17.57 9.25 17.92 10.15L15 13.07V11C15 10.45 14.55 10 14 10H12.97C13 9.83 13 9.67 13 9.5C13 6.46 10.54 4 7.5 4S2 6.46 2 9.5C2 11.21 2.78 12.73 4 13.74V20C4 20.55 4.45 21 5 21H14C14.55 21 15 20.55 15 20V15.89L19.33 11.56C20.23 11.91 21.28 11.73 22 11L18.5 7.47M4.05 10C4.03 9.83 4 9.67 4 9.5C4 7.57 5.57 6 7.5 6S11 7.57 11 9.5C11 9.67 10.97 9.83 10.95 10H4.05Z",
+  "Multi Sensor": "M12,2A10,10 0 0,0 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2M12,4A8,8 0 0,1 20,12C20,14.4 19,16.5 17.3,18C15.9,16.7 14,16 12,16C10,16 8.2,16.7 6.7,18C5,16.5 4,14.4 4,12A8,8 0 0,1 12,4M14,5.89C13.62,5.9 13.26,6.15 13.1,6.54L11.81,9.77L11.71,10C11,10.13 10.41,10.6 10.14,11.26C9.73,12.29 10.23,13.45 11.26,13.86C12.29,14.27 13.45,13.77 13.86,12.74C14.12,12.08 14,11.32 13.57,10.76L13.67,10.5L14.96,7.29L14.97,7.26C15.17,6.75 14.92,6.17 14.41,5.96C14.28,5.91 14.15,5.89 14,5.89M10,6A1,1 0 0,0 9,7A1,1 0 0,0 10,8A1,1 0 0,0 11,7A1,1 0 0,0 10,6M7,9A1,1 0 0,0 6,10A1,1 0 0,0 7,11A1,1 0 0,0 8,10A1,1 0 0,0 7,9M17,9A1,1 0 0,0 16,10A1,1 0 0,0 17,11A1,1 0 0,0 18,10A1,1 0 0,0 17,9Z",
+  "Lock": "M12,17A2,2 0 0,0 14,15C14,13.89 13.1,13 12,13A2,2 0 0,0 10,15A2,2 0 0,0 12,17M18,8A2,2 0 0,1 20,10V20A2,2 0 0,1 18,22H6A2,2 0 0,1 4,20V10C4,8.89 4.9,8 6,8H7V6A5,5 0 0,1 12,1A5,5 0 0,1 17,6V8H18M12,3A3,3 0 0,0 9,6V8H15V6A3,3 0 0,0 12,3Z",
+  "Thermostat": "M16.95,16.95L14.83,14.83C15.55,14.1 16,13.1 16,12C16,11.26 15.79,10.57 15.43,10L17.6,7.81C18.5,9 19,10.43 19,12C19,13.93 18.22,15.68 16.95,16.95M12,5C13.57,5 15,5.5 16.19,6.4L14,8.56C13.43,8.21 12.74,8 12,8A4,4 0 0,0 8,12C8,13.1 8.45,14.1 9.17,14.83L7.05,16.95C5.78,15.68 5,13.93 5,12A7,7 0 0,1 12,5M12,2A10,10 0 0,0 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12C22,6.47 17.5,2 12,2Z",
+  "Valve": "M22 13V21H20V19H16.58C15.81 20.76 14.05 22 12 22S8.19 20.76 7.42 19H4V21H2V13H4V15H7.43C7.93 13.85 8.85 12.93 10 12.42V11H8V9H16V11H14V12.42C15.15 12.93 16.07 13.85 16.57 15H20V13H22M17 2H7C6.45 2 6 2.45 6 3S6.45 4 7 4H10V5H11V8H13V5H14V4H17C17.55 4 18 3.55 18 3S17.55 2 17 2Z",
+  "Siren": "M12,8H4A2,2 0 0,0 2,10V14A2,2 0 0,0 4,16H5V20A1,1 0 0,0 6,21H8A1,1 0 0,0 9,20V16H12L17,20V4L12,8M21.5,12C21.5,13.71 20.54,15.26 19,16V8C20.53,8.75 21.5,10.3 21.5,12Z",
+  "Fan": "M12,11A1,1 0 0,0 11,12A1,1 0 0,0 12,13A1,1 0 0,0 13,12A1,1 0 0,0 12,11M12.5,2C17,2 17.11,5.57 14.75,6.75C13.76,7.24 13.32,8.29 13.13,9.22C13.61,9.42 14.03,9.73 14.35,10.13C18.05,8.13 22.03,8.92 22.03,12.5C22.03,17 18.46,17.1 17.28,14.73C16.78,13.74 15.72,13.3 14.79,13.11C14.59,13.59 14.28,14 13.88,14.34C15.87,18.03 15.08,22 11.5,22C7,22 6.91,18.42 9.27,17.24C10.25,16.75 10.69,15.71 10.89,14.79C10.4,14.59 9.97,14.27 9.65,13.87C5.96,15.85 2,15.07 2,11.5C2,7 5.56,6.89 6.74,9.26C7.24,10.25 8.29,10.68 9.22,10.87C9.41,10.39 9.73,9.97 10.14,9.65C8.15,5.96 8.94,2 12.5,2Z",
+  "Light": "M12,2A7,7 0 0,0 5,9C5,11.38 6.19,13.47 8,14.74V17A1,1 0 0,0 9,18H15A1,1 0 0,0 16,17V14.74C17.81,13.47 19,11.38 19,9A7,7 0 0,0 12,2M9,21A1,1 0 0,0 10,22H14A1,1 0 0,0 15,21V20H9V21Z",
+  "Bluetooth Proxy": "M14.88,16.29L13,18.17V14.41M13,5.83L14.88,7.71L13,9.58M17.71,7.71L12,2H11V9.58L6.41,5L5,6.41L10.59,12L5,17.58L6.41,19L11,14.41V22H12L17.71,16.29L13.41,12L17.71,7.71Z",
+  "ESPHome Device": "M6,4H18V5H21V7H18V9H21V11H18V13H21V15H18V17H21V19H18V20H6V19H3V17H6V15H3V13H6V11H3V9H6V7H3V5H6V4M11,15V18H12V15H11M13,15V18H14V15H13M15,15V18H16V15H15Z",
+  "Appliance": "M14.83,11.17C16.39,12.73 16.39,15.27 14.83,16.83C13.27,18.39 10.73,18.39 9.17,16.83L14.83,11.17M6,2H18A2,2 0 0,1 20,4V20A2,2 0 0,1 18,22H6A2,2 0 0,1 4,20V4A2,2 0 0,1 6,2M7,4A1,1 0 0,0 6,5A1,1 0 0,0 7,6A1,1 0 0,0 8,5A1,1 0 0,0 7,4M10,4A1,1 0 0,0 9,5A1,1 0 0,0 10,6A1,1 0 0,0 11,5A1,1 0 0,0 10,4M12,8A6,6 0 0,0 6,14A6,6 0 0,0 12,20A6,6 0 0,0 18,14A6,6 0 0,0 12,8Z",
+  "IR Remote": "M12,0C8.96,0 6.21,1.23 4.22,3.22L5.63,4.63C7.26,3 9.5,2 12,2C14.5,2 16.74,3 18.36,4.64L19.77,3.23C17.79,1.23 15.04,0 12,0M7.05,6.05L8.46,7.46C9.37,6.56 10.62,6 12,6C13.38,6 14.63,6.56 15.54,7.46L16.95,6.05C15.68,4.78 13.93,4 12,4C10.07,4 8.32,4.78 7.05,6.05M12,15A2,2 0 0,1 10,13A2,2 0 0,1 12,11A2,2 0 0,1 14,13A2,2 0 0,1 12,15M15,9H9A1,1 0 0,0 8,10V22A1,1 0 0,0 9,23H15A1,1 0 0,0 16,22V10A1,1 0 0,0 15,9Z",
+  "Router": "M5 9C3.9 9 3 9.9 3 11V15C3 16.11 3.9 17 5 17H11V19H10C9.45 19 9 19.45 9 20H2V22H9C9 22.55 9.45 23 10 23H14C14.55 23 15 22.55 15 22H22V20H15C15 19.45 14.55 19 14 19H13V17H19C20.11 17 21 16.11 21 15V11C21 9.9 20.11 9 19 9H5M6 12H8V14H6V12M9.5 12H11.5V14H9.5V12M13 12H15V14H13V12Z",
+  "NAS": "M4,5C2.89,5 2,5.89 2,7V17C2,18.11 2.89,19 4,19H20C21.11,19 22,18.11 22,17V7C22,5.89 21.11,5 20,5H4M4.5,7A1,1 0 0,1 5.5,8A1,1 0 0,1 4.5,9A1,1 0 0,1 3.5,8A1,1 0 0,1 4.5,7M7,7H20V17H7V7M8,8V16H11V8H8M12,8V16H15V8H12M16,8V16H19V8H16M9,9H10V10H9V9M13,9H14V10H13V9M17,9H18V10H17V9Z",
+  "UPS": "M16.67,4H15V2H9V4H7.33A1.33,1.33 0 0,0 6,5.33V20.66C6,21.4 6.6,22 7.33,22H16.66C17.4,22 18,21.4 18,20.67V5.33C18,4.6 17.4,4 16.67,4M11,20V14.5H9L13,7V12.5H15",
+  "Vacuum": "M12,2C14.65,2 17.19,3.06 19.07,4.93L17.65,6.35C16.15,4.85 14.12,4 12,4C9.88,4 7.84,4.84 6.35,6.35L4.93,4.93C6.81,3.06 9.35,2 12,2M3.66,6.5L5.11,7.94C4.39,9.17 4,10.57 4,12A8,8 0 0,0 12,20A8,8 0 0,0 20,12C20,10.57 19.61,9.17 18.88,7.94L20.34,6.5C21.42,8.12 22,10.04 22,12A10,10 0 0,1 12,22A10,10 0 0,1 2,12C2,10.04 2.58,8.12 3.66,6.5M12,6A6,6 0 0,1 18,12C18,13.59 17.37,15.12 16.24,16.24L14.83,14.83C14.08,15.58 13.06,16 12,16C10.94,16 9.92,15.58 9.17,14.83L7.76,16.24C6.63,15.12 6,13.59 6,12A6,6 0 0,1 12,6M12,8A1,1 0 0,0 11,9A1,1 0 0,0 12,10A1,1 0 0,0 13,9A1,1 0 0,0 12,8Z",
+  "Hub": "M8.4 18.2C8.8 18.7 9 19.3 9 20C9 21.7 7.7 23 6 23S3 21.7 3 20 4.3 17 6 17C6.4 17 6.8 17.1 7.2 17.3L8.6 15.5C7.7 14.5 7.3 13.1 7.5 11.8L5.5 11.1C5 11.9 4.1 12.5 3 12.5C1.3 12.5 0 11.2 0 9.5S1.3 6.5 3 6.5 6 7.8 6 9.5V9.7L8 10.4C8.6 9.2 9.8 8.3 11.2 8.1V5.9C10 5.6 9 4.4 9 3C9 1.3 10.3 0 12 0S15 1.3 15 3C15 4.4 14 5.6 12.8 5.9V8.1C14.2 8.3 15.4 9.2 16 10.4L18 9.7V9.5C18 7.8 19.3 6.5 21 6.5S24 7.8 24 9.5 22.7 12.5 21 12.5C19.9 12.5 19 11.9 18.5 11.1L16.5 11.8C16.7 13.1 16.3 14.5 15.4 15.5L16.8 17.3C17.2 17.1 17.6 17 18 17C19.7 17 21 18.3 21 20S19.7 23 18 23 15 21.7 15 20C15 19.3 15.2 18.7 15.6 18.2L14.2 16.4C12.8 17.2 11.2 17.2 9.8 16.4L8.4 18.2Z",
+  "home": "M20.2,5.9L21,5.1C19.6,3.7 17.8,3 16,3C14.2,3 12.4,3.7 11,5.1L11.8,5.9C13,4.8 14.5,4.2 16,4.2C17.5,4.2 19,4.8 20.2,5.9M19.3,6.7C18.4,5.8 17.2,5.3 16,5.3C14.8,5.3 13.6,5.8 12.7,6.7L13.5,7.5C14.2,6.8 15.1,6.5 16,6.5C16.9,6.5 17.8,6.8 18.5,7.5L19.3,6.7M19,13H17V9H15V13H5A2,2 0 0,0 3,15V19A2,2 0 0,0 5,21H19A2,2 0 0,0 21,19V15A2,2 0 0,0 19,13M8,18H6V16H8V18M11.5,18H9.5V16H11.5V18M15,18H13V16H15V18Z",
+  "repeater": "M4.93,4.93C3.12,6.74 2,9.24 2,12C2,14.76 3.12,17.26 4.93,19.07L6.34,17.66C4.89,16.22 4,14.22 4,12C4,9.79 4.89,7.78 6.34,6.34L4.93,4.93M19.07,4.93L17.66,6.34C19.11,7.78 20,9.79 20,12C20,14.22 19.11,16.22 17.66,17.66L19.07,19.07C20.88,17.26 22,14.76 22,12C22,9.24 20.88,6.74 19.07,4.93M7.76,7.76C6.67,8.85 6,10.35 6,12C6,13.65 6.67,15.15 7.76,16.24L9.17,14.83C8.45,14.11 8,13.11 8,12C8,10.89 8.45,9.89 9.17,9.17L7.76,7.76M16.24,7.76L14.83,9.17C15.55,9.89 16,10.89 16,12C16,13.11 15.55,14.11 14.83,14.83L16.24,16.24C17.33,15.15 18,13.65 18,12C18,10.35 17.33,8.85 16.24,7.76M12,10A2,2 0 0,0 10,12A2,2 0 0,0 12,14A2,2 0 0,0 14,12A2,2 0 0,0 12,10Z",
+  "other": "M21,16.5C21,16.88 20.79,17.21 20.47,17.38L12.57,21.82C12.41,21.94 12.21,22 12,22C11.79,22 11.59,21.94 11.43,21.82L3.53,17.38C3.21,17.21 3,16.88 3,16.5V7.5C3,7.12 3.21,6.79 3.53,6.62L11.43,2.18C11.59,2.06 11.79,2 12,2C12.21,2 12.41,2.06 12.57,2.18L20.47,6.62C20.79,6.79 21,7.12 21,7.5V16.5M12,4.15L6.04,7.5L12,10.85L17.96,7.5L12,4.15M5,15.91L11,19.29V12.58L5,9.21V15.91M19,15.91V9.21L13,12.58V19.29L19,15.91Z",
+  "none": "M11,18H13V16H11V18M12,2A10,10 0 0,0 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2M12,20C7.59,20 4,16.41 4,12C4,7.59 7.59,4 12,4C16.41,4 20,7.59 20,12C20,16.41 16.41,20 12,20M12,6A4,4 0 0,0 8,10H10A2,2 0 0,1 12,8A2,2 0 0,1 14,10C14,12 11,11.75 11,15H13C13,12.75 16,12.5 16,10A4,4 0 0,0 12,6Z",
+};
+const PICTURE_OF = {
+  "Zigbee Coordinator (Zigbee2MQTT)": "home", "Zigbee Coordinator (ZHA)": "home", "Z-Wave Controller": "home",
+  "Thread Border Router": "home", "Matter Bridge": "home", "Zigbee Router": "repeater", "Z-Wave Repeater": "repeater", "Thread Router": "repeater",
+};
+const typePicture = (type) => TYPE_PICTURES[PICTURE_OF[type] || type] || TYPE_PICTURES[type ? "other" : "none"];
+// This many times in the picture's seven days is often.
+const REJOINED_OFTEN = 10;
 const strengthText = (hop, unit) => (hop.strength === null || hop.strength === undefined ? null
   : el("span", { class: "small", style: `white-space:nowrap${hop.word === "weak" ? `;color:${MISSED_COLOUR}` : ""}` }, `${hop.word}, ${hop.strength}${unit === "dBm" ? " dBm" : ""}`));
 const todayTold = (today, now) => ({ title: "Today.", text: today
@@ -1773,6 +1823,53 @@ const STYLE = `
   .pagehead h2 { margin: 0; font-size: 22px; font-weight: 500; }
   .links { display: flex; gap: 16px; flex-wrap: wrap; }
   h3.section { margin: 8px 0 0; font-size: 16px; font-weight: 500; }
+  /* Its Way Home (rule DEV-21): down the page where it is narrow, across
+     where the whole route fits. */
+  .waybox { container-type: inline-size; }
+  ol.way { list-style: none; margin: 6px 0 0; padding: 0; line-height: 1.4; }
+  .way .stop { display: flex; align-items: center; gap: 12px; }
+  .way .pic { flex: none; width: 44px; height: 44px; box-sizing: border-box; border: 1px solid var(--secondary-text-color); border-radius: 12px; display: grid; place-items: center; }
+  .way .me .pic { border: 3px solid var(--primary-color); }
+  .way .pic svg { width: 26px; height: 26px; fill: currentColor; }
+  .way .kind { font-weight: 500; }
+  .way .said { min-width: 0; overflow-wrap: anywhere; }
+  .way .wrong { color: var(--error-color, #db4437); }
+  .way .step { --way: var(--secondary-text-color); display: flex; align-items: center; min-height: 44px; margin: 3px 0 3px 21px; padding-left: 32px; position: relative; }
+  .way .step.strong { --way: var(--success-color, #43a047); }
+  .way .step.medium { --way: var(--info-color, #039be5); }
+  .way .step.weak { --way: var(--error-color, #db4437); }
+  .way .step.weak .word { color: var(--error-color, #db4437); font-weight: 500; }
+  .way .step .line { position: absolute; left: 0; top: 0; bottom: 6px; border-left: 3px solid var(--way); }
+  .way .step.weak .line { border-left-style: dashed; }
+  .way .step .line::after { content: ""; position: absolute; left: -8px; bottom: -8px; border: 7px solid transparent; border-top: 9px solid var(--way); border-bottom: 0; }
+  @container (min-width: 340px) { ol.way.w2 { display: flex; align-items: flex-start; }
+    .way.w2 .stop { flex: 1 1 0; min-width: 0; flex-direction: column; text-align: center; gap: 6px; }
+    .way.w2 .step { flex: none; width: 104px; margin: 0; padding: 0; min-height: 0; height: 44px; justify-content: center; align-items: flex-start; font-size: 13px; white-space: nowrap; }
+    .way.w2 .step .word { margin-top: -3px; }
+    .way.w2 .step .line { left: 0; right: 12px; top: 20px; bottom: auto; border-left: 0; border-top: 3px solid var(--way); }
+    .way.w2 .step.weak .line { border-top-style: dashed; }
+    .way.w2 .step .line::after { left: auto; right: -10px; top: -8px; bottom: auto; border: 6px solid transparent; border-left: 10px solid var(--way); border-right: 0; } }
+  @container (min-width: 560px) { ol.way.w3 { display: flex; align-items: flex-start; }
+    .way.w3 .stop { flex: 1 1 0; min-width: 0; flex-direction: column; text-align: center; gap: 6px; }
+    .way.w3 .step { flex: none; width: 104px; margin: 0; padding: 0; min-height: 0; height: 44px; justify-content: center; align-items: flex-start; font-size: 13px; white-space: nowrap; }
+    .way.w3 .step .word { margin-top: -3px; }
+    .way.w3 .step .line { left: 0; right: 12px; top: 20px; bottom: auto; border-left: 0; border-top: 3px solid var(--way); }
+    .way.w3 .step.weak .line { border-top-style: dashed; }
+    .way.w3 .step .line::after { left: auto; right: -10px; top: -8px; bottom: auto; border: 6px solid transparent; border-left: 10px solid var(--way); border-right: 0; } }
+  @container (min-width: 780px) { ol.way.w4 { display: flex; align-items: flex-start; }
+    .way.w4 .stop { flex: 1 1 0; min-width: 0; flex-direction: column; text-align: center; gap: 6px; }
+    .way.w4 .step { flex: none; width: 104px; margin: 0; padding: 0; min-height: 0; height: 44px; justify-content: center; align-items: flex-start; font-size: 13px; white-space: nowrap; }
+    .way.w4 .step .word { margin-top: -3px; }
+    .way.w4 .step .line { left: 0; right: 12px; top: 20px; bottom: auto; border-left: 0; border-top: 3px solid var(--way); }
+    .way.w4 .step.weak .line { border-top-style: dashed; }
+    .way.w4 .step .line::after { left: auto; right: -10px; top: -8px; bottom: auto; border: 6px solid transparent; border-left: 10px solid var(--way); border-right: 0; } }
+  @container (min-width: 980px) { ol.way.w5 { display: flex; align-items: flex-start; }
+    .way.w5 .stop { flex: 1 1 0; min-width: 0; flex-direction: column; text-align: center; gap: 6px; }
+    .way.w5 .step { flex: none; width: 104px; margin: 0; padding: 0; min-height: 0; height: 44px; justify-content: center; align-items: flex-start; font-size: 13px; white-space: nowrap; }
+    .way.w5 .step .word { margin-top: -3px; }
+    .way.w5 .step .line { left: 0; right: 12px; top: 20px; bottom: auto; border-left: 0; border-top: 3px solid var(--way); }
+    .way.w5 .step.weak .line { border-top-style: dashed; }
+    .way.w5 .step .line::after { left: auto; right: -10px; top: -8px; bottom: auto; border: 6px solid transparent; border-left: 10px solid var(--way); border-right: 0; } }
   /* The Networks tab and a network's page (rule DASH-17). */
   .netstate { display: inline-flex; align-items: center; gap: 8px; }
   .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 8px; }
@@ -5408,7 +5505,7 @@ class DeviceSentinelPanel extends HTMLElement {
           el("thead", {}, el("tr", {}, ...cols.map(([h]) => el("th", {}, h)))),
           el("tbody", {}, ...devs.map((d) => el("tr", {}, ...cols.map(([, cell]) => el("td", {}, cell(d))))))))));
     }
-    // What the network says about itself, with Network Health ticked (rules
+    // What the network says about itself, with Measure Network Health on (rules
     // STACK-28, STACK-30): first on the page once it can tell a bad hour's
     // share, and otherwise under the commands.
     const health = page.health ? this._networkHealth(page.health, page.response, () => this._paintNetworkPage()) : [];
@@ -5842,6 +5939,19 @@ class DeviceSentinelPanel extends HTMLElement {
             el("td", {}, row.with))))))]
       : [];
 
+    // The devices that keep rejoining (rule BRIEF-20): never unavailable,
+    // so no other part of the brief has them.
+    const rejoinRows = (brief.rejoins && brief.rejoins.rows) || [];
+    const rejoinDays = brief.is_today ? ["YESTERDAY", "TODAY"] : ["THE DAY BEFORE", "THIS DAY"];
+    const rejoins = rejoinRows.length
+      ? [el("h3", { class: "section" }, "Devices That Keep Rejoining"),
+        el("p", { class: "small", style: "margin:0 0 8px;line-height:1.5" }, brief.rejoins.help),
+        el("div", { class: "scroll" }, el("table", { class: "routed rejoining" },
+          el("thead", {}, el("tr", {}, ...["DEVICE", "NETWORK", ...rejoinDays].map((h) => el("th", {}, h)))),
+          el("tbody", {}, ...rejoinRows.map((row) => el("tr", {}, ...[this._deviceLink(row.name, row.device_id), row.network, countText(row.before), countText(row.times)]
+            .map((cell, at) => { const head = ["", "NETWORK", ...rejoinDays][at]; return el("td", { "data-head": head ? `${head[0]}${head.slice(1).toLowerCase()}: ` : null }, cell); }))))))]
+      : [];
+
     const counts = brief.counts;
     const eventsLine = counts.events
       ? `${counts.events} ${counts.events === 1 ? "event" : "events"}. ${counts.opened} `
@@ -5871,7 +5981,7 @@ class DeviceSentinelPanel extends HTMLElement {
       // day's are the ones that stood that night, to read (rule DASH-02).
       el("h3", { class: "section" }, "Problem List"),
       ...(brief.is_today ? this._problemParts() : [nowLine ? el("p", { style: "margin:0" }, nowLine) : null, nowTable]),
-      ...drops,
+      ...drops, ...rejoins,
       el("h3", { class: "section" }, "Repeat Offenders"), ...repeat,
       el("h3", { class: "section" }, "What Happened"),
       el("p", { style: "margin:0" }, eventsLine), eventsTable].filter((part) => part));
@@ -9448,7 +9558,7 @@ class DeviceSentinelPanel extends HTMLElement {
   }
 
   // What happened on a Z-Wave network, as Z-Wave JS said it (rule
-  // STACK-32): listened to from when Network Health was ticked.
+  // STACK-32): listened to from when Measure Network Health came on.
   _zwaveHappened(z, paint) {
     const words = (one) => {
       if (one.what === "route_failed") return el("span", {}, "A message did not get through between ", ...one.between.flatMap((each, at) => [at ? " and " : "", each.device_id ? this._nameLink(each.name, each.device_id) : each.name]), timesSince(one));
@@ -9581,7 +9691,7 @@ class DeviceSentinelPanel extends HTMLElement {
     const swatch = (style, words) => el("span", {}, el("span", { class: "swatch", style }), words);
     const body = [];
     if (!counted.length) {
-      body.push(line("Nothing is counted yet. The first numbers show within an hour of ticking Network Health."));
+      body.push(line("Nothing is counted yet. The first numbers show within an hour."));
     } else {
       if (!response && counted.length > 14 && paint) body.push(this._responseChips(recorded, paint));
       body.push(info);
@@ -9659,14 +9769,15 @@ class DeviceSentinelPanel extends HTMLElement {
 
   // A route in words, the device first: each router, and how strong the
   // hop to it is (rule DEV-21).
-  _routeWords(who, path, unit) {
-    const parts = [who ? el("strong", {}, who) : null];
+  _routeWords(path, unit) {
+    const said = [];
     for (const hop of path) {
       const strength = strengthText(hop, unit);
-      parts.push(" \u2192 ", hop.device_id ? this._nameLink(hop.name, hop.device_id) : hop.name, ...(strength ? [" (", strength, ")"] : []));
+      if (strength) said.push(strength);
+      said.push(hop.device_id ? this._nameLink(hop.name, hop.device_id) : hop.name);
     }
-    if (path.length && !path[path.length - 1].home) parts.push(" \u2192 not known");
-    return parts.filter(Boolean);
+    if (path.length && !path[path.length - 1].home) said.push("not known");
+    return said.flatMap((one, at) => (at ? [" \u2192 ", one] : [one]));
   }
 
   // Each device's way to the coordinator, on its network's page (rule
@@ -9735,14 +9846,15 @@ class DeviceSentinelPanel extends HTMLElement {
           : "By the weakest hop between the device and the coordinator, from 1 to 255. 100 or less is weak, and above 200 is strong."),
         table("weakest", ["DEVICE", "WEAKEST HOP", "ROUTE"], r.weakest.map((w) => {
           const hop = w.path[w.weak_hop];
-          return [this._nameLink(w.name, w.device_id), [strengthText(hop, r.unit), ` to ${hop.name}`], this._routeWords(null, w.path, r.unit).slice(1)];
+          const from = w.weak_hop ? w.path[w.weak_hop - 1].name : "it";
+          return [this._nameLink(w.name, w.device_id), [strengthText(hop, r.unit), ` between ${from} and ${hop.name}`], this._routeWords(w.path, r.unit)];
         })));
     }
     if (r.routers.length && !this._isSimple()) {
       sections.push(el("h3", { class: "section" }, `Routers (${r.routers.length})`),
         table("routers", ["ROUTER", "DEVICES THROUGH IT", "ITS OWN ROUTE"], r.routers.map((one) => [
           one.device_id ? this._nameLink(one.name, one.device_id) : one.name, String(one.devices),
-          one.path.length ? this._routeWords(null, one.path, r.unit).slice(1) : "Not known"])));
+          one.path.length ? this._routeWords(one.path, r.unit) : "Not known"])));
     }
     return sections.filter(Boolean);
   }
@@ -9794,6 +9906,45 @@ class DeviceSentinelPanel extends HTMLElement {
           el("td", {}, FAILURE_WORDS[one.why] || FAILURE_WORDS.other), el("td", {}, moment(one.last))))))) : null].filter(Boolean);
   }
 
+  // The route drawn: each device with its picture, its type, its name and
+  // what went wrong with it, and an arrow with the signal to the next.
+  _wayPicture(route) {
+    const times = (n, one, many) => (n === 1 ? one : `${countText(n)} ${many}`);
+    const wrong = (f) => {
+      const now = f.now || [];
+      // The one that is still going on is said as now, not counted again.
+      const stopped = Math.max(0, f.stopped - (now.includes("frozen") ? 1 : 0));
+      const said = [
+        now.includes("unavailable") ? "Unavailable now" : null,
+        now.includes("frozen") ? "Frozen now" : null,
+        now.includes("never_reported") ? "Never reported" : null,
+        f.drops ? times(f.drops, "1 drop-out", "drop-outs") : null,
+        stopped ? (stopped === 1 ? "Stopped reporting once" : `Stopped reporting ${countText(stopped)} times`) : null,
+      ].filter(Boolean);
+      // A device rejoins now and then with nothing wrong.
+      return [...(said.length ? said.map((words) => el("div", { class: "wrong" }, words)) : [el("div", { class: "small" }, "No drop-outs")]),
+        f.rejoined ? el("div", { class: f.rejoined >= REJOINED_OFTEN ? "wrong" : "small" }, f.rejoined === 1 ? "Rejoined once" : `Rejoined ${countText(f.rejoined)} times`) : null];
+    };
+    const stop = (type, name, picture, about, me) => el("li", { class: `stop${me ? " me" : ""}` },
+      el("span", { class: "pic" }, svg("svg", { viewBox: "0 0 24 24", "aria-hidden": "true" }, svg("path", { d: picture }))),
+      el("div", { class: "said" }, el("div", { class: "kind" }, type), name ? el("div", {}, name) : null, ...about));
+    const step = (hop) => {
+      const heard = hop.strength !== null && hop.strength !== undefined;
+      return el("li", { class: `step ${hop.word || "unheard"}` }, el("span", { class: "line", "aria-hidden": "true" }),
+        el("span", { class: "word" }, heard ? `${hop.word[0].toUpperCase()}${hop.word.slice(1)}, ${hop.strength}${route.unit === "dBm" ? " dBm" : ""}` : "No reading"));
+    };
+    const parts = [stop(route.self.type || "Type not set", route.self.name, typePicture(route.self.type), wrong(route.self), true)];
+    for (const hop of route.path) {
+      parts.push(step(hop));
+      if (hop.home) parts.push(stop(route.unit === "dBm" ? "Z-Wave Controller" : "Zigbee Coordinator", this._link(route.network_name, this._networkPath(route.network)), TYPE_PICTURES.home, []));
+      else if (hop.device_id) parts.push(stop(hop.type || "Type not set", this._nameLink(hop.name, hop.device_id), typePicture(hop.type), wrong(hop)));
+      else parts.push(stop("Not in Home Assistant", null, TYPE_PICTURES.none, []));
+    }
+    if (!route.path[route.path.length - 1].home) parts.push(step({}), stop("Not known", null, TYPE_PICTURES.none, []));
+    const stops = parts.filter((part) => part.classList.contains("stop")).length;
+    return el("div", { class: "waybox" }, el("ol", { class: `way w${stops}` }, ...parts));
+  }
+
   // Its Way Home, on a device's page (rule DEV-21).
   _wayHome(route) {
     if (!route) return [];
@@ -9801,8 +9952,9 @@ class DeviceSentinelPanel extends HTMLElement {
     const small = (...words) => el("p", { class: "small", style: "margin:0;line-height:1.5" }, ...words);
     const parts = [el("h3", { class: "section" }, "Its Way Home")];
     if (route.path.length) {
-      parts.push(el("p", { class: "wayhome", style: "margin:0;line-height:1.6" }, ...this._routeWords("This device", route.path, route.unit)),
-        small(route.ask ? `From the network map read ${moment(route.at)}. ` : `Read ${moment(route.at)}. `,
+      parts.push(this._wayPicture(route),
+        small(`${route.unit === "dBm" ? "Signal in dBm." : "Link quality, from 1 to 255."} Drop-outs are from the last ${route.days} days. `,
+          route.ask ? `From the network map read ${moment(route.at)}. ` : `Read ${moment(route.at)}. `,
           this._link(`Open ${route.network_name}'s page`, this._networkPath(route.network)),
           route.ask ? " to read a new one." : ""));
     } else if (route.ask) {
