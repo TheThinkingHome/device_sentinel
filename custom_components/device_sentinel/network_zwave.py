@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: custom_components/device_sentinel/network_zwave.py, Version: 0.33.14 (2026-12-31)
+# File: custom_components/device_sentinel/network_zwave.py, Version: 0.33.16 (2027-01-01)
 
 """What happens on a Z-Wave network, as Z-Wave JS says it (rule STACK-32).
 
@@ -290,6 +290,7 @@ class NetworkZwaveMixin:
                  "between": [who(node) for node in row["between"]]}
                 for row in rows[:EVENTS_SHOWN]
             ],
+            **self.zwave_page(key, part, who),  # type: ignore[attr-defined]
         }
 
     def _zwave_download(self, key: str, part: dict[str, Any], shown: Callable[[str], dict[str, Any]]) -> dict[str, Any]:

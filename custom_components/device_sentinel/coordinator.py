@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: coordinator.py, Version: 0.33.15 (2027-01-01)
+# File: coordinator.py, Version: 0.33.16 (2027-01-01)
 
 """Coordinator for the Device Sentinel integration.
 
@@ -399,6 +399,7 @@ from .network_spells import NetworkSpellsMixin
 from .network_health import NetworkHealthMixin
 from .network_zha import NetworkZhaMixin
 from .network_zwave import NetworkZwaveMixin
+from .network_zwave_page import NetworkZwavePageMixin
 from .network_paths import NetworkPathsMixin
 from .mesh_changes import MeshChangesMixin
 from .network_changes import NetworkChangesMixin
@@ -531,6 +532,7 @@ class DeviceSentinelCoordinator(
     NetworkEventsMixin,
     NetworkZhaMixin,
     NetworkZwaveMixin,
+    NetworkZwavePageMixin,
     PowerMixin,
     TypeMixin,
     AnswersMixin,

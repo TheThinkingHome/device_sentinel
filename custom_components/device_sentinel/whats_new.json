@@ -11,6 +11,10 @@
   "discussion": "https://github.com/TheThinkingHome/device_sentinel/discussions/63",
   "releases": [
     {
+      "version": "0.33.16",
+      "line": "**Find the Z-Wave device that gives you trouble.** Your Z-Wave network's page lists each device's last 7 days: how often it went dead, how many commands it missed, and how slow its slowest reply was. The ones with the most trouble come first. **See if your network is getting better or worse.** This week stands beside last week once Device Sentinel has counted both. **Radio Noise by Day** shows how much interference your Z-Wave controller hears, so you can see the day something new near it began to cause trouble."
+    },
+    {
       "version": "0.33.15",
       "line": "**See what happens on your ZHA network.** Your ZHA network's page lists the devices that rejoined, the routers that went offline and the latest events, and shows your network's signal day by day. If some devices have no known route, it tells you why. **Blue bars on the Response chart.** Sometimes a Zigbee2MQTT device doesn't answer, and nothing is lost because the light was already off. You now see these in blue, and they are not counted as missed. **Its Way Home** explains what its numbers mean. **Fix:** a damaged list of Wi-Fi devices can no longer stop your diagnostics download."
     },
