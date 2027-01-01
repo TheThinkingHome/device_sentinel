@@ -1,6 +1,6 @@
 # Device Sentinel Rulebook: Device Identity (DEV)
 
-*Version: rulebook, 1 January 2027, on Device Sentinel 0.33.15. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
+*Version: rulebook, 1 January 2027, on Device Sentinel 0.33.17. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
 
 This section covers what a device is called, what kind of device it is, what powers it and how it connects. It also covers which other devices it is grouped with and what firmware it has run. How the battery itself is read and judged is under [BAT](Rulebook__09_BAT_Battery.md), and where the answers are stored is under [STOR](Rulebook__18_STOR_Storage.md). The Power Not Set, Type Not Set and Model With More Than One Type cards are under [REC](Rulebook__15_REC_Recommendations.md); the rest of the device page is under [DASH](Rulebook__14_DASH_Dashboard.md).
 
@@ -217,7 +217,8 @@ This section covers what a device is called, what kind of device it is, what pow
 - **The end:** the coordinator or the controller, with its network's name as a link. A route that stops short of it ends in "Not known", and a router Home Assistant has no device for says so.
 - **What went wrong, over seven days:** its drop-outs ([SIG-16](Rulebook__10_SIG_Signal.md#sig-16-short-drops-recorded), long ones too), how often it stopped reporting with nothing to explain it, as Repeat Offenders counts it ([BRIEF-09](Rulebook__13_BRIEF_Daily_Brief.md#brief-09-repeat-offenders)), and how often it rejoined, on Zigbee2MQTT and, since 0.33.15, ZHA; and what is wrong now: unavailable, frozen or never reported. "No drop-outs" where there were none. Rejoins are red from 10.
 - **The pictures:** one for each type on the list ([DEV-11](#dev-11-the-type-list)), from Material Design Icons, the set Home Assistant draws with. A type in the owner's own words has a plain box, and "Type not set" a question mark.
-- **Across or down:** across the page where the whole route fits, and down it on a phone or with more than five devices.
+- **Across, staggered or down:** with no router between, the two pictures stand level. With one to three, and room for it, they stand high and low by turns, with the line and its arrow drawn from one to the next (since 0.33.17; James, 1 January 2027: level pictures with a word between them did not look joined). On a phone, or with more than five devices, the route runs down the page.
+- **Where it stands:** in the second column beside Identity, under the rhythm where there is one, in Simple and in Advanced (since 0.33.17).
 - **When it was read** is under it, with a link to the network's page and what the numbers are: which end of the scale is better, and, since 0.33.15 (a tester, 31 December 2026), that each is one reading and not an average.
 - **Its router's changes:** the first router on the way is the one compared. The newest six are listed under the route, with their times, and each is a teal dotted line on the device's charts, which says from which router to which, when it was seen, and when it was last read before that ([DASH-24](Rulebook__14_DASH_Dashboard.md#dash-24-what-a-line-on-a-chart-is)).
 - **A router's page** also lists the devices that connect through it, each with the strength of its hop.

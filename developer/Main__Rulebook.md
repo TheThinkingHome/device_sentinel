@@ -1,6 +1,6 @@
 # Device Sentinel Rulebook
 
-*Version: rulebook, 1 January 2027, on Device Sentinel 0.33.16*
+*Version: rulebook, 1 January 2027, on Device Sentinel 0.33.17*
 
 **What this is.** Each rule Device Sentinel follows, in plain words, grouped by subject into twenty sections, one file each. A rule says what holds today. Under it, a Proof line names the tests that check it. The rulebook is the contract the code is written to: code comments and docstrings give the reason in plain words, then cite the rule by its ID, written "(rule [BAT-13](Rulebook__09_BAT_Battery.md#bat-13-how-long-a-battery-has-left))".
 
@@ -15,7 +15,7 @@
 
 ## Sections
 
-375 rules in all.
+376 rules in all.
 
 | Code | Section | Rules | File |
 |---|---|---|---|
@@ -26,7 +26,7 @@
 | FRZ | Freeze | 26 | [`Rulebook__05_FRZ_Freeze.md`](Rulebook__05_FRZ_Freeze.md) |
 | UNAV | Unavailable | 8 | [`Rulebook__06_UNAV_Unavailable.md`](Rulebook__06_UNAV_Unavailable.md) |
 | UP | Upstream Outages | 23 | [`Rulebook__07_UP_Upstream_Outages.md`](Rulebook__07_UP_Upstream_Outages.md) |
-| STACK | Stacks | 34 | [`Rulebook__08_STACK_Stacks.md`](Rulebook__08_STACK_Stacks.md) |
+| STACK | Stacks | 35 | [`Rulebook__08_STACK_Stacks.md`](Rulebook__08_STACK_Stacks.md) |
 | BAT | Battery | 20 | [`Rulebook__09_BAT_Battery.md`](Rulebook__09_BAT_Battery.md) |
 | SIG | Signal | 34 | [`Rulebook__10_SIG_Signal.md`](Rulebook__10_SIG_Signal.md) |
 | LIST | Problem List | 15 | [`Rulebook__11_LIST_Problem_List.md`](Rulebook__11_LIST_Problem_List.md) |
