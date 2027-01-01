@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_network_hours.py, Version: 0.33.13 (2026-12-31)
+# File: tests/test_network_hours.py, Version: 0.33.14 (2026-12-31)
 
 """A network's hours, the devices that rejoined and the routers that went
 offline, kept for as long as the history (rule STACK-29)."""
@@ -110,10 +110,10 @@ async def test_the_hours_outlive_the_study_and_end_with_the_history(hass: HomeAs
     assert coord.data[DATA_NETWORK_HOURS] == {}
 
 
-async def test_without_the_box_nothing_is_kept_and_what_was_goes(hass: HomeAssistant, mqtt_mock, freezer):
+async def test_switched_off_nothing_is_kept_and_what_was_goes(hass: HomeAssistant, mqtt_mock, freezer):
     house = await _house(hass, freezer)
     _event(house, "device_announce")
-    hass.config_entries.async_update_entry(house.entry, options={**house.entry.options, "study_hardware": []})
+    hass.config_entries.async_update_entry(house.entry, options={**house.entry.options, "measure_network_health": False})
     await hass.async_block_till_done()
     coord = house.entry.runtime_data
     coord.netstudy_seen(STACK_Z2M, HALL, "rejoined")

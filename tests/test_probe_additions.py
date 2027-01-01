@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_probe_additions.py, Version: 0.27.10 (2026-10-27)
+# File: tests/test_probe_additions.py, Version: 0.33.14 (2026-12-31)
 
 """What the probe records (rule STACK-12).
 
@@ -34,6 +34,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.device_sentinel.const import (
     CONF_FREEZE_MUTED_DEVICES,
+    CONF_MEASURE_NETWORK,
     CONF_STUDY_HARDWARE,
     DATA_DEVICES,
     DEV_DAILY_MAX,
@@ -85,7 +86,8 @@ def _lines(coord, stack=None):
 
 
 async def _study(hass, *labels):
-    return await setup_coordinator(hass, {CONF_STUDY_HARDWARE: [STUDIABLE[label] for label in labels]})
+    # Network Health listens to the same nodes: off, only the study does.
+    return await setup_coordinator(hass, {CONF_STUDY_HARDWARE: [STUDIABLE[label] for label in labels], CONF_MEASURE_NETWORK: False})
 
 
 # ------------------------------------------------------------------ routes

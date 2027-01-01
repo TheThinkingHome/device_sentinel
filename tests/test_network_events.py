@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_network_events.py, Version: 0.33.13 (2026-12-31)
+# File: tests/test_network_events.py, Version: 0.33.14 (2026-12-31)
 
 """What Zigbee2MQTT saw happen, whatever coordinator it has (rule
 STACK-31), and what it counted of one device (rule DEV-24)."""
@@ -208,12 +208,12 @@ async def test_a_device_has_its_own_figures(hass: HomeAssistant, mqtt_mock, free
     assert house.coord.device_on_network(house.hall.id)["rows"]["rejoined"] == [1, None]
 
 
-async def test_with_the_box_off_a_device_has_none(hass: HomeAssistant, mqtt_mock, freezer):
+async def test_switched_off_a_device_has_none(hass: HomeAssistant, mqtt_mock, freezer):
     house = await _texas(hass, freezer)
     _log(hass, TEXAS)
     await hass.async_block_till_done()
     assert house.coord.device_on_network(house.hall.id) is not None
-    hass.config_entries.async_update_entry(house.entry, options={**house.entry.options, "study_hardware": []})
+    hass.config_entries.async_update_entry(house.entry, options={**house.entry.options, "measure_network_health": False})
     await hass.async_block_till_done()
     assert house.entry.runtime_data.device_on_network(house.hall.id) is None
 

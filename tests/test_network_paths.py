@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_network_paths.py, Version: 0.33.12 (2026-12-30)
+# File: tests/test_network_paths.py, Version: 0.33.14 (2026-12-31)
 
 """Each device's path to the coordinator, how strong each hop is, and
 when its router changed (rules STACK-13, STACK-27, DEV-21)."""
@@ -22,7 +22,7 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_mqtt_message, async_fire_time_changed
 
-from custom_components.device_sentinel.const import DATA_NETWORK_PATHS, NETWORK_STUDY_KEY, STACK_Z2M, STACK_ZHA
+from custom_components.device_sentinel.const import DATA_NETWORK_PATHS, STACK_Z2M, STACK_ZHA
 from custom_components.device_sentinel.network_paths import (
     HOME,
     UNIT_ZIGBEE,
@@ -35,7 +35,7 @@ from custom_components.device_sentinel.network_paths import (
     zwave_hops,
 )
 
-from .test_network_health_study import STUDY, _house
+from .test_network_health_study import _house
 
 pytestmark = pytest.mark.parametrize("expected_lingering_timers", [True])
 
@@ -195,7 +195,7 @@ async def test_nothing_is_asked_for_without_a_press(hass: HomeAssistant, mqtt_mo
 
 
 async def test_a_press_with_network_health_off_sends_nothing(hass: HomeAssistant, mqtt_mock, freezer):
-    house = await _mapped(hass, freezer, {})
+    house = await _mapped(hass, freezer, {"measure_network_health": False})
     with pytest.raises(MapRefused, match="switched off"):
         await house.coord.network_map_ask(STACK_Z2M)
     assert _sent(mqtt_mock) == []
@@ -500,7 +500,7 @@ def test_damaged_paths_are_read_with_care(damaged):
             assert row["hops"] and row["changes"] == []
 
 
-async def test_the_paths_outlive_a_restart_and_go_when_the_box_is_off(hass: HomeAssistant, mqtt_mock, freezer, monkeypatch):
+async def test_the_paths_outlive_a_restart_and_go_when_it_is_switched_off(hass: HomeAssistant, mqtt_mock, freezer, monkeypatch):
     house = await _mapped(hass, freezer)
     _answer(hass, MAP)
     await hass.async_block_till_done()
@@ -509,10 +509,10 @@ async def test_the_paths_outlive_a_restart_and_go_when_the_box_is_off(hass: Home
     # The download names each device, never its address.
     text = json.dumps(house.coord.netstudy_download())
     assert "the coordinator" in text and HALL not in text and FAR not in text
-    monkeypatch.setattr(type(house.coord), "studied", property(lambda self: set()))
+    monkeypatch.setattr(type(house.coord), "network_health_on", lambda self: False)
     house.coord.netstudy_fold()
     assert DATA_NETWORK_PATHS not in house.coord.data
-    assert NETWORK_STUDY_KEY not in house.coord.studied and STUDY
+    assert house.coord.device_route(house.hall.id) is None
 
 
 async def test_the_dashboards_button_is_an_admins_and_says_why_when_refused(

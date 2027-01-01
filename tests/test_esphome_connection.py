@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: test_esphome_connection.py, Version: 0.27.10 (2026-10-27)
+# File: test_esphome_connection.py, Version: 0.33.14 (2026-12-31)
 
 """An ESPHome device's connection through a drop and a return
 (rule STACK-07).
@@ -28,6 +28,7 @@ from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
+from homeassistant.loader import async_get_integration
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed
 
@@ -311,6 +312,9 @@ async def test_several_devices_on_one_entry_drop_together(hass: HomeAssistant, f
     for all. All are judged unavailable on a drop, none frozen, and the
     Status sensor on the main device is not a report for any."""
     freezer.move_to(PIN)
+    # Loaded, as it is in a house: Home Assistant marks it one device
+    # for each entry, so its parts are not an integration's outage.
+    await async_get_integration(hass, "esphome")
     source = _source(hass, _Runtime(False))
     devices = [_esp_device(hass, source, f"r610{i}", ("sensor", "binary_sensor")) for i in range(3)]
     coord = await setup_coordinator(hass)

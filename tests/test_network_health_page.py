@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_network_health_page.py, Version: 0.33.11 (2026-12-30)
+# File: tests/test_network_health_page.py, Version: 0.33.14 (2026-12-31)
 
 """Network Health and Most Messages Lost on a network's page (rule STACK-28)."""
 
@@ -88,8 +88,8 @@ async def test_only_zigbee2mqtt_and_only_with_the_box_ticked(hass: HomeAssistant
     assert page["health"] is not None and page["routes"]["ask"] is True
 
 
-async def test_without_the_box_the_page_has_neither(hass: HomeAssistant, mqtt_mock, freezer):
-    house = await _house(hass, freezer, {})
+async def test_switched_off_the_page_has_neither(hass: HomeAssistant, mqtt_mock, freezer):
+    house = await _house(hass, freezer, {"measure_network_health": False})
     page = house.coord.dashboard_network(STACK_Z2M)
     assert page["health"] is None and page["routes"] is None
 

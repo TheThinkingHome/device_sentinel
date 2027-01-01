@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_network_days.py, Version: 0.33.8 (2026-12-30)
+# File: tests/test_network_days.py, Version: 0.33.14 (2026-12-31)
 
 """The network's counts kept by the day, the coordinator's messages beside
 the commands of a change, and why a device's commands failed (rules
@@ -101,8 +101,8 @@ async def test_the_last_counters_of_a_day_are_in_it(hass: HomeAssistant, mqtt_mo
     assert coord.network_health(STACK_Z2M)["days"][1]["answered"] == 0
 
 
-async def test_without_the_box_the_days_are_dropped(hass: HomeAssistant, mqtt_mock, freezer):
-    house = await _house(hass, freezer, {})
+async def test_switched_off_the_days_are_dropped(hass: HomeAssistant, mqtt_mock, freezer):
+    house = await _house(hass, freezer, {"measure_network_health": False})
     coord = house.coord
     coord.data[DATA_NETWORK_DAYS] = {STACK_Z2M: {"2026-12-19": {ANSWERED: 5, UNANSWERED: 5}}}
     assert coord.network_messages(STACK_Z2M) == {} and coord.device_failures(house.hall.id) is None

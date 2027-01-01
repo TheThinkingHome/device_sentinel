@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_several_devices_one_alert.py, Version: 0.32.10 (2026-12-24)
+# File: tests/test_several_devices_one_alert.py, Version: 0.33.14 (2026-12-31)
 
 """Several devices that fail or come back together are one alert (rules
 NOTE-03, NOTE-15).
@@ -119,20 +119,20 @@ async def test_two_are_told_one_by_one(hass: HomeAssistant, freezer):
 
 
 async def test_one_that_went_an_hour_before_is_not_counted(hass: HomeAssistant, freezer):
-    coord, fleet, phone, _source = await _house(hass, 4)
+    coord, fleet, phone, _source = await _house(hass, 6)
     _down(hass, fleet[:1])
     await _minutes(hass, coord, freezer, 60, alive=[e for _d, e in fleet[1:]])
-    _down(hass, fleet[1:])
-    await _minutes(hass, coord, freezer, 40)
+    _down(hass, fleet[1:4])
+    await _minutes(hass, coord, freezer, 40, alive=[e for _d, e in fleet[4:]])
     first, second = _said(phone)
     assert first.endswith("dev 0 became unavailable.")
-    assert " 3 of 4 tuya devices became unavailable together: dev 1, dev 2 and dev 3. " in second
+    assert " 3 of 6 tuya devices became unavailable together: dev 1, dev 2 and dev 3. " in second
 
 
 async def test_one_told_a_moment_before_is_not_told_twice(hass: HomeAssistant, freezer):
     """The first to go is told by itself, and the alert for the others
     counts only them."""
-    coord, fleet, phone, _source = await _house(hass, 6)
+    coord, fleet, phone, _source = await _house(hass, 8)
     coord.data[DATA_DEVICES][fleet[0][0].id][DEV_DAILY_MAX] = []  # nothing learned: told at once
     others = [entity_id for _device, entity_id in fleet[1:]]
     _down(hass, fleet[:1])
@@ -172,12 +172,13 @@ async def test_the_alert_gives_the_time_the_first_one_went(hass: HomeAssistant, 
 
 async def test_a_restart_after_the_alert_does_not_send_it_again(hass: HomeAssistant, freezer):
     """The alert was sent while the others' own alerts were waiting."""
-    coord, fleet, phone, _source = await _house(hass, 5, rhythm=6000.0)
+    coord, fleet, phone, _source = await _house(hass, 8, rhythm=6000.0)
     coord.data[DATA_DEVICES][fleet[0][0].id][DEV_DAILY_MAX] = [600.0] * (LEARNING_MIN_DAYS + 2)
-    _down(hass, fleet)
+    others = [entity_id for _device, entity_id in fleet[5:]]
+    _down(hass, fleet[:5])
     while not phone:
-        await _minutes(hass, coord, freezer, 1)
-    assert " all 5 tuya devices became unavailable together: " in _said(phone)[0]
+        await _minutes(hass, coord, freezer, 1, alive=others)
+    assert " 5 of 8 tuya devices became unavailable together: " in _said(phone)[0]
     assert not coord.data.get(DATA_HELD_FAULTS)
     await coord._save_now()
     assert await hass.config_entries.async_reload(coord.entry.entry_id)
@@ -185,7 +186,7 @@ async def test_a_restart_after_the_alert_does_not_send_it_again(hass: HomeAssist
     coord = coord.entry.runtime_data
     coord._grace_until = 0.0
     coord._rearm_held_faults()
-    await _minutes(hass, coord, freezer, 60)
+    await _minutes(hass, coord, freezer, 60, alive=others)
     assert len(phone) == 1, _said(phone)
     await _minutes(hass, coord, freezer, 4, alive=[entity_id for _device, entity_id in fleet])
     [line] = _said(phone, 1)
@@ -193,28 +194,30 @@ async def test_a_restart_after_the_alert_does_not_send_it_again(hass: HomeAssist
 
 
 async def test_a_muted_device_and_a_ticked_one_are_not_counted(hass: HomeAssistant, freezer):
-    coord, fleet, phone, _source = await _house(hass, 5, mute=(4,))
-    _down(hass, fleet)
-    await _minutes(hass, coord, freezer, 4)
+    coord, fleet, phone, _source = await _house(hass, 8, mute=(4,))
+    others = [entity_id for _device, entity_id in fleet[5:]]
+    _down(hass, fleet[:5])
+    await _minutes(hass, coord, freezer, 4, alive=others)
     # Ticked before its alert came due.
     item = next(i for i in coord.data[DATA_TODO_ITEMS] if i["device_id"] == fleet[3][0].id)
     await coord.async_todo_update(uid=item["uid"], status="completed")
-    await _minutes(hass, coord, freezer, 40)
+    await _minutes(hass, coord, freezer, 40, alive=others)
     [line] = _said(phone)
-    assert " 3 of 5 tuya devices became unavailable together: dev 0, dev 1 and dev 2. " in line
+    assert " 3 of 8 tuya devices became unavailable together: dev 0, dev 1 and dev 2. " in line
 
 
 async def test_one_that_comes_back_inside_its_own_wait_is_told_back(hass: HomeAssistant, freezer):
     """It was counted in the alert, so its return is news though its own
     alert was never due."""
-    coord, fleet, phone, _source = await _house(hass, 3)
+    coord, fleet, phone, _source = await _house(hass, 5)
     slow = coord.data[DATA_DEVICES][fleet[2][0].id]
     slow[DEV_DAILY_MAX] = [40000.0] * (LEARNING_MIN_DAYS + 2)
-    _down(hass, fleet)
-    await _minutes(hass, coord, freezer, 20)
+    others = [entity_id for _device, entity_id in fleet[3:]]
+    _down(hass, fleet[:3])
+    await _minutes(hass, coord, freezer, 20, alive=others)
     [line] = _said(phone)
-    assert " all 3 tuya devices became unavailable together: " in line
-    await _minutes(hass, coord, freezer, 5, alive=[fleet[2][1]])
+    assert " 3 of 5 tuya devices became unavailable together: " in line
+    await _minutes(hass, coord, freezer, 5, alive=[fleet[2][1], *others])
     [line] = _said(phone, 1)
     assert line.endswith("dev 2 recovered.")
 
@@ -232,6 +235,57 @@ async def test_its_next_outage_is_told_again(hass: HomeAssistant, freezer):
     assert line.endswith("dev 0 became unavailable.")
 
 
+@pytest.mark.parametrize("rhythm", [None, 600.0, 6000.0])
+async def test_nearly_all_of_them_are_the_integrations_outage(hass: HomeAssistant, freezer, rhythm):
+    """Four in five or more is one outage, told once, whatever each
+    device has learned (rule UP-23)."""
+    coord, fleet, phone, _source = await _house(hass, 5, rhythm=rhythm or 600.0)
+    if rhythm is None:
+        for device, _entity_id in fleet:
+            coord.data[DATA_DEVICES][device.id][DEV_DAILY_MAX] = []
+    faults = record_events(hass, EVENT_FAULT)
+    others = [fleet[4][1]]
+    _down(hass, fleet[:4])
+    await _minutes(hass, coord, freezer, 60, alive=others)
+    assert _said(phone) == ["tuya down: 4 of 5 total devices unavailable."]
+    assert len(coord.data[DATA_TODO_ITEMS]) == 1 and not faults
+    await _minutes(hass, coord, freezer, 40, alive=[entity_id for _device, entity_id in fleet])
+    assert _said(phone, 1)[0].endswith("4 of its 5 devices went down.") and len(phone) == 2 and not coord.data[DATA_TODO_ITEMS]
+
+
+async def test_that_outage_is_told_no_sooner_than_the_first_device_would_be(hass: HomeAssistant, freezer):
+    """Televisions on a socket that is off for hours each night have
+    learned a long wait. One alert for them all keeps it."""
+    coord, fleet, phone, _source = await _house(hass, 4, rhythm=36000.0)
+    first = coord._notification_delay(fleet[0][0].id)
+    assert first > 1200
+    every = [entity_id for _device, entity_id in fleet]
+    _down(hass, fleet)
+    await _minutes(hass, coord, freezer, int(first // 60) - 2)
+    assert not phone and len(coord.data[DATA_TODO_ITEMS]) == 1, "listed as one, and not told yet"
+    await _minutes(hass, coord, freezer, 40, alive=every)
+    assert not phone and not coord.data[DATA_TODO_ITEMS], "back before its wait was over: never told"
+
+    _down(hass, fleet)
+    await _minutes(hass, coord, freezer, int(first // 60) + 4)
+    assert _said(phone) == ["tuya down: 4 of 4 total devices unavailable."]
+
+
+async def test_devices_muted_for_unavailable_are_no_outage(hass: HomeAssistant, freezer):
+    coord, fleet, phone, _source = await _house(hass, 6, mute=(0, 1, 2, 3))
+    others = [entity_id for _device, entity_id in fleet[4:]]
+    _down(hass, fleet[:4])
+    await _minutes(hass, coord, freezer, 40, alive=others)
+    assert not phone and not coord.data[DATA_TODO_ITEMS]
+
+
+async def test_every_device_muted_is_no_outage(hass: HomeAssistant, freezer):
+    coord, fleet, phone, _source = await _house(hass, 4, mute=(0, 1, 2, 3))
+    _down(hass, fleet)
+    await _minutes(hass, coord, freezer, 40)
+    assert not phone and not coord.data[DATA_TODO_ITEMS]
+
+
 async def test_a_failed_integration_is_its_outage_alone(hass: HomeAssistant, freezer):
     coord, fleet, phone, source = await _house(hass, 4)
     source.mock_state(hass, ConfigEntryState.SETUP_RETRY)
@@ -243,13 +297,13 @@ async def test_a_failed_integration_is_its_outage_alone(hass: HomeAssistant, fre
 
 @pytest.mark.parametrize("damaged", [None, [], [1.0], ["x", "unavailable"], [True, "unavailable"], [float("nan"), "unavailable"], [5.0, 3]])
 async def test_a_damaged_start_is_left_out(hass: HomeAssistant, freezer, damaged):
-    coord, fleet, phone, _source = await _house(hass, 4, rhythm=6000.0)
-    _down(hass, fleet)
-    await _minutes(hass, coord, freezer, 4)
+    coord, fleet, phone, _source = await _house(hass, 6, rhythm=6000.0)
+    _down(hass, fleet[:4])
+    await _minutes(hass, coord, freezer, 4, alive=[entity_id for _device, entity_id in fleet[4:]])
     assert len(coord.data[DATA_TODO_ITEMS]) == 4 and not phone
     coord.data[DATA_DEVICES][fleet[3][0].id][DEV_DOWN_SINCE] = damaged
     line = coord._together_line(fleet[0][0].id)
-    assert " 3 of 4 tuya devices " in line
+    assert " 3 of 6 tuya devices " in line
     assert coord._together_line(fleet[3][0].id) is None
 
 

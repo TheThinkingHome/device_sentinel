@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_network_health_study.py, Version: 0.33.10 (2026-12-30)
+# File: tests/test_network_health_study.py, Version: 0.33.14 (2026-12-31)
 
 """What each Zigbee and Z-Wave network says about itself, counted (rule STACK-26).
 
@@ -41,7 +41,8 @@ from .response_house import response_house
 
 pytestmark = pytest.mark.parametrize("expected_lingering_timers", [True])
 
-STUDY = {CONF_EXTENDED_DIAGNOSTICS: True, "study_hardware": ["Network Health"]}
+STUDY = {CONF_EXTENDED_DIAGNOSTICS: True}
+OFF = {**STUDY, "measure_network_health": False}
 ZCL = (
     '{"timeout":10000,"disableResponse":false,"disableRecovery":false,"disableDefaultResponse":false,"direction":0,'
     '"reservedBits":0,"writeUndiv":false}'
@@ -534,8 +535,8 @@ async def test_a_library_that_moved_costs_only_its_own_network(hass: HomeAssista
 # ------------------------------------------------- the choice, the store
 
 
-async def test_nothing_is_heard_unless_it_is_chosen(hass: HomeAssistant, mqtt_mock, freezer):
-    house = await response_house(hass, {CONF_EXTENDED_DIAGNOSTICS: True, "study_hardware": []})
+async def test_nothing_is_heard_once_it_is_switched_off(hass: HomeAssistant, mqtt_mock, freezer):
+    house = await response_house(hass, OFF)
     house.coord.probe_tick(1000.0)
     await hass.async_block_till_done()
     _log(hass, FAILED)
@@ -544,8 +545,29 @@ async def test_nothing_is_heard_unless_it_is_chosen(hass: HomeAssistant, mqtt_mo
     assert "network_health" not in house.coord.study_diagnostics
 
 
-async def test_choosing_it_listens_at_once_and_unticking_stops_at_once(hass: HomeAssistant, mqtt_mock, freezer):
-    house = await response_house(hass)
+async def test_a_house_that_chose_nothing_is_counted_and_has_none_of_it_in_its_download(hass: HomeAssistant, mqtt_mock, freezer):
+    """On by default (rule STACK-26): the page has it, and the
+    download only with Enable Extended Diagnostics on."""
+    house = await _house(hass, freezer, {})
+    assert house.coord.studied == set() and house.coord.network_health_on()
+    _log(hass, FAILED)
+    await hass.async_block_till_done()
+    assert _hours(_z2m(house.coord))["commands_failed"] == 1
+    assert house.coord.network_health(STACK_Z2M)["since"] and "network_health" not in house.coord.study_diagnostics
+
+
+async def test_the_choice_of_before_does_nothing_and_goes_from_the_list(hass: HomeAssistant, mqtt_mock):
+    """A house that ticked Network Health in Hardware to Study."""
+    from custom_components.device_sentinel.study import hardware_choices, studied_domains
+
+    was = {CONF_EXTENDED_DIAGNOSTICS: True, "study_hardware": ["Matter", "Network Health"]}
+    assert hardware_choices(was) == ["Matter"] and "network_health" not in studied_domains(was)
+    house = await response_house(hass, {**was, "measure_network_health": False})
+    assert not house.coord.network_health_on()
+
+
+async def test_switching_it_on_listens_at_once_and_off_stops_at_once(hass: HomeAssistant, mqtt_mock, freezer):
+    house = await response_house(hass, OFF)
     reader = house.coord._bridge_readers[STACK_Z2M]
     hass.config_entries.async_update_entry(house.entry, options=STUDY)
     await house.coord.async_options_updated()
@@ -557,7 +579,7 @@ async def test_choosing_it_listens_at_once_and_unticking_stops_at_once(hass: Hom
     await hass.async_block_till_done()
     assert _hours(_z2m(house.coord))["commands_failed"] == 1
 
-    hass.config_entries.async_update_entry(house.entry, options={CONF_EXTENDED_DIAGNOSTICS: False})
+    hass.config_entries.async_update_entry(house.entry, options=OFF)
     await house.coord.async_options_updated()
     _log(hass, FAILED)
     await hass.async_block_till_done()
@@ -666,12 +688,11 @@ async def test_the_download_hides_names_and_never_shows_an_address(hass: HomeAss
         assert hidden not in text, hidden
 
 
-async def test_it_is_offered_where_a_network_it_reads_runs(hass: HomeAssistant, mqtt_mock):
+async def test_it_is_no_longer_hardware_to_study(hass: HomeAssistant, mqtt_mock):
     from custom_components.device_sentinel.config_flow import _studiable
 
-    assert "Network Health" not in _studiable(hass)
     await response_house(hass)
-    assert "Network Health" in _studiable(hass)
+    assert "Network Health" not in _studiable(hass)
 
 
 async def test_a_number_too_big_to_store_is_not_counted(hass: HomeAssistant, mqtt_mock, freezer):

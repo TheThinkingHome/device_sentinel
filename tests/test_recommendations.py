@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_recommendations.py, Version: 0.33.11 (2026-12-30)
+# File: tests/test_recommendations.py, Version: 0.33.14 (2026-12-31)
 
 """The brief's Recommendations section and the device cards (rules
 REC-02, REC-04, REC-10).
@@ -619,8 +619,9 @@ class _Logs(_Reader):
 async def test_a_log_level_that_hides_what_network_health_counts_is_said(hass: HomeAssistant, monkeypatch, level, kind, said):
     coord = await setup_coordinator(hass)
     monkeypatch.setattr(coord, "_bridge_readers", {"z2m": _Logs(level, kind)})
+    monkeypatch.setattr(coord, "network_health_on", lambda: False)
     assert not [row for row in coord._recommendation_entries() if row["key"].startswith("z2m_log_level")]
-    monkeypatch.setattr(type(coord), "studied", {"network_health"})
+    monkeypatch.setattr(coord, "network_health_on", lambda: True)
     rows = [row for row in coord._recommendation_entries() if row["key"] == "z2m_log_level:z2m"]
     lines = [row["text"] for row in rows]
     assert len(lines) == said

@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_network_zwave_events.py, Version: 0.33.13 (2026-12-31)
+# File: tests/test_network_zwave_events.py, Version: 0.33.14 (2026-12-31)
 
 """What happens on a Z-Wave network, as Z-Wave JS says it (rule STACK-32)."""
 
@@ -299,13 +299,13 @@ async def test_a_restart_goes_on_from_what_was_known(hass: HomeAssistant, mqtt_m
     assert (row["times"], row["lasted"], row["now"]) == (1, [240.0, 240.0], False)
 
 
-async def test_the_page_has_it_only_for_zwave_and_only_while_ticked(hass: HomeAssistant, mqtt_mock, freezer):
+async def test_the_page_has_it_only_for_zwave_and_only_while_it_is_on(hass: HomeAssistant, mqtt_mock, freezer):
     house = await _zwave(hass, freezer, _node(12))
     assert house.coord.network_zwave("zwave_js") is None, "before the first look"
     _tick(house, freezer)
     assert house.coord.dashboard_network("zwave_js")["zwave"]["latest"] == []
     assert house.coord.network_zwave("z2m") is None and house.coord.network_zwave("zha") is None
-    hass.config_entries.async_update_entry(house.coord.entry, options={**house.coord.entry.options, "study_hardware": []})
+    hass.config_entries.async_update_entry(house.coord.entry, options={**house.coord.entry.options, "measure_network_health": False})
     await hass.async_block_till_done()
     assert house.coord.network_zwave("zwave_js") is None
 

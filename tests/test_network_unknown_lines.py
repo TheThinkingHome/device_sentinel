@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_network_unknown_lines.py, Version: 0.33.13 (2026-12-31)
+# File: tests/test_network_unknown_lines.py, Version: 0.33.14 (2026-12-31)
 
 """The words of a Zigbee2MQTT error Device Sentinel does not know: one
 example of each kind, with what can be private taken out (rule STACK-26)."""
@@ -123,9 +123,9 @@ async def test_the_download_has_an_example_of_each_unknown_error(hass: HomeAssis
 
 @pytest.mark.parametrize("expected_lingering_timers", [True])
 @pytest.mark.parametrize(("options", "kept"), [
-    (STUDY, True), ({**STUDY, "study_hardware": ["Z-Wave"]}, False), ({**STUDY, CONF_EXTENDED_DIAGNOSTICS: False}, False)])
-async def test_nothing_is_kept_unless_network_health_is_on(hass: HomeAssistant, mqtt_mock, options, kept):
-    """Ticked, with Enable Extended Diagnostics on."""
+    (STUDY, True), ({**STUDY, "study_hardware": ["Z-Wave"]}, True), ({**STUDY, "measure_network_health": False}, False), ({}, False), ({**STUDY, CONF_EXTENDED_DIAGNOSTICS: False}, False)])
+async def test_nothing_is_kept_unless_extended_diagnostics_is_on(hass: HomeAssistant, mqtt_mock, options, kept):
+    """The words are for the download alone (rule STACK-26)."""
     house = await response_house(hass, options)
     await house.coord._on_render_tick(None)
     await hass.async_block_till_done()
