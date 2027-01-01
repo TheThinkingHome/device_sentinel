@@ -2,7 +2,7 @@
 // Licensed under GPL-3.0-or-later. See the LICENSE file in this repository.
 // Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 //   Repository: https://github.com/TheThinkingHome/device_sentinel
-// File: panel.js, Version: 0.33.14 (2026-12-31)
+// File: panel.js, Version: 0.33.15 (2027-01-01)
 //
 // The Device Sentinel dashboard. One plain custom element: no framework,
 // no build step. Data comes from the integration's WebSocket commands
@@ -795,6 +795,9 @@ const rateWords = (row) => {
 };
 const MISSED_COLOUR = "var(--error-color, #db4437)";
 const SLOW_COLOUR = "#e8a33d";
+// A command that got no answer and asked for what the device was already
+// doing (rule SIG-30).
+const NEEDLESS_COLOUR = "#5b8fd6";
 // An hour or a day of a network's health (rule STACK-30): usual, above
 // it, bad, very bad.
 const SPELL_COLOURS = ["var(--spell-usual)", "var(--spell-above)", "#c07f1f", "var(--spell-worst)"];
@@ -974,6 +977,7 @@ const HAPPENED_WORDS = {
   coordinator_errors: "Reported an error",
 };
 // What Z-Wave JS said happened (rule STACK-32), and what lasts a while.
+const ZHA_WORDS = { rejoined: "Rejoined the network", went_offline: "Went offline", device_added: "Was paired", device_removed: "Was removed" };
 const ZWAVE_WORDS = {
   went_dead: "Went dead",
   controller_unresponsive: "Stopped responding",
@@ -5521,6 +5525,8 @@ class DeviceSentinelPanel extends HTMLElement {
     }
     // Each device's way to the coordinator (rule STACK-27).
     sections.push(...health);
+    if (page.zha) sections.push(...this._zhaHappened(page.zha, () => this._paintNetworkPage()));
+    if (page.signal_days) sections.push(...this._signalByDay(page.signal_days));
     if (page.zwave) sections.push(...this._zwaveHappened(page.zwave, () => this._paintNetworkPage()));
     if (page.routes) sections.push(...this._networkRoutes(page.key, page.name, page.routes));
     if (!simple && page.makeup) {
@@ -8958,6 +8964,7 @@ class DeviceSentinelPanel extends HTMLElement {
     // --------------------------------------------------------- the chart
     const drawn = [];
     let anOutage = false;
+    let anyNeedless = false;
     const info = el("p", { class: "responseday", style: "margin:0;line-height:1.5", "aria-live": "polite" });
     let chart = null;
     if (count > 0) {
@@ -8966,7 +8973,8 @@ class DeviceSentinelPanel extends HTMLElement {
       const step = layout ? layout.step : (right - 44) / count;
       const x = (i, hour = 12) => (layout ? layout.x(last - i - 1) + (hour / 24 - 0.5) * step : 44 + (i - from + hour / 24) * step);
       const expected = (others && others.expected) || [];
-      const most = Math.max(1, ...all.map((_n, i) => (i < from ? 0 : Math.max(r.missed[i] + r.slowed[i], expected[i] || 0))));
+      const needless = r.needless || [];
+      const most = Math.max(1, ...all.map((_n, i) => (i < from ? 0 : Math.max(r.missed[i] + r.slowed[i] + (needless[i] || 0), expected[i] || 0))));
       const tick = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 5000, 20000, 100000].find((t) => most / t <= 4) || Math.ceil(most / 4);
       const high = Math.max(tick * 2, Math.ceil(most / tick) * tick);
       const y = (v) => 190 - (v / high) * 168;
@@ -9051,7 +9059,7 @@ class DeviceSentinelPanel extends HTMLElement {
         const avg = expected[i];
         const line = avg === null || avg === undefined ? null : y(avg);
         if (one.missed) {
-          g.append(bar(left, 190, down, MISSED_COLOUR, !one.slow, "missedbar"));
+          g.append(bar(left, 190, down, MISSED_COLOUR, !one.slow && !needless[i], "missedbar"));
           // The count inside, clear of the average's line; the day's own
           // line gives it where the bar is too small.
           if (wide >= 14 && down >= 20) {
@@ -9062,7 +9070,13 @@ class DeviceSentinelPanel extends HTMLElement {
             }
           }
         }
-        if (one.slow) g.append(bar(left, 190 - down - gap, late - gap, SLOW_COLOUR, true, "slowbar"));
+        const idle = needless[i] ? 190 - y(needless[i]) : 0;
+        if (one.slow) g.append(bar(left, 190 - down - gap, late - gap, SLOW_COLOUR, !idle, "slowbar"));
+        if (idle) {
+          const apart = (one.missed || one.slow) && idle > 4 ? 2 : 0;
+          anyNeedless = true;
+          g.append(bar(left, 190 - down - late - apart, idle - apart, NEEDLESS_COLOUR, true, "needlessbar"));
+        }
         if (line !== null) {
           const reach = Math.min(step * 0.44, wide / 2 + 9);
           const node = svg("line", { class: "averageline", x1: x(i) - reach, x2: x(i) + reach, y1: line, y2: line, stroke: "var(--primary-text-color)", "stroke-width": 2.5 });
@@ -9091,8 +9105,9 @@ class DeviceSentinelPanel extends HTMLElement {
         if (i < 0) { info.textContent = `${name(i)}: Device Sentinel had not begun to time ${network ? "these devices'" : "this device's"} commands.`; return; }
         const one = row(i);
         const when = i === last ? "Today so far" : name(i);
-        if (!one.commands) { info.textContent = `${when}: no commands sent.`; return; }
-        const parts = [`${when}: ${countText(one.commands)} ${one.commands === 1 ? "command" : "commands"} sent, ${one.missed || "none"} missed, ${one.slow || "none"} slow.`];
+        const idle = needless[i] ? `${needless[i] === 1 ? "1 more" : `${countText(needless[i])} more`} got no answer, but ${network ? "the device" : "it"} was already as asked.` : "";
+        if (!one.commands) { info.textContent = `${when}: no commands ${idle ? "timed" : "sent"}. ${idle}`.trim(); return; }
+        const parts = [`${when}: ${countText(one.commands)} ${one.commands === 1 ? "command" : "commands"} sent, ${one.missed || "none"} missed, ${one.slow || "none"} slow.`, idle];
         if (network) parts.push(failedOf(one) ? `${Math.round((failedOf(one) / one.commands) * 100) || "Under 1"}% failed.` : "");
         else {
           if ((r.usual || [])[i] != null) parts.push(`Usual speed ${speedText(r.usual[i])}.`);
@@ -9126,6 +9141,7 @@ class DeviceSentinelPanel extends HTMLElement {
     const legend = chart ? el("div", { class: "legend" },
       swatch(`width:11px;height:11px;border:none;background:${MISSED_COLOUR}`, "missed"),
       swatch(`width:11px;height:11px;border:none;background:${SLOW_COLOUR}`, network || r.slow_line_ms == null ? "slow" : `slow, over ${speedText(r.slow_line_ms)}`),
+      anyNeedless ? swatch(`width:11px;height:11px;border:none;background:${NEEDLESS_COLOUR}`, "no answer, but already as asked") : null,
       others && (others.expected || []).some((v) => v !== null) ? swatch("border-top:3px solid var(--primary-text-color)", `average of your other ${others.network} devices`) : null,
       // The page's own legend says so in Advanced.
       (network || simple) && drawn.some((u) => !u.own)
@@ -9133,7 +9149,8 @@ class DeviceSentinelPanel extends HTMLElement {
       anOutage ? swatch(`width:10px;height:10px;border:none;background:${OUTAGE_COLOUR}`, "an outage of this network") : null,
       simple && !network && drawn.some((u) => u.own) ? swatch(`border-top:2px solid ${UPDATE_COLOUR}`, "this device's firmware was updated") : null) : null;
     const meaning = el("p", { class: "small", style: "margin:0;line-height:1.5" },
-      "Missed: the device did not carry out the command, or had not by the time it was sent again. Slow: more than three times its usual, and at least a second over it.");
+      "Missed: the device did not carry out the command, or had not by the time it was sent again. Slow: more than three times its usual, and at least a second over it."
+      + (anyNeedless ? " No answer, but already as asked: Zigbee2MQTT could not reach the device, and nothing was lost because it was already on or off as the command asked. These are not counted as missed." : ""));
     // ------------------------------------------------ Advanced: which one
     const parts = [];
     if (!network && !simple) {
@@ -9171,12 +9188,12 @@ class DeviceSentinelPanel extends HTMLElement {
   }
 
   // What the chart is for and how to read it, in the author's words
-  // (rule SIG-31). Open until the person closes it.
+  // (rule SIG-31). Shut until the person opens it.
   _responseHelp(key) {
     const node = el("details", { class: "devlist responsehelp" }, el("summary", {}, "What this chart shows and how to use it"),
       ...responseHelp(key).map(([lead, words]) => el("p", { style: "margin:4px 0 8px;line-height:1.5" }, el("strong", {}, lead), " ", words)));
-    if (this._responseHelpShut !== true) node.setAttribute("open", "");
-    node.addEventListener("toggle", () => { this._responseHelpShut = !node.open; });
+    if (this._responseHelpOpen === true) node.setAttribute("open", "");
+    node.addEventListener("toggle", () => { this._responseHelpOpen = node.open; });
     return node;
   }
 
@@ -9557,6 +9574,104 @@ class DeviceSentinelPanel extends HTMLElement {
       rows.length > 10 ? el("button", { class: "chip", type: "button", style: "align-self:flex-start", onclick: () => { this._eventsAll = !all; paint(); } }, all ? "Show the Newest 10" : `Show All ${rows.length}`) : null].filter(Boolean);
   }
 
+  // Why some of ZHA's devices have no route (rule STACK-27).
+  _unplacedWords(u) {
+    const devices = (n) => `${n} ${n === 1 ? "device" : "devices"}`;
+    const all = u.heard + u.silent;
+    const parts = [`${devices(all)} ${all === 1 ? "has" : "have"} no known route.`];
+    if (u.heard) {
+      const these = u.battery === u.heard ? `${u.heard === 1 ? "" : "all "}on batteries` : u.battery ? `${u.battery} of them on batteries` : "";
+      parts.push(`${u.heard} ${u.heard === 1 ? "was" : "were"} heard in the last day${these ? `, ${these}` : ""}.`,
+        u.deconz ? "They are working. A ConBee or RaspBee coordinator does not tell ZHA which battery devices connect straight to it, so these most likely do."
+          : "They are working, but no router named them when ZHA last asked.");
+    }
+    if (u.silent) parts.push(`${u.silent} ${u.silent === 1 ? "has" : "have"} been silent for more than a day.`);
+    return parts.join(" ");
+  }
+
+  // What happened on a ZHA network (rule STACK-33).
+  _zhaHappened(z, paint) {
+    const small = (...words) => el("p", { class: "small", style: "margin:0;line-height:1.5" }, ...words);
+    const table = (kind, list, head) => {
+      const compared = list.some((one) => one.before !== null);
+      return el("div", { class: "scroll" }, el("table", { class: kind, "data-shares": "even" },
+        el("thead", {}, el("tr", {}, ...[head, "LAST 7 DAYS", ...(compared ? ["7 DAYS BEFORE"] : []), "LAST TIME"].map((h) => el("th", {}, h)))),
+        el("tbody", {}, ...list.map((one) => el("tr", {}, el("td", {}, this._whoLink(one)), el("td", {}, countText(one.times)),
+          compared ? el("td", {}, countText(one.before || 0)) : null, el("td", {}, one.last ? moment(one.last) : ""))))));
+    };
+    const parts = [el("div", { class: "chart zhahealth" },
+      el("div", { class: "statusline" }, el("strong", {}, "Network Health"), el("span", { class: "small" }, "what happened on the network, sensors included")),
+      el("p", { style: "margin:0;line-height:1.5" }, z.latest.length ? `Recorded since ${moment(z.since)}.` : `Nothing has happened since ${moment(z.since)}, when Device Sentinel began to record.`))];
+    if (z.rejoins.length) {
+      parts.push(el("h3", { class: "section" }, "Devices That Rejoined"),
+        small("A device that rejoins again and again keeps losing its way to the network. ZHA says so only when the device comes back under a new network address, so there can be more rejoins than are shown here."),
+        table("rejoins", z.rejoins, "DEVICE"));
+    }
+    if (z.offline.length) {
+      parts.push(el("h3", { class: "section" }, "Routers That Went Offline"),
+        small("A router passes on the messages of other devices. ZHA calls one offline once it has been silent for about two hours and does not answer. When you unplug one, or switch off its power at the wall, the devices that connect through it have to find another way."),
+        table("offline", z.offline, "ROUTER"));
+    }
+    if (z.latest.length) parts.push(...this._latestEvents(z.latest, (one) => `${ZHA_WORDS[one.what] || one.what}${timesSince(one)}`, paint));
+    return parts;
+  }
+
+  // The middle signal of a network's devices by the day, and the range
+  // half of them were in (rule STACK-33).
+  _signalByDay(s) {
+    const shown = typeof this._range === "number" && this._range < s.days.length ? s.days.slice(-this._range) : s.days;
+    const skipped = s.days.length - shown.length;
+    const first = new Date(`${s.first}T12:00:00`);
+    const day = (i) => fmtDay(new Date(first.getFullYear(), first.getMonth(), first.getDate() + skipped + i), { local: true });
+    const there = shown.filter(Boolean);
+    if (there.length < 2) return [];
+    const wide = this._chartWide();
+    const right = wide - 74;
+    const step = (right - 62) / Math.max(1, shown.length - 1);
+    const x = (i) => 62 + i * step;
+    const least = Math.floor(Math.min(...there.map((d) => d[1])) / 10) * 10;
+    const most = Math.max(least + 20, Math.ceil(Math.max(...there.map((d) => d[2])) / 10) * 10);
+    const y = (v) => 190 - ((v - least) / (most - least)) * 164;
+    const at = (value) => `${Math.round(value)} dBm`;
+    const last = shown.length - 1;
+    const g = svg("svg", { viewBox: `0 0 ${wide} 220`, role: "img", class: "signaldays", "aria-label": `The network's middle signal each day for ${shown.length} days` });
+    for (let v = least; v <= most; v += 10) {
+      g.append(svg("line", { x1: 62, y1: y(v), x2: right, y2: y(v), stroke: "var(--divider-color)" }), svg("text", { x: 56, y: y(v) + 4, class: "axis", "text-anchor": "end" }, at(v)));
+    }
+    // A day without enough devices is a gap, never a line drawn across it.
+    let run = [];
+    const draw = () => {
+      if (run.length > 1) {
+        g.append(svg("path", { class: "signalband", fill: NEEDLESS_COLOUR, "fill-opacity": 0.25,
+          d: `M${run.map((i) => `${x(i).toFixed(1)},${y(shown[i][2]).toFixed(1)}`).join(" L")} L${[...run].reverse().map((i) => `${x(i).toFixed(1)},${y(shown[i][1]).toFixed(1)}`).join(" L")} Z` }),
+        svg("path", { class: "signalline", fill: "none", stroke: NEEDLESS_COLOUR, "stroke-width": 2, "stroke-linejoin": "round", d: `M${run.map((i) => `${x(i).toFixed(1)},${y(shown[i][0]).toFixed(1)}`).join(" L")}` }));
+      } else if (run.length) g.append(svg("circle", { cx: x(run[0]), cy: y(shown[run[0]][0]), r: 3, fill: NEEDLESS_COLOUR }));
+      run = [];
+    };
+    shown.forEach((d, i) => { if (d) run.push(i); else draw(); });
+    draw();
+    if (shown[last]) g.append(svg("circle", { cx: x(last), cy: y(shown[last][0]), r: 4.5, fill: NEEDLESS_COLOUR }), svg("text", { x: x(last) + 9, y: y(shown[last][0]) + 4, class: "axis" }, at(shown[last][0])));
+    const every = Math.max(1, Math.ceil(80 / step));
+    for (let i = last; i >= 0; i -= every) g.append(svg("text", { x: Math.max(80, Math.min(right, x(i))), y: 210, class: "axis", "text-anchor": "middle" }, day(i)));
+    const info = el("p", { class: "signalday", style: "margin:0;line-height:1.5", "aria-live": "polite" });
+    const lit = svg("line", { y1: 20, y2: 190, x1: x(last), x2: x(last), stroke: "var(--primary-text-color)", "stroke-opacity": 0.4, opacity: 0 });
+    g.append(lit);
+    const tell = (i) => {
+      const d = shown[i];
+      info.textContent = d ? `${day(i)}: the middle device was at ${at(d[0])}, and half of the ${d[3]} devices were between ${at(d[1])} and ${at(d[2])}.` : `${day(i)}: too few devices were heard.`;
+    };
+    shown.forEach((_d, i) => {
+      const pick = () => { lit.setAttribute("x1", x(i)); lit.setAttribute("x2", x(i)); lit.setAttribute("opacity", 1); tell(i); };
+      g.append(svg("rect", { class: "daycolumn", x: x(i) - step / 2, y: 16, width: Math.max(1, step), height: 178, fill: "transparent", onmouseenter: pick, onclick: pick }));
+    });
+    tell(last);
+    return [el("div", { class: "chart signalbyday" },
+      el("div", { class: "statusline" }, el("strong", {}, "Signal by Day"), el("span", { class: "small" }, `of its ${s.devices} devices with a signal sensor`)),
+      el("p", { style: "margin:0;line-height:1.5" }, "The line is the middle device's signal. Half of the devices are in the shaded band. Higher is stronger. A line that falls for the whole network points to the coordinator, its antenna or new interference near it, and not to one device."),
+      info, g,
+      el("p", { class: "small", style: "margin:0;line-height:1.5" }, "For a device that goes through a router, its signal is that of the last step, from that router to the coordinator."))];
+  }
+
   // What happened on a Z-Wave network, as Z-Wave JS said it (rule
   // STACK-32): listened to from when Measure Network Health came on.
   _zwaveHappened(z, paint) {
@@ -9828,6 +9943,7 @@ class DeviceSentinelPanel extends HTMLElement {
     const through = r.placed - r.direct;
     sections.push(line(`Device Sentinel knows the route of ${r.placed} of its ${r.devices} devices. ${r.direct} ${r.direct === 1 ? "connects" : "connect"} straight to the coordinator`
       + (through ? `, and ${through} through ${r.routers.length} ${r.routers.length === 1 ? "router" : "routers"}.` : ".")));
+    if (r.unplaced) sections.push(small(this._unplacedWords(r.unplaced)));
     // On a phone each row is a few lines, a column's heading in front of
     // each, since a route needs the whole width.
     const table = (kind, heads, rows) => el("div", { class: "scroll" }, el("table", { class: `routed ${kind}` },
@@ -9953,8 +10069,10 @@ class DeviceSentinelPanel extends HTMLElement {
     const parts = [el("h3", { class: "section" }, "Its Way Home")];
     if (route.path.length) {
       parts.push(this._wayPicture(route),
-        small(`${route.unit === "dBm" ? "Signal in dBm." : "Link quality, from 1 to 255."} Drop-outs are from the last ${route.days} days. `,
-          route.ask ? `From the network map read ${moment(route.at)}. ` : `Read ${moment(route.at)}. `,
+        small(`${route.unit === "dBm" ? "Signal in dBm: closer to 0 is better." : "Link quality is from 1, the worst, to 255, the best."} `
+        + "Each number is one reading, not an average, and it can be different an hour later. "
+        + `Drop-outs are from the last ${route.days} days. `,
+          route.ask ? `From the network map read ${moment(route.at)}. ` : `Read ${moment(route.at)}${route.network === "zha" ? ", when ZHA last asked its routers" : ""}. `,
           this._link(`Open ${route.network_name}'s page`, this._networkPath(route.network)),
           route.ask ? " to read a new one." : ""));
     } else if (route.ask) {
