@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: interventions.py, Version: 0.33.10 (2026-12-30)
+# File: interventions.py, Version: 0.33.14 (2026-12-31)
 
 """Interventions and upstreams: the broker, the bridges and the integrations
 above the devices, their outages and recoveries, a person's hand on a
@@ -27,8 +27,10 @@ rather than trusting it.
 from __future__ import annotations
 
 import math
+from bisect import bisect_left
 from collections import Counter, deque
 from typing import Any
+from homeassistant.const import STATE_UNAVAILABLE
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.loader import async_get_loaded_integration
 from homeassistant.core import callback
@@ -43,6 +45,7 @@ from .stacks import (
     reader_for_device,
     reader_for_domain,
 )
+from .device_fields import parent_device
 from .transport_mqtt import MQTTBrokerReader
 from .firmware_lines import bridge_versions_known
 from .normalise import COUNT_HIGHEST, MOMENT_HIGHEST, MOMENT_LOWEST
@@ -86,6 +89,11 @@ from .const import (
     ATTR_BROKER_TOPIC,
     ATTR_BROKER_UPTIME,
     DATA_BROKER_SEEN,
+    EMPTIED_LEAST_DEVICES,
+    EMPTIED_NEW_SECONDS,
+    EMPTIED_OVER_SHARE,
+    EMPTIED_SHARE,
+    EMPTIED_TOGETHER_SECONDS,
     INTEGRATION_DOWN_DWELL_SECONDS,
     BRIDGE_DOWN_WAIT_SECONDS,
     SYS_INTEGRATION_DOWN,
@@ -144,7 +152,7 @@ from .const import (
     SYS_PAIRING_CLOSED,
     SYS_PAIRING_OPEN,
 )
-from .outage_detail import DOWN, FAILED, REMOVED, STALLED, UNWATCHED, make_detail, pair_key, parse_detail
+from .outage_detail import DOWN, EMPTIED, FAILED, REMOVED, STALLED, UNWATCHED, make_detail, pair_key, parse_detail
 
 
 def _spell_minutes(minutes: int) -> str:
@@ -314,6 +322,25 @@ def _entry_key(entry: Any) -> str:
     The same shape is built from a domain and an entry id where the
     entry itself is gone."""
     return f"{entry.domain}|{entry.entry_id}"
+
+def went_together(moments: list[float], total: int) -> tuple[float, float] | None:
+    """The first and the last moment of an integration's newest loss of
+    its devices, or None where they did not go together (rule UP-23).
+
+    The devices that went within a few minutes of the newest one are the
+    loss; those that were away before it are left out of the count, so
+    two plugs unplugged for weeks and one that fails today are not a loss.
+    """
+    moments = sorted(moments)
+    # The loss ends with its newest device; each start is tried so one
+    # straggler, gone later on its own, does not hide it.
+    for end in range(len(moments), 0, -1):
+        last = moments[end - 1]
+        first = bisect_left(moments, last - EMPTIED_TOGETHER_SECONDS)
+        if end - first >= EMPTIED_LEAST_DEVICES and end - first >= (total - first) * EMPTIED_SHARE:
+            return moments[first], last
+    return None
+
 
 class InterventionMixin:
     """Interventions and upstreams, mixed into the coordinator."""
@@ -1116,6 +1143,7 @@ class InterventionMixin:
         """
         behind: dict[str, int] = {}
         carried: dict[str, str] = {}
+        members: dict[str, list[str]] = {}
         for device_id in self._watched:
             entry_id = self._watched_entry(device_id)
             if entry_id is None:
@@ -1125,6 +1153,7 @@ class InterventionMixin:
             # them, muted or not (rule UP-05).
             behind[entry_id] = behind.get(entry_id, 0) + 1
             carried[entry_id] = device_id
+            members.setdefault(entry_id, []).append(device_id)
         # The one device an entry carries, where it carries one:
         # SwitchBot, TP-Link and Brother make an entry per device, so
         # that entry failing is that device offline.
@@ -1212,6 +1241,20 @@ class InterventionMixin:
                 # An entry told as down that has loaded again is back,
                 # whatever its devices have said yet: its silence while
                 # down is not a stop (rule UP-17).
+                was_emptied = (
+                    entry_id in self._integration_told
+                    and parse_detail(self._integration_detail.get(entry_id))[2] == EMPTIED
+                )
+                if was_emptied:
+                    # Its devices went together and the entry stayed
+                    # loaded: over when most of them are back, not
+                    # because it is loaded (rule UP-23).
+                    since = self._entry_down_at.get(entry_id)
+                    if self._in_startup_grace() or (since is not None and self._entry_still_empty(members[entry_id], since)):
+                        continue
+                    self._entry_down_at.pop(entry_id, None)
+                    self._integration_back(entry, now if since is None else since, now)
+                    continue
                 was_down = entry_id in self._integration_told and not was_stalled
                 stalled = None if was_down else self._poller_stalled(entry, now)
                 if stalled is not None:
@@ -1245,16 +1288,20 @@ class InterventionMixin:
                     INTEGRATION_DOWN_DWELL_SECONDS
                 ):
                     self._integration_back(entry, since, now)
+                went = None if self._one_device_each(entry.domain) else self._entry_emptied(members[entry_id], now)
+                if went is not None:
+                    self._entry_down_at[entry_id] = went
+                    self._integration_gone(entry, went, behind[entry_id], how=EMPTIED)
                 continue
             if (
                 entry is not None
                 and entry.state in _FAILED_SETUP
                 and entry_id in self._integration_told
-                and parse_detail(self._integration_detail.get(entry_id))[2] == STALLED
+                and parse_detail(self._integration_detail.get(entry_id))[2] in (STALLED, EMPTIED)
             ):
                 # A stop that became a failure is the same outage, from
                 # the same start, now said as what it is: failed, not
-                # stopped updating (rule UP-17).
+                # stopped updating (rules UP-17, UP-23).
                 self._restate_outage(entry, FAILED)
             if entry_id not in self._entry_seen_loaded:
                 # Not loaded since Home Assistant started. While the
@@ -1280,6 +1327,97 @@ class InterventionMixin:
                 continue
             if entry is not None and self._integration_new(entry_id):
                 self._integration_gone(entry, first, behind[entry_id])
+
+    def _down_moments(self, devices: list[str]) -> dict[str, float]:
+        """When each of these devices that is unavailable now went."""
+        records = self.data.get(DATA_DEVICES) or {}
+        went = {}
+        for device_id in devices:
+            record = records.get(device_id)
+            saved = self._saved_down_since(record) if isinstance(record, dict) else None  # type: ignore[attr-defined]
+            if saved is not None and saved[1] == STATE_UNAVAILABLE:
+                went[device_id] = saved[0]
+        return went
+
+    def _weighed(self, devices: list[str]) -> list[str]:
+        """These devices without those muted for unavailable, and without
+        the child devices of one that is here: a power strip and its six
+        sockets are one device that went (rule UP-23)."""
+        registry = dr.async_get(self.hass)
+        here = set(devices)
+        weighed = []
+        for device_id in devices:
+            if device_id in self._muted_devices or self._unavailable_muted(device_id):  # type: ignore[attr-defined]
+                continue
+            parent = parent_device(registry, registry.async_get(device_id))
+            if parent is not None and parent.id in here:
+                continue
+            weighed.append(device_id)
+        return weighed
+
+    def _one_device_each(self, domain: str) -> bool:
+        """Whether each entry of this integration is one device, as Home
+        Assistant marks it: ESPHome, Shelly, a NAS. Its parts going
+        together is that device going, and the device is named, not the
+        integration (rule UP-23)."""
+        try:
+            return async_get_loaded_integration(self.hass, domain).integration_type == "device"
+        except Exception:  # noqa: BLE001 - unknown integration: not marked
+            return False
+
+    def _entry_emptied(self, devices: list[str], now: float) -> float | None:
+        """When a loaded entry's devices went unavailable together, or
+        None where they did not (rule UP-23).
+
+        Home Assistant keeps an entry loaded while its updates fail, so
+        nothing else says the integration has lost them. The devices that
+        went together are weighed against those that were up: ones that
+        have been away for longer say nothing of now. Told after the same
+        minute an unloaded entry waits, which is before any of them would
+        be listed. What the broker or the Wi-Fi took is that outage's. A
+        device muted for unavailable is not weighed: three televisions on
+        a socket that is off each night, all muted, are no outage.
+        """
+        devices = self._weighed(devices)
+        if len(devices) < EMPTIED_LEAST_DEVICES or self._in_startup_grace():
+            return None
+        went = self._down_moments(devices)
+        if len(went) < EMPTIED_LEAST_DEVICES:
+            return None
+        together = went_together(list(went.values()), len(devices))
+        if together is None or now - together[0] < INTEGRATION_DOWN_DWELL_SECONDS or now - together[1] > EMPTIED_NEW_SECONDS:
+            return None
+        if self._broker_down_at is not None and any(self._rides_the_broker(d) for d in went):
+            return None
+        if any(self.wifi_down_since(d) is not None for d in went):  # type: ignore[attr-defined]
+            return None
+        return together[0]
+
+    def emptied_alert_wait(self, name: str) -> float:
+        """How long the alert waits for an integration that lost its
+        devices while Home Assistant kept it loaded: as long as the first
+        of its devices would have waited for its own (rules UP-23,
+        NOTE-06). 0 for any other outage."""
+        wait = None
+        for entry_id in self._integration_told:
+            if self._integration_domain.get(entry_id) != name or self._entry_single(entry_id):
+                continue
+            since = self._entry_down_at.get(entry_id)
+            if since is None or parse_detail(self._integration_detail.get(entry_id))[2] != EMPTIED:
+                return 0.0
+            went = self._down_moments(self._weighed([d for d in self._watched if self._entry_of_device.get(d) == entry_id]))
+            waits = [self._notification_delay(d) for d, at in went.items() if at >= since]  # type: ignore[attr-defined]
+            if waits:
+                wait = min(waits) if wait is None else min(wait, *waits)
+        return wait or 0.0
+
+    def _entry_still_empty(self, devices: list[str], since: float) -> bool:
+        """Whether half or more of the devices an outage took are down.
+        Those that were away before it are no part of it."""
+        devices = self._weighed(devices)
+        went = self._down_moments(devices)
+        lost = sum(1 for at in went.values() if at >= since)
+        return lost > 0 and lost >= (len(devices) - (len(went) - lost)) * EMPTIED_OVER_SHARE
 
     def _watched_entry(self, device_id: str) -> str | None:
         """The config entry whose outage covers this watched device, or

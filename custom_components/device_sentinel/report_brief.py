@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: report_brief.py, Version: 0.33.11 (2026-12-30)
+# File: report_brief.py, Version: 0.33.14 (2026-12-31)
 
 """The daily brief: the one report written for a person.
 
@@ -41,9 +41,9 @@ from .const import (
     BRIEF_SHOWS_IN_SHORT,
     INC_VOLTS,
     BRIEF_SEND_NOW_TRIGGER,
-    NETWORK_STUDY_KEY,
     PANEL_URL_PATH,
     TODO_KIND_FLAPPING,
+    REJOIN_HELP,
     SHORT_DROP_HELP,
     STACK_DISPLAY_NAMES,
     STACK_Z2M,
@@ -1413,7 +1413,7 @@ class BriefMixin:
         advice = self.internet_advice()  # type: ignore[attr-defined]
         if advice is not None:
             items.append(("internet_source", f"Internet Outages Can't Be Detected: {advice}"))
-        if NETWORK_STUDY_KEY in self.studied:  # type: ignore[attr-defined]
+        if self.network_health_on():  # type: ignore[attr-defined]
             # A log that leaves out what Network Health counts (rule STACK-28).
             for key, reader in list(getattr(self, "_bridge_readers", {}).items()):
                 hides = log_level_hides(reader)
@@ -2736,6 +2736,23 @@ class BriefMixin:
         lines.append("")
         return lines
 
+    def _rejoining_section(self) -> list[str]:
+        """The devices that keep rejoining, or nothing (rule BRIEF-20)."""
+        rows = self.rejoin_rows()  # type: ignore[attr-defined]
+        if not rows:
+            return []
+        return [
+            "## Devices That Keep Rejoining", "", REJOIN_HELP, "",
+            "| DEVICE | NETWORK | YESTERDAY | TODAY |",
+            "|---|---|---|---|",
+            *(
+                f"| {self._note_brief_device(row['device_id'], row['name'])} "
+                f"| {self._report_cell(row['network'])} | {row['before']} | {row['times']} |"
+                for row in rows
+            ),
+            "",
+        ]
+
     def _repeat_offenders_section(self, now: float) -> list[str]:
         """Return the Repeat Offenders section, or nothing.
 
@@ -3013,6 +3030,7 @@ class BriefMixin:
                 )
             lines.append("")
         lines += self._short_drops_section()
+        lines += self._rejoining_section()
         lines += self._repeat_offenders_section(
             dt_util.utcnow().timestamp()
         )

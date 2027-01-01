@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: dashboard.py, Version: 0.33.10 (2026-12-30)
+# File: dashboard.py, Version: 0.33.14 (2026-12-31)
 
 """What the dashboard reads from the coordinator.
 
@@ -52,6 +52,7 @@ from . import stacks
 from .removed_days import counted_gaps, gap_dates, is_counted, removed_dates
 from .response_views import windows
 from .const import (
+    REJOIN_HELP,
     SHORT_DROP_HELP,
     AUTO_EXCLUDED_INTEGRATIONS,
     CONF_BATTERY_MUTED_INTEGRATIONS,
@@ -1941,10 +1942,10 @@ class DeviceViewMixin:
             # Why its commands are not timed, for a device that takes
             # commands on a network not timed (rule SIG-28).
             "response_note": self.response_note(device_id),  # type: ignore[attr-defined]
-            # Its way to the coordinator, with Network Health ticked (rule DEV-21).
+            # Its way to the coordinator, with Measure Network Health on (rule DEV-21).
             "route": self._device_route_safe(device_id),
             # Its commands that Zigbee2MQTT could not deliver, and why,
-            # with Network Health ticked (rule DEV-22).
+            # with Measure Network Health on (rule DEV-22).
             "failures": self._device_failures_safe(device_id),
             # That Zigbee2MQTT could not set it up (rule DEV-23).
             "setup": self._device_setup_safe(device_id),
@@ -2489,6 +2490,7 @@ class BriefViewMixin:
             "forward": (day + timedelta(days=1)).isoformat() if day < today else None,
             "now": self._standing_now() if is_today else self._standing_at(end),
             "drops": self._brief_drops(None if is_today else end),
+            "rejoins": {"rows": self.rejoin_rows(day), "help": REJOIN_HELP},  # type: ignore[attr-defined]
             "events": events,
             "counts": {
                 "events": len(events),

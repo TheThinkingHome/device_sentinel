@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: custom_components/device_sentinel/network_health.py, Version: 0.33.11 (2026-12-30)
+# File: custom_components/device_sentinel/network_health.py, Version: 0.33.14 (2026-12-31)
 
 """Network Health on a Zigbee2MQTT network's page: how much of what the
 coordinator sent got no answer, how many messages were lost on the way,
@@ -21,7 +21,7 @@ from typing import Any
 
 from homeassistant.util import dt as dt_util
 
-from .const import HARDEST_DAYS, HARDEST_ROWS, LOGGER, NETWORK_STUDY_KEY
+from .const import HARDEST_DAYS, HARDEST_ROWS, LOGGER
 from .stack_z2m import is_instance
 from .study_network import FIELDS
 from .study_stacks import _read
@@ -81,7 +81,7 @@ class NetworkHealthMixin:
     def network_health(self, key: str) -> dict[str, Any] | None:
         """One network's health, or None where Network Health is off or
         the network is not a Zigbee2MQTT."""
-        if NETWORK_STUDY_KEY not in self.studied or not is_instance(key):  # type: ignore[attr-defined]
+        if not self.network_health_on() or not is_instance(key):  # type: ignore[attr-defined]
             return None
         part = self._netstudy_record().get(key)  # type: ignore[attr-defined]
         reader = self._netstudy_state()["unsubs"].get(key, (None, None))[0]  # type: ignore[attr-defined]

@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: const.py, Version: 0.33.12 (2026-12-30)
+# File: const.py, Version: 0.33.14 (2026-12-31)
 
 """Constants for the Device Sentinel integration."""
 
@@ -2311,6 +2311,11 @@ DEFAULT_WHATS_NEW = True
 # nothing is followed and no response event is sent (rule SIG-22).
 CONF_MEASURE_RESPONSE = "measure_response"
 DEFAULT_MEASURE_RESPONSE = True
+# Counting what each Zigbee and Z-Wave network says about itself, on by
+# default; off, nothing is read and what was counted goes at midnight
+# (rule STACK-26).
+CONF_MEASURE_NETWORK = "measure_network_health"
+DEFAULT_MEASURE_NETWORK = True
 DASHBOARD_SIMPLE = "simple"
 DASHBOARD_ADVANCED = "advanced"
 DASHBOARD_MODES = (DASHBOARD_SIMPLE, DASHBOARD_ADVANCED)
@@ -2659,6 +2664,19 @@ WIFI_BAND_NAME = "Wi-Fi"
 INTERNET_KEY = "internet"
 INTERNET_NAME = "Internet"
 DATA_INTERNET = "internet"
+# A loaded integration whose devices went unavailable together is one
+# outage (rule UP-23): at least this many of an entry's devices, at least
+# this share of those that were up, all inside this many seconds. A
+# controller that restarts takes them within a minute; one read device by
+# device takes a few. The outage is over when fewer than half are down.
+EMPTIED_LEAST_DEVICES = 3
+EMPTIED_SHARE = 0.8
+EMPTIED_TOGETHER_SECONDS = 300.0
+EMPTIED_OVER_SHARE = 0.5
+# A loss older than this is not new: its devices were listed one by one
+# when they went, and stay so. Longer than the startup grace, in which
+# nothing is judged.
+EMPTIED_NEW_SECONDS = 900.0
 # How many tied trackers falling together declares an outage (rule
 # UP-12). A bare count suits a small house, where three is a quarter of
 # it; in a house of a hundred devices three is three percent, a hair
@@ -2813,9 +2831,6 @@ STUDIABLE = {
     # Not a stack: each command to a device on a network whose response
     # times are built, offered where one runs (rule STACK-24).
     "response_times": "Response Times",
-    # Not a stack: what each Zigbee and Z-Wave network says about itself,
-    # offered where one runs (rule STACK-26).
-    "network_health": "Network Health",
 }
 # Offered on every house, since they are not hardware a house may lack
 # (rules STACK-14, STACK-23).
@@ -3670,6 +3685,18 @@ SHORT_DROP_HELP = (
     "A device leaves this list after 12 hours without a short drop-out. "
     "Change what counts as short with Short Drop-Out Limit in Settings."
 )
+# A device that rejoined its network this often in a day is listed in the
+# Daily Brief (rule BRIEF-20), and marked on a route's picture when it did
+# in seven days. On the first house, over six days, the list was one to
+# three devices long, with one switch at 151 on its worst day.
+REJOINED_OFTEN = 10
+REJOIN_HELP = (
+    f"Each of these devices left its Zigbee network and joined it again {REJOINED_OFTEN} "
+    "times or more in a day. A wired switch or plug that does this may be "
+    "losing power: turn off its breaker, then check its wiring. A battery "
+    "device may have a weak battery or a weak signal. Its page shows the "
+    "signal on its way home."
+)
 # The first signal reading this soon after a return is its recovery
 # signal; one later says nothing about the return (rule SIG-16).
 SHORT_DROP_SIGNAL_BACK_SECONDS = 600.0
@@ -4251,7 +4278,6 @@ THREAD_STUDY_DAYS = 14
 # network says about itself, for this many days, with the newest events.
 # No network keeps more devices, nor more kinds of uncounted log line,
 # than these.
-NETWORK_STUDY_KEY = "network_health"
 DATA_NETWORK_STUDY = "network_study"
 NETWORK_STUDY_DAYS = 14
 NETWORK_STUDY_EVENTS = 1000

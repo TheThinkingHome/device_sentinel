@@ -11,6 +11,10 @@
   "discussion": "https://github.com/TheThinkingHome/device_sentinel/discussions/63",
   "releases": [
     {
+      "version": "0.33.14",
+      "line": "**See the route from a device to your coordinator.** On a Zigbee or Z-Wave device's page, **Its Way Home** is now a picture: each device on the way with its type and its drop-outs in the last 7 days, and the signal between them. A weak link is red and dashed. **Network Health is on for everyone.** You no longer need Extended Diagnostics for it. To turn it off, use **Measure Network Health** in Settings, under Advanced. **Devices that keep rejoining.** The Daily Brief lists each Zigbee2MQTT device that left your network and came back ten times or more in a day, such as a wall switch with a loose wire. **Fix:** when all the devices of an integration become unavailable together, you get one problem for the integration, not one for each device."
+    },
+    {
       "version": "0.33.13",
       "line": "**See when a Z-Wave device goes dead.** With **Network Health** on, your Z-Wave network's page lists each device that went dead, how often and for how long, and when your controller had trouble. A device that goes dead for a second and comes back often has a weak connection. **A battery device that seems to drop out all day.** A new recommendation finds battery devices that Zigbee2MQTT treats as mains-powered, and tells you how to fix them. **Fixes:** Latest Events has one row for each device and problem, a new Wi-Fi channel has the right date after a nightly restart, and the numbers above the Response chart fit your phone. With **Network Health** on, your diagnostics download has an example of each Zigbee2MQTT error that Device Sentinel doesn't recognize, without passwords or addresses."
     },

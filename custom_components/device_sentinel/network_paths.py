@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: custom_components/device_sentinel/network_paths.py, Version: 0.33.12 (2026-12-30)
+# File: custom_components/device_sentinel/network_paths.py, Version: 0.33.14 (2026-12-31)
 
 """The way each device's messages reach the coordinator: through which
 routers, how strong each hop is, and when its router changed (rules
@@ -45,7 +45,6 @@ from .const import (
     MAP_WAIT_MOST,
     MAP_WAIT_LEAST,
     NETWORK_STUDY_DEVICES,
-    NETWORK_STUDY_KEY,
     PATH_CHANGES_KEEP,
     PATH_HOPS_MOST,
     PATH_WEAKEST,
@@ -57,6 +56,7 @@ from .device_fields import device_field
 from .normalise import MOMENT_HIGHEST, MOMENT_LOWEST
 from .stack_z2m import is_instance
 from .study_stacks import _listed, _plain, _read, zha_is_router
+from .way_home import WAY_DAYS
 
 # The coordinator, in a kept path: it is the end of each, and its address
 # is of no use to anybody.
@@ -449,8 +449,8 @@ class NetworkPathsMixin:
         after the last.
         """
         state = self._paths_state()
-        if NETWORK_STUDY_KEY not in self.studied or not is_instance(key):  # type: ignore[attr-defined]
-            raise MapRefused("Network Health is switched off in Extended Diagnostics.")
+        if not self.network_health_on() or not is_instance(key):  # type: ignore[attr-defined]
+            raise MapRefused("Measure Network Health is switched off in Settings, Advanced.")
         reader = (getattr(self, "_bridge_readers", None) or {}).get(key)
         base = _read(reader, "base_topic")
         if not base or key not in self._netstudy_state()["unsubs"]:  # type: ignore[attr-defined]
@@ -639,7 +639,7 @@ class NetworkPathsMixin:
         """The Routes section of a network's page (rule STACK-27), or
         None where Network Health is off or the network has no paths."""
         z2m = is_instance(key)
-        if NETWORK_STUDY_KEY not in self.studied or not (z2m or key == STACK_ZHA or key.startswith(STACK_ZWAVE)):  # type: ignore[attr-defined]
+        if not self.network_health_on() or not (z2m or key == STACK_ZHA or key.startswith(STACK_ZWAVE)):  # type: ignore[attr-defined]
             return None
         part = self._paths_record().get(key) or {}
         if not z2m and not part.get("devices"):
@@ -689,7 +689,7 @@ class NetworkPathsMixin:
     def device_route(self, device_id: str) -> dict[str, Any] | None:
         """Its Way Home, on a device's page (rule DEV-21), or None where
         Network Health is off or its network gives no paths."""
-        if NETWORK_STUDY_KEY not in self.studied:  # type: ignore[attr-defined]
+        if not self.network_health_on():  # type: ignore[attr-defined]
             return None
         for key in self.device_networks(device_id):  # type: ignore[attr-defined]
             z2m = is_instance(key)
@@ -707,11 +707,16 @@ class NetworkPathsMixin:
             ), key=lambda each: str(each["name"]).casefold())
             if row is None and not through and not z2m:
                 continue
+            path = self._path_shown(key, nodes, row["hops"]) if row is not None else []
+            facts = self.way_facts(key, [device_id, *(hop["device_id"] for hop in path if hop["device_id"])])  # type: ignore[attr-defined]
             return {
                 "network": key, "network_name": self.network_name(key), "unit": self._paths_unit(key),  # type: ignore[attr-defined]
+                # The device itself, the first of the picture.
+                "self": {"name": self._device_name(device_id), **facts[device_id]},  # type: ignore[attr-defined]
+                "days": WAY_DAYS,
                 "ask": z2m, "map_read": self._paths_iso(part.get("read")),
                 "at": self._paths_iso(row["at"]) if row is not None else None,
-                "path": self._path_shown(key, nodes, row["hops"]) if row is not None else [],
+                "path": [{**hop, **facts.get(hop["device_id"], {})} for hop in path],
                 "changes": self._changes_shown(nodes, row["changes"]) if row is not None else [],
                 "through": through,
             }

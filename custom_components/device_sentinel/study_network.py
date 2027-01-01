@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: custom_components/device_sentinel/study_network.py, Version: 0.33.13 (2026-12-31)
+# File: custom_components/device_sentinel/study_network.py, Version: 0.33.14 (2026-12-31)
 
 """The Network Health study: what each Zigbee and Z-Wave network says
 about itself, counted, for the diagnostics download (rule STACK-26).
@@ -58,17 +58,18 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.util import dt as dt_util
 
 from .const import (
+    CONF_MEASURE_NETWORK,
     CONF_SHARE_NAMES,
     DATA_NETWORK_DAYS,
     DATA_NETWORK_HOURS,
     DATA_NETWORK_PATHS,
     DATA_NETWORK_STUDY,
+    DEFAULT_MEASURE_NETWORK,
     DEFAULT_SHARE_NAMES,
     LOGGER,
     NETWORK_STUDY_DAYS,
     NETWORK_STUDY_DEVICES,
     NETWORK_STUDY_EVENTS,
-    NETWORK_STUDY_KEY,
     NETWORK_STUDY_KINDS,
     STACK_ZHA,
     STACK_ZWAVE,
@@ -83,6 +84,7 @@ from .network_unknown import clean_lines, devices_in, keep_line, line_said, with
 from .network_zwave import clean_zwave_part
 from .normalise import COUNT_HIGHEST, MOMENT_HIGHEST, MOMENT_LOWEST
 from .stack_z2m import is_instance
+from .study import extended_on
 from .study_stacks import _listed, _plain, _read, entry_tags, live_entries, node_devices, tagged
 
 HOUR = 3600
@@ -467,6 +469,17 @@ def clean_network_study(raw: Any) -> dict[str, Any]:
 class NetworkStudyMixin:
     """The coordinator's side of the Network Health study."""
 
+    def network_health_on(self) -> bool:
+        """Whether what each network says about itself is counted (rule
+        STACK-26)."""
+        options = getattr(self.entry, "options", None) or {}  # type: ignore[attr-defined]
+        return bool(options.get(CONF_MEASURE_NETWORK, DEFAULT_MEASURE_NETWORK))
+
+    def _netstudy_words(self) -> bool:
+        """Whether the words of a line not known are kept: they are only
+        for the download, so only with Extended Diagnostics on."""
+        return extended_on(getattr(self.entry, "options", None) or {})  # type: ignore[attr-defined]
+
     def _netstudy_state(self) -> dict[str, Any]:
         """What is held for this run only: the subscriptions, the last
         reading of each counter that only rises, and the last save."""
@@ -651,7 +664,7 @@ class NetworkStudyMixin:
         if found is None and level == "error" and _DRIVER.match(message[:_HEAD]):
             found = {"add": {"coordinator_errors": 1}, "who": THE_COORDINATOR, "event": "reported an error"}
         self._netstudy_add(key, now, added)
-        if len(added) > 1 and (found is None or found.get("event") == "reported an error"):
+        if len(added) > 1 and (found is None or found.get("event") == "reported an error") and self._netstudy_words():
             line = without_secrets(message, reader.device_addresses)
             keep_line(self._netstudy_part(key, now)["unknown"], level, line_writer(message), line, now, NETWORK_STUDY_KINDS)
         if found is None:
@@ -710,7 +723,7 @@ class NetworkStudyMixin:
         """A device rejoined, or a router went offline, as Zigbee2MQTT
         says it: counted for the hour and the day, and kept by the hour
         for as long as the history (rule STACK-29)."""
-        if NETWORK_STUDY_KEY not in self.studied:  # type: ignore[attr-defined]
+        if not self.network_health_on():  # type: ignore[attr-defined]
             return
         now = dt_util.utcnow().timestamp()
         self._netstudy_add(key, now, {field: 1}, address)
@@ -894,7 +907,7 @@ class NetworkStudyMixin:
     def netstudy_follow_setting(self, now: float) -> None:
         """The choice changed: listen, or stop, at once."""
         try:
-            if NETWORK_STUDY_KEY in self.studied:  # type: ignore[attr-defined]
+            if self.network_health_on():  # type: ignore[attr-defined]
                 self._netstudy_tick(now)
             else:
                 self._netstudy_clear()
@@ -905,13 +918,13 @@ class NetworkStudyMixin:
     def netstudy_begin(self) -> None:
         """Listen as soon as the readers are there, not at the first
         minute after a start."""
-        if NETWORK_STUDY_KEY in self.studied:  # type: ignore[attr-defined]
+        if self.network_health_on():  # type: ignore[attr-defined]
             self.netstudy_follow_setting(dt_util.utcnow().timestamp())
 
     def netstudy_fold(self) -> None:
         """Fourteen days by the hour, and nothing once the choice is taken
         off."""
-        if NETWORK_STUDY_KEY not in self.studied:  # type: ignore[attr-defined]
+        if not self.network_health_on():  # type: ignore[attr-defined]
             dropped = [self.data.pop(name, None) for name in (DATA_NETWORK_STUDY, DATA_NETWORK_DAYS, DATA_NETWORK_HOURS, DATA_NETWORK_PATHS)]  # type: ignore[attr-defined]
             if any(part is not None for part in dropped):
                 self._mark_cold_dirty()  # type: ignore[attr-defined]
@@ -923,6 +936,7 @@ class NetworkStudyMixin:
         now = dt_util.utcnow()
         oldest = now.timestamp() - NETWORK_STUDY_DAYS * 24 * HOUR
         first = dt_util.as_local(now).date().toordinal() - (NETWORK_STUDY_DAYS - 1)
+        words = self._netstudy_words()
         for part in self._netstudy_record().values():
             part["hours"] = {hour: row for hour, row in part["hours"].items() if int(hour) >= oldest}
             part["days"] = {
@@ -930,7 +944,7 @@ class NetworkStudyMixin:
                 if datetime.strptime(day, "%Y-%m-%d").date().toordinal() >= first
             }
             part["events"] = [row for row in part["events"] if row[0] >= oldest]
-            part["unknown"] = [row for row in part["unknown"] if row[6] >= oldest]
+            part["unknown"] = [row for row in part["unknown"] if row[6] >= oldest] if words else []
         self._mark_cold_dirty()  # type: ignore[attr-defined]
 
     # ---------------------------------------------------- the download

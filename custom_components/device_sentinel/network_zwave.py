@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: custom_components/device_sentinel/network_zwave.py, Version: 0.33.13 (2026-12-31)
+# File: custom_components/device_sentinel/network_zwave.py, Version: 0.33.14 (2026-12-31)
 
 """What happens on a Z-Wave network, as Z-Wave JS says it (rule STACK-32).
 
@@ -28,7 +28,7 @@ from typing import Any
 from homeassistant.core import callback
 from homeassistant.util import dt as dt_util
 
-from .const import LOGGER, NETWORK_STUDY_DEVICES, NETWORK_STUDY_KEY, STACK_ZWAVE
+from .const import LOGGER, NETWORK_STUDY_DEVICES, STACK_ZWAVE
 from .study_stacks import _listed, _plain, _read
 
 THE_CONTROLLER = "the controller"
@@ -161,7 +161,7 @@ class NetworkZwaveMixin:
         @callback
         def hearing(data: Any = None) -> None:
             try:
-                if NETWORK_STUDY_KEY in self.studied:  # type: ignore[attr-defined]
+                if self.network_health_on():  # type: ignore[attr-defined]
                     handler(data)
             except Exception as err:  # noqa: BLE001 - recording never stops the library
                 LOGGER.debug("device_sentinel: a Z-Wave event was not counted: %s", err)
@@ -267,7 +267,7 @@ class NetworkZwaveMixin:
     def network_zwave(self, key: str) -> dict[str, Any] | None:
         """What a Z-Wave network's page tells of what happened, or None
         where Network Health is off or the network is not Z-Wave."""
-        if NETWORK_STUDY_KEY not in self.studied or not key.startswith(STACK_ZWAVE):  # type: ignore[attr-defined]
+        if not self.network_health_on() or not key.startswith(STACK_ZWAVE):  # type: ignore[attr-defined]
             return None
         part = self._netstudy_record().get(key)  # type: ignore[attr-defined]
         if part is None or part["heard"] is None:

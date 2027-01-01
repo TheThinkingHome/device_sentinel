@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: custom_components/device_sentinel/network_days.py, Version: 0.33.8 (2026-12-30)
+# File: custom_components/device_sentinel/network_days.py, Version: 0.33.14 (2026-12-31)
 
 """What the Network Health study counted, kept a day at a time, and a
 device's commands that Zigbee2MQTT could not deliver.
@@ -24,7 +24,7 @@ from typing import Any
 
 from homeassistant.util import dt as dt_util
 
-from .const import DATA_NETWORK_DAYS, NETWORK_STUDY_DAYS, NETWORK_STUDY_KEY
+from .const import DATA_NETWORK_DAYS, NETWORK_STUDY_DAYS
 from .normalise import COUNT_HIGHEST
 from .stack_z2m import is_instance
 from .study_network import FIELDS, _clean_fields, _day_ok
@@ -103,7 +103,7 @@ class NetworkDaysMixin:
         its radio is not counted, and none once the choice is taken off."""
         from .network_health import figures
 
-        if NETWORK_STUDY_KEY not in self.studied or not is_instance(key):  # type: ignore[attr-defined]
+        if not self.network_health_on() or not is_instance(key):  # type: ignore[attr-defined]
             return {}
         found = {}
         for day, row in self.network_day_rows(key).items():
@@ -117,7 +117,7 @@ class NetworkDaysMixin:
         """When Zigbee2MQTT last failed to set a device up, or None where
         it has not in the days the study keeps, or has since managed to
         (rule DEV-23)."""
-        if NETWORK_STUDY_KEY not in self.studied:  # type: ignore[attr-defined]
+        if not self.network_health_on():  # type: ignore[attr-defined]
             return None
         for key in self.device_networks(device_id):  # type: ignore[attr-defined]
             part = self._netstudy_record().get(key) if is_instance(key) else None  # type: ignore[attr-defined]
@@ -137,7 +137,7 @@ class NetworkDaysMixin:
     def device_failures(self, device_id: str) -> dict[str, Any] | None:
         """A device's commands that Zigbee2MQTT could not deliver in the
         days the study keeps, and why, or None where there were none."""
-        if NETWORK_STUDY_KEY not in self.studied:  # type: ignore[attr-defined]
+        if not self.network_health_on():  # type: ignore[attr-defined]
             return None
         for key in self.device_networks(device_id):  # type: ignore[attr-defined]
             part = self._netstudy_record().get(key) if is_instance(key) else None  # type: ignore[attr-defined]

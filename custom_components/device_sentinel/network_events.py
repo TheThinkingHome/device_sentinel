@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: custom_components/device_sentinel/network_events.py, Version: 0.33.13 (2026-12-31)
+# File: custom_components/device_sentinel/network_events.py, Version: 0.33.14 (2026-12-31)
 
 """What Zigbee2MQTT saw happen on its network, whatever coordinator it
 has (rule STACK-31).
@@ -27,7 +27,7 @@ from typing import Any
 
 from homeassistant.util import dt as dt_util
 
-from .const import LOGGER, NETWORK_STUDY_KEY
+from .const import LOGGER
 from .network_hours import ALSO, HAPPENED
 from .network_spells import HOURLY_DAYS, WEEK_DAYS, WEEK_LEAST, _local, _local_day, _rejoins, _week_of
 from .stack_z2m import is_instance
@@ -274,7 +274,7 @@ class NetworkEventsMixin:
         """What Zigbee2MQTT counted of one device in the last seven days
         and the seven before, or None where it counted nothing (rule
         DEV-24)."""
-        if NETWORK_STUDY_KEY not in self.studied:  # type: ignore[attr-defined]
+        if not self.network_health_on():  # type: ignore[attr-defined]
             return None
         today = dt_util.now().date()
         for key in self.device_networks(device_id):  # type: ignore[attr-defined]

@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: config_flow.py, Version: 0.33.8 (2026-12-30)
+# File: config_flow.py, Version: 0.33.14 (2026-12-31)
 
 """Config and options flows for the Device Sentinel integration.
 
@@ -63,7 +63,6 @@ from .naming import display_name
 from .notifier import notify_platform
 from .wifi import LAST_SCAN_ONLY, last_heard_names, pick_adapter, scan_networks, wireless_interfaces
 
-from .stacks import detect as detect_stack
 from .study_aqara import aqara_present
 from .house_name import clean_house_name
 from .study import extended_on, hardware_choices
@@ -90,7 +89,6 @@ from .const import (
     STUDIABLE,
     STUDY_ALWAYS_OFFERED,
     RESPONSE_NETWORKS,
-    NETWORK_STUDY_KEY,
     RESPONSE_STUDY_KEY,
     AQARA_KEY,
     CONF_WIFI_CONFIRM_SECONDS,
@@ -103,9 +101,6 @@ from .const import (
     WIKI_LINK_EXTENDED,
     WIKI_LINK_INTERNET,
     WIKI_LINK_WIFI,
-    STACK_Z2M,
-    STACK_ZHA,
-    STACK_ZWAVE,
     OPTIONS_MINOR_VERSION,
     BATTERY_DAYS_MAX,
     BATTERY_DAYS_MIN,
@@ -119,7 +114,9 @@ from .const import (
     CONF_COALESCE_MINUTES,
     CONF_DASHBOARD_MODE,
     CONF_WHATS_NEW,
+    CONF_MEASURE_NETWORK,
     CONF_MEASURE_RESPONSE,
+    DEFAULT_MEASURE_NETWORK,
     DEFAULT_MEASURE_RESPONSE,
     DEFAULT_WHATS_NEW,
     CONF_KEEP_CONFIG_ON_REMOVAL,
@@ -776,16 +773,6 @@ def _studiable(hass) -> list[str]:
     # built runs (rule STACK-24).
     if present & set(RESPONSE_NETWORKS):
         present.add(RESPONSE_STUDY_KEY)
-    # Network Health is offered where a network it reads runs: ZHA,
-    # Z-Wave, or a device Zigbee2MQTT made (rule STACK-26).
-    if present & {STACK_ZHA, STACK_ZWAVE} or (
-        any(
-            detect_stack("mqtt", device) == STACK_Z2M
-            for entry in hass.config_entries.async_entries("mqtt")
-            for device in dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id)
-        )
-    ):
-        present.add(NETWORK_STUDY_KEY)
     # Problem Sensors and Polling and Logged Errors are no boxes: the
     # Enable Extended Diagnostics switch runs them (rule STACK-11).
     return [
@@ -2497,6 +2484,12 @@ class DeviceSentinelOptionsFlow(OptionsFlow):
                     vol.Optional(
                         CONF_MEASURE_RESPONSE,
                         default=bool(options.get(CONF_MEASURE_RESPONSE, DEFAULT_MEASURE_RESPONSE)),
+                    ): selector.BooleanSelector(),
+                    # What each Zigbee and Z-Wave network says about
+                    # itself, counted, or not at all (rule STACK-26).
+                    vol.Optional(
+                        CONF_MEASURE_NETWORK,
+                        default=bool(options.get(CONF_MEASURE_NETWORK, DEFAULT_MEASURE_NETWORK)),
                     ): selector.BooleanSelector(),
                     vol.Required(
                         CONF_REPEAT_FLOOR,

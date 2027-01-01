@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: problem_list.py, Version: 0.33.4 (2026-12-28)
+# File: problem_list.py, Version: 0.33.14 (2026-12-31)
 
 """The problem list: the single memory every channel renders.
 
@@ -1390,6 +1390,10 @@ class ProblemListMixin(ProblemTextMixin):
                 continue
             # Keyed on the phase, not the count (rule UP-09).
             if self._upstream_phase.get(name) == phases.get(name):
+                continue
+            # Its devices went and the integration stayed loaded: told no
+            # sooner than the first of them would have been (rule UP-23).
+            if now - since < self.emptied_alert_wait(name):  # type: ignore[attr-defined]
                 continue
             self._upstream_phase[name] = phases.get(name)
             messages.append((name, count, False))

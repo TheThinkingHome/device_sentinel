@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: outage_detail.py, Version: 0.28.10 (2026-11-10)
+# File: outage_detail.py, Version: 0.33.14 (2026-12-31)
 
 """Which config entry an integration outage was, and which device.
 
@@ -13,8 +13,8 @@ whole integration down, cannot tell two such devices apart, and closes
 one's outage when the other comes back (rule UP-10).
 
 The entry, the one watched device it carries when it carries one, and
-whether it failed to start, went down after running or stopped
-updating while loaded, travel in the event's `detail`, a string by the
+whether it failed to start, went down after running, stopped updating
+while loaded or lost its devices together, travel in the event's `detail`, a string by the
 storage shape:
 
     entry:01ABC... device:9f3e... failed
@@ -38,6 +38,10 @@ UNWATCHED = "unwatched"
 # writes all its devices at once has gone quiet past its usual gap
 # (rule UP-17).
 STALLED = "stalled"
+# An entry still loaded whose devices went unavailable together: the
+# integration can't reach what it reads them from, as when a network
+# controller restarts (rule UP-23).
+EMPTIED = "emptied"
 
 
 def make_detail(entry_id: str, device_id: str | None, how: str) -> str:
@@ -55,7 +59,7 @@ def parse_detail(detail: Any) -> tuple[str | None, str | None, str | None]:
             entry_id = part[6:] or None
         elif part.startswith("device:"):
             device_id = None if part[7:] in ("", "-") else part[7:]
-        elif part in (FAILED, DOWN, REMOVED, UNWATCHED, STALLED):
+        elif part in (FAILED, DOWN, REMOVED, UNWATCHED, STALLED, EMPTIED):
             how = part
     return entry_id, device_id, how
 

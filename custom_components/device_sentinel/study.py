@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: study.py, Version: 0.33.2 (2026-12-28)
+# File: study.py, Version: 0.33.14 (2026-12-31)
 
 """Gather what building support for somebody's hardware requires.
 
@@ -95,7 +95,6 @@ from .const import (
     SONOS_KEY,
     AQARA_KEY,
     ERRORS_KEY,
-    NETWORK_STUDY_KEY,
     RESPONSE_STUDY_KEY,
     WATCH_KEY,
     STUDY_SHAPE_CAP,
@@ -206,9 +205,10 @@ def studied_domains(options) -> set[str]:
 
 
 def hardware_choices(options) -> list[str]:
-    """The ticked hardware, without the two studies the switch runs."""
-    always = {STUDIABLE[key] for key in STUDY_ALWAYS_OFFERED}
-    return [label for label in options.get(CONF_STUDY_HARDWARE) or [] if label not in always]
+    """The ticked hardware, without the two studies the switch runs and
+    without a choice that is no longer offered (rule STACK-11)."""
+    known = {label for key, label in STUDIABLE.items() if key not in STUDY_ALWAYS_OFFERED}
+    return [label for label in options.get(CONF_STUDY_HARDWARE) or [] if label in known]
 
 
 def _values(attributes: Any) -> dict[str, Any]:
@@ -598,11 +598,11 @@ class StudyMixin:
             self._aqara_clear()  # type: ignore[attr-defined]
         # What each Zigbee and Z-Wave network says about itself (rule
         # STACK-26).
-        if NETWORK_STUDY_KEY in studied:
+        if self.network_health_on():  # type: ignore[attr-defined]
             try:
                 self._netstudy_tick(now)  # type: ignore[attr-defined]
             except Exception as err:  # noqa: BLE001 - its counts never cost the stacks their lines
-                self._probe_failure(NETWORK_STUDY_KEY, err)
+                self._probe_failure("network_health", err)
         else:
             self._netstudy_clear()  # type: ignore[attr-defined]
         if not studied & PROBED_DOMAINS:
@@ -1337,7 +1337,7 @@ class StudyMixin:
             ),
             **(
                 {"network_health": self._netstudy_download()}
-                if NETWORK_STUDY_KEY in self.studied else {}
+                if self.studied and self.network_health_on() else {}  # type: ignore[attr-defined]
             ),
         }
 
