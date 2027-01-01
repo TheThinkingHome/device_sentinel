@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_damaged_values_at_start.py, Version: 0.31.5 (2026-12-11)
+# File: tests/test_damaged_values_at_start.py, Version: 0.33.15 (2027-01-01)
 
 """A damaged stored value never stops a start or the download (rule STOR-07).
 
@@ -137,3 +137,40 @@ async def test_a_damaged_wifi_count_never_stops_the_download(hass, hass_storage,
 
     coord, _device = await _restart_with(hass, hass_storage, freezer, caplog, damage)
     assert coord.wifi_medium_of("device_tracker.phone") == "wireless"
+
+
+def _nested(depth: int = 200) -> dict:
+    found: dict = {}
+    for _ in range(depth):
+        found = {"a": found}
+    return found
+
+
+@pytest.mark.parametrize("key", ["wifi_medium", "wifi_medium_rejected", "routers_seen"])
+@pytest.mark.parametrize("value", ["x", 7, True, None, [[1]], {"device_tracker.phone": "x"}, {"device_tracker.phone": [1]},
+                                   {"device_tracker.phone": {"wired": {}}}, [None, 3], {"a": None}, _nested()],
+                         ids=["text", "number", "yes", "nothing", "lists", "text row", "list row", "deep count", "no names", "no row", "nested"])
+async def test_a_damaged_wifi_list_never_stops_a_start_or_a_download(hass, hass_storage, freezer, caplog, key, value):
+    """Three lists were kept as they were read, and 11 of 15 kinds of
+    damage stopped the download or the start."""
+    from custom_components.device_sentinel.diagnostics import async_get_config_entry_diagnostics
+
+    def damage(storage, _device_id):
+        storage[STORAGE_KEY]["data"][key] = value
+
+    coord, _device = await _restart_with(hass, hass_storage, freezer, caplog, damage)
+    assert await async_get_config_entry_diagnostics(hass, coord.entry)
+    coord.dashboard_integrations()
+    coord.rebuild_wifi_ties() if hasattr(coord, "rebuild_wifi_ties") else None
+    coord._score_wifi_medium("device_tracker.phone", "wireless", 1.0)
+    assert coord.wifi_medium_of("device_tracker.phone") == "wireless"
+
+
+async def test_one_bad_wifi_row_costs_only_itself(hass, hass_storage, freezer, caplog):
+    def damage(storage, _device_id):
+        storage[STORAGE_KEY]["data"]["wifi_medium"] = {"device_tracker.good": {"wired": 0, "wireless": 40}, "device_tracker.bad": [1]}
+        storage[STORAGE_KEY]["data"]["wifi_medium_rejected"] = {"device_tracker.good": 2, "device_tracker.bad": -1}
+
+    coord, _device = await _restart_with(hass, hass_storage, freezer, caplog, damage)
+    assert coord.wifi_medium_of("device_tracker.good") == "wireless"
+    assert coord.wifi_medium_rejected == {"device_tracker.good": 2}

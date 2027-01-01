@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_thread_study.py, Version: 0.31.8 (2026-12-13)
+# File: tests/test_thread_study.py, Version: 0.33.15 (2027-01-01)
 
 """The Thread study (rule STACK-25).
 
@@ -274,8 +274,9 @@ def test_a_damaged_record_is_read_with_care():
         "days": {"2026-12-13": {"6": {"neighbors": {"events": 2}}}},
         "last": {"6": {"neighbors": "2026-12-13T10:00:00+00:00"}},
         "restarts": [{"at": "2026-12-13T10:00:00+00:00", "node_id": 6}],
+        "links": {},
     }
-    assert clean_thread_study(None) == {"days": {}, "last": {}, "restarts": []}
+    assert clean_thread_study(None) == {"days": {}, "last": {}, "restarts": [], "links": {}}
 
 
 async def test_a_listener_never_raises(hass: HomeAssistant):
@@ -316,3 +317,38 @@ def test_the_border_router_line_says_role_partition_and_prefix_as_numbers():
     assert first == ["role leader", "interface active", "partition 1", "prefix 1"]
     assert second == ["role child", "interface not started", "partition 2", "prefix 1"]
     assert state({}) == []
+
+
+async def test_each_childs_router_and_link_are_kept_when_they_change(hass: HomeAssistant, freezer):
+    coord, client, _devices = await _studied(hass)
+    now = dt_util.utcnow().timestamp()
+    today = dt_util.as_local(dt_util.utcnow()).date().isoformat()
+    links = coord.thread_study_download()["links"][today]
+    assert [row[1:] for row in links["6"]] == [["5", 3, -62, 2, -75]]
+    assert [row[1:] for row in links["7"]] == [["border 2", 1, -88, None, None]]
+    assert "5" not in links, "a router has no router"
+    # The same again is not kept; a weaker link is, at the next minute.
+    client.send(6, "0/53/7", [{"0": EXT[5], "2": SHORT[5], "5": 3, "6": -62}])
+    coord._thread_study_tick(now + 60)
+    client.send(6, "0/53/7", [{"0": EXT[5], "2": SHORT[5], "5": 1, "6": -91}])
+    coord._thread_study_tick(now + 120)
+    rows = coord.thread_study_download()["links"][today]["6"]
+    assert [row[2:4] for row in rows] == [[3, -62], [1, -91]]
+    assert clean_thread_study(json.loads(json.dumps(coord.data[DATA_THREAD_STUDY])))["links"][today]["6"] == rows
+    for level in range(30):
+        client.send(6, "0/53/7", [{"0": EXT[5], "2": SHORT[5], "5": 1, "6": -60 - level}])
+        coord._thread_study_tick(now + 180 + level * 60)
+    assert len(coord.data[DATA_THREAD_STUDY]["links"][today]["6"]) == 12
+    freezer.tick(timedelta(days=89))
+    coord.thread_study_fold()
+    assert today in coord.data[DATA_THREAD_STUDY]["links"]
+    freezer.tick(timedelta(days=1))
+    coord.thread_study_fold()
+    assert coord.data[DATA_THREAD_STUDY]["links"] == {}
+
+
+def test_damaged_links_are_dropped():
+    good = ["2026-12-13T10:00:00+00:00", "5", 3, -62, None, None]
+    raw = {"2026-12-13": {"6": [good, good[:5], [1, "5", 3, -62, None, None], ["x", "5", 1e9, 0, 0, 0], "x"], "7": "x"}, "x": {}, "2026-12-12": []}
+    assert clean_thread_study({"links": raw})["links"] == {"2026-12-13": {"6": [good]}}
+    assert clean_thread_study({"links": "x"})["links"] == {}
