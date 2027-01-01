@@ -1,6 +1,6 @@
 # Device Sentinel Rulebook: Daily Brief (BRIEF)
 
-*Version: rulebook, 31 December 2026, on Device Sentinel 0.33.14. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
+*Version: rulebook, 1 January 2027, on Device Sentinel 0.33.15. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
 
 The Daily Brief: what it says and in what order, how In Short tells a day, the tables, how causes are named, when and where it is sent, the links in it, and the maintainer files written beside it in `/config/device_sentinel/`. The brief's battery lines (Batteries falling faster each week, Batteries to Watch) are under [BAT](Rulebook__09_BAT_Battery.md), and its Recommendations section is under [REC](Rulebook__15_REC_Recommendations.md). Phone pushes and the Problem List are under [NOTE](Rulebook__12_NOTE_Notifications.md) and LIST. What a mute covers is under [MUTE](Rulebook__03_MUTE_Muting_and_Exclusion.md).
 
@@ -212,7 +212,7 @@ The Daily Brief: what it says and in what order, how In Short tells a day, the t
 **A device that rejoined its Zigbee network 10 times or more in a day has a row in a section of its own, below Short Drop-Outs (since 0.33.14; James, 31 December 2026).** It leaves and joins again within seconds, so it is never unavailable, and no other part of the brief has it.
 - **Its columns:** DEVICE, NETWORK, YESTERDAY and TODAY, the most first. A device is listed when either day reached 10, so the morning's brief has the whole day before. On a day gone by the columns are that day and the one before.
 - **Its help, over the table:** what it is, that a wired switch or plug may be losing power, with its breaker to be turned off before its wiring is checked, and that a battery device may have a weak battery or signal.
-- **Where it comes from:** Zigbee2MQTT says each time a device joins again. ZHA and Z-Wave JS do not, so their devices are never listed. It needs Network Health on ([STACK-26](Rulebook__08_STACK_Stacks.md#stack-26-the-network-health-study)), and goes back 14 days.
+- **Where it comes from:** Zigbee2MQTT says each time a device joins again, and ZHA, since 0.33.15, when it comes back under another address ([STACK-33](Rulebook__08_STACK_Stacks.md#stack-33-what-happens-on-a-zha-network)). Z-Wave JS does not, so its devices are never listed. It needs Network Health on ([STACK-26](Rulebook__08_STACK_Stacks.md#stack-26-the-network-health-study)), and goes back 14 days.
 - **Why 10:** on the first house, over six days, it gives one to three devices a day. A wall switch there rejoined 151 times in one day and 94 the next, and nothing but its network's page said so.
 - **Left out:** a device muted, or muted for signal. It pushes nothing and is not on the Problem List.
 - **Empty:** the section is left out.
