@@ -1,4 +1,4 @@
-// File: tools/panel_checks/check_way_home_picture.js, Version: 0.33.14 (2026-12-31)
+// File: tools/panel_checks/check_way_home_picture.js, Version: 0.33.15 (2027-01-01)
 // Panel checks: Its Way Home drawn, each device with its picture, type,
 // name and what went wrong, and the signal between each two (rule DEV-21);
 // and the devices that keep rejoining, in the Daily Brief (rule BRIEF-20).
@@ -108,7 +108,7 @@ const shape = (part) => part.querySelector(".pic path").getAttribute("d");
   }
   {
     const { parts, root } = await device({ network: "zwave_js", network_name: "Z-Wave", unit: "dBm", path: [HOME(-91, "weak")] });
-    check("Z-Wave has a controller, and dBm", parts[1].textContent === "Weak, -91 dBm" && said(parts[2]).join("|") === "Z-Wave Controller|Z-Wave" && root.querySelector(".waybox + p").textContent.startsWith("Signal in dBm."));
+    check("Z-Wave has a controller, and dBm", parts[1].textContent === "Weak, -91 dBm" && said(parts[2]).join("|") === "Z-Wave Controller|Z-Wave" && root.querySelector(".waybox + p").textContent.startsWith("Signal in dBm: closer to 0 is better. Each number is one reading, not an average"));
   }
   {
     const long = Array.from({ length: 9 }, (_, i) => hop(`Router ${i}`, "Plug", 150, "medium"));

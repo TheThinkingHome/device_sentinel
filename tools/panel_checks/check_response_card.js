@@ -1,4 +1,4 @@
-// File: tools/panel_checks/check_response_card.js, Version: 0.33.13 (2026-12-31)
+// File: tools/panel_checks/check_response_card.js, Version: 0.33.15 (2027-01-01)
 // Panel checks: the Response card, a device's and a network's, and a
 // network's Worst Offenders (rules SIG-30, SIG-31).
 // Run with: LC_ALL=en_US.UTF-8 node check_response_card.js [path/to/panel.js]
@@ -102,6 +102,21 @@ const show = async (response, dashboard, over) => (await open(`${PREFIX}/device/
 const STRAY = /undefined|NaN|null|\[object|Infinity/;
 
 (async () => {
+  console.log("No answer, but already as asked");
+  {
+    const NEEDLESS = [0, 2, 0, 1, 0, 3, 0, 0, 0, 0];
+    const root = await show({ ...CARD, needless: NEEDLESS });
+    const bars = [...card(root).querySelectorAll(".needlessbar")];
+    check("a blue bar on each of those days", bars.length === 3 && bars.every((one) => one.getAttribute("fill") === "#5b8fd6"), bars.length);
+    const top = (one) => Number(one.getAttribute("d").split(",")[1].split(" ")[0]);
+    check("it stands on the others", top(bars[1]) < 190 && top(bars[2]) === 190, bars.map(top));
+    check("the legend and the meaning name it", text(root).includes("no answer, but already as asked") && text(root).includes("These are not counted as missed."));
+    point(root, 1);
+    check("the day tells it", day(root).includes("none missed, 1 slow. 2 more got no answer, but it was already as asked."), day(root));
+    point(root, 5);
+    check("a day with nothing else", day(root).endsWith(": no commands timed. 3 more got no answer, but it was already as asked."), day(root));
+    check("the week's figures leave it out", Object.fromEntries(cells(root))["MISSED, LAST 7 DAYS"] === "25 of 298");
+  }
   console.log("A device's card");
   {
     const root = await show(CARD);
@@ -125,6 +140,7 @@ const STRAY = /undefined|NaN|null|\[object|Infinity/;
     check("a red bar where some were missed, an amber one where some were slow", card(root).querySelectorAll(".missedbar").length === MISSED.filter(Boolean).length
       && card(root).querySelectorAll(".slowbar").length === SLOWED.filter(Boolean).length);
     check("the count is inside the bar", [...card(root).querySelectorAll(".barcount")].some((t) => t.textContent === "9"));
+    check("no blue where there were none", !card(root).querySelector(".needlessbar") && !text(root).includes("already as asked"));
     check("the others' average on each day with a command", card(root).querySelectorAll(".averageline").length === SENT.filter(Boolean).length);
     point(root, 3);
     check("pointing at a day tells that day", /^\w+ \d+: 65 commands sent, 9 missed, 1 slow\. Usual speed 219 ms\. Your other Zigbee2MQTT devices would have had 2\.$/.test(day(root)), day(root));
@@ -220,9 +236,12 @@ const STRAY = /undefined|NaN|null|\[object|Infinity/;
     check("the worst offenders", rows[0] === "Bath Switch / 70 / 11 / 422 / 1 in 5 / 1 in 21" && rows[1] === "Hall Switch / 1 / 2 / 19 / 3 of 19 / \u2013", rows);
     check("each opens its page", root.querySelector("table.worst a, table.worst button") !== null);
     const help = root.querySelector("details.responsehelp");
-    check("the help says what it shows, why and how, open at first", help.hasAttribute("open") && ["What this chart shows.", "Why it matters.", "How to use it."].every((w) => help.textContent.includes(w))
+    check("the help says what it shows, why and how, shut at first", !help.hasAttribute("open") && ["What this chart shows.", "Why it matters.", "How to use it."].every((w) => help.textContent.includes(w))
       && help.textContent.includes("such as a coordinator or Zigbee2MQTT update, or a new Zigbee channel."));
     check("the network has the chips too", chips(root).length === 6 && chips(root)[0].textContent === "All (9 days)");
+    const blue = (await open(`${PREFIX}/network/z2m`, net({ measured: 1, window: WEEK, window_days: 7, before: WEEK, before_days: 7, first: dayAgo(9), commands: SENT, slowed: SLOWED, missed: MISSED, needless: [0, 2, 0, 1, 0, 3, 0, 0, 0, 0], worst: [], worst_min: 3, updates: [] }))).root;
+    point(blue, 1);
+    check("and on a network's page", blue.querySelectorAll(".needlessbar").length === 3 && day(blue).includes("2 more got no answer, but the device was already as asked."), day(blue));
     check("no change to compare: no table", !root.querySelector("table.around"));
     const moved = { own: false, kind: "zigbee_channel", name: "Zigbee channel", from: "11", to: "20", said: "the Zigbee channel changed from 11 to 20", day: dayAgo(4), at: at(4, 9) };
     const side = (days, commands, failed) => ({ days, commands, failed });
