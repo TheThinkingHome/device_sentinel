@@ -1,4 +1,4 @@
-// File: tools/panel_checks/check_network_spells.js, Version: 0.33.11 (2026-12-30)
+// File: tools/panel_checks/check_network_spells.js, Version: 0.33.17 (2027-01-01)
 // Panel checks: a network's bad spells, week and rejoins on its page
 // (rule STACK-30).
 // Run with: LC_ALL=en_US.UTF-8 node check_network_spells.js [path/to/panel.js]
@@ -95,7 +95,7 @@ const cells = (root, name) => [...root.querySelectorAll(`table.${name} tbody tr`
     check("one sentence first", /^Quiet since /.test(root.querySelector(".spelltitle").textContent) && card.textContent.includes("when 22% of the coordinator's messages got no answer. In a usual hour it is 3%."), card.textContent.slice(0, 300));
     const squares = [...card.querySelectorAll(".square")];
     check("a square for each hour of ten days", squares.length === 240, squares.length);
-    check("an hour that cannot be told is empty", squares.filter((one) => one.classList.contains("none")).length === 11);
+    check("an hour that cannot be told is empty", squares.filter((one) => one.classList.contains("none") || one.classList.contains("later")).length === 11);
     const bad = squares[6 * 24 + 8];
     bad.dispatchEvent(new window.Event("mouseenter"));
     check("pointed at, a square gives its hour and share", /22% got no answer\.$/.test(card.querySelector(".squaretold").textContent), card.querySelector(".squaretold").textContent);
@@ -165,6 +165,18 @@ const cells = (root, name) => [...root.querySelectorAll(`table.${name} tbody tr`
     const { root } = await page({ weeks: [{ ...S.weeks[0], days: 2, enough: false }, { ...S.weeks[1], enough: false }] });
     check("rejoins that were counted are shown", words(root).includes("Rejoins a day"));
     check("a week too short is not compared", words(root).includes("The week before is shown once three days of it have been counted.") && !words(root).includes("7 DAYS BEFORE"));
+  }
+  {
+    // Two rows with nothing counted: an hour to come is not one with too
+    // few messages, nor is one from before the counting, nor the latest.
+    const empty = () => range(0, 24, () => null), hour = 3600e3, now = Math.floor(Date.now() / hour) * hour;
+    const { root } = await page({ hours: [{ day: dayAgo(1), cells: empty() }, { day: dayAgo(0), cells: empty() }, { day: dayAgo(-1), cells: empty() }],
+      from: new Date(now - 3 * hour).toISOString(), latest: new Date(now - hour).toISOString() });
+    const squares = [...root.querySelectorAll(".spellcard .square")], told = (end) => squares.filter((one) => one.getAttribute("title").endsWith(end));
+    check("an hour to come says so and has no frame", told(": not yet.").length >= 24 && told(": not yet.").every((one) => one.classList.contains("later") && !one.classList.contains("none")), told(": not yet.").length);
+    check("the hours not counted yet", told(": not counted yet.").length === 2, told(": not counted yet.").length);
+    check("two hours had too few messages", told(": too few messages to tell.").length === 2, told(": too few messages to tell.").length);
+    check("the rest came before the counting", told(": before Device Sentinel began to count.").length + told(": not yet.").length + 4 === 72);
   }
   {
     const { root } = await page(null);

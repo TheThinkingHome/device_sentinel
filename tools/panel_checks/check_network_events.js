@@ -1,4 +1,4 @@
-// File: tools/panel_checks/check_network_events.js, Version: 0.33.13 (2026-12-31)
+// File: tools/panel_checks/check_network_events.js, Version: 0.33.17 (2027-01-01)
 // Panel checks: what Zigbee2MQTT saw happen on a network, on its page
 // (rule STACK-31), and what it counted of one device (rule DEV-24).
 // Run with: LC_ALL=en_US.UTF-8 node check_network_events.js [path/to/panel.js]
@@ -98,7 +98,7 @@ const cells = (root, kind) => [...root.querySelectorAll(`table.${kind} tbody tr`
   check("an hour each, three days of them", squares.length === 72, squares.length);
   const eight = squares[24 + 8];
   check("an hour's square says what went wrong", eight.title.endsWith("2 failed commands, 1 rejoin, 1 router that went offline and 1 fault of the coordinator."), eight.title);
-  check("a quiet hour, and one not counted", squares[0].title.endsWith("nothing went wrong.") && squares[71].title.endsWith("nothing was counted.") && squares[71].classList.contains("none"), [squares[0].title, squares[71].title]);
+  check("a quiet hour, and one not counted", squares[0].title.endsWith("nothing went wrong.") && /(nothing was counted|not yet)\.$/.test(squares[71].title) && /none|later/.test(squares[71].className), [squares[0].title, squares[71].title]);
   check("the more, the stronger", new Set([squares[0], squares[24 + 9], eight, squares[24 + 10]].map((s) => s.style.background || s.getAttribute("style"))).size === 4);
   eight.dispatchEvent(new window.Event("click"));
   check("pressed, it says so under them", root.querySelector(".squaretold").textContent === eight.title);
@@ -129,7 +129,7 @@ const cells = (root, kind) => [...root.querySelectorAll(`table.${kind} tbody tr`
   const Z = (what, more = {}) => ({ what, at: at(0, 3), since: at(0, 3), times: 1, lasted: [], now: false, between: [], ...HALL, ...more });
   const CONTROLLER = { device_id: null, name: "the controller" };
   ({ root } = await zwave([]));
-  check("nothing happened yet", text(root).includes("Nothing has happened since ") && !root.querySelector("table.latest") && heads(root)[0] === "Network Health", heads(root));
+  check("nothing happened yet", text(root).includes("No device has gone dead and the controller has had no trouble since ") && !root.querySelector("table.latest") && heads(root)[0] === "Network Health", heads(root));
   ({ root } = await zwave([Z("went_dead", { times: 3, since: at(1, 3), lasted: [0.4, 240] }), Z("went_dead", { now: true }), Z("went_dead", { times: 0, lasted: [45, 45] }),
     Z("controller_jammed", { ...CONTROLLER, lasted: [8, 8] }), Z("controller_unresponsive", { ...CONTROLLER, now: true }),
     Z("route_failed", { times: 2, between: [CONTROLLER, { ...HALL, name: "Plug" }] }), Z("device_removed", { device_id: null, name: "Old Plug" }), Z("something_new")]));

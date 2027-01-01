@@ -1,4 +1,4 @@
-// File: tools/panel_checks/check_way_home_picture.js, Version: 0.33.15 (2027-01-01)
+// File: tools/panel_checks/check_way_home_picture.js, Version: 0.33.17 (2027-01-01)
 // Panel checks: Its Way Home drawn, each device with its picture, type,
 // name and what went wrong, and the signal between each two (rule DEV-21);
 // and the devices that keep rejoining, in the Daily Brief (rule BRIEF-20).
@@ -75,7 +75,7 @@ const shape = (part) => part.querySelector(".pic path").getAttribute("d");
 (async () => {
   {
     const { root, parts } = await device({ path: [hop("Stairs Light", "Switch", 132, "medium"), hop("Counter Plug", "Plug", 68, "weak", { drops: 3 }), HOME(209, "strong")] });
-    check("each device, and an arrow between each two", parts.map((p) => p.className).join("|") === "stop me|step medium|stop|step weak|stop|step strong|stop", parts.map((p) => p.className));
+    check("each device, and an arrow between each two", parts.map((p) => p.className).join("|") === "stop me|step medium|stop mid|step weak|stop mid|step strong|stop", parts.map((p) => p.className));
     check("the type, the name, and what went wrong", said(parts[4]).join("|") === "Plug|Counter Plug|3 drop-outs" && parts[4].querySelector(".wrong"), said(parts[4]));
     check("nothing wrong is said, not in red", said(parts[2]).join("|") === "Switch|Stairs Light|No drop-outs" && !parts[2].querySelector(".wrong"));
     check("the signal, in a word and a number", parts[1].textContent === "Medium, 132" && parts[3].textContent === "Weak, 68");
@@ -85,6 +85,15 @@ const shape = (part) => part.querySelector(".pic path").getAttribute("d");
     check("across where four fit", root.querySelector("ol.way").classList.contains("w4"));
     check("the pictures are not read out", parts.every((p) => [...p.querySelectorAll("svg, .line")].every((n) => n.getAttribute("aria-hidden") === "true")));
     check("no stray words", !/undefined|NaN|null/.test(root.querySelector(".waybox").textContent));
+    check("its picture is beside Identity, in the second column", root.querySelector(".twocol > .sidecol .waybox"));
+    const ids = [...root.querySelectorAll(".waybox marker")].map((m) => m.id);
+    check("each line ends in an arrow of its own", ids.length === 3 && new Set(ids).size === 3, ids);
+  }
+  {
+    const { parts, root } = await device({});
+    check("one link runs level, with nothing in the middle", root.querySelector("ol.way").className === "way w2" && !root.querySelector(".stop.mid") && parts.length === 3);
+    const full = await open(`${PREFIX}/device/${DEVICE}`, { status: (st) => ({ ...st, dashboard: "advanced" }), device: (page) => ({ ...page, route: ROUTE }) });
+    check("and beside Identity in Advanced", full.root.querySelector(".twocol > .sidecol .waybox") && full.root.querySelectorAll(".waybox").length === 1);
   }
   {
     const { parts } = await device({ self: { ...ROUTE.self, now: ["unavailable", "signal"], drops: 1, stopped: 2, rejoined: 1500 } });

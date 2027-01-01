@@ -1,4 +1,4 @@
-// File: tools/panel_checks/check_zha_health.js, Version: 0.33.15 (2027-01-01)
+// File: tools/panel_checks/check_zha_health.js, Version: 0.33.17 (2027-01-01)
 // Panel checks: what happened on a ZHA network, why a device has no route,
 // and the network's signal by day (rules STACK-27, STACK-33).
 // Run with: LC_ALL=en_US.UTF-8 node check_zha_health.js [path/to/panel.js]
@@ -93,7 +93,7 @@ const STRAY = /undefined|NaN|null|\[object|Infinity/;
   root = await page({ zha: { ...ZHA, rejoins: ZHA.rejoins.map((one) => ({ ...one, before: null })) } });
   check("no week before until it was counted", heads(root, "rejoins") === "DEVICE,LAST 7 DAYS,LAST TIME", heads(root, "rejoins"));
   root = await page({ zha: { since: at(1), rejoins: [], offline: [], latest: [] } });
-  check("a quiet network says since when", text(root).includes("Nothing has happened since ") && !root.querySelector("table.latest") && !root.querySelector("table.rejoins"));
+  check("a quiet network says since when", text(root).includes("No device has rejoined and no router has gone offline since ") && !root.querySelector("table.latest") && !root.querySelector("table.rejoins"));
   root = await page({});
   check("none without it", !root.querySelector(".zhahealth, .signalbyday"));
 

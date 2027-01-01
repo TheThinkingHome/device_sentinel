@@ -1,4 +1,4 @@
-// File: tools/panel_checks/check_zwave_week.js, Version: 0.33.16 (2027-01-01)
+// File: tools/panel_checks/check_zwave_week.js, Version: 0.33.17 (2027-01-01)
 // Panel checks: a Z-Wave network's devices this week, its week beside the
 // last, and the radio noise by day (rule STACK-34).
 // Run with: LC_ALL=en_US.UTF-8 node check_zwave_week.js [path/to/panel.js]
@@ -108,6 +108,10 @@ const STRAY = /undefined|NaN|null|\[object|Infinity/;
   point(2);
   check("a day without", root.querySelector(".noiseday").textContent.endsWith(": not measured."));
   check("no stray numbers", !STRAY.test(chart.outerHTML));
+  check("lines apart are both whole", ![...chart.querySelectorAll(".noiseline")].some((one) => one.hasAttribute("stroke-dasharray")));
+  const level = (v) => Array.from({ length: 4 }, () => [v, v + 2]);
+  root = await page({ noise: { first: dayAgo(3), channels: [{ channel: 0, days: level(-104) }, { channel: 1, days: level(-101) }, { channel: 2, days: level(-100.9) }] } });
+  check("a line over another is dashed, so both show", [...root.querySelectorAll(".noiseline")].map((one) => (one.getAttribute("stroke-dasharray") ? "dashed" : "whole")).join("|") === "whole|whole|dashed");
   root = await page({ noise: { first: dayAgo(0), channels: [{ channel: 1, days: [[-84, -80]] }] } });
   check("one day is no chart yet", !root.querySelector(".noisebyday"));
 
