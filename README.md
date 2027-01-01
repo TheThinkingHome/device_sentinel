@@ -34,7 +34,7 @@ Home Assistant can't tell a quiet device from a dead one: a door sensor with a d
 
 When a Zigbee coordinator, the MQTT broker, your Wi-Fi network, or a Tado or Lightwave hub goes down, Device Sentinel reports that one failure, not each of its devices individually. When three or more devices of one integration become unavailable together, you get one alert for all of them. It also tells you when your internet went down, when it came back, and how long it was gone.
 
-When a light misses a command, Device Sentinel helps you find out if it was the light or the network. If you turn on Network Health, your Zigbee2MQTT network's page shows each hour your network was in trouble, and which devices went offline or rejoined at the time. Your Zigbee and Z-Wave devices also show the route they take to the coordinator, and where it is weak.
+When a light misses a command, Device Sentinel helps you find out if it was the light or the network. Your Zigbee2MQTT network's page shows each hour your network was in trouble, and which devices went offline or rejoined at the time. Each Zigbee and Z-Wave device's page draws the route it takes to the coordinator, with the weak link in red.
 
 The story behind Device Sentinel, with more pictures, is in the [overview](docs/OVERVIEW.md).
 
@@ -109,7 +109,7 @@ The hardware that has already run on real houses is listed in [TESTED_HARDWARE.m
 | **Battery** | Stable | A threshold for each battery type, and batteries falling or speeding up, predicting their time left. A device that goes quiet with a low battery reads "Possible dead battery". |
 | **Signal** | Experimental | Weak links shown on the dashboard; railed readings alert. |
 | **Response Times** | Working | How long each device takes to carry out a command, and how often it misses one, on Zigbee2MQTT, ZHA, Z-Wave, Matter, ESPHome, Lutron Caséta, Motion Blinds, Tasmota and Shelly, with a slow device shown on its page, on Signal Trends and in the Daily Brief. Each network's page lists its worst offenders. |
-| **Network Health** | Experimental | The hours your Zigbee2MQTT network was in trouble, and why. Routes on Zigbee2MQTT, ZHA and Z-Wave, and when a Z-Wave device went dead. Off by default, under Extended Diagnostics. |
+| **Network Health** | Experimental | The hours your Zigbee2MQTT network was in trouble, and why. Routes on Zigbee2MQTT, ZHA and Z-Wave, and when a Z-Wave device went dead. On by default. |
 | **Internet** | Working | An internet outage is one alert when it begins and one when it ends. Works on Home Assistant OS without setup; on Home Assistant Container, choose a sensor. |
 | **Storage** | Hardened | Survives power cuts and restores itself from a backup. |
 | **Zigbee2MQTT** | Working | A bridge outage is one alert, and your re-pairs are never mistaken for faults. Each bridge is watched on its own, whatever its base topic. |
