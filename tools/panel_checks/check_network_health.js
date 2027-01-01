@@ -1,4 +1,4 @@
-// File: tools/panel_checks/check_network_health.js, Version: 0.33.11 (2026-12-30)
+// File: tools/panel_checks/check_network_health.js, Version: 0.33.14 (2026-12-31)
 // Panel checks: Network Health and Most Messages Lost on a network's page
 // (rule STACK-28).
 // Run with: LC_ALL=en_US.UTF-8 node check_network_health.js [path/to/panel.js]
@@ -137,7 +137,7 @@ const card = (root) => root.querySelector(".healthcard");
   }
   {
     const { root } = await page(health({ days: [], hardest: [], radio: false, routes: false }));
-    check("before the first count, when the numbers come", card(root).textContent.includes("within an hour of ticking Network Health") && !text(root).includes("Most Messages Lost"));
+    check("before the first count, when the numbers come", card(root).textContent.includes("The first numbers show within an hour.") && !text(root).includes("Most Messages Lost"));
   }
   {
     const { root } = await page(health({ days: DAYS.slice(-1) }));

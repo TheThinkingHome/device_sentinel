@@ -1,4 +1,4 @@
-// File: tools/panel_checks/check_network_routes.js, Version: 0.33.8 (2026-12-30)
+// File: tools/panel_checks/check_network_routes.js, Version: 0.33.14 (2026-12-31)
 // Panel checks: the route from each device to its coordinator: the
 // button that reads Zigbee2MQTT's map, routers that changed, the weakest
 // routes, the routers (rule STACK-27), and Its Way Home (rule DEV-21).
@@ -84,7 +84,7 @@ payloads.network_map = ROUTES;
 (async () => {
   {
     const { root } = await network(null);
-    check("nothing shows where Network Health is not ticked", !button(root) && !text(root).includes("Weakest Routes"));
+    check("nothing shows where Measure Network Health is off", !button(root) && !text(root).includes("Weakest Routes"));
   }
   {
     const { root } = await network();
@@ -95,7 +95,7 @@ payloads.network_map = ROUTES;
     check("how many routes are known", words.includes("knows the route of 5 of its 6 devices. 2 connect straight to the coordinator, and 3 through 1 router."));
     check("the router that changed, from and to", /Leak Sensor.*Plug Hall.*the coordinator/.test(root.querySelector("table.changes tbody").textContent));
     const weak = root.querySelector("table.weakest tbody tr");
-    check("the weakest hop, and the whole route", weak.cells[1].textContent === "weak, 31 to Plug Hall" && weak.cells[2].textContent === "Plug Hall (weak, 31) \u2192 the coordinator (strong, 220)", [...weak.cells].map((c) => c.textContent));
+    check("the weakest hop, and the whole route", weak.cells[1].textContent === "weak, 31 between it and Plug Hall" && weak.cells[2].textContent === "weak, 31 \u2192 Plug Hall \u2192 strong, 220 \u2192 the coordinator", [...weak.cells].map((c) => c.textContent));
     check("each router on the way opens its page", weak.cells[2].querySelector("a[href*='/device/']") !== null);
     check("each cell names its column, for a phone", weak.cells[1].dataset.head === "Weakest hop: " && weak.cells[2].dataset.head === "Route: " && !weak.cells[0].dataset.head);
     check("the routers only in Advanced", !root.querySelector("table.routers"));
@@ -104,7 +104,7 @@ payloads.network_map = ROUTES;
   {
     const { root } = await network({}, { status: (st) => ({ ...st, dashboard: "advanced" }) });
     const row = root.querySelector("table.routers tbody tr");
-    check("in Advanced, each router with its devices and its own route", row && [...row.cells].map((c) => c.textContent).join("|") === "Plug Hall|3|the coordinator (medium, 120)", row && [...row.cells].map((c) => c.textContent));
+    check("in Advanced, each router with its devices and its own route", row && [...row.cells].map((c) => c.textContent).join("|") === "Plug Hall|3|medium, 120 \u2192 the coordinator", row && [...row.cells].map((c) => c.textContent));
   }
   {
     let asked = 0;
@@ -142,8 +142,10 @@ payloads.network_map = ROUTES;
   }
 
   // A device's page.
+  const FACTS = { type: null, now: [], drops: 0, stopped: 0, rejoined: 0 };
   const ROUTE = { network: "z2m", network_name: "Zigbee2MQTT", unit: "link quality", ask: true, map_read: at(0, 1), at: at(0, 1),
-    path: [hop("Plug Hall", 31, "weak"), HOME(220, "strong")], changes: [], through: [] };
+    days: 7, self: { name: "Leak Sensor", ...FACTS, type: "Leak Sensor" },
+    path: [hop("Plug Hall", 31, "weak", { ...FACTS, type: "Plug" }), HOME(220, "strong")], changes: [], through: [] };
   const flat = (v) => Array.from({ length: 10 }, () => v);
   const device = (route, mode = "simple") => open(`${PREFIX}/device/${DEVICE}`, { status: (st) => ({ ...st, dashboard: mode }), device: (page) => ({ ...page, series_end: dayAgo(1), route: route === null ? null : { ...ROUTE, ...route },
     signal: { ...page.signal, scale: "lqi", p5: flat(80), p50: flat(100), railed_days: flat(0), judged: [], now: 100 },
@@ -155,7 +157,8 @@ payloads.network_map = ROUTES;
   {
     const { root } = await device({});
     check("no line on its charts where its router never changed", !root.querySelector("line.moveline") && !text(root).includes("its router changed"));
-    check("Its Way Home, the device first", text(root).includes("Its Way Home") && text(root).includes("This device \u2192 Plug Hall (weak, 31) \u2192 the coordinator (strong, 220)"));
+    check("Its Way Home, the device first", text(root).includes("Its Way Home") && [...root.querySelectorAll("ol.way > li")].map((li) => li.textContent).join("|")
+      === "Leak SensorLeak SensorNo drop-outs|Weak, 31|PlugPlug HallNo drop-outs|Strong, 220|Zigbee CoordinatorZigbee2MQTT", [...root.querySelectorAll("ol.way > li")].map((li) => li.textContent));
     check("in Simple as well as Advanced", text(root).includes("Its Way Home"));
     const advanced = await device({}, "advanced");
     const hop = (one) => (one.root.querySelector(".lasthop") || { textContent: "" }).textContent;
