@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: custom_components/device_sentinel/study_network.py, Version: 0.33.14 (2026-12-31)
+# File: custom_components/device_sentinel/study_network.py, Version: 0.33.15 (2027-01-01)
 
 """The Network Health study: what each Zigbee and Z-Wave network says
 about itself, counted, for the diagnostics download (rule STACK-26).
@@ -49,7 +49,7 @@ import json
 import math
 import re
 from collections.abc import Callable
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 
 from homeassistant.components import mqtt
@@ -413,6 +413,36 @@ def _day_ok(day: Any) -> bool:
     return True
 
 
+def _clean_days(raw: Any, good: Callable[[Any], bool]) -> dict[str, dict[str, Any]]:
+    found = {}
+    for address, days in list(raw.items())[:NETWORK_STUDY_DEVICES] if isinstance(raw, dict) else ():
+        if isinstance(address, str) and isinstance(days, dict):
+            kept = {day: row for day, row in days.items() if _day_ok(day) and good(row)}
+            if kept:
+                found[address] = kept
+    return found
+
+
+def _whole_ok(value: Any) -> bool:
+    return isinstance(value, int) and _count(value) is not None
+
+
+def clean_by_hour(raw: Any) -> dict[str, dict[str, Any]]:
+    """Each device's messages by the hour, read with care (rule STOR-07)."""
+    return _clean_days(raw, lambda row: isinstance(row, list) and len(row) == 24 and all(_whole_ok(each) for each in row))
+
+
+def clean_needless(raw: Any) -> dict[str, dict[str, Any]]:
+    """Each device's needless commands by the day, read as the above is."""
+    return _clean_days(raw, _whole_ok)
+
+
+def _since(devices: dict[str, dict[str, Any]], first: str) -> dict[str, dict[str, Any]]:
+    """The days from this one on, and the devices that have any."""
+    found = {address: {day: row for day, row in days.items() if day >= first} for address, days in devices.items()}
+    return {address: days for address, days in found.items() if days}
+
+
 def _clean_network(raw: Any) -> dict[str, Any]:
     part = raw if isinstance(raw, dict) else {}
     hours = part.get("hours") if isinstance(part.get("hours"), dict) else {}
@@ -433,6 +463,8 @@ def _clean_network(raw: Any) -> dict[str, Any]:
         "since": part.get("since") if _moment_ok(part.get("since")) else None,
         # Since when the counts from FULLER_FROM on are kept.
         "fuller": part.get("fuller") if _moment_ok(part.get("fuller")) else None,
+        "by_hour": clean_by_hour(part.get("by_hour")),
+        "needless": clean_needless(part.get("needless")),
         "hours": {
             hour: fields for hour, row in hours.items()
             if _digits(hour) and _moment_ok(int(hour)) and (fields := _clean_fields(row))
@@ -693,6 +725,8 @@ class NetworkStudyMixin:
         elif "address" in found:
             device = reader.address_at(found["address"]) or "not known"
         self._netstudy_add(key, counted_at, found["add"], device)
+        if first == "commands_failed" and device is not None and self.response_needless(device):  # type: ignore[attr-defined]
+            self._netstudy_needless(key, now, device)
         if "event" in found and device is not None and not (
             first in _ONCE_AN_HOUR and self._netstudy_said(key, now, first, device)
         ):
@@ -730,6 +764,47 @@ class NetworkStudyMixin:
         if field == "went_offline":
             self._netstudy_event(key, now, field, address, "went offline")
         self.network_hours_seen(key, now, address, field)  # type: ignore[attr-defined]
+
+    def _netstudy_by_hour(self, key: str, now: float, address: str, messages: int) -> None:
+        """Keep a device's messages by the hour: what tells which device is
+        behind the messages a coordinator could not deliver."""
+        if messages <= 0:
+            return
+        devices = self._netstudy_part(key, now)["by_hour"]
+        if address not in devices and len(devices) >= NETWORK_STUDY_DEVICES:
+            return
+        at = dt_util.utc_from_timestamp(now)
+        row = devices.setdefault(address, {}).setdefault(at.date().isoformat(), [0] * 24)
+        row[at.hour] = min(row[at.hour] + messages, COUNT_HIGHEST)
+        self._netstudy_state()["unsaved"] = True
+
+    def _netstudy_needless(self, key: str, now: float, address: str) -> None:
+        """A command that got no answer and asked for what the device was
+        already doing, by the day (rule SIG-30)."""
+        devices = self._netstudy_part(key, now)["needless"]
+        if address not in devices and len(devices) >= NETWORK_STUDY_DEVICES:
+            return
+        days = devices.setdefault(address, {})
+        day = dt_util.as_local(dt_util.utc_from_timestamp(now)).date().isoformat()
+        days[day] = min(days.get(day, 0) + 1, COUNT_HIGHEST)
+        self._netstudy_state()["unsaved"] = True
+
+    def needless_days(self, device_ids: list[str]) -> dict[str, int]:
+        """Those of these devices by the day, or nothing with Network Health
+        off."""
+        found: dict[str, int] = {}
+        if not self.network_health_on():  # type: ignore[attr-defined]
+            return found
+        wanted = set(device_ids)
+        for key, part in self._netstudy_record().items():
+            if not part["needless"]:
+                continue
+            nodes = self._netstudy_devices(key)
+            for address, days in part["needless"].items():
+                if nodes.get(address, (None,))[0] in wanted:
+                    for day, count in days.items():
+                        found[day] = found.get(day, 0) + count
+        return found
 
     def _netstudy_heard_health(self, key: str, reader: Any, msg: Any) -> None:
         """The health report, every ten minutes. Its counts rise from
@@ -774,6 +849,9 @@ class NetworkStudyMixin:
                 name: count - last.get(name, 0) if count >= last.get(name, 0) else count
                 for name, count in row.items()
             }, address)
+            sent = row["device_messages"]
+            rose = sent - last.get("device_messages", 0)
+            self._netstudy_by_hour(key, now, address, rose if rose >= 0 else sent)
 
     # ------------------------------------------------------------- ZHA
 
@@ -786,6 +864,7 @@ class NetworkStudyMixin:
             return
         groups = _read(_read(app, "state"), "counters")
         # Asked with `in`: zigpy makes a group that is asked for by name.
+        self._zha_follow(now)  # type: ignore[attr-defined]
         group = groups["ezsp_counters"] if isinstance(groups, dict) and "ezsp_counters" in groups else None
         if isinstance(group, dict):
             fields: dict[str, int] = {}
@@ -944,6 +1023,10 @@ class NetworkStudyMixin:
                 if datetime.strptime(day, "%Y-%m-%d").date().toordinal() >= first
             }
             part["events"] = [row for row in part["events"] if row[0] >= oldest]
+            kept_from = dt_util.utc_from_timestamp(oldest).date().isoformat()
+            part["by_hour"] = _since(part["by_hour"], kept_from)
+            # As old as the chart they are drawn on.
+            part["needless"] = _since(part["needless"], (dt_util.as_local(now).date() - timedelta(days=int(self.retention_days))).isoformat())  # type: ignore[attr-defined]
             part["unknown"] = [row for row in part["unknown"] if row[6] >= oldest] if words else []
         self._mark_cold_dirty()  # type: ignore[attr-defined]
 
@@ -987,6 +1070,12 @@ class NetworkStudyMixin:
                     for hour in sorted(part["hours"], key=int)
                 },
                 "devices": list(by_device.values()),
+                # A device's messages in each hour of a UTC day.
+                "messages_by_hour": [
+                    {**shown(node), "days": {day: list(row) for day, row in sorted(days.items())}}
+                    for node, days in part["by_hour"].items()
+                ],
+                "needless_commands": [{**shown(node), "days": dict(sorted(days.items()))} for node, days in part["needless"].items()],
                 "events": [
                     {"at": dt_util.utc_from_timestamp(at).isoformat(), "what": what, **shown(node), "why": why}
                     for at, what, node, why in part["events"]

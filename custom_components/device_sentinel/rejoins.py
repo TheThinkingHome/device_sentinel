@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: rejoins.py, Version: 0.33.14 (2026-12-31)
+# File: rejoins.py, Version: 0.33.15 (2027-01-01)
 
 """The devices that keep rejoining their network, for the Daily Brief
 (rule BRIEF-20).
@@ -23,7 +23,7 @@ from typing import Any
 
 from homeassistant.util import dt as dt_util
 
-from .const import LOGGER, REJOINED_OFTEN
+from .const import LOGGER, REJOINED_OFTEN, STACK_ZHA
 from .stack_z2m import is_instance
 
 
@@ -48,7 +48,7 @@ class RejoinsMixin:
         number = _NUMBER["rejoined"]
         rows = []
         for key, part in self._netstudy_record().items():  # type: ignore[attr-defined]
-            if not is_instance(key):
+            if not is_instance(key) and key != STACK_ZHA:
                 continue
             devices = self._netstudy_devices(key)  # type: ignore[attr-defined]
             counted = {at: part["days"].get(at, {}) for at in (this, before)}

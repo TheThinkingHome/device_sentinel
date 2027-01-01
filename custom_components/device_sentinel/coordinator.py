@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: coordinator.py, Version: 0.33.14 (2026-12-31)
+# File: coordinator.py, Version: 0.33.15 (2027-01-01)
 
 """Coordinator for the Device Sentinel integration.
 
@@ -87,6 +87,7 @@ from .normalise import (
     fill_missing_row_fields,
     check_clocks,
     check_containers,
+    clean_wifi_rows,
     check_records,
     drop_damaged_held_values,
     fault_id,
@@ -396,6 +397,7 @@ from .network_hours import NetworkHoursMixin
 from .network_events import NetworkEventsMixin
 from .network_spells import NetworkSpellsMixin
 from .network_health import NetworkHealthMixin
+from .network_zha import NetworkZhaMixin
 from .network_zwave import NetworkZwaveMixin
 from .network_paths import NetworkPathsMixin
 from .mesh_changes import MeshChangesMixin
@@ -527,6 +529,7 @@ class DeviceSentinelCoordinator(
     NetworkHoursMixin,
     NetworkSpellsMixin,
     NetworkEventsMixin,
+    NetworkZhaMixin,
     NetworkZwaveMixin,
     PowerMixin,
     TypeMixin,
@@ -1635,6 +1638,9 @@ class DeviceSentinelCoordinator(
             loaded.setdefault(DATA_RECOMMENDATION_STEPS, new_steps_record(None))
             loaded.setdefault(DATA_WIFI_MEDIUM, {})
             loaded.setdefault(DATA_WIFI_MEDIUM_REJECTED, {})
+            if spoiled := clean_wifi_rows(loaded):
+                LOGGER.warning("%d damaged row(s) of the wired and wireless counts were put right", spoiled)
+                self._load_faulty = True
             loaded.setdefault(DATA_STORMS, [])
             loaded.setdefault(DATA_STORM_DAYS, [])
             # The history file joins here, once for each document this
@@ -2145,6 +2151,9 @@ class DeviceSentinelCoordinator(
                     loaded.setdefault(DATA_RECOMMENDATION_STEPS, new_steps_record(None))
                     loaded.setdefault(DATA_WIFI_MEDIUM, {})
                     loaded.setdefault(DATA_WIFI_MEDIUM_REJECTED, {})
+                    if spoiled := clean_wifi_rows(loaded):
+                        LOGGER.warning("%d damaged row(s) of the wired and wireless counts were put right", spoiled)
+                        self._load_faulty = True
                     loaded.setdefault(DATA_STORMS, [])
                     loaded.setdefault(DATA_STORM_DAYS, [])
                     malformed = {}

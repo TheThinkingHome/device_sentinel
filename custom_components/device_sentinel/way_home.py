@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: way_home.py, Version: 0.33.14 (2026-12-31)
+# File: way_home.py, Version: 0.33.15 (2027-01-01)
 
 """Its Way Home as a picture: what is said of each device on a route
 (rule DEV-21).
@@ -125,7 +125,8 @@ class WayHomeMixin:
         return found
 
     def _way_rejoined(self, key: str, device_ids: list[str]) -> dict[str, int]:
-        """How often each rejoined, on a Zigbee2MQTT that says so."""
+        """How often each rejoined, on a Zigbee2MQTT or a ZHA that
+        says so."""
         from .study_network import _NUMBER
 
         part = self._netstudy_record().get(key)  # type: ignore[attr-defined]

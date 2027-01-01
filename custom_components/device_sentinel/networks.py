@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: networks.py, Version: 0.33.14 (2026-12-31)
+# File: networks.py, Version: 0.33.15 (2027-01-01)
 
 """The Networks tab and each network's page (rule DASH-17).
 
@@ -597,6 +597,8 @@ class NetworksMixin:
             "health": self._network_part_safe("network_health", key),
             "zwave": self._network_part_safe("network_zwave", key),
             "routes": self._network_part_safe("network_routes", key),
+            "zha": self._network_part_safe("network_zha", key),
+            "signal_days": self._network_part_safe("network_signal_days", key),
             "wifi": self._network_wifi(members) if key == WIFI_KEY else None,
             "internet": self.internet_page() if key == INTERNET_KEY else None,  # type: ignore[attr-defined]
             "window_days": self.network_window(key),

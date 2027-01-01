@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: custom_components/device_sentinel/study_thread.py, Version: 0.31.8 (2026-12-13)
+# File: custom_components/device_sentinel/study_thread.py, Version: 0.33.15 (2027-01-01)
 
 """The Thread study: what a Thread device tells Home Assistant about
 itself, and how fresh it is (rule STACK-25).
@@ -64,6 +64,11 @@ _FUZZY = 4096
 # The most nodes and days one stored count may hold: more is a damaged
 # file, not a house.
 _NODES_MOST = 256
+# A node's link is kept each time it is another than before, this many
+# times a day at most, and for this many days: the tables come about once a
+# day, so a fault takes weeks to see.
+_LINKS_A_DAY = 12
+_LINK_DAYS = 90
 _ROLE_PATH, _NEIGHBOURS, _ADDRESSES, _REBOOTS, _BOOT_REASON = "0/53/1", "0/53/7", "0/51/0", "0/51/1", "0/51/4"
 
 
@@ -236,7 +241,29 @@ def clean_thread_study(raw: Any) -> dict[str, Any]:
         row for row in (part.get("restarts") if isinstance(part.get("restarts"), list) else [])
         if isinstance(row, dict) and isinstance(row.get("at"), str) and _whole(row.get("node_id")) is not None
     ][-THREAD_RESTARTS_KEPT:]
-    return {"days": days, "last": last, "restarts": restarts}
+    return {"days": days, "last": last, "restarts": restarts, "links": _clean_links(part.get("links"))}
+
+
+def _clean_links(raw: Any) -> dict[str, dict[str, list[list[Any]]]]:
+    """Each day's links, read with care (rule STOR-07)."""
+    found: dict[str, dict[str, list[list[Any]]]] = {}
+    for day, nodes in raw.items() if isinstance(raw, dict) else ():
+        if not _day_ok(day) or not isinstance(nodes, dict):
+            continue
+        kept = {
+            node: good for node, rows in list(nodes.items())[:_NODES_MOST]
+            if isinstance(node, str) and isinstance(rows, list) and (good := [row for row in rows if _link_row_ok(row)][:_LINKS_A_DAY])
+        }
+        if kept:
+            found[day] = kept
+    return found
+
+
+def _link_row_ok(row: Any) -> bool:
+    return (
+        isinstance(row, list) and len(row) == 6 and isinstance(row[0], str) and isinstance(row[1], str)
+        and all(each is None or (isinstance(each, int) and not isinstance(each, bool) and -200 <= each <= 255) for each in row[2:])
+    )
 
 
 def _day_ok(day: Any) -> bool:
@@ -254,7 +281,7 @@ class ThreadStudyMixin:
 
     def _thread_study_state(self) -> dict[str, Any]:
         if "_thread_study" not in self.__dict__:
-            self._thread_study = {"client": None, "unsubs": {}, "since": None, "marks": {}, "reboots": {}}
+            self._thread_study = {"client": None, "unsubs": {}, "since": None, "marks": {}, "reboots": {}, "moved": True}
         return self._thread_study
 
     def _thread_record(self) -> dict[str, Any]:
@@ -307,6 +334,9 @@ class ThreadStudyMixin:
             if number is None or not is_thread(attributes):
                 continue
             self._thread_watch_node(client, number, attributes, now)
+        if state["moved"]:
+            state["moved"] = False
+            self._thread_links(nodes)
 
     def _thread_watch_node(self, client: Any, number: int, attributes: dict[str, Any], now: float) -> None:
         state = self._thread_study_state()
@@ -329,8 +359,31 @@ class ThreadStudyMixin:
                 # Changed with no update of its own, as when the server
                 # rebuilds a node after it comes back.
                 marks[path] = mark
+                state["moved"] = True
                 self._thread_count(number, path, "unannounced")
         self._thread_check_restart(number, attributes, now, "tick")
+
+    def _thread_links(self, nodes: list[Any]) -> None:
+        """Keep each child's router and the strength of the link between
+        them, both ways, where they are other than the last kept today."""
+        tables = {
+            number: attributes for node in nodes
+            if (number := _whole(getattr(node, "node_id", None))) is not None and is_thread(attributes := _attributes(node))
+        }
+        today = self._thread_record()["links"].setdefault(self._thread_today(), {})
+        at = dt_util.utcnow().isoformat(timespec="seconds")
+        for number in tables:
+            link = parent_of(number, tables)
+            if link is None or (str(number) not in today and len(today) >= _NODES_MOST):
+                continue
+            # A border router is told by the address it has on this network.
+            router = str(link["parent_node"]) if link["parent_node"] is not None else f"border {(short_address(tables[number]) or 0) >> 10}"
+            hears, heard = link["child_hears"] or {}, link["parent_hears"] or {}
+            row = [at, router, hears.get("lqi"), hears.get("rssi"), heard.get("lqi"), heard.get("rssi")]
+            rows = today.setdefault(str(number), [])
+            if _link_row_ok(row) and len(rows) < _LINKS_A_DAY and (not rows or rows[-1][1:] != row[1:]):
+                rows.append(row)
+                self._mark_cold_dirty()  # type: ignore[attr-defined]
 
     def _thread_heard(self, number: int, path: str):
         """The listener for one value of one node: cheap, never raises."""
@@ -340,6 +393,7 @@ class ThreadStudyMixin:
                 state = self._thread_study_state()
                 state["marks"].setdefault(number, {})[path] = _value_mark(value)
                 self._thread_count(number, path, "events")
+                state["moved"] = True
                 if path == _REBOOTS:
                     attributes = {}
                     client = state["client"]
@@ -433,6 +487,10 @@ class ThreadStudyMixin:
             if datetime.strptime(day, "%Y-%m-%d").date().toordinal() < first:
                 del record["days"][day]
                 self._mark_cold_dirty()  # type: ignore[attr-defined]
+        oldest = dt_util.as_local(dt_util.utcnow()).date().toordinal() - _LINK_DAYS
+        for day in [day for day, rows in record["links"].items() if not rows or datetime.strptime(day, "%Y-%m-%d").date().toordinal() <= oldest]:
+            del record["links"][day]
+            self._mark_cold_dirty()  # type: ignore[attr-defined]
 
     def thread_study_download(self) -> dict[str, Any]:
         """The study for the diagnostics download (rule STACK-25)."""
@@ -493,6 +551,9 @@ class ThreadStudyMixin:
             "nodes": rows,
             "arrivals": {day: record["days"][day] for day in sorted(record["days"])},
             "restarts": list(record["restarts"]),
+            # Each child's router and link by day: when, the router, then the
+            # quality (0 to 3) and RSSI the child hears, and the router hears.
+            "links": {day: record["links"][day] for day in sorted(record["links"])},
         }
 
     def _thread_map_roles(self) -> tuple[dict[int, str], int | None]:

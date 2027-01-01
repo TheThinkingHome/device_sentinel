@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: stack_zha.py, Version: 0.30.22 (2026-12-06)
+# File: stack_zha.py, Version: 0.33.15 (2027-01-01)
 
 """ZHA: everything Device Sentinel knows about this stack.
 
@@ -71,6 +71,7 @@ from .const import (
     ZHA_INITIALIZED,
     ZHA_JOIN_MESSAGES,
     ZHA_JOINED,
+    ZHA_REMOVED,
     ZHA_LOG_OUTPUT,
     ZHA_PERMIT_DEFAULT_SECONDS,
     ZHA_PERMIT_LONGEST_SECONDS,
@@ -341,8 +342,8 @@ class ZhaJoinObserver:
     such rather than parsed hopefully.
     """
 
-    def __init__(self, hass: HomeAssistant, record: Any = None) -> None:
-        """Hold the hass reference and the callback that records.
+    def __init__(self, hass: HomeAssistant, record: Any = None, happened: Any = None) -> None:
+        """Hold the hass reference and the callbacks that record.
 
         The callback takes a device registry id and a message kind,
         and is what turns an observation into a fact the reports can
@@ -351,6 +352,9 @@ class ZhaJoinObserver:
         """
         self._hass = hass
         self._record = record
+        # Told of each device that rejoined, was paired or was removed, by
+        # its address, for Network Health (rule STACK-33).
+        self._happened = happened
         self._unsubscribe: Any = None
         self.seen: int = 0
         # Registry id -> when that device was last handled.
@@ -509,7 +513,10 @@ class ZhaJoinObserver:
                     ieee,
                 )
                 self._begun.pop(ieee, None)
+                self._tell(ieee, "rejoined")
                 return
+        if kind == ZHA_REMOVED:
+            self._tell(ieee, "device_removed", info)
         if kind == ZHA_FULL_INIT and not self._begun_lately(ieee, tick):
             # A full init with no join or reconfigure before it is the
             # device announcing itself again, most often 9 to 18 seconds
@@ -554,9 +561,21 @@ class ZhaJoinObserver:
         if kind == ZHA_FULL_INIT and info.get("pairing_status") == ZHA_INITIALIZED and isinstance(ieee, str):
             # The last message of a pairing: the handling is done.
             self._begun.pop(ieee, None)
+            if ieee in self._joined:
+                self._tell(ieee, "device_added")
             self._joined.discard(ieee)
         if self._record is not None:
             self._record(registry_id, filed)
+
+    def _tell(self, ieee: Any, what: str, info: Any = None) -> None:
+        """Pass on what happened to a device, and never raise into ZHA."""
+        if self._happened is None or not isinstance(ieee, str) or not ieee:
+            return
+        name = (info.get("user_given_name") or info.get("name")) if isinstance(info, dict) else None
+        try:
+            self._happened(ieee.lower(), what, name if isinstance(name, str) else None)
+        except Exception as err:  # noqa: BLE001 - a count never breaks the thing it watches
+            LOGGER.debug("ZHA's %s was not counted: %s", what, err)
 
     def _begin(self, ieee: str, tick: float) -> None:
         """A person's handling of this address began now."""
@@ -589,9 +608,9 @@ def _is_permit(event_data: Any) -> bool:
     return event_data.get("domain") == "zha" and event_data.get("service") == ZHA_PERMIT_SERVICE
 
 
-def make_join_observer(hass: HomeAssistant, record: Any = None) -> Any:
+def make_join_observer(hass: HomeAssistant, record: Any = None, happened: Any = None) -> Any:
     """Return the join observer for ZHA."""
-    return ZhaJoinObserver(hass, record)
+    return ZhaJoinObserver(hass, record, happened)
 
 
 def make_reader(hass: HomeAssistant) -> Any:

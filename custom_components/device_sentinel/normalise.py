@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: normalise.py, Version: 0.33.8 (2026-12-30)
+# File: normalise.py, Version: 0.33.15 (2027-01-01)
 
 """Check every stored record against its expected shape, and name
 what is wrong so the storage boundary can repair it (rule STOR-09).
@@ -154,6 +154,9 @@ from .const import (
     DATA_WIFI_OUTAGE,
     DATA_WIFI_ADAPTER_CARD,
     DATA_INTERNET,
+    DATA_ROUTERS_SEEN,
+    DATA_WIFI_MEDIUM,
+    DATA_WIFI_MEDIUM_REJECTED,
     DATA_WIFI_SCAN_STATE,
     WIFI_OUTAGE_DECLARED,
     WIFI_OUTAGE_DEVICES,
@@ -1282,6 +1285,12 @@ SCALARS: dict[str, str] = {
     # The radio's record beside it, each field read with care
     # (rule UP-12).
     DATA_WIFI_SCAN_STATE: MAPPING,
+    # What tells a wired router tracker from a wireless one, and the router
+    # integrations already met. A damaged row is dropped on its own
+    # (clean_wifi_rows, rule STOR-07).
+    DATA_WIFI_MEDIUM: MAPPING,
+    DATA_WIFI_MEDIUM_REJECTED: MAPPING,
+    DATA_ROUTERS_SEEN: TEXT_LIST,
     # The internet connection's record, each part read with care (rule UP-22).
     DATA_INTERNET: MAPPING,
     # What the bus and the phone have heard of each integration entry
@@ -1604,6 +1613,35 @@ RECORD_LIST_FIELDS: frozenset[str] = frozenset(
     ).items()
     if isinstance(value, list)
 )
+
+
+def clean_wifi_rows(data: dict[str, Any]) -> int:
+    """Drop each row of the two wired and wireless tables that is not
+    what it should be, in place, and say how many went (rule STOR-07).
+
+    The rest stay: what a tracker has shown over months is not lost to
+    one bad row beside it. Called once the tables are known to be maps.
+    """
+    dropped = 0
+    medium = data[DATA_WIFI_MEDIUM]
+    for tracker, score in list(medium.items()):
+        if not isinstance(tracker, str) or not isinstance(score, dict):
+            del medium[tracker]
+            dropped += 1
+            continue
+        kept = {
+            kind: min(int(score[kind]), COUNT_HIGHEST) for kind in ("wired", "wireless")
+            if _is_number(score.get(kind)) and score[kind] >= 0
+        }
+        if kept != score:
+            medium[tracker] = {"wired": 0, "wireless": 0, **kept}
+            dropped += 1
+    rejected = data[DATA_WIFI_MEDIUM_REJECTED]
+    for tracker, count in list(rejected.items()):
+        if not isinstance(tracker, str) or _fault(INTEGER, count) is not None:
+            del rejected[tracker]
+            dropped += 1
+    return dropped
 
 
 def check_containers(data: Any) -> list[tuple[str, str, str]]:

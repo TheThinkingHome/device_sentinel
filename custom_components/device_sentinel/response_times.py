@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: custom_components/device_sentinel/response_times.py, Version: 0.33.5 (2026-12-29)
+# File: custom_components/device_sentinel/response_times.py, Version: 0.33.15 (2027-01-01)
 
 """How fast each device carries out a command (rules SIG-22 to SIG-26).
 
@@ -123,6 +123,11 @@ _ENDPOINT_LONGEST = 32
 _TASMOTA_DISCOVERY = "tasmota/discovery"
 # The most Tasmota devices whose command topics are heard.
 _TASMOTA_MOST = 256
+# A command that asked for what the device was already doing is tied to a
+# failure Zigbee2MQTT writes this soon after it: it gives a device ten
+# seconds, and a full queue a little longer. This many are held for each.
+NEEDLESS_SECONDS = 30.0
+_UNCHANGED_KEPT = 10
 
 
 def _stamp(moment: datetime | None) -> str | None:
@@ -144,6 +149,9 @@ class ResponseTimesMixin:
         if "_resp" not in self.__dict__:
             self._resp = {
                 "pending": {},
+                # When each device was last asked for what it was already
+                # doing, by its address.
+                "unchanged": {},
                 "subscribed": {},
                 "unsubs": [],
                 "clock_marks": 0,
@@ -596,6 +604,7 @@ class ResponseTimesMixin:
             if want is None:
                 # Nothing new to carry out, so nothing to time (rule SIG-22).
                 self._resp_study_seen(platform, RESPONSE_SKIP_UNCHANGED)  # type: ignore[attr-defined]
+                self._resp_unchanged(known["address"], sent)
                 continue
             self._resp_study_seen(platform, None)  # type: ignore[attr-defined]
             self._resp_begin(
@@ -603,6 +612,31 @@ class ResponseTimesMixin:
                 want, sent, event.context.id, known["limit"],
                 proven=known["proven"], counted=known["counted"], study=known["study"], extra=known["extra"],
             )
+
+    def _resp_unchanged(self, address: Any, sent: datetime) -> None:
+        """Remember a command that asked for what the device was already
+        doing: it is not timed, and can still get no answer (rule SIG-30)."""
+        if not isinstance(address, str):
+            return
+        held = self._resp_state()["unchanged"]
+        for other in [other for other, times in held.items() if (sent - times[-1]).total_seconds() > NEEDLESS_SECONDS]:
+            del held[other]
+        times = held.setdefault(address, [])
+        times.append(sent)
+        del times[:-_UNCHANGED_KEPT]
+
+    def response_needless(self, address: str) -> bool:
+        """Whether the command Zigbee2MQTT could not deliver just now asked
+        for what the device was already doing. Each is told once, and one
+        that is being timed is counted as missed there, never here."""
+        state = self._resp_state()
+        if any(pending["address"] == address for pending in state["pending"].values()):
+            return False
+        now = dt_util.utcnow()
+        times = [at for at in state["unchanged"].pop(address, []) if 0 <= (now - at).total_seconds() <= NEEDLESS_SECONDS]
+        if len(times) > 1:
+            state["unchanged"][address] = times[1:]
+        return bool(times)
 
     def _resp_begin(
         self,
@@ -657,6 +691,8 @@ class ResponseTimesMixin:
             partial(self._resp_timeout, entity_id, token),
         )
         state["pending"][entity_id] = pending
+        # From now on a failure is taken for this command's.
+        state["unchanged"].pop(address, None)
 
     def _resp_supersede(self, entity_id: str, at: datetime) -> None:
         pending = self._resp_state()["pending"].get(entity_id)

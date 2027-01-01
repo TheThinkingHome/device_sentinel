@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: stacks.py, Version: 0.30.15 (2026-11-30)
+# File: stacks.py, Version: 0.33.15 (2027-01-01)
 
 """The one place a coordinator stack is registered.
 
@@ -188,7 +188,7 @@ def reader_for_device(
 
 
 def make_join_observer(
-    stack: str, hass: HomeAssistant, record: Any = None
+    stack: str, hass: HomeAssistant, record: Any = None, happened: Any = None
 ) -> Any | None:
     """Return a stack's join observer, or None if it has none.
 
@@ -201,7 +201,7 @@ def make_join_observer(
         if module.STACK != stack:
             continue
         factory = getattr(module, "make_join_observer", None)
-        return factory(hass, record) if factory is not None else None
+        return factory(hass, record, happened) if factory is not None else None
     return None
 
 

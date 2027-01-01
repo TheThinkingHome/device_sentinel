@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: custom_components/device_sentinel/response_views.py, Version: 0.33.9 (2026-12-30)
+# File: custom_components/device_sentinel/response_views.py, Version: 0.33.15 (2027-01-01)
 
 """The Response card of a device's page and of a network's page: the
 commands missed and the commands slow, a day at a time (rules SIG-30,
@@ -123,6 +123,11 @@ def laid_out(days: dict[str, dict[str, int]], today: date, keep: int) -> dict[st
         "slowed": [days.get(day, _none())["slow"] for day in slots],
         "missed": [days.get(day, _none())["missed"] for day in slots],
     }
+
+
+def _slots(chart: dict[str, Any]) -> list[str]:
+    """The day of each slot of a chart."""
+    return [(date.fromisoformat(chart["first"]) + timedelta(days=i)).isoformat() for i in range(len(chart["commands"]))]
 
 
 class ResponseViewsMixin:
@@ -249,7 +254,7 @@ class ResponseViewsMixin:
         today = dt_util.now().date()
         days = self._response_days(device_id)
         chart = laid_out(days, today, int(self.retention_days))  # type: ignore[attr-defined]
-        slots = [(date.fromisoformat(chart["first"]) + timedelta(days=i)).isoformat() for i in range(len(chart["commands"]))]
+        slots = _slots(chart)
         try:
             others = self._response_others(device_id, slots, days, today)
         except Exception as err:  # noqa: BLE001 - the card is shown without its line
@@ -262,10 +267,22 @@ class ResponseViewsMixin:
             **{key: view[key] for key in ("usual_ms", "learning", "learned", "learn_needed", "slow_line_ms")},
             **windows(days, today),
             **chart,
+            "needless": self._response_needless([device_id], slots),
             "usual": [usual.get(day) for day in slots],
             "others": others,
             **self._response_detail(device_id, today),
         }
+
+    def _response_needless(self, device_ids: list[str], slots: list[str]) -> list[int]:
+        """The commands that got no answer and asked for what the device was
+        already doing, for each day of a chart, or nothing where there were
+        none."""
+        try:
+            days = self.needless_days(device_ids)  # type: ignore[attr-defined]
+        except Exception as err:  # noqa: BLE001 - the chart is drawn without them
+            LOGGER.debug("The needless commands were not read: %s", err)
+            return []
+        return [days.get(day, 0) for day in slots] if any(day in days for day in slots) else []
 
     def network_response(self, key: str, members: list[str]) -> dict[str, Any] | None:
         """A network page's Response card and its Worst Offenders (rule
@@ -323,10 +340,12 @@ class ResponseViewsMixin:
             beside_changes(around, self.network_bad_hours(key), compare, today, "bad_hours")  # type: ignore[attr-defined]
         except Exception as err:  # noqa: BLE001 - as above
             LOGGER.debug("The bad hours of %s not compared: %s", key, err)
+        chart = laid_out(total, today, int(self.retention_days))  # type: ignore[attr-defined]
         return {
             "measured": measured,
             **windows(total, today),
-            **laid_out(total, today, int(self.retention_days)),  # type: ignore[attr-defined]
+            **chart,
+            "needless": self._response_needless(members, _slots(chart)),
             "worst": worst,
             "worst_min": RESPONSE_WORST_MIN,
             "updates": updates,

@@ -11,6 +11,10 @@
   "discussion": "https://github.com/TheThinkingHome/device_sentinel/discussions/63",
   "releases": [
     {
+      "version": "0.33.15",
+      "line": "**See what happens on your ZHA network.** Your ZHA network's page lists the devices that rejoined, the routers that went offline and the latest events, and shows your network's signal day by day. If some devices have no known route, it tells you why. **Blue bars on the Response chart.** Sometimes a Zigbee2MQTT device doesn't answer, and nothing is lost because the light was already off. You now see these in blue, and they are not counted as missed. **Its Way Home** explains what its numbers mean. **Fix:** a damaged list of Wi-Fi devices can no longer stop your diagnostics download."
+    },
+    {
       "version": "0.33.14",
       "line": "**See the route from a device to your coordinator.** On a Zigbee or Z-Wave device's page, **Its Way Home** is now a picture: each device on the way with its type and its drop-outs in the last 7 days, and the signal between them. A weak link is red and dashed. **Network Health is on for everyone.** You no longer need Extended Diagnostics for it. To turn it off, use **Measure Network Health** in Settings, under Advanced. **Devices that keep rejoining.** The Daily Brief lists each Zigbee2MQTT device that left your network and came back ten times or more in a day, such as a wall switch with a loose wire. **Fix:** when all the devices of an integration become unavailable together, you get one problem for the integration, not one for each device."
     },

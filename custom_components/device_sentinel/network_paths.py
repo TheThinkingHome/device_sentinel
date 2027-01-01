@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: custom_components/device_sentinel/network_paths.py, Version: 0.33.14 (2026-12-31)
+# File: custom_components/device_sentinel/network_paths.py, Version: 0.33.15 (2027-01-01)
 
 """The way each device's messages reach the coordinator: through which
 routers, how strong each hop is, and when its router changed (rules
@@ -678,6 +678,7 @@ class NetworkPathsMixin:
             "failed": state["failed"].get(key),
             "read": self._paths_iso(part.get("read")),
             "unanswered": part.get("unanswered") or 0,
+            "unplaced": self.zha_unplaced([row["device_id"] for node, row in nodes.items() if node not in devices and node not in self._paths_homes(nodes, devices)]) if key == STACK_ZHA else None,  # type: ignore[attr-defined]
             "placed": len(devices),
             "devices": len(nodes) - len(self._paths_homes(nodes, devices)),
             "direct": sum(1 for row in devices.values() if row["hops"][0][0] == HOME),
