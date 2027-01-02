@@ -2,7 +2,7 @@
 // Licensed under GPL-3.0-or-later. See the LICENSE file in this repository.
 // Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 //   Repository: https://github.com/TheThinkingHome/device_sentinel
-// File: panel.js, Version: 0.33.17 (2027-01-01)
+// File: panel.js, Version: 0.33.18 (2027-01-01)
 //
 // The Device Sentinel dashboard. One plain custom element: no framework,
 // no build step. Data comes from the integration's WebSocket commands
@@ -800,6 +800,8 @@ const SLOW_COLOUR = "#e8a33d";
 const NEEDLESS_COLOUR = "#5b8fd6";
 // An hour or a day of a network's health (rule STACK-30): usual, above
 // it, bad, very bad.
+// Each Day is drawn on the Wi-Fi page past this many days.
+const WIFI_DAYS_LEAST = 7;
 const SPELL_COLOURS = ["var(--spell-usual)", "var(--spell-above)", "#c07f1f", "var(--spell-worst)"];
 // Messages lost on the way to a device, beside those lost from one.
 const LOST_TO_COLOUR = "#f2a199";
@@ -1045,6 +1047,8 @@ const DEVICE_FIGURES = [
 const aDay = (week, field, hours) => (week[field] === null || week[field] === undefined || !hours ? "Not counted yet" : countText(Math.round((24 * week[field]) / Math.max(24, hours))));
 const squareDay = (day) => fmtDay(new Date(`${day}T12:00:00`), { local: true });
 const WRONG_WORDS = [["failed command"], ["rejoin"], ["router that went offline", "routers that went offline"], ["fault of the coordinator", "faults of the coordinator"]];
+const TOGETHER_SHARE = { "WHEN": 1, "HOW LONG": 1, "DEVICES": 4 };
+const DROPPED_SHARE = { "DEVICE": 1.7, "SIGNAL AS IT DROPPED": 1.7, "LAST TIME": 1.3 };
 const HAPPENED_SHARE = { "WHAT": 3, "REASON": 3, "LATEST": 1.2, "WHEN": 1.2, "DEVICE": 1.5, "WHAT HAPPENED": 2.4 };
 const AROUND_SHARE = { "DATE": 0.55, "WHEN": 0.85, "WHAT CHANGED": 2.6, "WHAT HAPPENED": 5, "RESULT": 1.15, "BEFORE": 1, "AFTER": 1 };
 
@@ -1063,7 +1067,9 @@ function pinTable(table) {
         : table.dataset.shares === "problems" ? PROBLEM_SHARE
           : table.dataset.shares === "around" ? AROUND_SHARE
             : table.dataset.shares === "failures" ? FAILURE_SHARE
-              : table.dataset.shares === "happened" ? HAPPENED_SHARE : null;
+              : table.dataset.shares === "together" ? TOGETHER_SHARE
+                : table.dataset.shares === "dropped" ? DROPPED_SHARE
+                  : table.dataset.shares === "happened" ? HAPPENED_SHARE : null;
   if (own && heads) shares = heads.map((head) => own[head] ?? 1);
   // Figures side by side, none of them a name (rule SIG-30).
   else if (table.dataset.shares === "even") shares = Array(count).fill(1);
@@ -5554,7 +5560,8 @@ class DeviceSentinelPanel extends HTMLElement {
     // Each device's way to the coordinator (rule STACK-27).
     sections.push(...health);
     if (page.zha) sections.push(...this._zhaHappened(page.zha, () => this._paintNetworkPage()));
-    if (page.signal_days) sections.push(...this._signalByDay(page.signal_days));
+    if (page.wifi_health) sections.push(...this._wifiHealth(page.wifi_health, () => this._paintNetworkPage()));
+    if (page.signal_days) sections.push(...this._signalByDay(page.signal_days, page.key === "wifi"));
     if (page.zwave) sections.push(...this._zwaveHappened(page.zwave, () => this._paintNetworkPage()));
     if (page.routes) sections.push(...this._networkRoutes(page.key, page.name, page.routes));
     if (!simple && page.makeup) {
@@ -5679,7 +5686,8 @@ class DeviceSentinelPanel extends HTMLElement {
           : el("p", { class: "muted", style: "margin:0" }, page.watched_from
             ? `None since ${moment(page.watched_from)}, when Device Sentinel began to watch it.`
             : `None in the last ${page.window_days} days.`));
-      const off = page.offenders || {};
+      // Wi-Fi has its drop-outs in its Network Health (rule STACK-36).
+      const off = { ...(page.offenders || {}), ...(page.wifi_health ? { drops: [] } : {}) };
       if ((off.repeat || []).length || (off.drops || []).length) {
         sections.push(el("h3", { class: "section" }, "Devices That Keep Failing This Week"));
         if ((off.repeat || []).length) {
@@ -5752,8 +5760,8 @@ class DeviceSentinelPanel extends HTMLElement {
                     : n.heard ? "Heard at the last scan" : "Not heard at the last scan",
                 percent(signalOf(n)), n.channels.join(", "), n.access_points ? String(n.access_points) : "")))))
             : el("p", { class: "muted", style: "margin:0" }, "None chosen in Settings."));
-        if (w.access_points.length) sections.push(el("h3", { class: "section" }, "Devices on Each Access Point"));
-        if (w.access_points.length) {
+        if (w.access_points.length && !(page.wifi_health && page.wifi_health.points)) {
+          sections.push(el("h3", { class: "section" }, "Devices on Each Access Point"));
           sections.push(el("div", { class: "scroll" }, el("table", {},
             el("thead", {}, el("tr", {}, el("th", {}, "ACCESS POINT"), el("th", {}, "DEVICES JOINED"))),
             el("tbody", {}, ...w.access_points.map((ap) => el("tr", {}, el("td", {}, ap.name), el("td", {}, String(ap.devices))))))));
@@ -5786,13 +5794,16 @@ class DeviceSentinelPanel extends HTMLElement {
               `${m.maker} ${m.model}: ${m.versions.map((v) => `${v.version} on ${v.devices}`).join(", ")}`))));
         }
       }
-      if ((page.wifi_changes || []).length) {
+      // The moves are in Network Health where the router names them.
+      const moved = !(page.wifi_health && page.wifi_health.points);
+      const addresses = (page.wifi_changes || []).filter((r) => moved || r.addresses);
+      if (addresses.length) {
         sections.push(el("h3", { class: "section" }, `Address Changes in the Last ${page.window_days} Days`),
           el("div", { class: "scroll" }, el("table", {},
-            el("thead", {}, el("tr", {}, ...["DEVICE", "NEW ADDRESSES", "ACCESS POINT MOVES", "LAST CHANGE"].map((h) => el("th", {}, h)))),
-            el("tbody", {}, ...page.wifi_changes.map((r) => el("tr", {},
+            el("thead", {}, el("tr", {}, ...["DEVICE", "NEW ADDRESSES", ...(moved ? ["ACCESS POINT MOVES"] : []), "LAST CHANGE"].map((h) => el("th", {}, h)))),
+            el("tbody", {}, ...addresses.map((r) => el("tr", {},
               el("td", {}, this._nameLink(r.name, r.device_id)),
-              el("td", {}, String(r.addresses)), el("td", {}, String(r.moves)), el("td", {}, r.last ? moment(r.last) : "")))))));
+              el("td", {}, String(r.addresses)), moved ? el("td", {}, String(r.moves)) : null, el("td", {}, r.last ? moment(r.last) : "")))))));
       }
       // Every Wi-Fi network the server heard at its last scan, and a
       // Matter network's Thread channels (rule DASH-19).
@@ -9657,9 +9668,101 @@ class DeviceSentinelPanel extends HTMLElement {
     return parts;
   }
 
+  // Network Health for Wi-Fi: who dropped off, when, and which access
+  // point each device uses (rule STACK-36).
+  _wifiHealth(w, paint) {
+    const count = (n, one, many = `${one}s`) => `${countText(n)} ${n === 1 ? one : many}`;
+    const small = (...words) => el("p", { class: "small", style: "margin:0;line-height:1.5" }, ...words);
+    const table = (kind, shares, heads, rows) => el("div", { class: "scroll" }, el("table", { class: kind, "data-shares": shares },
+      el("thead", {}, el("tr", {}, ...heads.map((h) => el("th", {}, h)))),
+      el("tbody", {}, ...rows.map((cells) => el("tr", {}, ...cells.map((cell) => el("td", {}, cell)))))));
+    const more = (n) => (n ? [small(`And ${count(n, "more device")}.`)] : []);
+    const dbm = (v) => `${Math.round(v)} dBm`;
+    const [now, before] = w.weeks;
+    const away = (seconds) => (seconds ? span(seconds) : "None");
+    const down = new Set(w.down);
+    const downDays = new Set(w.down.map((h) => h.slice(0, 10)));
+    const steps = [1, 3, 10];
+    const DOWN = 1000;
+    // A cell holds its hour's key beside its count, for the names.
+    const hours = w.squares.map((d) => ({ day: d.day, cells: d.cells.map((n, at) => ({ n, key: `${d.day} ${String(at).padStart(2, "0")}` })) }));
+    const colour = (v) => (v === null || v === undefined ? "transparent" : SPELL_COLOURS[steps.filter((n) => v >= n).length]);
+    const value = (n, lost) => (lost ? DOWN + (n || 0) : n);
+    const say = (n, lost, names) => `${lost ? "Wi-Fi was down. " : ""}${n === null ? "Home Assistant was not running." : n
+      ? `${count(n, "device")} dropped off${names ? `: ${listWords([...names.names, ...(names.more ? [`${names.more} more`] : [])])}` : ""}.` : lost ? "No other device dropped off." : "no device dropped off."}`;
+    const drawn = (daily) => this._squares({
+      daily, updates: [], rows: hours, days: w.days, colour, of: (d) => value(d.devices, downDays.has(d.day)), cell: (c) => value(c.n, down.has(c.key)),
+      day: (d) => say(d.devices, downDays.has(d.day)), hour: (c) => say(c.n, down.has(c.key), w.names[c.key]), label: "Devices that dropped off", from: w.since,
+    });
+    const hourly = drawn(false), each = w.days.length > WIFI_DAYS_LEAST ? drawn(true) : null;
+    const swatch = (style, words) => el("span", {}, el("span", { class: "squarekey", style }), words);
+    const title = w.recent.length ? `${count(w.recent.length, "device")} dropped off in the last hour`
+      : now.dropped > 1 && now.drops === now.dropped ? `${count(now.dropped, "device")} each dropped off once in the last 7 days`
+      : now.drops ? `${count(now.dropped, "device")} dropped off ${now.drops === 1 ? "once" : now.drops === 2 ? "twice" : `${countText(now.drops)} times`} in the last 7 days` : "No device dropped off in the last 7 days";
+    const parts = [el("div", { class: "chart spellcard wifihealth" },
+      el("div", { class: "statusline" }, el("strong", {}, "Network Health"), el("span", { class: "small" }, `of its ${count(w.devices, "device")}`)),
+      el("p", { class: "spelltitle" }, title),
+      el("p", { style: "margin:0;line-height:1.5" }, "A device has dropped off when it is unavailable for three minutes or longer. Each square is the number of devices that dropped off."),
+      el("h4", { class: "spellhead" }, `Each Hour Since ${squareDay(hours[0].day)}`), hourly.grid, hourly.told,
+      ...(each ? [el("h4", { class: "spellhead" }, "Each Day"), w.days.length > 15 && paint ? this._responseChips(w.days.length - 1, paint) : null, each.grid, each.told] : []),
+      el("div", { class: "legend" }, swatch(`background:${SPELL_COLOURS[0]}`, "none dropped off"), swatch(`background:${SPELL_COLOURS[1]}`, "1 or 2"),
+        swatch(`background:${SPELL_COLOURS[2]}`, "3 to 9"), swatch(`background:${SPELL_COLOURS[3]}`, w.down.length ? "10 or more, or Wi-Fi was down" : "10 or more"),
+        swatch("border:1px solid var(--divider-color)", "nothing was counted")))];
+    if (w.lost.length) {
+      parts.push(el("h3", { class: "section" }, "Dropped Off Together"),
+        small("When several devices drop off within two minutes of each other, look at the router or the access point first, and not at the devices."),
+        table("together", "together", ["WHEN", "HOW LONG", "DEVICES"], w.lost.map((one) => [moment(one.at),
+          one.now === one.count ? "Away now" : one.now ? `${one.now} away now` : one.shortest === one.longest || span(one.shortest) === span(one.longest) ? span(one.longest) : `${span(one.shortest)} to ${span(one.longest)}`,
+          el("span", {}, el("strong", {}, count(one.count, "device")), one.point ? (one.on_point === one.count ? `, all on ${one.point}: ` : `, ${one.on_point} of them on ${one.point}: `) : ": ",
+            ...one.devices.flatMap((d, at) => [at ? ", " : "", this._nameLink(d.name, d.device_id)]), one.more ? `, and ${one.more} more` : "")])));
+    }
+    if (w.drops.rows.length) {
+      const compared = before.enough, signals = w.drops.rows.some((one) => one.signal);
+      parts.push(el("h3", { class: "section" }, "Devices That Dropped Off"),
+        small(signals ? "A device whose signal was well below its usual one as it dropped off most likely has trouble reaching the access point. If its signal was as strong as usual, check its power and its firmware first. One that is always weak can drop off at any time." : "One device that drops off alone, again and again, has a weak signal or a problem of its own."),
+        table("dropped", "dropped", ["DEVICE", "LAST 7 DAYS", ...(compared ? ["7 DAYS BEFORE"] : []), "TIME AWAY", ...(signals ? ["SIGNAL AS IT DROPPED"] : []), "LAST TIME"],
+          w.drops.rows.map((one) => [this._nameLink(one.name, one.device_id), countText(one.times), ...(compared ? [countText(one.before || 0)] : []), away(one.away),
+            ...(signals ? [one.signal ? `${dbm(one.signal[0])}, usually ${dbm(one.signal[1])}` : ""] : []), one.now ? `Away now, since ${moment(one.last)}` : one.last ? moment(one.last) : ""])),
+        ...more(w.drops.more));
+    }
+    const moves = (week) => (week.moves === null ? "Not kept" : `${week.moves_least ? "At least " : ""}${countText(week.moves)}`);
+    parts.push(...this._weekTable({ ...now, enough: true }, before, [["Devices that dropped off", (x) => countText(x.dropped)], ["Times a device dropped off", (x) => countText(x.drops)],
+      ["Time away, all devices together", (x) => away(x.away)], ["Wi-Fi outages", (x) => countText(x.outages)],
+      ...(now.moves === null ? [] : [["Moves between access points", moves]]),
+      ...(now.signal === null ? [] : [["Signal of the middle device", (x) => (x.signal === null ? "Not counted yet" : dbm(x.signal))]])]));
+    const p = w.points;
+    if (p) {
+      parts.push(el("h3", { class: "section" }, "Access Points"),
+        small(`The access point each device uses, as your router reports it.${p.unnamed ? ` It does not say so for ${count(p.unnamed, "device")}.` : ""}`),
+        table("points", "even", ["ACCESS POINT", "DEVICES ON IT", "TIMES A DEVICE LEFT IT, LAST 7 DAYS"], p.points.map((one) => [one.name, countText(one.devices), countText(one.left)])));
+      if (p.emptied.length) {
+        parts.push(el("h3", { class: "section" }, "Access Points That Lost Most of Their Devices"),
+          small("Most of its devices moved to another access point within a few minutes. The access point restarted, or its own connection failed."),
+          table("emptied", "even", ["WHEN", "ACCESS POINT", "DEVICES THAT LEFT"], p.emptied.map((one) => [moment(one.at), one.point, `${one.devices} of ${one.of}`])));
+      }
+      if (p.movers.length) {
+        const compared = p.movers.some((one) => one.before !== null);
+        const times = (n, least) => (n === null ? "Not kept" : `${least ? "At least " : ""}${countText(n)}`);
+        parts.push(el("h3", { class: "section" }, "Devices That Changed Access Point"),
+          small("A device that stays in one place has little reason to change. One that keeps changing is about as far from one access point as from the other, and can be unreachable for a moment at each change. If your router can lock a device to an access point, do that for the ones at the top."),
+          table("movers", "even", ["DEVICE", "LAST 7 DAYS", ...(compared ? ["7 DAYS BEFORE"] : []), "MOSTLY BETWEEN", "LAST TIME"], p.movers.map((one) => [
+            this._nameLink(one.name, one.device_id), times(one.times, one.least), ...(compared ? [times(one.before, one.before_least)] : []), one.between ? one.between.join(" and ") : "Several", moment(one.last)])),
+          ...(p.more ? [small(`${count(p.more, "other device")} changed less often.`)] : []));
+      }
+    }
+    if (w.signals.length) {
+      const compared = w.signals.some((one) => one.before !== null);
+      const change = (one) => { const by = Math.round(one.now) - Math.round(one.before); return by <= -6 ? el("span", { style: `color:${MISSED_COLOUR}` }, "Weaker") : by >= 6 ? el("span", { style: "color:var(--success-color, #43a047)" }, "Stronger") : "About the same"; };
+      parts.push(el("h3", { class: "section" }, "Weakest Signals"),
+        table("signals", "even", ["DEVICE", "LAST 7 DAYS", ...(compared ? ["7 DAYS BEFORE", "CHANGE"] : [])], w.signals.slice(0, 10).map((one) => [
+          this._nameLink(one.name, one.device_id), dbm(one.now), ...(compared ? (one.before === null ? ["", ""] : [dbm(one.before), change(one)]) : [])])));
+    }
+    return parts.filter(Boolean);
+  }
+
   // The middle signal of a network's devices by the day, and the range
   // half of them were in (rule STACK-33).
-  _signalByDay(s) {
+  _signalByDay(s, wifi) {
     const shown = typeof this._range === "number" && this._range < s.days.length ? s.days.slice(-this._range) : s.days;
     const skipped = s.days.length - shown.length;
     const first = new Date(`${s.first}T12:00:00`);
@@ -9692,9 +9795,9 @@ class DeviceSentinelPanel extends HTMLElement {
     tell(last);
     return [el("div", { class: "chart signalbyday" },
       el("div", { class: "statusline" }, el("strong", {}, "Signal by Day"), el("span", { class: "small" }, `of its ${s.devices} devices with a signal sensor`)),
-      el("p", { style: "margin:0;line-height:1.5" }, "The line is the middle device's signal. Half of the devices are in the shaded band. Higher is stronger. A line that falls for the whole network points to the coordinator, its antenna or new interference near it, and not to one device."),
+      el("p", { style: "margin:0;line-height:1.5" }, `The line is the middle device's signal. Half of the devices are in the shaded band. Higher is stronger. A line that falls for the whole network points to ${wifi ? "the router, an access point or new interference" : "the coordinator, its antenna or new interference near it"}, and not to one device.`),
       info, g,
-      el("p", { class: "small", style: "margin:0;line-height:1.5" }, "For a device that goes through a router, its signal is that of the last step, from that router to the coordinator."))];
+      wifi ? null : el("p", { class: "small", style: "margin:0;line-height:1.5" }, "For a device that goes through a router, its signal is that of the last step, from that router to the coordinator."))];
   }
 
   // What happened on a Z-Wave network, as Z-Wave JS said it (rule
