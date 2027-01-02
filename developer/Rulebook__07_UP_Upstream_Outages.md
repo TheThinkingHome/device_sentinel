@@ -1,6 +1,6 @@
 # Device Sentinel Rulebook: Upstream Outages (UP)
 
-*Version: rulebook, 31 December 2026, on Device Sentinel 0.33.14. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
+*Version: rulebook, 1 January 2027, on Device Sentinel 0.33.18. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
 
 What happens when something between a device and Home Assistant stops: the MQTT broker, a bridge or coordinator, an integration, a Wi-Fi network, or the internet. This section covers how each one is seen to fail and recover, which devices an outage claims, the row, the pushes, the bus events, and the storms a whole integration can throw. How each stack is read is under [STACK](Rulebook__08_STACK_Stacks.md). A device's own frozen and unavailable verdicts are under [FRZ](Rulebook__05_FRZ_Freeze.md) and UNAV. Mutes are under [MUTE](Rulebook__03_MUTE_Muting_and_Exclusion.md), and how the Daily Brief tells an outage is under [BRIEF](Rulebook__13_BRIEF_Daily_Brief.md).
 
@@ -173,7 +173,9 @@ What happens when something between a device and Home Assistant stops: the MQTT 
 - **Mixed readings:** a minority below a tenth of a tracker's readings is ignored. At or above a tenth, once it rests on twenty readings, the tracker goes to unknown, which keeps the tie.
 - **Kept and published:** the scores and the count of readings the scoring rejected are kept per tracker across restarts. They are published in the diagnostics, with the trackers skipped as wired.
 
-*Proof:* [`test_wifi_medium.py`](../tests/test_wifi_medium.py), [`test_wifi_outage.py`](../tests/test_wifi_outage.py).
+- **On a cable, for the Networks tab only (since 0.33.18):** UniFi marks no client as wired, but names the access point of each wireless one. So a connected device whose router names an access point for its other devices, and none for this one, is on a cable, unless it reports its own Wi-Fi signal. It is not counted under Wi-Fi ([DASH-17](Rulebook__14_DASH_Dashboard.md#dash-17-the-networks-tab)). Its tie, and so the watch for an outage, is as it was.
+
+*Proof:* [`test_wifi_medium.py`](../tests/test_wifi_medium.py), [`test_wifi_outage.py`](../tests/test_wifi_outage.py), [`test_network_wifi_page.py`](../tests/test_network_wifi_page.py).
 
 ### UP-15 What a Wi-Fi Outage Claims
 
@@ -182,7 +184,7 @@ What happens when something between a device and Home Assistant stops: the MQTT 
 - **Radio stacks:** a device a radio stack owns (Zigbee, Z-Wave or Matter) is never claimed. Its own bridge answers for it.
 - **Wired devices:** a wired device is claimed, though a wired tracker never counts toward declaring.
 - **The lookback:** a tied device whose tracker fell in the outage, and whose own failure began no more than five minutes before the outage's start, belongs to the outage. The start is when the first tracker left, or when the network went if the outage was seen from the host's radio. The outage is then dated from the earliest such failure.
-- **The burst hold:** when enough tied devices to declare an outage fail inside one burst window, each one's row waits seven minutes for the router. The outage claims it if one is declared. If not, its row appears, dated from its own failure.
+- **The burst hold:** when enough tied devices to declare an outage fail inside one burst window, each one's row waits seven minutes for the router. The outage claims it if one is declared. If not, its row appears, dated from its own failure. Since 0.33.18 one that waits keeps its own wait when others of its group come back first. Before, the first of three to return left a group of two, too few for an outage, and the two were announced at once, on James's house in the same second they returned (27 December 2026).
 - **While a network is missing from the scan (since 0.32.7):** a trusted Wi-Fi device ([UP-21](#up-21-a-wi-fi-device-that-reports-says-wi-fi-is-up)) that failed no more than five minutes before the first miss, or since, waits in the same way, up to the same seven minutes from its own failure, with a router integration or without one. The outage claims it if one is declared. Heard again, or its wait over, its row appears. Without this the longer delay would let each device's own alert, three and a half minutes after it fails, come before the outage's.
 - **Dated from the devices (since 0.32.7):** a scan can go on listing a network for a minute or two after it has gone. Where two or more trusted devices failed within 60 seconds of each other in the five minutes before the first miss, with no trusted device heard after them, the outage starts at the first of them and claims them. One alone may have been unplugged, and keeps its own row.
 - **While an outage stands:** a burst device that failed within five minutes before it waits as long as the outage does.

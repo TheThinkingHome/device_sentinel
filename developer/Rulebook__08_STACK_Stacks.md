@@ -1,6 +1,6 @@
 # Device Sentinel Rulebook: Stacks (STACK)
 
-*Version: rulebook, 1 January 2027, on Device Sentinel 0.33.17. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
+*Version: rulebook, 1 January 2027, on Device Sentinel 0.33.18. Index and how the IDs work: [Main__Rulebook.md](Main__Rulebook.md).*
 
 What Device Sentinel knows about each radio stack and hub a house runs, and what it reads from each: Zigbee2MQTT, ZHA, Z-Wave, Matter and Thread, Lutron Caséta hubs, ESPHome, Lightwave and Tado. This section also covers when an integration's private state may be read, Extended Diagnostics and its probe file, and what Device Sentinel never sends to a stack. A stack going down and coming back is under [UP](Rulebook__07_UP_Upstream_Outages.md). Frozen and unavailable in general are under [FRZ](Rulebook__05_FRZ_Freeze.md) and UNAV. Mutes, including a hub's, are under [MUTE](Rulebook__03_MUTE_Muting_and_Exclusion.md).
 
@@ -485,3 +485,18 @@ What Device Sentinel knows about each radio stack and hub a house runs, and what
 - **While it waits,** the section says how many of the 60 hours it has; and where no one device goes with them, it says that.
 
 *Proof:* [`test_network_failed.py`](../tests/test_network_failed.py), [`tools/panel_checks/check_gave_up.js`](../tools/panel_checks/check_gave_up.js).
+
+### STACK-36 Wi-Fi's Network Health
+
+**Since 0.33.18 (James, 1 January 2027: "Yes. Begin."), the Wi-Fi page shows when its devices dropped off, which ones, and, where the router says it, which access point each uses and when it moved. In Simple and Advanced.** Wi-Fi gives no account of itself, so this is told from what Device Sentinel keeps about each device. Nothing new is recorded, so the page is filled on the first day, and it does not depend on Measure Network Health. Nothing here judges or alerts.
+- **A drop-off** is a drop-out of [SIG-16](Rulebook__10_SIG_Signal.md), of whatever length, or a device that is unavailable now. A device muted, or muted for unavailable, is left out. A drop-off that a Wi-Fi outage explains belongs to the outage.
+- **The squares:** how many devices dropped off in each hour of the last seven days, with their names, and on each day for as long as the history. An hour or day of a Wi-Fi outage says so and has the strongest color. An outage the person expects ([DASH-18](Rulebook__14_DASH_Dashboard.md#dash-18-a-networks-outage-patterns-and-radio-noise)), such as a router's nightly restart, is left out. An hour in which Home Assistant did not run is empty. No day before 4 November 2026 is filled, since drop-outs were not counted before it.
+- **Dropped Off Together:** three devices or more, each within two minutes of the one before. The access point is named where more than half of them were on it. This is the question that tells the router's trouble from a device's.
+- **Devices That Dropped Off:** the most often first, with the week before, the time away, and the signal each had as it went beside its usual one.
+- **This Week and Last Week:** the devices, the times, the time away, the outages, the moves, and the middle device's signal. The week before shows once three of its days were watched.
+- **Weakest Signals, and Signal by Day,** as on a ZHA page ([STACK-33](#stack-33-what-happens-on-a-zha-network)): the signal a device reports itself, in dBm.
+- **Access points,** from the rows of [UP-19](Rulebook__07_UP_Upstream_Outages.md), where the router names them, as UniFi does: how many devices each has, how often a device left it, the devices that changed three times or more, and between which two. A device keeps its newest 200 rows, so one that moves all day says "At least", and a week whose rows are gone says "Not kept".
+- **An access point that lost its devices:** three or more of its devices left it, each within two minutes of the one before, and they are more than half of those it had. Fewer are devices moving.
+- **Why:** on a tester's house of 31 December 2026, no device had dropped off in the week, yet one light had changed access point at least 199 times and five access points had lost most of their devices at once. On another's, 16 devices dropped off within three minutes for four hours.
+
+*Proof:* [`test_network_wifi_page.py`](../tests/test_network_wifi_page.py), [`tools/panel_checks/check_wifi_health.js`](../tools/panel_checks/check_wifi_health.js).
