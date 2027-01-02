@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: tests/test_wifi_burst_hold.py, Version: 0.27.10 (2026-10-27)
+# File: tests/test_wifi_burst_hold.py, Version: 0.33.18 (2027-01-01)
 
 """A burst of tied devices waits for the router (rule UP-15).
 
@@ -115,6 +115,29 @@ async def test_failures_spread_out_are_not_a_burst(
         _judge(coord, [device], start + index * (WIFI_BURST_WINDOW_SECONDS + 5))
     freezer.tick(timedelta(seconds=3 * (WIFI_BURST_WINDOW_SECONDS + 5)))
     assert {device.id for device in devices[:4]} <= _listed(coord)
+
+
+async def test_the_first_to_return_does_not_announce_the_others(
+    hass: HomeAssistant, freezer
+):
+    """Three wait for the router and one comes back: the two left are too
+    few for an outage, and wait out their own hold all the same."""
+    coord, _trackers, devices, _untied = await _house(hass, 14)
+    failed = dt_util.utcnow().timestamp()
+    _judge(coord, devices[:3], failed)
+    assert not _listed(coord) & {device.id for device in devices[:3]}
+    freezer.tick(timedelta(seconds=240))
+    coord.data[DATA_DEVICES][devices[0].id][DEV_FROZEN_CATEGORY] = None
+    coord.data[DATA_DEVICES][devices[0].id][DEV_FROZEN_SINCE] = None
+    assert not _listed(coord) & {device.id for device in devices[:3]}
+    # One that fails on its own later has no wait to keep.
+    _judge(coord, devices[5:6], dt_util.utcnow().timestamp())
+    assert devices[5].id in _listed(coord)
+    # One of the two back and gone again is a new failure.
+    _judge(coord, devices[1:2], dt_util.utcnow().timestamp())
+    assert devices[1].id in _listed(coord) and devices[2].id not in _listed(coord)
+    freezer.tick(timedelta(seconds=WIFI_BURST_HOLD_SECONDS - 239))
+    assert devices[2].id in _listed(coord)
 
 
 async def test_an_untied_device_is_never_held(hass: HomeAssistant, freezer):
