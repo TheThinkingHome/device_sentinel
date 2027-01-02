@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: networks.py, Version: 0.33.15 (2027-01-01)
+# File: networks.py, Version: 0.33.18 (2027-01-01)
 
 """The Networks tab and each network's page (rule DASH-17).
 
@@ -188,7 +188,7 @@ class NetworksMixin:
                 found.append(HUB_PREFIX + hub)
             elif self.is_hub(device_id):  # type: ignore[attr-defined]
                 found.append(HUB_PREFIX + device_id)
-            elif device_id in self._wifi_ties:  # type: ignore[attr-defined]
+            elif self.on_wifi(device_id):  # type: ignore[attr-defined]
                 found.append(WIFI_KEY)
         domain = self._watched.get(device_id)  # type: ignore[attr-defined]
         if domain in BROKER_RIDER_DOMAINS or (domain == BROKER_SCOPE and not is_z2m_instance(stack or "")):
@@ -346,6 +346,10 @@ class NetworksMixin:
             if waiting and not self.wifi_scan_configured:  # type: ignore[attr-defined]
                 # Neither the scan nor the router says how Wi-Fi is.
                 return {"state": "unknown", "words": "Not heard from yet", "since": None}
+            if not self.wifi_capable and not self.wifi_scan_configured:  # type: ignore[attr-defined]
+                # Devices on it are known by their own signal, and nothing
+                # here can say when Wi-Fi itself goes down.
+                return {"state": "unknown", "words": "Outages not watched", "since": None}
             return {"state": "ok", "words": "Running", "since": None}
         if key == INTERNET_KEY:
             return self.internet_status()  # type: ignore[attr-defined]
@@ -599,6 +603,7 @@ class NetworksMixin:
             "routes": self._network_part_safe("network_routes", key),
             "zha": self._network_part_safe("network_zha", key),
             "signal_days": self._network_part_safe("network_signal_days", key),
+            "wifi_health": self._network_part_safe("network_wifi_health", key),
             "wifi": self._network_wifi(members) if key == WIFI_KEY else None,
             "internet": self.internet_page() if key == INTERNET_KEY else None,  # type: ignore[attr-defined]
             "window_days": self.network_window(key),

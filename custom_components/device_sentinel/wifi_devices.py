@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: custom_components/device_sentinel/wifi_devices.py, Version: 0.32.7 (2026-12-22)
+# File: custom_components/device_sentinel/wifi_devices.py, Version: 0.33.18 (2027-01-01)
 
 """The devices whose word shows that Wi-Fi is up (rule UP-21).
 
@@ -67,6 +67,21 @@ class WifiDevicesMixin:
             return medium == "wireless"
         record = (self.data.get(DATA_DEVICES) or {}).get(device_id) or {}  # type: ignore[attr-defined]
         return domain in WIFI_SIGNAL_DOMAINS and record.get(DEV_SIGNAL_SCALE) == "rssi"
+
+    def on_wifi(self, device_id: str) -> bool:
+        """Whether a device is counted under Wi-Fi (rule DASH-17): its
+        router sees it and does not put it on a cable, or it reports its
+        own Wi-Fi signal."""
+        if device_id in self._wifi_wired_devices or device_id in self._wifi_cabled:  # type: ignore[attr-defined]
+            return False
+        return device_id in self._wifi_ties or self._own_wifi_signal(device_id)  # type: ignore[attr-defined]
+
+    def _own_wifi_signal(self, device_id: str) -> bool:
+        record = (self.data.get(DATA_DEVICES) or {}).get(device_id)  # type: ignore[attr-defined]
+        return (
+            self._watched.get(device_id) in WIFI_SIGNAL_DOMAINS  # type: ignore[attr-defined]
+            and isinstance(record, dict) and record.get(DEV_SIGNAL_SCALE) == "rssi"
+        )
 
     def trusted_wifi_devices(self) -> dict[str, str | None]:
         """Each trusted device, with the network it says it is on where

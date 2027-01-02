@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: coordinator.py, Version: 0.33.17 (2027-01-01)
+# File: coordinator.py, Version: 0.33.18 (2027-01-01)
 
 """Coordinator for the Device Sentinel integration.
 
@@ -398,6 +398,7 @@ from .network_failed import NetworkFailedMixin
 from .network_events import NetworkEventsMixin
 from .network_spells import NetworkSpellsMixin
 from .network_health import NetworkHealthMixin
+from .network_wifi_page import NetworkWifiPageMixin
 from .network_zha import NetworkZhaMixin
 from .network_zwave import NetworkZwaveMixin
 from .network_zwave_page import NetworkZwavePageMixin
@@ -532,6 +533,7 @@ class DeviceSentinelCoordinator(
     NetworkSpellsMixin,
     NetworkEventsMixin,
     NetworkFailedMixin,
+    NetworkWifiPageMixin,
     NetworkZhaMixin,
     NetworkZwaveMixin,
     NetworkZwavePageMixin,
@@ -1140,6 +1142,9 @@ class DeviceSentinelCoordinator(
         self._wifi_waiting: dict[str, list[str]] = {}
         self._wifi_medium_census: dict[str, int] = {}
         self._wifi_wired_skipped: list[str] = []
+        self._wifi_wired_devices: set[str] = set()
+        self._wifi_cabled: set[str] = set()
+        self._wifi_burst_waits: dict[str, float] = {}
         # The last_updated stamp last counted per tracker, so a
         # reading is scored once per state update rather than once
         # per look at the state.

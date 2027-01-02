@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: custom_components/device_sentinel/network_zha.py, Version: 0.33.15 (2027-01-01)
+# File: custom_components/device_sentinel/network_zha.py, Version: 0.33.18 (2027-01-01)
 
 """What happens on a ZHA network, and its signal by day (rule STACK-33).
 
@@ -28,7 +28,7 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.util import dt as dt_util
 
 from . import stack_zha
-from .const import DATA_DEVICES, DEV_SIGNAL_DAILY_P50, DEV_SIGNAL_SCALE, LOGGER, SIGNAL_SCALE_RSSI, STACK_ZHA
+from .const import DATA_DEVICES, DEV_SIGNAL_DAILY_P50, DEV_SIGNAL_SCALE, LOGGER, SIGNAL_SCALE_RSSI, STACK_ZHA, WIFI_KEY
 from .daily_dates import FAMILY_SIGNAL, dates_for
 from .network_zwave import EVENTS_SHOWN, zwave_rows
 from .study_stacks import _read, live_entries
@@ -176,9 +176,9 @@ class NetworkZhaMixin:
         return {"heard": heard, "battery": battery, "silent": silent, "deconz": radio == "deconz"}
 
     def network_signal_days(self, key: str) -> dict[str, Any] | None:
-        """The middle signal of a ZHA network's devices by the day, and the
+        """The middle signal of a ZHA or Wi-Fi network's devices by the day, and the
         range half of them were in, or None where there is too little."""
-        if key != STACK_ZHA:
+        if key not in (STACK_ZHA, WIFI_KEY):
             return None
         yesterday = dt_util.now().date() - timedelta(days=1)
         first = yesterday - timedelta(days=int(self.retention_days) - 1)  # type: ignore[attr-defined]

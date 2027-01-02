@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: wifi_addresses.py, Version: 0.28.6 (2026-11-08)
+# File: wifi_addresses.py, Version: 0.33.18 (2027-01-01)
 
 """Each Wi-Fi device's network address and access point (rule UP-19).
 
@@ -27,6 +27,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 
 from .const import (
@@ -89,6 +90,9 @@ class WifiAddressMixin:
         index = self._address_index()
         holders: dict[str, set[str]] = {}
         trackers: dict[str, str] = {}
+        registry = er.async_get(self.hass)  # type: ignore[attr-defined]
+        named: set[str] = set()
+        bare: dict[str, str] = {}
         for device_id, tracker in list(ties.items()):
             state = self.hass.states.get(tracker)  # type: ignore[attr-defined]
             if state is None:
@@ -96,6 +100,12 @@ class WifiAddressMixin:
             attributes = state.attributes or {}
             ip = _text(attributes.get(TRACKER_ATTR_IP))
             ap = _text(attributes.get(TRACKER_ATTR_AP))
+            entry = registry.async_get(tracker)
+            if entry is not None and ap is not None:
+                named.add(entry.platform)
+            elif entry is not None and self.wifi_medium_of(tracker) == "unknown" and not self._own_wifi_signal(device_id):  # type: ignore[attr-defined]
+                if state.state == "home" or device_id in self._wifi_cabled:  # type: ignore[attr-defined]
+                    bare[device_id] = entry.platform
             if ip is None and ap is None:
                 continue
             held = index.get(device_id)
@@ -114,6 +124,10 @@ class WifiAddressMixin:
             if ip is not None and state.state == "home":
                 holders.setdefault(ip, set()).add(device_id)
                 trackers[device_id] = normalize_mac(attributes.get("mac")) or tracker
+        # A router that names an access point for its other devices, and
+        # none for one that is connected, has it on a cable. UniFi says so
+        # in no other way. Its tie stays (rule UP-14).
+        self._wifi_cabled = {device_id for device_id, platform in bare.items() if platform in named}
         self._judge_shared_addresses(holders, trackers, now)
 
     @staticmethod

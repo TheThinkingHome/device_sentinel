@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: router_ties.py, Version: 0.32.7 (2026-12-22)
+# File: router_ties.py, Version: 0.33.18 (2027-01-01)
 
 """Router ties: which watched devices a router says have left.
 
@@ -441,6 +441,7 @@ class RouterTiesMixin:
         # (the router's own report), then from its registry device's
         # connections.
         tracker_by_mac: dict[str, tuple[str, str]] = {}
+        wired_by_mac: dict[str, tuple[str, str]] = {}
         census: dict[str, int] = {}
         wired: list[str] = []
         for entry in registry.entities.values():
@@ -491,11 +492,14 @@ class RouterTiesMixin:
                 # switch reboot declare a network outage that never
                 # happened (rule UP-14).
                 wired.append(entry.entity_id)
+                if mac is not None:
+                    wired_by_mac.setdefault(mac, (entry.entity_id, entry.platform))
                 continue
             if mac is not None and mac not in tracker_by_mac:
                 tracker_by_mac[mac] = (entry.entity_id, entry.platform)
 
         ties: dict[str, str] = {}
+        on_cable: set[str] = set()
         for device_id in self._watched:
             # A device the person muted for unavailable, or for
             # everything, is one the person chose not to hear about going
@@ -517,6 +521,10 @@ class RouterTiesMixin:
             owner = self._watched.get(device_id)
             try:
                 tracker = self._tie_for(device, tracker_by_mac, owner)
+                # One whose router calls it wired has no tie, and is not
+                # on Wi-Fi whatever signal it reports (rule UP-14).
+                if tracker is None and wired_by_mac and self._tie_for(device, wired_by_mac, owner) is not None:
+                    on_cable.add(device_id)
             except Exception as err:  # noqa: BLE001 - another integration's data
                 # One device's registry entry must not stop the ties
                 # being built for the house.
@@ -527,6 +535,7 @@ class RouterTiesMixin:
 
         self._wifi_medium_census = census
         self._wifi_wired_skipped = sorted(wired)
+        self._wifi_wired_devices = on_cable
         changed = ties != self._wifi_ties
         self._wifi_ties = ties
         self._wifi_device_of = {t: d for d, t in ties.items()}
@@ -1991,7 +2000,13 @@ class RouterTiesMixin:
                 recent.append((float(began), device_id))
         recent.sort()
         need = self._wifi_burst_needed()
-        held: set[str] = set()
+        # One that waits keeps its own wait when others of its group come
+        # back first, and the group is then too small.
+        began_at = {device_id: began for began, device_id in recent}
+        held: set[str] = {
+            device_id for device_id, began in self._wifi_burst_waits.items()
+            if began_at.get(device_id) == began
+        }
         start = 0
         for end in range(len(recent)):
             while recent[end][0] - recent[start][0] > (
@@ -2000,6 +2015,7 @@ class RouterTiesMixin:
                 start += 1
             if end - start + 1 >= need:
                 held.update(device for _, device in recent[start:end + 1])
+        self._wifi_burst_waits = {device_id: began_at[device_id] for device_id in held}
         return held | waiting_scan
 
     @property
@@ -2030,6 +2046,9 @@ class RouterTiesMixin:
             },
             "medium_rejected": dict(sorted(self.wifi_medium_rejected.items())),
             "wired_skipped": list(self._wifi_wired_skipped),
+            # Not counted under Wi-Fi: on a cable by the router's word, and
+            # by its naming no access point for them (rule UP-14).
+            "on_cable": {"wired": len(self._wifi_wired_devices), "no_access_point": len(self._wifi_cabled)},
             "trackers_not_home": len(self._wifi_not_home),
             "retry_pending": self._wifi_retry_pending,
             "waiting_for": sorted(self._wifi_waiting),

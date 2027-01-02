@@ -11,6 +11,10 @@
   "discussion": "https://github.com/TheThinkingHome/device_sentinel/discussions/63",
   "releases": [
     {
+      "version": "0.33.18",
+      "line": "**See what your Wi-Fi was doing when a device dropped off.** The Wi-Fi page on the Networks tab now shows which devices dropped off, hour by hour. When several go together, look at the router. When one goes alone, look at that device. If your router names its access points, as UniFi does, you also see which devices keep moving between them. You get a Wi-Fi page without a router integration too, if your devices report their own Wi-Fi signal."
+    },
+    {
       "version": "0.33.17",
       "line": "**Find the device your Zigbee coordinator gives up on.** A Zigbee coordinator tries each message several times and then gives up, and it never says which device the message was for. Your Zigbee2MQTT network's page now shows how many messages it gave up on. When they go with one device, it tells you which one, and how to check. It needs a coordinator with a Silicon Labs chip and about three days of counting. **See how a device reaches your coordinator.** On a device's page, Its Way Home now joins each device to the next with an arrow."
     },
