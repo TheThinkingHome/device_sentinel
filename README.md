@@ -79,6 +79,7 @@ The [wiki](https://github.com/TheThinkingHome/device_sentinel/wiki) explains eac
 - [Response Times](https://github.com/TheThinkingHome/device_sentinel/wiki/Response-Times)
 - [Internet Outages](https://github.com/TheThinkingHome/device_sentinel/wiki/Internet-Outages)
 - [Zigbee Network Health](https://github.com/TheThinkingHome/device_sentinel/wiki/Zigbee-Network-Health)
+- [Wi-Fi Network Health](https://github.com/TheThinkingHome/device_sentinel/wiki/Wi-Fi-Network-Health)
 - [Weak Routes and Router Changes](https://github.com/TheThinkingHome/device_sentinel/wiki/Weak-Routes-and-Router-Changes)
 - [FAQ and Troubleshooting](https://github.com/TheThinkingHome/device_sentinel/wiki/FAQ-and-Troubleshooting)
 - [Screenshots](https://github.com/TheThinkingHome/device_sentinel/wiki/Screenshots)
@@ -109,7 +110,7 @@ The hardware that has already run on real houses is listed in [TESTED_HARDWARE.m
 | **Battery** | Stable | A threshold for each battery type, and batteries falling or speeding up, predicting their time left. A device that goes quiet with a low battery reads "Possible dead battery". |
 | **Signal** | Experimental | Weak links shown on the dashboard; railed readings alert. |
 | **Response Times** | Working | How long each device takes to carry out a command, and how often it misses one, on Zigbee2MQTT, ZHA, Z-Wave, Matter, ESPHome, Lutron Caséta, Motion Blinds, Tasmota and Shelly, with a slow device shown on its page, on Signal Trends and in the Daily Brief. Each network's page lists its worst offenders. |
-| **Network Health** | Experimental | The hours your Zigbee2MQTT network was in trouble, and why. Routes on Zigbee2MQTT, ZHA and Z-Wave, and when a Z-Wave device went dead. On by default. |
+| **Network Health** | Experimental | The hours your Zigbee2MQTT network was in trouble, and why. Routes on Zigbee2MQTT, ZHA and Z-Wave, and when a Z-Wave device went dead. Which Wi-Fi devices dropped off, and when. On by default. |
 | **Internet** | Working | An internet outage is one alert when it begins and one when it ends. Works on Home Assistant OS without setup; on Home Assistant Container, choose a sensor. |
 | **Storage** | Hardened | Survives power cuts and restores itself from a backup. |
 | **Zigbee2MQTT** | Working | A bridge outage is one alert, and your re-pairs are never mistaken for faults. Each bridge is watched on its own, whatever its base topic. |
